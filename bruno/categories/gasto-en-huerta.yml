@@ -27,6 +27,10 @@ runtime:
     - expression: res.status
       operator: eq
       value: "201"
+  scripts:
+    - type: tests
+      code: |-
+        bru.setVar("idGastoHuerta", res.getBody()[0].id);
 
 settings:
   encodeUrl: true
@@ -37,4 +41,5 @@ settings:
 docs: |
   # Un gasto con la categoria
 
-  Desde aqui `Huerta` tiene un gasto, y dejar de servir para gastos se rechaza.
+  Desde aqui `Huerta` tiene un gasto, y dejar de servir para gastos se rechaza. Su id queda en
+  `idGastoHuerta` para modificarlo despues de borrar la categoria.
