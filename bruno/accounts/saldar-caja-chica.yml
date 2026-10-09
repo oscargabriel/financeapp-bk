@@ -1,7 +1,7 @@
 info:
   name: Saldar Caja chica
   type: http
-  seq: 44
+  seq: 59
 
 http:
   method: PATCH

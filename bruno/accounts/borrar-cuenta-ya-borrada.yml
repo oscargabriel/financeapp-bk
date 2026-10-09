@@ -1,7 +1,7 @@
 info:
   name: Borrar cuenta ya borrada
   type: http
-  seq: 47
+  seq: 62
 
 http:
   method: DELETE
