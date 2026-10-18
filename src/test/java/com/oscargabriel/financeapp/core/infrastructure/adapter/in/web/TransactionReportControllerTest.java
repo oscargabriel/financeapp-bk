@@ -13,6 +13,7 @@ import static com.oscargabriel.financeapp.core.support.ReportMother.cuota;
 import static com.oscargabriel.financeapp.core.support.ReportMother.deLaSerie;
 import static com.oscargabriel.financeapp.core.support.ReportMother.sinFiltros;
 import static com.oscargabriel.financeapp.core.support.ReportMother.unGasto;
+import static com.oscargabriel.financeapp.core.support.ReportMother.unGastoConvertido;
 import static com.oscargabriel.financeapp.core.support.ReportMother.unaTransferenciaEnDolares;
 import static com.oscargabriel.financeapp.core.support.AccountMother.efectivo;
 import static com.oscargabriel.financeapp.core.support.AccountMother.visa;
@@ -177,12 +178,20 @@ class TransactionReportControllerTest {
                 .jsonPath("$.transactions[0].currencyCode").isEqualTo("USD")
                 .jsonPath("$.transactions[0].amountBase").isEqualTo(410000.0)
                 .jsonPath("$.transactions[0].destinationAmount").isEqualTo(410000.0)
+                .jsonPath("$.transactions[0].originalAmount").hasJsonPath()
+                .jsonPath("$.transactions[0].originalAmount").isEqualTo(null)
+                .jsonPath("$.transactions[0].originalCurrencyCode").hasJsonPath()
+                .jsonPath("$.transactions[0].originalCurrencyCode").isEqualTo(null)
                 .jsonPath("$.transactions[0].occurredAt").isEqualTo("2026-09-10T20:00:00Z")
                 .jsonPath("$.transactions[1].categoryId").isEqualTo(MERCADO_ID.toString())
                 .jsonPath("$.transactions[1].categoryName").isEqualTo("Mercado")
                 .jsonPath("$.transactions[1].destinationAccountId").isEqualTo(null)
                 .jsonPath("$.transactions[1].destinationAmount").hasJsonPath()
                 .jsonPath("$.transactions[1].destinationAmount").isEqualTo(null)
+                .jsonPath("$.transactions[1].originalAmount").hasJsonPath()
+                .jsonPath("$.transactions[1].originalAmount").isEqualTo(null)
+                .jsonPath("$.transactions[1].originalCurrencyCode").hasJsonPath()
+                .jsonPath("$.transactions[1].originalCurrencyCode").isEqualTo(null)
                 .jsonPath("$.totalsByType[0].type").isEqualTo("EXPENSE")
                 .jsonPath("$.totalsByType[0].total").isEqualTo(85000.0)
                 .jsonPath("$.totalsByType[0].count").isEqualTo(1)
@@ -191,6 +200,22 @@ class TransactionReportControllerTest {
                 .jsonPath("$.totalsByCategory[0].categoryName").isEqualTo("Mercado")
                 .jsonPath("$.net").isEqualTo(-85000.0)
                 .jsonPath("$.userId").doesNotExist();
+    }
+
+    @Test
+    void devuelveLoRecibidoDeUnGastoConvertido() {
+        TransactionReport reporte = TransactionReport.of("COP", sinFiltros(), List.of(
+                unGastoConvertido("2026-09-10T20:00:00Z")), AHORA);
+        when(reportes.transactions(eq(USER_ID), any(), any(), any(), any(), any())).thenReturn(Mono.just(reporte));
+
+        webTestClient.mutateWith(tokenDelUsuario()).get().uri(RANGO)
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.transactions[0].amount").isEqualTo(10.0)
+                .jsonPath("$.transactions[0].currencyCode").isEqualTo("USD")
+                .jsonPath("$.transactions[0].originalAmount").isEqualTo(41000.0)
+                .jsonPath("$.transactions[0].originalCurrencyCode").isEqualTo("COP");
     }
 
     @Test

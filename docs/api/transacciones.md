@@ -132,7 +132,7 @@ modificación, pendientes y aprobación. Lo pone el servidor: si el cuerpo trae 
 `destinationAmount`, `originalAmount` y `originalCurrencyCode` van en toda respuesta de un movimiento,
 en `null` cuando no aplican: el primero solo en una transferencia entre monedas distintas, y los otros
 dos solo si el movimiento se convirtió. El [reporte de movimientos](reportes.md#get-apireportstransactions) tiene
-su propia forma: trae `destinationAmount`, pero no `originalAmount` ni `originalCurrencyCode`.
+su propia forma, pero también trae los tres campos.
 
 `origin` dice por dónde entró el movimiento, y no cambia después. No decide si entra pendiente:
 

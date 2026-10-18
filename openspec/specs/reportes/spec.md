@@ -40,11 +40,14 @@ UTC.
 ### Requirement: Cada movimiento del reporte
 Cada elemento de `transactions` SHALL traer `id`, `type`, `accountId`, `destinationAccountId`,
 `categoryId`, `categoryName`, `amount`, `currencyCode`, `amountBase`, `destinationAmount`,
-`description`, `notes`, `occurredAt` en UTC, `scheduled`, `recurrenceId`, `installment`, `sharedBy`,
-`sharedFrom` y `shares`. `categoryId` y
+`originalAmount`, `originalCurrencyCode`, `description`, `notes`, `occurredAt` en UTC, `scheduled`,
+`recurrenceId`, `installment`, `sharedBy`, `sharedFrom` y `shares`. `categoryId` y
 `categoryName` SHALL ir en null en las transferencias, y `destinationAccountId` en null en gastos e
 ingresos. `destinationAmount` SHALL ser lo que entró a la cuenta destino, en la moneda de esa cuenta, en
-una `TRANSFER` entre cuentas de monedas distintas, y null en todo otro movimiento. `scheduled` SHALL
+una `TRANSFER` entre cuentas de monedas distintas, y null en todo otro movimiento. `originalAmount` y
+`originalCurrencyCode` SHALL ser el monto y la moneda en que llegó un movimiento que se registró en otra
+moneda que la de su cuenta y se convirtió, tal como llegaron aunque `amount` se haya ajustado antes de
+aprobarlo, y null los dos en todo otro movimiento. `scheduled` SHALL
 ser `true` si `occurredAt` es posterior al momento en que se atiende la petición. `recurrenceId` SHALL
 ser el id de la serie de la que el movimiento es ocurrencia, o null si no pertenece a ninguna.
 `installment` SHALL ser `{purchaseId, number, count}` si el movimiento es una cuota de una compra en
@@ -66,6 +69,14 @@ tienen en la respuesta de un movimiento (ver `compartidos`).
 #### Scenario: Gastos e ingresos sin monto de destino
 - **WHEN** el reporte incluye gastos e ingresos
 - **THEN** todos traen `destinationAmount` null
+
+#### Scenario: Un gasto convertido y aprobado
+- **WHEN** el usuario registró un gasto de 41000 COP sobre su cuenta en USD, que se convirtió a 10 USD, lo aprobó, y pide un reporte que lo incluye
+- **THEN** ese gasto trae `amount` 10, `currencyCode` USD, `originalAmount` 41000 y `originalCurrencyCode` COP
+
+#### Scenario: Movimientos sin convertir
+- **WHEN** el reporte incluye un gasto registrado en la moneda de su cuenta, un ingreso y una transferencia entre monedas distintas
+- **THEN** los tres traen `originalAmount` y `originalCurrencyCode` null
 
 #### Scenario: Un movimiento programado en la lista
 - **WHEN** el rango incluye un gasto con fecha posterior al momento actual
@@ -92,7 +103,8 @@ tienen en la respuesta de un movimiento (ver `compartidos`).
 orden `EXPENSE`, `INCOME`, `TRANSFER`—, con `total` (suma de `amountBase`) y `count`, en cero si no
 hubo movimientos. `totalsByCategory` SHALL traer una entrada por categoría con movimientos, con
 `categoryId`, `categoryName`, `total` y `count`, ordenada por `total` descendente. Los dos SHALL
-contar solo los movimientos de la lista con `scheduled` en `false`.
+contar solo los movimientos de la lista con `scheduled` en `false`. `destinationAmount`,
+`originalAmount` y `originalCurrencyCode` SHALL NOT entrar en ningún total.
 
 #### Scenario: Totales del mes
 - **WHEN** el reporte del mes trae gastos, ingresos y transferencias
@@ -113,6 +125,10 @@ contar solo los movimientos de la lista con `scheduled` en `false`.
 #### Scenario: Rango con solo programados
 - **WHEN** el usuario pide un rango futuro en el que solo tiene un gasto programado
 - **THEN** `transactions` trae ese gasto, `totalsByType` trae los tres tipos en cero y `totalsByCategory` va vacía
+
+#### Scenario: Lo recibido de un gasto convertido no suma
+- **WHEN** el reporte incluye un gasto convertido de 10 USD que llegó como 41000 COP, en un usuario con moneda base COP y la tasa USD→COP en 4100
+- **THEN** el total de `EXPENSE` y el de la categoría del gasto son la suma de `amountBase` de sus gastos en la lista, y el `originalAmount` del gasto convertido no se suma aparte
 
 ### Requirement: Filtro opcional por categorías
 El parámetro `categoryId` SHALL aceptar uno o varios ids, repitiendo el parámetro o separados por
