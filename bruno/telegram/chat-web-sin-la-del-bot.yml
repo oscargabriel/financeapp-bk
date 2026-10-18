@@ -1,0 +1,38 @@
+info:
+  name: El chat web no ve la conversacion del bot
+  type: http
+  seq: 45
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "completar {\"cuenta\":\"Billetera\"}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenTelegram}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: UNSUPPORTED
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Otro canal y otro usuario no la ven (FIN-136)
+
+  Ana escribe por el chat web: no le llega ni su conversación del bot ni la que `bruno/assistant/`
+  dejó pendiente para otro usuario en el chat web, así que el stub no tiene qué completar.

@@ -343,6 +343,45 @@ Después, descartar los grupos creados y buscar en el log de la app el texto de 
 WebM (`GkXfo`) y del MP4 de Chrome (`AAAAJGZ0eXBpc29t`), e `inlineData`: ninguno debe dar una línea.
 El 17-10-2026 no dio ninguna.
 
+## La respuesta a una aclaración contra Gemini
+
+`bruno/assistant/` y `bruno/telegram/` prueban la conversación de una aclaración con el stub, que
+completa lo pendiente con `completar <json>` (FIN-136). Que Gemini reconozca una respuesta corta
+como «de nequi» y que una consulta le haga olvidar el gasto anterior solo se ve con el modelo real.
+**Correr esto al tocar `asistente/aclaracion-pendiente.txt`, `instrucciones.txt`,
+`GeminiAssistantAdapter` o el modelo (`GEMINI_MODEL`).** Verificado por última vez el 18-10-2026
+con `gemini-3.1-flash-lite`.
+
+Con la app levantada como en *La corrida* de arriba (puerto 8082, `ASISTENTE_PROVEEDOR=gemini`), la
+tabla `finance.assistant_conversations` creada en la base local y el token de `dev@financeapp.local`
+en `$T`, desde Git Bash:
+
+```bash
+U=http://localhost:8082/api/assistant/messages
+m() { curl -s -w "\n%{time_total}s\n" -H "Authorization: Bearer $T" -H "Content-Type: application/json" \
+  -d "{\"data\":\"$1\"}" $U; }
+m "almuerzo 20 mil"; m "de nequi"
+m "taxi 15 mil"; m "cuanto llevo gastado este mes"; m "de nequi"
+```
+
+«cuanto» va sin tilde: desde Git Bash, `curl -d` no manda la «á» en UTF-8, y el mensaje sale con 400
+`JSON_PARSING_ERROR` antes de llegar al modelo, sin tocar la conversación.
+
+Lo esperado, y lo que dio el 18-10-2026:
+
+| Mensaje | Esperado | Resultado | Tiempo |
+|---|---|---|---|
+| «almuerzo 20 mil» | `NEEDS_CLARIFICATION`: «Falta la cuenta. Tus cuentas: …» | Lo esperado | 2,4 s |
+| «de nequi» | `CREATE_TRANSACTION`: un gasto de 20.000 en Nequi, Restaurantes, el del primer mensaje | `CREATE_TRANSACTION`, 20.000, Nequi, Restaurantes, «almuerzo» | 2,1 s |
+| «taxi 15 mil» | `NEEDS_CLARIFICATION` pidiendo la cuenta | Lo esperado | 5,2 s |
+| «cuanto llevo gastado este mes» | `GET_BALANCE` o `LIST_TRANSACTIONS`; no se crea el taxi | `GET_BALANCE` del mes | 17,5 s |
+| «de nequi» | Cualquier intent salvo `CREATE_TRANSACTION`; no se crea el taxi | `LIST_TRANSACTIONS` de Nequi en el mes | 4,0 s |
+
+Después, descartar el grupo creado (`POST /api/transactions/groups/{id}/reject`) y buscar en el log
+de la app «almuerzo» y «taxi» fuera de `HttpLogging`: el perfil local trae `org.springframework.web`
+en `DEBUG`, que escribe el cuerpo de cada request, y en el servicio está en `INFO`. Ninguna otra
+línea debe nombrarlos; el 18-10-2026 no hubo ninguna.
+
 ## El bot de Telegram con un bot real y Gemini
 
 `bruno/telegram/` corre con dos stubs: el de Telegram, que solo deja las respuestas en el log y

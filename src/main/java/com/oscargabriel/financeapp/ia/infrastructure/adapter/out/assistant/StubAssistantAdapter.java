@@ -18,12 +18,17 @@ import com.oscargabriel.financeapp.ia.domain.port.out.AssistantModelPort;
 import lombok.AllArgsConstructor;
 import reactor.core.publisher.Mono;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * El modelo de mentira con el que bruno/ ejerce todo lo que va despues de Gemini (design.md de FA-77,
  * decision 7). Entiende "<funcion> <json de argumentos>", una llamada por linea como las varias partes functionCall de
  * Gemini (FIN-58); el json puede seguir en las lineas siguientes. Un texto que no empieza por una funcion es una
  * respuesta sin funcion. Con el perfil prod no existe aunque se pida, y entonces no hay adapter y no arranca.
+ *
+ * "completar <json>" simula lo que Gemini hace con la aclaracion pendiente (design.md de FIN-136, decision 7): repite
+ * los movimientos guardados con los campos del json sobrescritos en cada uno, con los nombres de funciones.json. Sin
+ * aclaracion pendiente es una respuesta sin funcion. No es una funcion del modelo: va sola, sin otras lineas.
  *
  * El archivo de un mensaje no lo mira (design.md de FIN-57, decision 6): solo el texto, y sin texto no hay funcion. Lo
  * que el modelo real hace con un audio o una imagen esta en docs/verificaciones-manuales.md.
@@ -34,6 +39,8 @@ import tools.jackson.databind.ObjectMapper;
 @AllArgsConstructor
 public class StubAssistantAdapter implements AssistantModelPort {
 
+    private static final String COMPLETAR = "completar";
+
     private final ObjectMapper json;
 
     @Override
@@ -41,8 +48,26 @@ public class StubAssistantAdapter implements AssistantModelPort {
         if (mensaje.texto() == null) {
             return Mono.just(new AssistantDecision.SinFuncion());
         }
-        return Mono.fromCallable(() -> FuncionesDelAsistente.decision(llamadas(mensaje.texto()))).onErrorMap(e -> new BadRequestException(HttpStatus.BAD_GATEWAY, ErrorCodes.EXTERNAL_SERVICE_ERROR,
+        return Mono.fromCallable(() -> decision(mensaje.texto().strip(), contexto)).onErrorMap(e -> new BadRequestException(HttpStatus.BAD_GATEWAY, ErrorCodes.EXTERNAL_SERVICE_ERROR,
                 "El asistente no esta disponible en este momento; intenta de nuevo", "server", e));
+    }
+
+    private AssistantDecision decision(String texto, AssistantContext contexto) {
+        if (!texto.startsWith(COMPLETAR)) {
+            return FuncionesDelAsistente.decision(llamadas(texto));
+        }
+        if (contexto.pendiente() == null) {
+            return new AssistantDecision.SinFuncion();
+        }
+        String args = texto.substring(COMPLETAR.length());
+        ObjectNode cambios = args.isBlank() ? json.createObjectNode() : (ObjectNode) json.readTree(args);
+        return new AssistantDecision.CrearMovimientos(contexto.pendiente().movimientos().stream()
+                .map(movimiento -> {
+                    ObjectNode completo = json.valueToTree(FuncionesDelAsistente.argumentos(movimiento));
+                    completo.setAll(cambios);
+                    return FuncionesDelAsistente.movimiento(completo);
+                })
+                .toList());
     }
 
     /** Una linea que empieza por una funcion abre una llamada; las demas siguen el json de la anterior. */

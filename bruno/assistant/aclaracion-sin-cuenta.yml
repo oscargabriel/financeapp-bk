@@ -1,0 +1,45 @@
+info:
+  name: Aclaracion de un gasto sin cuenta
+  type: http
+  seq: 88
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "crear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":20000,\"categoria\":\"Mercado\",\"descripcion\":\"Almuerzo recordado\"}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: NEEDS_CLARIFICATION
+  scripts:
+    - type: tests
+      code: |-
+        test("pide la cuenta y no crea nada", function() {
+          expect(res.getBody().message).to.contain("Falta la cuenta");
+          expect(res.getBody().group).to.equal(null);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # La aclaración de un alta queda guardada (FIN-136)
+
+  Abre la conversación del chat web de este usuario. Los requests siguientes la responden con
+  `completar <json>`, que el stub entiende solo si hay una conversación guardada.

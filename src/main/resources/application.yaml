@@ -94,6 +94,9 @@ asistente:
   proveedor: ${ASISTENTE_PROVEEDOR:gemini}
   # Imagenes por mensaje del chat web (FIN-113), ademas de un audio. Se ajusta en el servicio tras probar.
   max-imagenes: ${ASISTENTE_MAX_IMAGENES:3}
+  # Cuanto se recuerda la aclaracion de un alta sin respuesta, por usuario y canal (FIN-136). Mayor que cero.
+  conversacion:
+    vence: ${ASISTENTE_CONVERSACION_VENCE:10m}
   gemini:
     api-key: ${GEMINI_API_KEY}
     model: ${GEMINI_MODEL}

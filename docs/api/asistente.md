@@ -156,7 +156,15 @@ no se compara: para decidir se usa `intent`.
   fechas es `NEEDS_CLARIFICATION`.
 - Lo que el alta o los reportes rechazarían (una cuenta en otra moneda, una categoría que no aplica
   al tipo, un monto inválido) no es un 400: es `NEEDS_CLARIFICATION`, con los motivos en `message`.
-- Cada mensaje es independiente: el asistente no recuerda los anteriores.
+- **La aclaración de un alta se recuerda** (FIN-136). Cuando un alta termina en
+  `NEEDS_CLARIFICATION`, el asistente guarda, por usuario y canal (chat web o bot), los movimientos
+  que entendió el modelo y el `message` de la aclaración, y el mensaje siguiente por ese canal llega
+  al modelo con ellos: «de Nequi» tras «Falta la cuenta» registra el gasto del mensaje anterior. Se
+  olvida al registrar, al responder una consulta, con un mensaje que no la responde (`UNSUPPORTED`,
+  otro gasto completo, la aclaración de una consulta) y a los 10 minutos. Un 502 del modelo la deja
+  como estaba. Nunca se guarda el texto, la foto ni el audio del usuario, y la aclaración de una
+  consulta no se recuerda. El hilo del chat web sigue sin guardarse: fuera de una aclaración de alta
+  pendiente, cada mensaje es independiente.
 
 **Errores**
 

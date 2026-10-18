@@ -1,0 +1,42 @@
+info:
+  name: Webhook con un gasto sin cuenta
+  type: http
+  seq: 44
+
+http:
+  method: POST
+  url: "{{baseUrl}}/telegram/webhook"
+  headers:
+    - name: X-Telegram-Bot-Api-Secret-Token
+      value: "{{telegramSecret}}"
+  body:
+    type: json
+    data: |-
+      {
+        "update_id": 10211,
+        "message": {
+          "message_id": 211,
+          "date": 1791590401,
+          "from": {"id": 777001, "is_bot": false, "first_name": "Ana"},
+          "chat": {"id": 777001, "type": "private", "first_name": "Ana"},
+          "text": "crear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":32000,\"categoria\":\"Mercado\",\"descripcion\":\"Recordado por el bot\"}"
+        }
+      }
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # El bot guarda la aclaración del chat vinculado (FIN-136)
+
+  Sin cuenta, el asistente pide la aclaración y guarda la conversación de Ana en el canal
+  `TELEGRAM`. La responden los requests 45 (por el chat web, que no la ve) y 46 (por el bot).

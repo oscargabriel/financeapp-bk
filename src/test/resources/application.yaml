@@ -52,6 +52,8 @@ registro:
 asistente:
   proveedor: gemini
   max-imagenes: 3
+  conversacion:
+    vence: 10m
   gemini:
     api-key: clave-de-gemini-de-pruebas
     model: modelo-de-pruebas

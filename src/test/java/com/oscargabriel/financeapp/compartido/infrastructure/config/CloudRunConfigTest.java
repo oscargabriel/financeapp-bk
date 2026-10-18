@@ -117,6 +117,17 @@ class CloudRunConfigTest {
         assertThat(configuracion(variables).getRequiredProperty("asistente.max-imagenes", Integer.class)).isEqualTo(5);
     }
 
+    /** La aclaracion se recuerda 10 minutos salvo que el servicio diga otra cosa (FIN-136). */
+    @Test
+    void laConversacionVenceA10MinutosYLoCambiaLaVariable() throws IOException {
+        Map<String, Object> variables = variablesDelServicio();
+        assertThat(configuracion(variables).getRequiredProperty("asistente.conversacion.vence")).isEqualTo("10m");
+
+        variables.put("ASISTENTE_CONVERSACION_VENCE", "30m");
+
+        assertThat(configuracion(variables).getRequiredProperty("asistente.conversacion.vence")).isEqualTo("30m");
+    }
+
     /** El stub solo existe fuera de prod; el servicio verifica contra las llaves de Google (FIN-52). */
     @Test
     void elLoginConGoogleVerificaContraLasLlavesDeGoogle() throws IOException {
