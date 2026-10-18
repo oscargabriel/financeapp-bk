@@ -13,6 +13,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.assertj.core.groups.Tuple;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 
@@ -131,6 +132,97 @@ class AprobacionDePendientesTest {
         List<Transaction> grupo = List.of(gasto(TransactionMother.ORIGEN_ID, "1500000"), ingreso);
 
         assertThatCode(() -> aprobacion.exigirGrupo(grupo)).doesNotThrowAnyException();
+    }
+
+    /** Ahorros tiene 100000. El saldo se acumula en el orden de la peticion (FIN-139). */
+    @Nested
+    class EnOrden {
+
+        private final Transaction primero = TransactionMother.conId(
+                gasto(TransactionMother.DESTINO_ID, "70000"), UUID.randomUUID());
+
+        @Test
+        void elSegundoGastoYaNoCabe() {
+            Transaction segundo = TransactionMother.conId(gasto(TransactionMother.DESTINO_ID, "70000"), UUID.randomUUID());
+
+            Map<UUID, List<ErrorDetail>> fallidos = aprobacion.enOrden(List.of(primero, segundo));
+
+            assertThat(fallidos).containsOnlyKeys(segundo.id());
+            assertThat(fallidos.get(segundo.id()))
+                    .extracting(ErrorDetail::getField, ErrorDetail::getCode, ErrorDetail::getDescription)
+                    .containsExactly(tuple("amount", ErrorCodes.INSUFFICIENT_FUNDS.getCode(),
+                            "Saldo insuficiente en Ahorros: quedaría en -40000 COP"));
+        }
+
+        @Test
+        void unIngresoPosteriorNoRescataUnGastoAnterior() {
+            Transaction gasto = TransactionMother.conId(gasto(TransactionMother.DESTINO_ID, "150000"), UUID.randomUUID());
+
+            Map<UUID, List<ErrorDetail>> fallidos = aprobacion.enOrden(List.of(gasto, ingreso("100000")));
+
+            assertThat(fallidos).containsOnlyKeys(gasto.id());
+            assertThat(fallidos.get(gasto.id())).extracting(ErrorDetail::getField, ErrorDetail::getCode)
+                    .containsExactly(tuple("amount", ErrorCodes.INSUFFICIENT_FUNDS.getCode()));
+        }
+
+        @Test
+        void unIngresoAnteriorCubreUnGastoPosterior() {
+            Transaction gasto = TransactionMother.conId(gasto(TransactionMother.DESTINO_ID, "150000"), UUID.randomUUID());
+
+            assertThat(aprobacion.enOrden(List.of(ingreso("100000"), gasto))).isEmpty();
+        }
+
+        @Test
+        void loQueFallaPorEstadoNoConsumeSaldo() {
+            Transaction borrada = TransactionMother.conId(conCategoria(primero, UUID.randomUUID()), UUID.randomUUID());
+            Transaction segundo = TransactionMother.conId(gasto(TransactionMother.DESTINO_ID, "70000"), UUID.randomUUID());
+
+            Map<UUID, List<ErrorDetail>> fallidos = aprobacion.enOrden(List.of(borrada, segundo));
+
+            assertThat(fallidos).containsOnlyKeys(borrada.id());
+            assertThat(fallidos.get(borrada.id())).extracting(ErrorDetail::getField, ErrorDetail::getCode)
+                    .containsExactly(tuple("categoryId", ErrorCodes.INVALID_STATE.getCode()));
+        }
+
+        @Test
+        void unaCuentaDesactivadaFallaSobreLaCuentaYLosDemasPasan() {
+            Transaction inactiva = TransactionMother.conId(gasto(TransactionMother.INACTIVA_ID, "1000"), UUID.randomUUID());
+
+            Map<UUID, List<ErrorDetail>> fallidos = aprobacion.enOrden(List.of(inactiva, primero));
+
+            assertThat(fallidos).containsOnlyKeys(inactiva.id());
+            assertThat(fallidos.get(inactiva.id())).extracting(ErrorDetail::getField, ErrorDetail::getCode)
+                    .containsExactly(tuple("accountId", ErrorCodes.INVALID_STATE.getCode()));
+        }
+
+        @Test
+        void unCompartidoFallaSobreLaCuentaSinPrefijo() {
+            Transaction sinCuenta = new Transaction(UUID.randomUUID(), TransactionMother.USER_ID,
+                    TransactionType.EXPENSE, null, null, null, new BigDecimal("30000"), "COP", "Cena", null,
+                    TransactionMother.INSTANTE, TransactionStatus.PENDING, TransactionOrigin.WEB, null, null, null,
+                    null, UUID.randomUUID(), TransactionMother.USUARIO_B, UUID.randomUUID());
+
+            Map<UUID, List<ErrorDetail>> fallidos = aprobacion.enOrden(List.of(primero, sinCuenta));
+
+            assertThat(fallidos).containsOnlyKeys(sinCuenta.id());
+            assertThat(fallidos.get(sinCuenta.id())).extracting(ErrorDetail::getField, ErrorDetail::getCode)
+                    .containsExactly(tuple("accountId", ErrorCodes.INVALID_STATE.getCode()));
+        }
+
+        @Test
+        void losFallidosSalenEnElOrdenDeLaPeticion() {
+            Transaction inactiva = TransactionMother.conId(gasto(TransactionMother.INACTIVA_ID, "1000"), UUID.randomUUID());
+            Transaction sinSaldo = TransactionMother.conId(gasto(TransactionMother.DESTINO_ID, "900000"), UUID.randomUUID());
+
+            assertThat(aprobacion.enOrden(List.of(sinSaldo, primero, inactiva)).keySet())
+                    .containsExactly(sinSaldo.id(), inactiva.id());
+        }
+
+        private static Transaction ingreso(String monto) {
+            return TransactionMother.conId(TransactionMother.conEstado(TransactionMother.en(
+                    TransactionMother.unIngresoGuardado(), TransactionMother.DESTINO_ID, null, monto),
+                    TransactionStatus.PENDING), UUID.randomUUID());
+        }
     }
 
     private static Transaction gasto(UUID cuenta, String monto) {

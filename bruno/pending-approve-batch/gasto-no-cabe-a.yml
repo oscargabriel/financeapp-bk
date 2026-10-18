@@ -1,0 +1,46 @@
+info:
+  name: A deja pendiente un gasto de 10 USD que ya no cabe
+  type: http
+  seq: 16
+
+http:
+  method: POST
+  url: "{{baseUrl}}/transactions"
+  body:
+    type: json
+    data: |-
+      [
+        {
+          "type": "EXPENSE",
+          "accountId": "{{idAhorrosAprobarA}}",
+          "categoryId": "{{idMercadoAprobarA}}",
+          "amount": 10,
+          "currencyCode": "USD",
+          "description": "Gasto que no cabe"
+        }
+      ]
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+    - expression: res.body[0].status
+      operator: eq
+      value: PENDING
+  scripts:
+    - type: tests
+      code: |-
+        bru.setVar("idGastoNoCabeAprobar", res.getBody()[0].id);
+
+        test("no cabe en lo que dejan el ingreso y el gasto anterior", function() {
+          const queda = 50000 + Number(bru.getVar("montoIngresoAprobar")) - Number(bru.getVar("montoGastoCabeAprobar"));
+          expect(res.getBody()[0].amount).to.be.above(queda);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

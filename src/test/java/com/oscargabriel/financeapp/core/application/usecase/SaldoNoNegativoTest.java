@@ -159,6 +159,50 @@ class SaldoNoNegativoTest {
     }
 
     @Nested
+    class Faltantes {
+
+        @Test
+        void loAcumuladoPorLosAnterioresLaHaceCaer() {
+            assertThat(con(AccountMother.nomina("100000"))
+                    .faltantes(cambio(NOMINA_ID, "-60000"), cambio(NOMINA_ID, "-50000"), "amount"))
+                    .extracting(ErrorDetail::getCode, ErrorDetail::getDescription, ErrorDetail::getField)
+                    .containsExactly(tuple(ErrorCodes.INSUFFICIENT_FUNDS.getCode(),
+                            "Saldo insuficiente en Nómina: quedaría en -10000 COP", "amount"));
+        }
+
+        @Test
+        void loAcumuladoPorLosAnterioresLaSalva() {
+            assertThat(con(AccountMother.nomina("100000"))
+                    .faltantes(cambio(NOMINA_ID, "80000"), cambio(NOMINA_ID, "-150000"), "amount"))
+                    .isEmpty();
+        }
+
+        @Test
+        void unaTarjetaDeCreditoNoTieneTope() {
+            assertThat(con(AccountMother.visa()).faltantes(Map.of(), cambio(VISA_ID, "-9000000"), "amount")).isEmpty();
+        }
+
+        @Test
+        void unaCuentaYaNegativaRecibeDinero() {
+            assertThat(con(AccountMother.bolsillo("-30000")).faltantes(Map.of(), cambio(BOLSILLO_ID, "10000"), "amount"))
+                    .isEmpty();
+        }
+
+        @Test
+        void unaCuentaQueSigueEnNegativoConLoAcumuladoNoAceptaSalidas() {
+            assertThat(con(AccountMother.bolsillo("-30000"))
+                    .faltantes(cambio(BOLSILLO_ID, "20000"), cambio(BOLSILLO_ID, "-5000"), "amount"))
+                    .extracting(ErrorDetail::getDescription)
+                    .containsExactly("Saldo insuficiente en Bolsillo: quedaría en -15000 COP");
+        }
+
+        @Test
+        void ignoraLasCuentasQueNoConoce() {
+            assertThat(con().faltantes(Map.of(), cambio(NOMINA_ID, "-1"), "amount")).isEmpty();
+        }
+    }
+
+    @Nested
     class Lote {
 
         private static List<ErrorDetail> errores(SaldoNoNegativo regla, List<Transaction> lote) {

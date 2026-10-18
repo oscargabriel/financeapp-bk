@@ -43,6 +43,7 @@ de su recurso en el mismo PR; aquí, solo su fila de la tabla.
 | `POST` | `/api/transactions/{id}/approve` | Bearer | Aprobar un pendiente; con cuenta y categoría si llegó compartido | [transacciones.md](transacciones.md) |
 | `POST` | `/api/transactions/{id}/reject` | Bearer | Rechazar un pendiente | [transacciones.md](transacciones.md) |
 | `POST` | `/api/transactions/pending/reject` | Bearer | Rechazar varios pendientes, de cualquier grupo, en una petición | [transacciones.md](transacciones.md) |
+| `POST` | `/api/transactions/pending/approve` | Bearer | Aprobar varios pendientes, de cualquier grupo, en una petición; los que no se pueden siguen pendientes con su error | [transacciones.md](transacciones.md) |
 | `POST` | `/api/transactions/groups/{groupId}/approve` | Bearer | Confirmar juntos los pendientes de un grupo | [transacciones.md](transacciones.md) |
 | `POST` | `/api/transactions/groups/{groupId}/reject` | Bearer | Descartar juntos los pendientes de un grupo | [transacciones.md](transacciones.md) |
 | `POST` | `/api/recurrences` | Bearer | Crear una serie de gastos o ingresos que se repiten | [recurrentes.md](recurrentes.md) |

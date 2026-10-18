@@ -74,6 +74,12 @@ public interface TransactionRepositoryPort {
      */
     Mono<Boolean> confirmAll(List<UUID> ids, UUID userId);
 
+    /**
+     * Pasa a CONFIRMED los que sigan pendientes de esos, en una sola sentencia (FIN-139), y devuelve sus ids. Los que no
+     * vuelven ya no eran pendientes: otro request los aprobo o los rechazo en medio.
+     */
+    Flux<UUID> confirmPendingIn(List<UUID> ids, UUID userId);
+
     /** Borra los que sigan pendientes de esos; cuantos borro. */
     Mono<Long> deletePendingIn(List<UUID> ids, UUID userId);
 

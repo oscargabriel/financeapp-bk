@@ -34,9 +34,11 @@ import com.oscargabriel.financeapp.core.domain.model.TransactionOrigin;
 import com.oscargabriel.financeapp.core.domain.model.TransactionStatus;
 import com.oscargabriel.financeapp.core.domain.port.in.DescribeSharingPort;
 import com.oscargabriel.financeapp.core.domain.port.in.TransactionPort;
+import com.oscargabriel.financeapp.core.infrastructure.adapter.in.web.dto.ApprovePendingBatchResponse;
 import com.oscargabriel.financeapp.core.infrastructure.adapter.in.web.dto.ApprovePendingRequest;
 import com.oscargabriel.financeapp.core.infrastructure.adapter.in.web.dto.CreateTransactionRequest;
-import com.oscargabriel.financeapp.core.infrastructure.adapter.in.web.dto.RejectPendingBatchRequest;
+import com.oscargabriel.financeapp.core.infrastructure.adapter.in.web.dto.FailedApprovalResponse;
+import com.oscargabriel.financeapp.core.infrastructure.adapter.in.web.dto.PendingBatchRequest;
 import com.oscargabriel.financeapp.core.infrastructure.adapter.in.web.dto.TransactionResponse;
 import com.oscargabriel.financeapp.core.infrastructure.adapter.in.web.dto.UpdateTransactionRequest;
 import com.oscargabriel.financeapp.core.infrastructure.adapter.in.web.dto.validation.Formatos;
@@ -123,12 +125,25 @@ public class TransactionController {
     }
 
     /**
+     * Varios pendientes, de cualquier grupo (FIN-139). No es todo o nada: 200 aunque no se apruebe ninguno, con los
+     * errores de cada id dentro del cuerpo. No choca con /{id}/approve: Spring prefiere el segmento literal.
+     */
+    @PostMapping("/pending/approve")
+    public Mono<ApprovePendingBatchResponse> approveBatch(@AuthenticationPrincipal Jwt jwt,
+            @Valid @RequestBody PendingBatchRequest lote) {
+        return Mono.defer(() -> movimientos.approveBatch(UsuarioDelToken.de(jwt), lote.toIds()))
+                .flatMap(resultado -> responder(jwt, Flux.fromIterable(resultado.approved()))
+                        .map(aprobados -> new ApprovePendingBatchResponse(aprobados,
+                                resultado.failed().stream().map(FailedApprovalResponse::from).toList())));
+    }
+
+    /**
      * Varios pendientes, de cualquier grupo, todos o ninguno (FIN-68). No choca con /{id}/reject: Spring prefiere el
      * segmento literal.
      */
     @PostMapping("/pending/reject")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public Mono<Void> rejectBatch(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody RejectPendingBatchRequest lote) {
+    public Mono<Void> rejectBatch(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody PendingBatchRequest lote) {
         return Mono.defer(() -> movimientos.rejectBatch(UsuarioDelToken.de(jwt), lote.toIds()));
     }
 

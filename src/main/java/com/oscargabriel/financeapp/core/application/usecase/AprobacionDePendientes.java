@@ -1,7 +1,10 @@
 package com.oscargabriel.financeapp.core.application.usecase;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -74,6 +77,32 @@ final class AprobacionDePendientes {
                 .toList());
         new SaldoNoNegativo(cuentas).exigirLote(pendientes.stream().map(AprobacionDePendientes::confirmado).toList(),
                 ahora);
+    }
+
+    /**
+     * La aprobacion en lote (FIN-139): cada pendiente con sus errores, sin lanzar, en el orden de la peticion. El saldo
+     * se acumula en ese orden: cada uno se valida sumado a los que pasaron antes que el, y lo que falla no cuenta para
+     * los que siguen. Un ingreso posterior no rescata un gasto anterior. Solo salen los que fallan.
+     */
+    Map<UUID, List<ErrorDetail>> enOrden(List<Transaction> pendientes) {
+        SaldoNoNegativo saldo = new SaldoNoNegativo(cuentas);
+        Map<UUID, BigDecimal> acumulado = new HashMap<>();
+        Map<UUID, List<ErrorDetail>> fallidos = new LinkedHashMap<>();
+        for (Transaction pendiente : pendientes) {
+            List<ErrorDetail> errores = deEstado(pendiente, "");
+            if (!errores.isEmpty()) {
+                fallidos.put(pendiente.id(), errores);
+                continue;
+            }
+            Map<UUID, BigDecimal> efecto = SaldoNoNegativo.efecto(confirmado(pendiente), ahora);
+            errores = saldo.faltantes(acumulado, efecto, "amount");
+            if (errores.isEmpty()) {
+                efecto.forEach((cuenta, monto) -> acumulado.merge(cuenta, monto, BigDecimal::add));
+            } else {
+                fallidos.put(pendiente.id(), errores);
+            }
+        }
+        return fallidos;
     }
 
     static Transaction confirmado(Transaction t) {

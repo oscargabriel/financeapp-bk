@@ -1,0 +1,46 @@
+info:
+  name: Repetir el lote no aprueba nada
+  type: http
+  seq: 35
+
+http:
+  method: POST
+  url: "{{baseUrl}}/transactions/pending/approve"
+  body:
+    type: json
+    data: |-
+      { "ids": {{loteAprobar}} }
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.approved
+      operator: length
+      value: "0"
+    - expression: res.body.failed
+      operator: length
+      value: "9"
+  scripts:
+    - type: tests
+      code: |-
+        const failed = res.getBody().failed;
+
+        test("los ya aprobados salen como confirmados", function() {
+          expect([failed[0].id, failed[0].errors[0].code, failed[0].errors[0].field])
+            .to.eql([bru.getVar("idIngresoAprobar"), "INVALID_STATE", "status"]);
+          expect([failed[2].id, failed[2].errors[0].code, failed[2].errors[0].field])
+            .to.eql([bru.getVar("idGastoCabeAprobar"), "INVALID_STATE", "status"]);
+        });
+
+        test("el que no cabia sigue sin caber", function() {
+          expect([failed[3].id, failed[3].errors[0].code]).to.eql([bru.getVar("idGastoNoCabeAprobar"), "INSUFFICIENT_FUNDS"]);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

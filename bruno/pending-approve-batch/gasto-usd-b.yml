@@ -1,0 +1,43 @@
+info:
+  name: B deja pendiente un gasto propio en dolares
+  type: http
+  seq: 20
+
+http:
+  method: POST
+  url: "{{baseUrl}}/transactions"
+  body:
+    type: json
+    data: |-
+      [
+        {
+          "type": "EXPENSE",
+          "accountId": "{{idCuentaAprobarB}}",
+          "categoryId": "{{idMercadoAprobarB}}",
+          "amount": 1,
+          "currencyCode": "USD",
+          "description": "Pendiente de B"
+        }
+      ]
+  auth:
+    type: bearer
+    token: "{{tokenAprobarB}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+    - expression: res.body[0].status
+      operator: eq
+      value: PENDING
+  scripts:
+    - type: tests
+      code: |-
+        bru.setVar("idPendienteDeBAprobar", res.getBody()[0].id);
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

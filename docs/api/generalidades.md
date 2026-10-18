@@ -159,8 +159,8 @@ Todos los errores salen con la misma forma:
 | 405 | `VALIDATION_ERROR` | Método no soportado en esa ruta (`description`: "La peticion no pudo ser procesada") |
 | 409 | `DUPLICATE_RESOURCE` | Ya existe: correo o cuenta de Google registrados, nombre de cuenta o de categoría repetido, una solicitud de afiliación abierta o una afiliación con esa persona, o un correo ya vinculado a otra cuenta de Google (`field`: `email`) |
 | 409 | `RESOURCE_IN_USE` | El cambio dejaría inconsistentes otros datos que usan el recurso: el alcance de una categoría con movimientos que no admitiría (`field`: `appliesTo`), la moneda de una cuenta con movimientos (`field`: `currencyCode`), o borrar una cuenta con saldo (`field`: `currentBalance`) |
-| 409 | `INVALID_STATE` | El recurso no está en el estado que la acción exige: aprobar o rechazar un movimiento o un grupo ya confirmado (`field`: `status`), o aprobar un pendiente con una cuenta desactivada o una categoría borrada (`field`: `accountId`, `destinationAccountId` o `categoryId`, con `[i].` delante si es un grupo), o una acción sobre una afiliación que no corresponde a su estado o al papel del usuario (`field`: `status`), o cambiar la contraseña o el correo sin tener contraseña (`field`: `currentPassword`), o definir la primera contraseña teniendo una (`field`: `newPassword`) |
-| 409 | `INSUFFICIENT_FUNDS` | La petición dejaría por debajo de cero el saldo de una cuenta que no es de crédito. Ver [Saldo no negativo](#saldo-no-negativo) |
+| 409 | `INVALID_STATE` | El recurso no está en el estado que la acción exige: aprobar o rechazar un movimiento o un grupo ya confirmado (`field`: `status`), o aprobar un pendiente con una cuenta desactivada o una categoría borrada (`field`: `accountId`, `destinationAccountId` o `categoryId`, con `[i].` delante si es un grupo), o una acción sobre una afiliación que no corresponde a su estado o al papel del usuario (`field`: `status`), o cambiar la contraseña o el correo sin tener contraseña (`field`: `currentPassword`), o definir la primera contraseña teniendo una (`field`: `newPassword`). En la aprobación en lote no es la respuesta: sale dentro de `failed`, en el 200 |
+| 409 | `INSUFFICIENT_FUNDS` | La petición dejaría por debajo de cero el saldo de una cuenta que no es de crédito. Ver [Saldo no negativo](#saldo-no-negativo). En la aprobación en lote sale dentro de `failed`, en el 200 |
 | 413 | `PAYLOAD_TOO_LARGE` | El cuerpo pasa de 1 MB. No aplica al archivo del asistente, que tiene su propio tope de 5 MB y responde 400 (ver [`POST /api/assistant/messages`](asistente.md#post-apiassistantmessages)) |
 | 500 | `INTERNAL_SERVER_ERROR` | Error inesperado. Nunca trae detalle técnico |
 | 502 | `EXTERNAL_SERVICE_ERROR` | El modelo del asistente falló o no respondió a tiempo (`field`: `server`). Ver [`POST /api/assistant/messages`](asistente.md#post-apiassistantmessages). También al registrar o modificar un movimiento, o al cambiar la moneda base en `PATCH /api/users/me`, cuando la moneda no tiene ninguna tasa de cambio guardada y el proveedor no respondió: no se guardó nada y se puede reintentar. Y en el registro y el login con Google cuando no se pudieron obtener las llaves de Google (`field`: `idToken`) |
@@ -187,6 +187,7 @@ Una cuenta `CASH`, `DEBIT`, `SAVINGS`, `INVESTMENT` u `OTHER` no puede quedar po
 | `DELETE /api/transactions/{id}` | Borrar un ingreso o una transferencia entrante deja la cuenta en negativo | `id` |
 | `POST /api/transactions/{id}/approve` | Aprobar el pendiente deja la cuenta en negativo | `amount` |
 | `POST /api/transactions/groups/{groupId}/approve` | Confirmar el grupo entero deja la cuenta en negativo | `[i].amount` |
+| `POST /api/transactions/pending/approve` | Aprobar el pendiente, después de los aprobados antes que él en el lote, deja la cuenta en negativo. No es un 409: sale en `failed` y los demás se aprueban | `amount` |
 | `PATCH /api/accounts/{id}` | Bajar `initialBalance` deja el saldo en negativo | `initialBalance` |
 
 **No se valida** en lo que llega solo: un programado que alcanza su fecha, ni las ocurrencias que las
@@ -207,8 +208,6 @@ Para que el frontend no lo busque:
 - Recuperar o listar las cuentas borradas.
 - Recuperar o listar las categorías borradas.
 - Consultar un movimiento por su id. Para listarlos está `GET /api/reports/transactions`.
-- Aprobar en una sola petición pendientes elegidos de grupos distintos: hoy se confirma un grupo
-  entero, o un pendiente a la vez. Rechazarlos sí se puede (`POST /api/transactions/pending/reject`).
 - Crear metas de gasto.
 - Listar las sesiones abiertas, o cerrarlas todas sin cambiar la contraseña.
 - Revocar el access en el logout: sigue sirviendo hasta vencer, como mucho una hora.
