@@ -1,7 +1,7 @@
 info:
   name: Login con el correo nuevo
   type: http
-  seq: 15
+  seq: 19
 
 http:
   method: POST
@@ -27,6 +27,7 @@ runtime:
     - type: tests
       code: |-
         bru.setVar("tokenPerfil", res.getBody().accessToken);
+        bru.setVar("refreshPerfil", res.getBody().refreshToken);
 
 settings:
   encodeUrl: true

@@ -17,7 +17,7 @@ erDiagram
     users           ||--o{ categories     : personaliza
     users           ||--o{ transactions   : registra
     users           ||--o{ budgets        : define
-    accounts        ||--o{ transactions   : origen
+    accounts        |o--o{ transactions   : "origen (un pendiente puede no tenerla)"
     accounts        ||--o{ transactions   : destino
     categories      ||--o{ transactions   : clasifica
     users           ||--o{ recurrences    : programa
@@ -30,6 +30,15 @@ erDiagram
     installment_purchases |o--o{ transactions : "cuota de"
     categories      ||--o{ budgets        : "tope por categoría"
     default_categories ..|| categories    : "se copia al registrarse"
+    users           ||--o{ refresh_tokens : "sesiones de"
+    users           ||--o{ affiliations   : solicita
+    users           |o--o{ affiliations   : recibe
+    users           ||--o{ expense_shares : "paga"
+    users           ||--o{ expense_shares : "debe"
+    currencies      ||--o{ expense_shares : denomina
+    transactions    |o--o{ expense_shares : "parte de"
+    expense_shares  |o--o{ transactions   : "pendiente de"
+    users           |o--o{ transactions   : "compartido por"
 
     users {
         uuid id PK
@@ -44,6 +53,8 @@ erDiagram
         varchar timezone
         boolean is_active
         timestamptz deleted_at
+        int token_version
+        varchar google_sub UK
     }
 
     accounts {
@@ -94,6 +105,29 @@ erDiagram
         uuid installment_purchase_id FK
         smallint installment_number
         numeric installment_principal
+        uuid shared_by_user_id FK
+        uuid share_id FK
+    }
+
+    affiliations {
+        uuid id PK
+        uuid requester_id FK
+        varchar addressee_email
+        uuid addressee_id FK
+        varchar status
+    }
+
+    expense_shares {
+        uuid id PK
+        uuid source_transaction_id FK
+        uuid payer_id FK
+        uuid debtor_id FK
+        numeric amount
+        char currency_code FK
+        varchar description
+        timestamptz occurred_at
+        varchar status
+        timestamptz resolved_at
     }
 
     recurrences {
@@ -168,6 +202,22 @@ erDiagram
         varchar entry PK
         timestamptz created_at
     }
+
+    telegram_updates {
+        bigint update_id PK
+        timestamptz received_at
+    }
+
+    refresh_tokens {
+        uuid id PK
+        uuid user_id FK
+        uuid family_id
+        char token_hash UK
+        int token_version
+        timestamptz expires_at
+        timestamptz used_at
+        timestamptz revoked_at
+    }
 ```
 
 ## Convenciones
@@ -198,9 +248,11 @@ trigger `trg_accounts_seed_balance` al crear la cuenta.
 
 ### Movimientos pendientes
 
-`transactions.status` vale `CONFIRMED` (el default) o `PENDING`, y lo pone el
-asistente de IA (FA-76). Un pendiente no tiene efecto hasta que el usuario lo
-aprueba:
+`transactions.status` vale `CONFIRMED` (el default) o `PENDING`. Un movimiento
+queda pendiente porque necesita que el usuario lo confirme, no por su origen
+(FIN-58): hoy lo ponen el asistente de IA, el alta en otra moneda (FA-51) y lo
+que otra persona comparte con el usuario (FIN-66). Un
+pendiente no tiene efecto hasta que el usuario lo aprueba:
 
 - el trigger de saldos lo ignora;
 - aprobarlo es un `UPDATE` a `CONFIRMED`, y ahí el trigger aplica la fila;
@@ -210,6 +262,25 @@ Las vistas de gasto mensual, el reporte de movimientos y la consulta de saldo
 filtran `status = 'CONFIRMED'`. Un pendiente sí cuenta como referencia: la FK
 impide borrar la cuenta o la categoría que usa. El porqué está en el `design.md`
 de `openspec/changes/archive/2026-10-08-fa-76-movimientos-pendientes/`.
+
+**Un pendiente que no es transferencia puede no tener cuenta ni categoría**
+(FIN-16): quien lo aprueba las elige, y el `UPDATE` que lo confirma las pone.
+Lo garantizan dos `CHECK`. `ck_transactions_account` exige cuenta a todo
+`CONFIRMED`, y `ck_transactions_shape` exige categoría a todo gasto o ingreso
+confirmado y cuenta a toda transferencia. La transferencia nombra la cuenta de
+forma explícita porque, con la columna nullable, `destination_account_id <>
+account_id` daría `NULL`, y un `CHECK` con `NULL` pasa. Todo código que lea
+pendientes tiene que tolerar `account_id` y `category_id` nulos. Hoy así llegan
+solo los compartidos (FIN-66, ver *Finanzas compartidas*), y la aprobación
+uno a uno los confirma con la cuenta y la categoría del cuerpo.
+
+**Todo pendiente tiene grupo** (FIN-58): `group_id` reúne los movimientos que una
+misma petición dejó sin confirmar, que se confirman o se descartan juntos. Lo
+genera la aplicación, se conserva al confirmar y es `NULL` en lo que entró
+confirmado. `ck_transactions_group` lo exige a todo `PENDING`, así que quien cree
+pendientes por otra vía (el correo, las partes compartidas) tiene que darles
+grupo. El índice `ix_transactions_user_group` sirve la lectura del grupo entero.
+El porqué está en el `design.md` del change `fin-58-pendiente-sin-confirmar`.
 
 ### Movimientos programados
 
@@ -258,6 +329,81 @@ programadas hasta su fecha como cualquier otro movimiento futuro.
   la vez no duplican nada.
 - Cancelar borra las ocurrencias futuras y marca `status = 'CANCELLED'`. La fila
   se conserva por las ocurrencias pasadas que la referencian.
+
+### Finanzas compartidas
+
+Dos personas registradas se afilian y comparten gastos y transferencias (FIN-16,
+epic FIN-9). Las decisiones de producto están en el epic, y el porqué del modelo
+en el `design.md` del change `fin-16-modelo-finanzas-compartidas`.
+
+**`affiliations`** guarda una fila por solicitud. Su `status` es `REQUESTED` o
+`ACCEPTED` mientras está abierta, y `REJECTED`, `CANCELLED` o `UNLINKED` al
+cerrarse. Después de cerrarse se puede enviar otra, que es otra fila.
+
+- `addressee_email` es el correo escrito, normalizado. `addressee_id` solo se
+  llena si ese correo tenía cuenta al enviarla. Una solicitud sin destinatario
+  no la recibe nadie, aunque la persona se registre después, y solo puede quedar
+  abierta o cancelada (`ck_affiliations_unknown`).
+- `ux_affiliations_open_pair` impide dos relaciones abiertas entre los mismos
+  dos usuarios, en cualquier sentido, sobre `LEAST`/`GREATEST` de los dos ids.
+  Filtra `addressee_id IS NOT NULL` porque `LEAST` y `GREATEST` ignoran los
+  `NULL`: sin el filtro, dos solicitudes a correos no registrados distintos
+  chocarían. `ux_affiliations_open_email` impide repetir una solicitud abierta
+  al mismo correo.
+
+**`expense_shares`** guarda las partes de un gasto compartido: quién pagó
+(`payer_id`), quién debe (`debtor_id`), el monto y la moneda del gasto de quien
+pagó, y el estado: `PENDING` es deuda abierta, y `PAID`, `REJECTED` y `VOIDED`
+la cierran, con `resolved_at`.
+
+- La deuda entre dos personas es la suma de sus partes `PENDING`, por moneda.
+  La exponen `GET /api/affiliations/balances` y, parte por parte,
+  `GET /api/affiliations/{id}/shares` (FIN-67).
+- La parte copia la descripción y la fecha del gasto. Borrar el gasto deja
+  `source_transaction_id` en `NULL` y la parte pagada intacta. Anular las
+  pendientes (`VOIDED`) lo hace la aplicación en la misma transacción.
+- `amount` y `currency_code` están en la moneda en que se registró el gasto,
+  que puede no ser la de su cuenta: cada persona convierte al aprobar.
+
+Dos columnas de `transactions` conectan los movimientos de cada persona:
+
+| Movimiento | `user_id` | `shared_by_user_id` | `share_id` |
+|---|---|---|---|
+| Gasto de quien pagó (el total) | quien pagó | — | — |
+| Gasto pendiente de quien debe | quien debe | quien pagó | la parte |
+| Ingreso pendiente de quien pagó, al aprobarse la parte | quien pagó | quien debe | la parte |
+| Ingreso pendiente del destinatario de una transferencia compartida | destinatario | quien transfirió | — |
+
+Las dos FK son `ON DELETE SET NULL`, y no `CASCADE` ni `NO ACTION`: borrar a un
+usuario no se lleva los movimientos del otro, y borrar un gasto compartido está
+permitido. Las afiliaciones y las partes sí se van en cascada con el usuario.
+
+La base no hace cumplir las reglas que dependen de otras filas. Las hace cumplir
+la aplicación (FIN-65 y FIN-66), igual que el saldo no negativo del alta en lote:
+
+- que la suma de las partes no supere el total;
+- que solo se comparta con un afiliado vigente;
+- que un gasto con partes pendientes no cambie de monto ni de tipo (el resto
+  sí: la copia en la parte no lo sigue);
+- las transiciones de estado. Las de `affiliations` las hace `/api/affiliations`
+  (FIN-65): cada una con un `UPDATE` condicionado al estado leído, y sin
+  borrar nunca la fila. Las de `expense_shares`, el contrato de
+  `/api/transactions` (FIN-66).
+
+Qué escribe cada acción sobre una parte, siempre en una transacción de base
+(FIN-66, `design.md` del change `fin-66-compartir-gasto`):
+
+| Acción | Escrituras |
+|---|---|
+| Compartir (alta) | El gasto de quien paga, una parte `PENDING` por persona y el gasto pendiente de cada una, sin cuenta ni categoría |
+| Pagar (aprobar el pendiente de quien debe) | El pendiente a `CONFIRMED` con cuenta, categoría y monto, la parte a `PAID`, y el ingreso pendiente de quien pagó |
+| Rechazar (rechazo o descarte de grupo) | La parte a `REJECTED` y el `DELETE` del pendiente |
+| Borrar el gasto (`DELETE`, rechazo o descarte de grupo) | Sus partes `PENDING` a `VOIDED`, el `DELETE` de sus pendientes y el del gasto |
+
+Rechazar y anular viven en las escrituras de borrado del adapter de
+movimientos, para que ningún camino que borre se las salte. La transferencia
+compartida no escribe partes: el gasto de quien transfiere no queda unido a los
+ingresos de quienes reciben.
 
 ### El signo lo da el tipo, nunca el monto
 
@@ -346,6 +492,18 @@ COP no arrastra el redondeo de ida y vuelta por el dólar. Si no, aporta su
 `amount_base` por la tasa `USD→moneda_persona` de su fecha: lo que valía ese día,
 no lo que vale hoy.
 
+Las metas (`budgets`) guardan su monto en su propio `currency_code`. Las vistas de
+gasto mensual las llevan a la moneda de la persona con
+`finance.amount_in_currency(moneda_persona, moneda, monto, fecha)`, con la fecha
+del día 1 del mes de la meta (FIN-29): tal cual si ya está en esa moneda, si no
+`monto / tasa(moneda) * tasa(moneda_persona)`, con un solo redondeo a 4
+decimales. Así cambiar la moneda base tampoco reescribe las metas.
+
+El saldo de una cuenta en la moneda de la persona lo da la vista
+`v_account_balance_in_base` (FIN-104), que rehace el saldo vigente con esas dos
+funciones y la fecha de cada aporte en vez de convertir `current_balance` con la
+tasa de hoy.
+
 Un movimiento que llega en una moneda distinta a la de su cuenta lo convierte la
 aplicación, no la base (FA-51):
 
@@ -385,6 +543,40 @@ modifican, por eso no lleva `updated_at`. Se mantiene a mano: las sentencias
 están en `docs/despliegue.md`. El porqué del diseño está en el `design.md` de
 `openspec/changes/archive/2026-10-09-fa-103-registro-admitidos/`.
 
+### Updates de Telegram atendidos
+
+`telegram_updates` guarda el `update_id` de cada update que el webhook del bot
+ya atendió (FIN-61), para que un reenvío de Telegram no registre ni conteste dos
+veces. La app inserta el update al recibirlo, antes de procesarlo, con
+`ON CONFLICT DO NOTHING`: si no insertó, el update ya se atendió. En la misma
+llamada borra las filas de más de dos días, porque Telegram guarda los updates
+no entregados hasta 24 horas y, tras una semana sin updates, elige el siguiente
+`update_id` al azar: una fila vieja podría tapar uno nuevo. Va en la base y no en
+memoria para sobrevivir a un reinicio y valer con más de una instancia. No se
+relaciona con `users`: el update se registra antes de saber de qué chat es. El
+porqué está en el `design.md` del change `fin-61-bot-telegram-asistente`.
+
+### Sesiones y refresh tokens
+
+`users.token_version` cuenta los cambios de contraseña: el access lleva la
+versión con la que se emitió y cada request Bearer la compara con la del
+usuario, así que subirla invalida en el acto todo lo emitido antes (FIN-47).
+`refresh_tokens` guarda una fila por refresh, agrupadas por sesión
+(`family_id`), con el SHA-256 del valor y nunca el valor. El login abre la
+sesión; cada refresco marca `used_at` en su fila e inserta la siguiente en la
+misma sentencia, con el mismo `expires_at`. Las filas vencidas no se borran
+todavía. El porqué está en el `design.md` del change `fin-47-refresh-token`.
+
+### Cuenta Google
+
+`users.google_sub` guarda el `sub` del ID token de Google de la cuenta vinculada
+(FIN-52). El login con Google busca por él, no por el correo, así que el correo
+de la cuenta y el de Google pueden diferir. Es único entre los no borrados, como
+el correo. `password_hash` admite nulo para quien se registró con Google, y
+`ck_users_metodo` exige al menos uno de los dos. Se descartó una tabla de
+identidades aparte mientras haya un solo proveedor; el porqué está en el
+`design.md` del change `fin-52-login-google`.
+
 ### El mes se corta en la zona del usuario
 
 Las vistas agrupan por
@@ -414,8 +606,10 @@ SELECT * FROM finance.v_monthly_spending
    AND period_month = date_trunc('month', CURRENT_DATE)::date;
 ```
 
-`total_spent`, `total_income` y `currency_code` están en la moneda de la persona:
-la vista suma `finance.in_currency` (ver *Multi-moneda*), igual que la meta.
+`total_spent`, `total_income`, `budget_amount` y `currency_code` están en la
+moneda de la persona: la vista suma `finance.in_currency` y convierte la meta con
+`finance.amount_in_currency` (ver *Multi-moneda*). `category_budget` de la vista
+por categoría sigue la misma regla.
 
 `total_income` suma los `INCOME` con el mismo `WHERE` que los gastos —confirmados,
 ya ocurridos, mes en la zona del usuario— (FA-132). `transaction_count` cuenta
@@ -443,6 +637,41 @@ meses en que tuvo gasto: la vista no filtra `deleted_at`, y es a propósito
 (FA-21). Ocultarla haría que el desglose dejara de sumar el `total_spent` de
 `v_monthly_spending` y que `share_of_month` no llegara a 100.
 
+### `v_account_balance_in_base`
+
+El saldo vigente de cada cuenta no borrada en la moneda base de su dueño (FIN-104).
+
+```
+account_id | user_id | account_type | is_active | currency_code | balance
+```
+
+```sql
+SELECT COALESCE(SUM(balance), 0)
+  FROM finance.v_account_balance_in_base
+ WHERE user_id = $1
+   AND account_type = 'DEBIT'
+   AND is_active;
+```
+
+La vista no filtra por tipo ni por estado: lo hace quien la lee, para que se vea
+qué cuentas cuentan. `currency_code` es la moneda de la persona, no la de la cuenta.
+
+`balance` se rehace desde sus partes, cada una con la tasa de su propia fecha
+local (ver *Multi-moneda*):
+
+- el saldo inicial, con `finance.amount_in_currency` y la fecha en que se creó la
+  cuenta (`created_at`);
+- cada movimiento que sale de la cuenta, o entra si es `INCOME`, con
+  `finance.in_currency` y su fecha, con el signo de `finance.balance_delta`;
+- lo que entra por una transferencia: sin `destination_amount` está en la moneda
+  del movimiento y va por `finance.in_currency`; con él está en la moneda de la
+  cuenta y va por `finance.amount_in_currency` con la fecha del movimiento.
+
+Cuentan los mismos movimientos que el saldo vigente: confirmados y ya ocurridos.
+En una cuenta que ya está en la moneda de la persona, `balance` es exactamente
+`current_balance - finance.scheduled_balance_delta(id)`. Las dos copias de esa
+regla, el trigger y la vista, las compara `bruno/reports/saldo-mes`.
+
 ### Metas
 
 La meta global de un mes es la fila de `budgets` con `category_id IS NULL`:
@@ -457,6 +686,10 @@ Los topes por categoría son filas con `category_id` diligenciado, sobre el mism
 metas por categoría y otro para la global, porque en Postgres `NULL` no colisiona
 con `NULL` y un único convencional dejaría crear varias metas globales del mismo
 mes.
+
+`amount` está en `currency_code`, que no tiene por qué ser la moneda de la
+persona: las vistas convierten la meta con la tasa del día 1 de `period_month`
+(ver *Multi-moneda*).
 
 ## Construcción y versionado
 
@@ -672,5 +905,4 @@ en cada entorno. Los adapters siguen calificando `finance.` en el SQL.
 
 - Préstamos, dinero bloqueado y dinero de terceros: no son saldo líquido y
   necesitan su propia tabla, no una cuenta más.
-- Personas afiliadas y finanzas compartidas entre usuarios.
 - Carga automática de tasas de cambio (`exchange_rates.source = 'API'`).

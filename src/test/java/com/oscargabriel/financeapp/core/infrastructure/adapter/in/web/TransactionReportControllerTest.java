@@ -18,18 +18,22 @@ import static com.oscargabriel.financeapp.core.support.AccountMother.efectivo;
 import static com.oscargabriel.financeapp.core.support.AccountMother.visa;
 import static com.oscargabriel.financeapp.core.support.BalanceMother.sumasDelEscenario;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.reactive.server.SecurityMockServerConfigurers.mockJwt;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -42,18 +46,22 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 import com.oscargabriel.financeapp.core.domain.model.Balance;
+import com.oscargabriel.financeapp.core.domain.model.ReportedTransaction;
+import com.oscargabriel.financeapp.core.domain.model.ShareStatus;
+import com.oscargabriel.financeapp.core.domain.model.Sharing;
 import com.oscargabriel.financeapp.core.domain.model.TransactionReport;
 import com.oscargabriel.financeapp.core.domain.model.TransactionType;
-import com.oscargabriel.financeapp.core.domain.port.in.GetBalancePort;
-import com.oscargabriel.financeapp.core.domain.port.in.GetTransactionReportPort;
+import com.oscargabriel.financeapp.core.domain.port.in.DescribeSharingPort;
+import com.oscargabriel.financeapp.core.domain.port.in.TransactionReportPort;
 import com.oscargabriel.financeapp.compartido.infrastructure.config.JwtConfig;
+import com.oscargabriel.financeapp.compartido.support.SesionSiempreAbierta;
 import com.oscargabriel.financeapp.compartido.infrastructure.config.SecurityConfig;
 
 import reactor.core.publisher.Mono;
 
 /** Sin el base-path /api, como los demas slices: la ruta completa la verifica TransactionReportIT. */
 @WebFluxTest(TransactionReportController.class)
-@Import({SecurityConfig.class, JwtConfig.class})
+@Import({SecurityConfig.class, JwtConfig.class, SesionSiempreAbierta.class})
 class TransactionReportControllerTest {
 
     private static final String RUTA = "/reports/transactions";
@@ -63,17 +71,48 @@ class TransactionReportControllerTest {
     private WebTestClient webTestClient;
 
     @MockitoBean
-    private GetTransactionReportPort getTransactionReport;
+    private TransactionReportPort reportes;
 
     @MockitoBean
-    private GetBalancePort getBalance;
+    private DescribeSharingPort describeSharing;
+
+    @BeforeEach
+    void sinCompartir() {
+        when(describeSharing.describe(any(), anyList())).thenReturn(Mono.just(Map.of()));
+    }
+
+    /** Lo compartido de cada fila sale igual que en la respuesta de un movimiento (FIN-66). */
+    @Test
+    void cadaMovimientoTraeLoCompartido() {
+        TransactionReport reporte = TransactionReport.of("COP", sinFiltros(), List.of(
+                unGasto(MERCADO_ID, "Mercado", "90000.0000", "2026-09-02T15:00:00Z"),
+                unGasto(MERCADO_ID, "Mercado", "15000.0000", "2026-09-03T15:00:00Z")), AHORA);
+        UUID compartido = reporte.transactions().getLast().id();
+        UUID parte = UUID.fromString("72000000-0000-7000-8000-000000000001");
+        when(reportes.transactions(eq(USER_ID), any(), any(), any(), any(), any())).thenReturn(Mono.just(reporte));
+        when(describeSharing.describe(eq(USER_ID), anyList())).thenReturn(Mono.just(Map.of(compartido, new Sharing(
+                null, null, List.of(new Sharing.Share(parte, new Sharing.Person("beto@correo.com", "Beto", null),
+                        new BigDecimal("30000"), "COP", ShareStatus.REJECTED))))));
+
+        webTestClient.mutateWith(tokenDelUsuario()).get().uri(RANGO)
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.transactions[0].sharedBy").isEqualTo(null)
+                .jsonPath("$.transactions[0].sharedFrom").isEqualTo(null)
+                .jsonPath("$.transactions[0].shares").isEqualTo(null)
+                .jsonPath("$.transactions[1].shares[0].id").isEqualTo(parte.toString())
+                .jsonPath("$.transactions[1].shares[0].person.email").isEqualTo("beto@correo.com")
+                .jsonPath("$.transactions[1].shares[0].status").isEqualTo("REJECTED");
+        verify(describeSharing).describe(USER_ID, reporte.transactions().stream().map(ReportedTransaction::id).toList());
+    }
 
     private static JwtMutator tokenDelUsuario() {
         return mockJwt().jwt(jwt -> jwt.subject(USER_ID.toString()));
     }
 
     private void respondeVacio() {
-        when(getTransactionReport.get(eq(USER_ID), any(), any(), any(), any(), any()))
+        when(reportes.transactions(eq(USER_ID), any(), any(), any(), any(), any()))
                 .thenReturn(Mono.just(TransactionReport.of("COP", sinFiltros(), List.of(), AHORA)));
     }
 
@@ -85,7 +124,7 @@ class TransactionReportControllerTest {
                 .exchange()
                 .expectStatus().isOk();
 
-        verify(getTransactionReport).get(USER_ID, DESDE, HASTA, Set.of(), Set.of(), Set.of());
+        verify(reportes).transactions(USER_ID, DESDE, HASTA, Set.of(), Set.of(), Set.of());
     }
 
     @Test
@@ -99,7 +138,7 @@ class TransactionReportControllerTest {
                 .exchange()
                 .expectStatus().isOk();
 
-        verify(getTransactionReport).get(USER_ID, DESDE, HASTA, Set.of(MERCADO_ID, SALARIO_ID, RESTAURANTES_ID),
+        verify(reportes).transactions(USER_ID, DESDE, HASTA, Set.of(MERCADO_ID, SALARIO_ID, RESTAURANTES_ID),
                 Set.of(), Set.of(TransactionType.EXPENSE, TransactionType.INCOME));
     }
 
@@ -113,7 +152,7 @@ class TransactionReportControllerTest {
                 .exchange()
                 .expectStatus().isOk();
 
-        verify(getTransactionReport).get(USER_ID, DESDE, HASTA, Set.of(), Set.of(CUENTA_ID, DESTINO_ID), Set.of());
+        verify(reportes).transactions(USER_ID, DESDE, HASTA, Set.of(), Set.of(CUENTA_ID, DESTINO_ID), Set.of());
     }
 
     @Test
@@ -121,7 +160,7 @@ class TransactionReportControllerTest {
         TransactionReport reporte = TransactionReport.of("COP", sinFiltros(), List.of(
                 unGasto(MERCADO_ID, "Mercado", "85000.0000", "2026-09-02T15:00:00Z"),
                 unaTransferenciaEnDolares("2026-09-10T20:00:00Z")), AHORA);
-        when(getTransactionReport.get(eq(USER_ID), any(), any(), any(), any(), any())).thenReturn(Mono.just(reporte));
+        when(reportes.transactions(eq(USER_ID), any(), any(), any(), any(), any())).thenReturn(Mono.just(reporte));
 
         webTestClient.mutateWith(tokenDelUsuario()).get().uri(RANGO)
                 .exchange()
@@ -137,10 +176,13 @@ class TransactionReportControllerTest {
                 .jsonPath("$.transactions[0].amount").isEqualTo(100.0)
                 .jsonPath("$.transactions[0].currencyCode").isEqualTo("USD")
                 .jsonPath("$.transactions[0].amountBase").isEqualTo(410000.0)
+                .jsonPath("$.transactions[0].destinationAmount").isEqualTo(410000.0)
                 .jsonPath("$.transactions[0].occurredAt").isEqualTo("2026-09-10T20:00:00Z")
                 .jsonPath("$.transactions[1].categoryId").isEqualTo(MERCADO_ID.toString())
                 .jsonPath("$.transactions[1].categoryName").isEqualTo("Mercado")
                 .jsonPath("$.transactions[1].destinationAccountId").isEqualTo(null)
+                .jsonPath("$.transactions[1].destinationAmount").hasJsonPath()
+                .jsonPath("$.transactions[1].destinationAmount").isEqualTo(null)
                 .jsonPath("$.totalsByType[0].type").isEqualTo("EXPENSE")
                 .jsonPath("$.totalsByType[0].total").isEqualTo(85000.0)
                 .jsonPath("$.totalsByType[0].count").isEqualTo(1)
@@ -156,7 +198,7 @@ class TransactionReportControllerTest {
         TransactionReport reporte = TransactionReport.of("COP", sinFiltros(), List.of(
                 unGasto(MERCADO_ID, "Mercado", "85000.0000", "2026-09-02T15:00:00Z"),
                 unGasto(MERCADO_ID, "Mercado", "40000.0000", "2026-10-15T15:00:00Z")), AHORA);
-        when(getTransactionReport.get(eq(USER_ID), any(), any(), any(), any(), any())).thenReturn(Mono.just(reporte));
+        when(reportes.transactions(eq(USER_ID), any(), any(), any(), any(), any())).thenReturn(Mono.just(reporte));
 
         webTestClient.mutateWith(tokenDelUsuario()).get().uri(RANGO)
                 .exchange()
@@ -176,7 +218,7 @@ class TransactionReportControllerTest {
                 unGasto(MERCADO_ID, "Mercado", "85000.0000", "2026-09-02T15:00:00Z"),
                 deLaSerie(unGasto(MERCADO_ID, "Mercado", "44900.0000", "2026-09-15T05:00:00Z"), serie)),
                 AHORA);
-        when(getTransactionReport.get(eq(USER_ID), any(), any(), any(), any(), any())).thenReturn(Mono.just(reporte));
+        when(reportes.transactions(eq(USER_ID), any(), any(), any(), any(), any())).thenReturn(Mono.just(reporte));
 
         webTestClient.mutateWith(tokenDelUsuario()).get().uri(RANGO)
                 .exchange()
@@ -193,7 +235,7 @@ class TransactionReportControllerTest {
                 unGasto(MERCADO_ID, "Mercado", "85000.0000", "2026-09-02T15:00:00Z"),
                 cuota(unGasto(MERCADO_ID, "Mercado", "424000.0000", "2026-09-05T05:00:00Z"), compra)),
                 AHORA);
-        when(getTransactionReport.get(eq(USER_ID), any(), any(), any(), any(), any())).thenReturn(Mono.just(reporte));
+        when(reportes.transactions(eq(USER_ID), any(), any(), any(), any(), any())).thenReturn(Mono.just(reporte));
 
         webTestClient.mutateWith(tokenDelUsuario()).get().uri(RANGO)
                 .exchange()
@@ -232,7 +274,7 @@ class TransactionReportControllerTest {
                 .jsonPath("$.errors[0].code").isEqualTo("VALIDATION_ERROR")
                 .jsonPath("$.errors[0].field").isEqualTo(campo);
 
-        verifyNoInteractions(getTransactionReport);
+        verifyNoInteractions(reportes);
     }
 
     @Test
@@ -241,7 +283,7 @@ class TransactionReportControllerTest {
                 .exchange()
                 .expectStatus().isUnauthorized();
 
-        verifyNoInteractions(getTransactionReport);
+        verifyNoInteractions(reportes);
     }
 
     private static final String SALDO = "/reports/balance";
@@ -249,7 +291,7 @@ class TransactionReportControllerTest {
     private static final LocalDate ULTIMO = LocalDate.of(2026, 10, 31);
 
     private void saldoDelEscenario() {
-        when(getBalance.get(eq(USER_ID), any(), any()))
+        when(reportes.balance(eq(USER_ID), any(), any()))
                 .thenReturn(Mono.just(Balance.of(PRIMERO, ULTIMO, sumasDelEscenario(), List.of(efectivo(), visa()))));
     }
 
@@ -261,7 +303,7 @@ class TransactionReportControllerTest {
                 .exchange()
                 .expectStatus().isOk();
 
-        verify(getBalance).get(USER_ID, null, null);
+        verify(reportes).balance(USER_ID, null, null);
     }
 
     @Test
@@ -272,7 +314,7 @@ class TransactionReportControllerTest {
                 .exchange()
                 .expectStatus().isOk();
 
-        verify(getBalance).get(USER_ID, PRIMERO, ULTIMO);
+        verify(reportes).balance(USER_ID, PRIMERO, ULTIMO);
     }
 
     @Test
@@ -283,7 +325,7 @@ class TransactionReportControllerTest {
                 .exchange()
                 .expectStatus().isOk();
 
-        verify(getBalance).get(USER_ID, PRIMERO, null);
+        verify(reportes).balance(USER_ID, PRIMERO, null);
     }
 
     @Test
@@ -304,6 +346,7 @@ class TransactionReportControllerTest {
                 .jsonPath("$.allTime.expense").isEqualTo(5170500.0)
                 .jsonPath("$.allTime.net").isEqualTo(9129500.0)
                 .jsonPath("$.allTime.from").doesNotExist()
+                .jsonPath("$.debitBalance").isEqualTo(12375000.0)
                 .jsonPath("$.accounts.length()").isEqualTo(2)
                 .jsonPath("$.accounts[0].name").isEqualTo("Efectivo")
                 .jsonPath("$.accounts[0].type").isEqualTo("CASH")
@@ -336,6 +379,6 @@ class TransactionReportControllerTest {
                 .jsonPath("$.errors[0].code").isEqualTo("VALIDATION_ERROR")
                 .jsonPath("$.errors[0].field").isEqualTo(campo);
 
-        verifyNoInteractions(getBalance);
+        verifyNoInteractions(reportes);
     }
 }

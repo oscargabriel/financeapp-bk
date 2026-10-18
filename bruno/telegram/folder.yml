@@ -1,0 +1,41 @@
+info:
+  name: Telegram
+  type: folder
+  seq: 22
+
+# Sin auth a proposito: Telegram no manda Authorization, sino la cabecera
+# X-Telegram-Bot-Api-Secret-Token, que cada request declara en http.headers. Los requests omiten
+# http.auth y asi no heredan el Bearer de la coleccion; los dos que cruzan credenciales con el
+# webhook declaran la suya.
+
+docs: |
+  # Webhook de Telegram (FIN-89)
+
+  `POST /api/telegram/webhook` vive en una tercera cadena de seguridad, que solo acepta el secreto
+  del webhook en `X-Telegram-Bot-Api-Secret-Token` (variable `telegramSecret`, desde
+  `TELEGRAM_WEBHOOK_SECRET` de `.env`). Ni la Basic ni el Bearer sirven ahi, y el secreto no sirve
+  en ninguna otra ruta: los requests `*-con-*` prueban las dos mitades del cruce.
+
+  **Corre contra el stub, nunca contra Telegram.** `verificar-bruno.ps1` levanta la app con
+  `TELEGRAM_PROVEEDOR=stub`, que solo deja el envio en el log. Por eso aqui se comprueban la
+  autenticacion y los status, no el texto que responde el bot: eso lo fija
+  `AtenderUpdateUseCaseTest` en la suite.
+
+  **La vinculacion del chat (FIN-60) se observa por el perfil.** Cada `webhook-contacto-*` va
+  seguido de un `GET` o `PATCH /users/me` que mira `telegramLinked`: es lo unico que Bruno ve de lo
+  que hizo el bot. Usa los usuarios `telegram*@financeapp.local` de `test-data.sql`; como
+  `webhook-contacto-propio` vincula el chat de `telegram@` y `parche-celular-desvincula` le cambia el
+  celular, **solo pasa con `test-data.sql` recien cargado**.
+
+  **La conversación con el asistente (FIN-61) se observa por los pendientes y las cuentas.** Desde
+  `Webhook con /start de un chat vinculado`, el chat 777001 de Ana manda texto, una foto, una nota de
+  voz, un video y los botones Confirmar y Descartar, con `update_id` desde 10201. El asistente es el
+  stub (`<funcion> <json>`), y cada `webhook-*` va seguido de un `GET /transactions/pending` o
+  `GET /accounts` de Ana: el gasto queda pendiente con origen `TELEGRAM`, un `update_id` repetido no
+  registra otro, Confirmar mueve la Billetera una sola vez y Descartar borra el grupo. El stub de
+  Telegram solo entrega dos archivos: `stub-jpeg` (cabecera JPEG) y `stub-ogg` (cabecera Ogg);
+  cualquier otro `file_id` falla como si Telegram no lo diera. `test-data.sql` vacía
+  `finance.telegram_updates`, así que esta parte **también pide los datos recién cargados**.
+
+  Necesita `auth/login` antes, por el `accessToken` de `Webhook con Bearer` y de
+  `Perfil con un chat guardado sin telefono admitido`.

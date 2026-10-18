@@ -3,10 +3,11 @@
 Cloud Run (`financeapp-bk-git`, región `europe-west1`) contra Neon. Los dos en plan gratuito y con
 escala a 0: hay un solo usuario.
 
-**Estado al 11-10-2026:** el servicio corre el merge de `dev` a `main` del PR #64 (commit
-`4894df2`, revisión `financeapp-bk-git-00010-dj8`, FA-128). El anterior era el del PR #29
-(`b163a65`, 05-10-2026). Neon se recreó vacío el 10-10-2026 con `schema.sql` de `de1f996`, que
-incluye todos los `update/` hasta `20261010_02` (ver el registro).
+**Estado al 12-10-2026:** el servicio corre el merge de `dev` a `main` del PR #76 (commit
+`c122550`, build `8544bcba`, revisión `financeapp-bk-git-00011-tk2`, FIN-43). El anterior era el
+del PR #64 (`4894df2`, 11-10-2026). Neon se recreó el 12-10-2026 con `schema.sql` de `970844c`,
+que incluye todos los `update/` hasta `20261011_02`, y con la demo de `demo@financeapp.local` (ver
+el registro y *La demo en Neon*).
 
 ## Base de datos (Neon)
 
@@ -43,8 +44,11 @@ Para inspeccionar, se deja puesto. Al terminar, `Remove-Item env:PGPASSWORD`.
 
 ### Crear la base desde cero
 
-Solo si se recrea el proyecto. En la consola de Neon, **New project**, con PostgreSQL 18. De
-**Connect**, con *Connection pooling* apagado, se toman host, base, rol y contraseña. Después:
+Si se recrea el proyecto: en la consola de Neon, **New project**, con PostgreSQL 18. De
+**Connect**, con *Connection pooling* apagado, se toman host, base, rol y contraseña. Si se recrea
+solo el esquema en el mismo proyecto (FA-128, FIN-43), el snapshot va primero y después
+`DROP SCHEMA finance CASCADE`, sin quitar la solo lectura hasta ese momento. `drop.sql` no sirve: no
+está versionado y le faltan objetos. Después:
 
 ```powershell
 psql -X -v ON_ERROR_STOP=1 -f docs/database/schema.sql
@@ -56,16 +60,55 @@ psql -X -v ON_ERROR_STOP=1 -f docs/database/seed.sql
 - **`test-data.sql` no se carga nunca.** Es el escenario de Bruno, con usuarios y movimientos falsos.
 - El `schema.sql` del día ya incluye todos los `update/` emitidos hasta entonces: **no se
   aplican**. El registro de abajo se reinicia, con el commit del `schema.sql` cargado.
-- Después, actualizar los secretos `db-*` que cambiaron y forzar una revisión (ver *Rotar un
-  secreto*).
+- La demo va después: ver *La demo en Neon*.
+- Si se creó un proyecto nuevo, actualizar los secretos `db-*` que cambiaron y forzar una revisión
+  (ver *Rotar un secreto*).
 
 Para comprobar que no hay datos de `test-data.sql`, en solo lectura:
 
 ```powershell
-psql -X -c "SELECT count(*) AS de_prueba FROM finance.users WHERE email LIKE '%@financeapp.local' OR email LIKE '%@bruno.local'"
+psql -X -c "SELECT count(*) AS de_prueba FROM finance.users WHERE (email LIKE '%@financeapp.local' OR email LIKE '%@bruno.local') AND email <> 'demo@financeapp.local'"
 ```
 
 Tiene que dar `0`.
+
+El editor SQL de la consola de Neon no sirve para estos scripts: no entiende los comandos de psql
+(`\set`, `\if`) y parte los bloques `DO $$ … $$` en cada `;`, así que `demo-data.sql` y
+`check-saldos.sql` fallan ahí. Se corren con psql y la conexión de arriba.
+
+### La demo en Neon
+
+Desde FIN-43 (12-10-2026, decisión del usuario) Neon tiene la demo del front para
+`demo@financeapp.local`, para mostrar la app. Desde FIN-30 la acompañan sus tres personas
+afiliadas —`carlos@`, `valentina@` y `andres@demo.financeapp.local`— con lo que comparten con
+`demo@`. No van `dev@` ni `test-data.sql`. Con la base recién creada, y sin la solo lectura:
+
+```powershell
+$cop = (Invoke-RestMethod 'https://open.er-api.com/v6/latest/USD').rates.COP
+"INSERT INTO finance.exchange_rates (from_currency_code, to_currency_code, rate, rate_date) VALUES ('USD', 'COP', :'tasa'::numeric, (now() AT TIME ZONE 'America/Bogota')::date) ON CONFLICT DO NOTHING;" |
+    psql -X -v ON_ERROR_STOP=1 -v tasa="$cop" -f -
+psql -X -v ON_ERROR_STOP=1 -f docs/database/demo-data.sql
+psql -X -v ON_ERROR_STOP=1 -f docs/database/check-saldos.sql
+```
+
+- **La tasa real va primero, aunque no es obligatoria.** Los movimientos de la demo necesitan una
+  tasa USD→COP. Si el par no tiene ninguna, `demo-data.sql` inserta una de respaldo, 4000 `MANUAL`
+  fechada el día 1 de hace doce meses (FIN-45, FIN-97); si ya hay alguna, no toca la tabla. Se
+  recomienda traer antes la real de ExchangeRate-API, la misma fuente que usa la app: como `usd_rate`
+  usa la primera posterior cuando no hay una anterior, una alcanza para los doce meses. Sin ella, la de
+  respaldo queda como la tasa de toda la demo.
+- **Las fechas no avanzan.** Se calculan al cargar: al cambiar de mes, el mes en curso queda sin
+  movimientos. Recargar es correr de nuevo `demo-data.sql`, que borra a `demo@`, a sus personas
+  y a los `@front.local` y los recrea; la tasa ya existe. Lo que se haya aprobado o rechazado
+  entre ellos desde el front se pierde con la recarga.
+- **Riesgos aceptados por el usuario** el 12-10-2026:
+  - La contraseña de `demo@` es `claveDePrueba123`, escrita en el repo, que es público. Con la
+    Basic, que ve quien abra el front, cualquiera entra a la demo y puede usar el asistente, que
+    gasta cuota de Gemini. Desde el 15-10-2026 (FIN-30) vale lo mismo para sus tres personas
+    afiliadas, que tienen esa contraseña. Sus correos `*@demo.financeapp.local` no están en la
+    lista de admitidos y no coinciden con la comprobación de datos de prueba de arriba.
+  - `demo-data.sql` agrega `@front.local` a `registration_allowlist`: con la Basic, cualquiera se
+    registra en producción con un correo `@front.local` inventado.
 
 ### Comparar Neon con el esquema esperado
 
@@ -74,7 +117,11 @@ y compara su estructura con la de Neon. Con `$hasta` en el último update del re
 resultado es el `schema.sql` que Neon debería tener. Necesita Docker y la conexión de arriba.
 
 ```powershell
-$hasta = '20261010_02'   # AAAAMMDD_NN del último update aplicado en Neon, según el registro
+$hasta = '20261011_02'   # AAAAMMDD_NN del último update aplicado en Neon, según el registro
+# Sin esto, con la consola en 437 u 850, PowerShell decodifica git show y pg_dump con esa página y
+# los COMMENT ON con tildes salen como diferencias falsas (FIN-43).
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+$env:PGCLIENTENCODING = 'UTF8'
 $ruido = 'restrict |Dumped from database version'   # cambia en cada volcado o según el build del servidor
 function Volcar($db) {
     pg_dump --schema-only --no-owner --no-privileges -n finance $db |
@@ -131,6 +178,12 @@ diferencia, hay un update aplicado que no está en el registro, o uno del regist
      juntos: `20261010_02_monto_original.sql` (FA-51, aditivo) **antes** del merge a `main`, y
      `20261010_01_moneda_del_servicio.sql` después del despliegue, con su paso previo. El orden de los
      nombres no es el de aplicación: `_02` no depende de `_01`.
+   - Un cambio que no cabe en un solo momento va en dos updates. FIN-58:
+     `20261013_02_grupo_de_pendientes.sql` (la columna `group_id`) **antes** del merge a `main`, porque
+     la app nueva la escribe; `20261013_03_grupo_de_pendientes_check.sql` (el `CHECK` que exige grupo
+     a todo pendiente) **después** del despliegue, porque la app vieja crea pendientes sin grupo.
+     Entre los dos, los pendientes viejos salen con `groupId` `null` y solo se aprueban uno a uno; el
+     `_03` les da un grupo a cada uno.
 2. **Snapshot.** En la consola de Neon, en el branch de producción, **Backup & Restore → Create
    snapshot**. Reemplaza al anterior (ver *Respaldo*).
 3. **Conectarse** como arriba y quitar la solo lectura: `Remove-Item env:PGOPTIONS`.
@@ -157,12 +210,12 @@ verdad.
 
 | Update | Aplicado en Neon | Notas |
 |---|---|---|
-| Base recreada: `schema.sql` de `de1f996` y `seed.sql` de `00c3b63` | 10-10-2026 (FA-128), antes del merge del PR #64 | Decisión del usuario: borró las tablas y las recreó desde el editor SQL de Neon en vez de aplicar los ocho updates de `20261008_01` a `20261010_02`, para no arrastrar datos viejos. Ese `schema.sql` ya los incluye todos, así que no se aplicó ninguno encima. Comparada por nombre en el mismo editor (tablas, vistas, funciones y triggers de `schema.sql`): sin faltantes ni sobrantes. 9 monedas, 22 categorías semilla, 0 usuarios de prueba |
+| Base recreada: `schema.sql` de `970844c` y `seed.sql` de `00c3b63`, más una tasa USD→COP y la demo de `demo@` | 12-10-2026 (FIN-43), antes del merge del PR #76 | Decisión del usuario: borró el esquema y lo recreó desde el editor SQL de Neon en vez de aplicar `20261011_01` y `20261011_02`, y cargó la demo para mostrar la app. Ese `schema.sql` ya los incluye, así que no se aplicó ninguno encima. `demo-data.sql` se cargó en una versión de SQL plano, porque el editor no acepta comandos de psql, con una tasa de 3198,099135 (ExchangeRate-API) antes. Los datos anteriores, entre ellos la cuenta del usuario, se perdieron a sabiendas. **Sin snapshot previo**: el usuario lo aceptó porque la app todavía no se libera. Comparación con `$hasta = '20261011_02'` (13-10-2026, con el PostgreSQL 18 local en vez de Docker): `sin diferencias`, 1007 líneas de cada lado. `/api/status` 200 `UP` y `GET /api/monthly-spending` de `demo@` con `totalIncome` contra la revisión `00011-tk2` |
 
-El registro anterior (línea base de `00c3b63` más `20261005_01` y `20261005_02`, 05-10-2026) quedó
-sin efecto con la recreación; está en la historia de git de este archivo. El script de comparación
-sigue partiendo de `00c3b63` más los updates: con `$hasta = '20261010_02'` reproduce el
-`schema.sql` cargado.
+Los registros anteriores (el de FA-128, con `schema.sql` de `de1f996` del 10-10-2026, y antes la
+línea base de `00c3b63` más `20261005_01` y `20261005_02`, 05-10-2026) quedaron sin efecto con las
+recreaciones; están en la historia de git de este archivo. El script de comparación sigue partiendo
+de `00c3b63` más los updates: con `$hasta = '20261011_02'` reproduce el `schema.sql` cargado.
 
 ### Correos admitidos
 
@@ -183,7 +236,8 @@ psql -X -c "SELECT entry, created_at FROM finance.registration_allowlist ORDER B
 ```
 
 Una entrada sin nada antes de la `@` (`@correo.com`) admite **cualquier** cuenta de ese dominio.
-En producción solo van correos exactos: una fila `@gmail.com` abriría el registro a todo Gmail.
+En producción solo van correos exactos: una fila `@gmail.com` abriría el registro a todo Gmail. La
+única excepción es `@front.local`, que deja la demo (ver *La demo en Neon*).
 
 ### Respaldo
 
@@ -206,7 +260,8 @@ con la conexión de arriba, sabiendo que el archivo contiene los datos financier
 pasos, y si uno falla los siguientes no corren:
 
 1. **imagen**: `docker build -f deployment/Dockerfile`. La etapa de compilación corre
-   `./gradlew build`: un test rojo o la cobertura bajo el 85 % terminan aquí.
+   `./gradlew build`: un test rojo o la cobertura bajo sus umbrales (85 % de línea,
+   90 % de rama) terminan aquí.
 2. **publicar**: sube la imagen a `europe-west1-docker.pkg.dev/<proyecto>/cloud-run-source-deploy/financeapp-bk-git`
    con dos etiquetas, el SHA corto del commit y `latest`.
 3. **desplegar**: `gcloud run deploy` con la imagen del SHA. Solo cambia la imagen: variables,
@@ -308,6 +363,11 @@ la imagen de `deployment/Dockerfile`, ver abajo).
 | `basic-username` | `BASIC_USERNAME` | `spring.security.basic.username` | Usuario de la credencial compartida de `/auth/register`, `/auth/login` y `/status` |
 | `basic-password` | `BASIC_PASSWORD` | `spring.security.basic.password` | Su contraseña |
 | `gemini-api-key` | `GEMINI_API_KEY` | `asistente.gemini.api-key` | Key de Google AI Studio para el asistente (FA-77). Hoy es la misma que la de local (decisión del 10-10-2026, FA-100) |
+| `telegram-bot-token` | `TELEGRAM_BOT_TOKEN` | `telegram.bot-token` | Token del bot que entrega @BotFather (FIN-89). **Pendiente de crear** |
+| `telegram-webhook-secret` | `TELEGRAM_WEBHOOK_SECRET` | `telegram.webhook-secret` | Secreto con el que Telegram autentica cada update del webhook: 32 a 256 caracteres de `A-Z`, `a-z`, `0-9`, `_` y `-`, o `SecurityConfig` aborta el arranque (FIN-89). **Pendiente de crear** |
+
+Los dos de Telegram **hay que crearlos y enlazarlos al servicio antes de llevar FIN-89 a `main`**, o
+la revisión no arranca (ver *Webhook de Telegram*).
 
 Comparadas el 10-10-2026 (FA-128) con `application.yaml` de `dev`: el servicio tiene las nueve
 propiedades sin default (las seis de esta tabla que lo son, más `SPRING_PROFILES_ACTIVE`,
@@ -329,16 +389,29 @@ producción.
 | `SPRING_PROFILES_ACTIVE` | `prod` | La imagen ya lo trae; el servicio lo repite |
 | `CORS_ALLOWED_ORIGINS` | `*` | Provisional mientras no haya frontend (26-09-2026). Se reemplaza en FA-65 |
 | `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Elegido en FA-100 (10-10-2026): el de la prueba contra Gemini real de FA-101. En local se usa `gemini-3.1-flash-lite`. El asistente solo elige una de tres funciones y extrae sus argumentos; `gemini-3.5-flash` quedó descartado por costo. Cambiarlo no requiere desplegar |
+| `GOOGLE_CLIENT_ID` | **pendiente de crear** | Client ID del OAuth Client de tipo Web de Google Cloud Console, el mismo que usa el front (FIN-52). Es público, pero va sin default: con uno ajeno la app aceptaría tokens de otro cliente. **Hay que crearlo en el servicio antes de llevar FIN-52 a `main`**, o la revisión no arranca |
+| `GEMINI_TIMEOUT` | `30s`, **pendiente de definir** | FIN-113: con varios archivos en un mensaje, el default de 20 s de `application.yaml` se queda corto. Medido el 17-10-2026 con `gemini-3.1-flash-lite`: casi todos responden entre 2 y 16 s, pero dos recibos con una nota de voz llegaron una vez a los 20 s (502), y una nota WebM sola tardó 25 s en el peor de tres intentos (`docs/verificaciones-manuales.md`). Cambiarlo no requiere desplegar |
+
+`GOOGLE_PROVEEDOR` no se define: vale `google` por defecto, y el stub de `bruno/auth-google/` no
+existe con el perfil `prod` aunque se pida (FIN-52).
 
 `ASISTENTE_PROVEEDOR` no se define: vale `gemini` por defecto, y el stub de `bruno/` no existe con el
 perfil `prod` aunque se pida (FA-77).
+
+`TELEGRAM_PROVEEDOR` no se define: vale `telegram` por defecto, y el stub de `bruno/telegram/` no
+existe con el perfil `prod` aunque se pida (FIN-89).
 
 `REGISTRO_ADMITIDOS_ENABLED` tampoco se define: vale `true` por defecto, y el registro queda
 restringido a la lista de *Correos admitidos* (FA-103). Para abrirlo a cualquiera, se define en
 `false` en el servicio, sin desplegar.
 
+`ASISTENTE_MAX_IMAGENES` tampoco se define: vale `3` por defecto, y es cuántas imágenes admite un
+mensaje del chat web, además de un audio (FIN-113). Se ajusta en el servicio tras probar con el
+usuario, sin desplegar. Un valor menor que 1 impide que la revisión arranque.
+
 El resto de propiedades (`DB_SSL_MODE`, `JWT_EXPIRATION`, `APP_TIMEZONE`, `STARTUP_DB_CHECK_*`,
-`GEMINI_BASE_URL`, `GEMINI_TIMEOUT`…)
+`GEMINI_BASE_URL`, `GOOGLE_JWKS_URI`, `GOOGLE_TIMEOUT`, `TELEGRAM_BASE_URL`,
+`TELEGRAM_TIMEOUT`…)
 usa el default de `application.yaml`.
 
 ### Rotar un secreto
@@ -385,6 +458,64 @@ Lo propio de cada uno:
   rotarla se actualizan también `application-local.yaml` y `application-prod.yaml`. La vieja se borra
   en AI Studio después del paso 3, comprobando además un `POST /api/assistant/messages` real:
   deshabilitar la versión del secreto no revoca la key.
+- **`telegram-bot-token`**: el token nuevo se pide a @BotFather con `/revoke`, que invalida el viejo en
+  el acto: el bot no puede responder entre ese momento y el paso 2. El webhook registrado sigue
+  valiendo con el token nuevo. En el paso 3 se comprueba con `getWebhookInfo` (ver *Webhook de
+  Telegram*) y mandándole un mensaje al bot.
+- **`telegram-webhook-secret`**: hay que volver a registrar el webhook con el secreto nuevo **justo
+  después del paso 2**: entre los dos, Telegram sigue mandando el viejo y cada update recibe 401.
+  Telegram los reintenta, así que no se pierden si el registro se hace enseguida.
+
+### Webhook de Telegram
+
+Telegram entrega los mensajes del bot en `POST /api/telegram/webhook` (FIN-89). El webhook se
+registra a mano una vez, después del primer despliegue con FIN-89; la app no lo registra al arrancar.
+
+Crear los dos secretos y enlazarlos al servicio, **antes** de desplegar FIN-89:
+
+```powershell
+# El token lo entrega @BotFather (/newbot). El secreto se genera al azar: 64 caracteres hexadecimales,
+# dentro del alfabeto que Telegram acepta.
+$tmp = New-TemporaryFile
+Set-Content -Path $tmp -Value (Read-Host -MaskInput 'Token del bot') -NoNewline
+gcloud secrets create telegram-bot-token --data-file=$tmp
+Set-Content -Path $tmp -Value (openssl rand -hex 32) -NoNewline
+gcloud secrets create telegram-webhook-secret --data-file=$tmp
+Remove-Item $tmp
+
+gcloud run services update financeapp-bk-git --region europe-west1 `
+    --update-secrets=TELEGRAM_BOT_TOKEN=telegram-bot-token:latest,TELEGRAM_WEBHOOK_SECRET=telegram-webhook-secret:latest
+```
+
+Registrar el webhook y comprobarlo. Los valores se leen de Secret Manager a variables de la sesión,
+para que ni el token ni el secreto queden en el historial de la terminal:
+
+```powershell
+$token = gcloud secrets versions access latest --secret=telegram-bot-token
+$secreto = gcloud secrets versions access latest --secret=telegram-webhook-secret
+$servicio = gcloud run services describe financeapp-bk-git --region europe-west1 --format='value(status.url)'
+
+$registro = @{ url = "$servicio/api/telegram/webhook"; secret_token = $secreto } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri "https://api.telegram.org/bot$token/setWebhook" `
+    -ContentType 'application/json' -Body $registro
+
+# url tiene que ser la del servicio; pending_update_count y last_error_message dicen si los updates
+# fallan (un 401 aqui es un secreto que no coincide con el del servicio).
+Invoke-RestMethod -Uri "https://api.telegram.org/bot$token/getWebhookInfo" | Select-Object -ExpandProperty result
+
+Remove-Variable token, secreto, registro
+```
+
+Mandarle un mensaje al bot desde Telegram: tiene que responder que el chat no está vinculado.
+
+Para quitar el webhook (al revertir FIN-89, por ejemplo, la ruta queda respondiendo 401 y Telegram
+reintentaría cada update):
+
+```powershell
+$token = gcloud secrets versions access latest --secret=telegram-bot-token
+Invoke-RestMethod -Method Post -Uri "https://api.telegram.org/bot$token/deleteWebhook"
+Remove-Variable token
+```
 
 ### Cuenta de servicio
 

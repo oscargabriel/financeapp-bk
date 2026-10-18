@@ -30,6 +30,10 @@ SET search_path TO finance, public;
 \set pendiente_gasto     '70000000-0000-7000-8000-000000000001'
 \set pendiente_traslado  '70000000-0000-7000-8000-000000000002'
 \set pendiente_rechazo   '70000000-0000-7000-8000-000000000003'
+\set grupo_pendientes    '71000000-0000-7000-8000-000000000001'
+\set grupo_rechazo       '71000000-0000-7000-8000-000000000002'
+\set pendiente_correo    '70000000-0000-7000-8000-000000000004'
+\set grupo_correo        '71000000-0000-7000-8000-000000000003'
 \set series              '10000000-0000-7000-8000-000000000004'
 \set cuenta_atrasada     '20000000-0000-7000-8000-000000000009'
 \set cuenta_series       '20000000-0000-7000-8000-000000000010'
@@ -48,20 +52,38 @@ SET search_path TO finance, public;
 \set visa_sin_corte      '20000000-0000-7000-8000-000000000014'
 \set ahorros_cuotas      '20000000-0000-7000-8000-000000000015'
 \set compra_ajena        '90000000-0000-7000-8000-000000000001'
+\set visa_guardada       '20000000-0000-7000-8000-000000000019'
+\set compra_guardada     '90000000-0000-7000-8000-000000000002'
+\set telegram            '10000000-0000-7000-8000-000000000006'
+\set telegram_par1       '10000000-0000-7000-8000-000000000007'
+\set telegram_par2       '10000000-0000-7000-8000-000000000008'
+\set billetera_telegram  '20000000-0000-7000-8000-000000000024'
+\set saldo               '10000000-0000-7000-8000-000000000009'
+\set debito_pesos        '20000000-0000-7000-8000-000000000020'
+\set debito_dolares      '20000000-0000-7000-8000-000000000021'
+\set debito_apagada      '20000000-0000-7000-8000-000000000022'
+\set efectivo_saldo      '20000000-0000-7000-8000-000000000023'
+\set grupo_saldo         '71000000-0000-7000-8000-000000000004'
 
 BEGIN;
 
 -- Borrado del escenario anterior. El resto cae en cascada desde users.
 DELETE FROM finance.users
  WHERE email IN ('prueba@financeapp.local', 'inactivo@financeapp.local', 'pendientes@financeapp.local',
-                 'series@financeapp.local', 'cuotas@financeapp.local');
+                 'series@financeapp.local', 'cuotas@financeapp.local', 'telegram@financeapp.local',
+                 'telegram-par1@financeapp.local', 'telegram-par2@financeapp.local',
+                 'saldo@financeapp.local');
 
 -- Los requests de alta de bruno/ crean un usuario nuevo en cada corrida: auth/ con el correo
 -- registro-<timestamp>@bruno.local, monthly-spending/ con sin-datos-<timestamp>@bruno.local,
 -- categories/ con categorias-<timestamp>@bruno.local, accounts/ con cuentas-<timestamp>@bruno.local,
--- transactions/ con transacciones-<timestamp>@bruno.local y reports/ con reportes-<timestamp>@bruno.local
--- y usd-<timestamp>@bruno.local.
--- Sus cuentas y movimientos caen en cascada.
+-- transactions/ con transacciones-<timestamp>@bruno.local, reports/ con reportes-<timestamp>@bruno.local
+-- y usd-<timestamp>@bruno.local, affiliations/ con afiliados-a-, afiliados-b- y
+-- afiliados-c-<timestamp>@bruno.local, shares/ con compartidos-a-, -b-, -c- y
+-- -nadie-<timestamp>@bruno.local, affiliate-balances/ con saldos-a-, -b-, -c- y
+-- -nadie-<timestamp>@bruno.local, y pending-batch/ con lote-a-, -b-, -c- y
+-- -nadie-<timestamp>@bruno.local.
+-- Sus cuentas, movimientos y afiliaciones caen en cascada.
 -- Recargar este escenario es lo que los limpia.
 DELETE FROM finance.users WHERE email LIKE '%@bruno.local';
 
@@ -90,7 +112,7 @@ INSERT INTO finance.users
 VALUES
     (:'uid'::uuid, 'prueba@financeapp.local',
      '$2a$10$a1kFiM14Uwu.ShxTcDB0seZDpwZFth4V8tIwytSj8jR46/UK1cAmy',
-     'Ana', 'Prueba', '3001234567', DATE '1995-03-14',
+     'Ana', 'Prueba', '+573001234567', DATE '1995-03-14',
      123456789, 'COP', 'America/Bogota');
 
 
@@ -103,6 +125,20 @@ VALUES
     (:'inactivo'::uuid, 'inactivo@financeapp.local',
      '$2a$10$a1kFiM14Uwu.ShxTcDB0seZDpwZFth4V8tIwytSj8jR46/UK1cAmy',
      'Cuenta', 'COP', 'America/Bogota', FALSE);
+
+
+-- Refresh tokens que bruno/auth/ no puede conseguir con un login (FIN-47): uno vencido del usuario
+-- de pruebas y uno vigente del inactivo. Los valores en claro son los que mandan esos requests; la
+-- tabla guarda solo su SHA-256, como hace la aplicacion. Caen en cascada con sus usuarios.
+INSERT INTO finance.refresh_tokens
+    (id, user_id, family_id, token_hash, token_version, expires_at, created_at)
+VALUES
+    (gen_random_uuid(), :'uid'::uuid, gen_random_uuid(),
+     encode(sha256(convert_to('refresh-vencido-de-pruebas-fin47', 'UTF8')), 'hex'),
+     0, now() - INTERVAL '1 hour', now() - INTERVAL '25 hours'),
+    (gen_random_uuid(), :'inactivo'::uuid, gen_random_uuid(),
+     encode(sha256(convert_to('refresh-de-usuario-inactivo-fin47', 'UTF8')), 'hex'),
+     0, now() + INTERVAL '23 hours', now() - INTERVAL '1 hour');
 
 
 -- -----------------------------------------------------------------------------
@@ -305,26 +341,32 @@ SELECT gen_random_uuid(), :'uid'::uuid, m.account_id, c.id, m.type, m.amount, 'C
 -- Metas
 --   * Global de este mes: 2.000.000
 --   * Restaurantes se pasa del tope (88.000 sobre 80.000)
---   * Mes siguiente: solo meta, sin gastos todavía
+--   * Mes siguiente: solo meta, sin gastos todavía, y en USD: 500
 --   * Hace dos meses: deliberadamente ausente, para el caso NULL
+--   * Viajes tiene su tope en USD: 100
+--
+-- Las dos metas en USD son las únicas en otra moneda que la persona (FIN-29):
+-- las vistas las convierten con la tasa del día 1 de su mes. Ese día la tasa
+-- vigente es la de hoy (mes siguiente) o la de hace 35 días (mes en curso), las
+-- dos en 4100, así que se ven como 2.050.000 y 410.000 sea cual sea el día.
 -- -----------------------------------------------------------------------------
 INSERT INTO finance.budgets (id, user_id, period_month, category_id, amount, currency_code)
-SELECT gen_random_uuid(), :'uid'::uuid, (r.m0 + b.mes)::date, NULL, b.amount, 'COP'
+SELECT gen_random_uuid(), :'uid'::uuid, (r.m0 + b.mes)::date, NULL, b.amount, b.currency
   FROM (VALUES
-        (INTERVAL '0 month',  2000000::numeric),
-        (INTERVAL '-1 month', 1800000::numeric),
-        (INTERVAL '1 month',  2000000::numeric)
-       ) AS b(mes, amount)
+        (INTERVAL '0 month',  2000000::numeric, 'COP'),
+        (INTERVAL '-1 month', 1800000::numeric, 'COP'),
+        (INTERVAL '1 month',      500::numeric, 'USD')
+       ) AS b(mes, amount, currency)
  CROSS JOIN (SELECT date_trunc('month', now() AT TIME ZONE 'America/Bogota') AS m0) r;
 
 INSERT INTO finance.budgets (id, user_id, period_month, category_id, amount, currency_code)
-SELECT gen_random_uuid(), :'uid'::uuid, r.m0::date, c.id, b.amount, 'COP'
+SELECT gen_random_uuid(), :'uid'::uuid, r.m0::date, c.id, b.amount, b.currency
   FROM (VALUES
-        ('Mercado',      150000::numeric),
-        ('Restaurantes',  80000::numeric),
-        ('Transporte',    60000::numeric),
-        ('Viajes',       400000::numeric)
-       ) AS b(category_name, amount)
+        ('Mercado',      150000::numeric, 'COP'),
+        ('Restaurantes',  80000::numeric, 'COP'),
+        ('Transporte',    60000::numeric, 'COP'),
+        ('Viajes',           100::numeric, 'USD')
+       ) AS b(category_name, amount, currency)
  CROSS JOIN (SELECT date_trunc('month', now() AT TIME ZONE 'America/Bogota') AS m0) r
   JOIN finance.categories c
     ON c.user_id = :'uid'::uuid AND c.name = b.category_name;
@@ -358,24 +400,29 @@ VALUES
     (:'cuenta_pendientes'::uuid,   :'pendientes'::uuid, 'Cuenta pendientes',   'DEBIT', 'COP', 1000000),
     (:'bolsillo_pendientes'::uuid, :'pendientes'::uuid, 'Bolsillo pendientes', 'CASH',  'COP',       0);
 
--- Del más antiguo al más reciente: el confirmado, el pendiente que se rechaza, la
--- transferencia y el gasto. GET /api/transactions/pending los devuelve al revés.
--- Los pendientes llevan origen TELEGRAM, como los que crea el asistente (FA-77).
+-- Del más antiguo al más reciente: el confirmado, el pendiente de correo, el que
+-- se rechaza, la transferencia y el gasto. GET /api/transactions/pending los
+-- devuelve al revés. Los pendientes llevan origen TELEGRAM, como los que crea el
+-- asistente (FA-77), salvo el de correo, que lleva EMAIL (FIN-101): ningún
+-- endpoint lo produce todavía. La transferencia y el gasto entraron juntos, en
+-- un grupo (FIN-58); el que se rechaza y el de correo, cada uno en el suyo.
 INSERT INTO finance.transactions
     (id, user_id, account_id, destination_account_id, category_id, type, amount,
-     currency_code, exchange_rate, amount_base, description, occurred_at, status, origin)
+     currency_code, exchange_rate, amount_base, description, occurred_at, status, origin, group_id)
 SELECT m.id, :'pendientes'::uuid, :'cuenta_pendientes'::uuid, m.destino,
        (SELECT c.id FROM finance.categories c
          WHERE c.user_id = :'pendientes'::uuid AND c.name = m.category_name),
        m.type, m.amount, 'COP', 1, m.amount, m.description,
        pg_temp.en_el_mes(m.desfase), m.status,
-       CASE m.status WHEN 'PENDING' THEN 'TELEGRAM' ELSE 'WEB' END
+       CASE WHEN m.id = :'pendiente_correo'::uuid THEN 'EMAIL'
+            WHEN m.status = 'PENDING' THEN 'TELEGRAM' ELSE 'WEB' END, m.grupo
   FROM (VALUES
-        (gen_random_uuid(),           NULL::uuid,                     'Mercado', 'EXPENSE',   30000::numeric, 'Mercado confirmado',  INTERVAL '0 day 10 hours', 'CONFIRMED'),
-        (:'pendiente_rechazo'::uuid,  NULL::uuid,                     'Mercado', 'EXPENSE',   20000::numeric, 'Gasto mal leído',     INTERVAL '0 day 11 hours', 'PENDING'),
-        (:'pendiente_traslado'::uuid, :'bolsillo_pendientes'::uuid,   NULL,      'TRANSFER', 100000::numeric, 'Al bolsillo',         INTERVAL '0 day 12 hours', 'PENDING'),
-        (:'pendiente_gasto'::uuid,    NULL::uuid,                     'Mercado', 'EXPENSE',   45000::numeric, 'Mercado del asistente', INTERVAL '0 day 13 hours', 'PENDING')
-       ) AS m(id, destino, category_name, type, amount, description, desfase, status);
+        (gen_random_uuid(),           NULL::uuid,                     'Mercado', 'EXPENSE',   30000::numeric, 'Mercado confirmado',  INTERVAL '0 day 10 hours', 'CONFIRMED', NULL::uuid),
+        (:'pendiente_correo'::uuid,   NULL::uuid,                     'Mercado', 'EXPENSE',   35000::numeric, 'Compra con tarjeta *4521', INTERVAL '0 day 10 hours 30 minutes', 'PENDING', :'grupo_correo'::uuid),
+        (:'pendiente_rechazo'::uuid,  NULL::uuid,                     'Mercado', 'EXPENSE',   20000::numeric, 'Gasto mal leído',     INTERVAL '0 day 11 hours', 'PENDING',   :'grupo_rechazo'::uuid),
+        (:'pendiente_traslado'::uuid, :'bolsillo_pendientes'::uuid,   NULL,      'TRANSFER', 100000::numeric, 'Al bolsillo',         INTERVAL '0 day 12 hours', 'PENDING',   :'grupo_pendientes'::uuid),
+        (:'pendiente_gasto'::uuid,    NULL::uuid,                     'Mercado', 'EXPENSE',   45000::numeric, 'Mercado del asistente', INTERVAL '0 day 13 hours', 'PENDING', :'grupo_pendientes'::uuid)
+       ) AS m(id, destino, category_name, type, amount, description, desfase, status, grupo);
 
 
 -- -----------------------------------------------------------------------------
@@ -477,6 +524,12 @@ SELECT gen_random_uuid(), :'series'::uuid, s.account_id, s.category_id, s.type, 
 -- La compra ajena es de prueba@, sobre su tarjeta y sin cuotas: solo existe
 -- para que la edición y la cancelación de cuotas@ den 404. Sin cuotas no mueve
 -- el saldo ni el cupo que verifican las demás carpetas.
+--
+-- Visa guardada (FIN-41) está desactivada, con cupo 1.000.000, y tiene la
+-- compra Bicicleta a 3 cuotas de 100.000 sin interés: la primera venció ayer y
+-- las otras dos vencen dentro de uno y de dos meses. Prueba que una cuota vence
+-- igual con la tarjeta desactivada, cosa que una corrida no puede provocar.
+-- Sus fechas no siguen la regla de corte y pago: no es lo que se prueba.
 -- -----------------------------------------------------------------------------
 INSERT INTO finance.users
     (id, email, password_hash, first_name, base_currency_code, timezone)
@@ -500,6 +553,33 @@ VALUES
     (:'visa_sin_corte'::uuid, :'cuotas'::uuid, 'Visa sin corte', 'CREDIT',  'COP', 0, 1000000, NULL,    5, NULL),
     (:'ahorros_cuotas'::uuid, :'cuotas'::uuid, 'Ahorros',        'SAVINGS', 'COP', 0,    NULL, NULL, NULL, NULL);
 
+INSERT INTO finance.accounts
+    (id, user_id, name, type, currency_code, initial_balance,
+     credit_limit, statement_day, payment_due_day, monthly_interest_rate, is_active)
+VALUES
+    (:'visa_guardada'::uuid, :'cuotas'::uuid, 'Visa guardada', 'CREDIT', 'COP', 0, 1000000, 20, 5, NULL, FALSE);
+
+INSERT INTO finance.installment_purchases
+    (id, user_id, account_id, category_id, amount, currency_code, description,
+     purchase_date, installment_count, monthly_interest_rate)
+SELECT :'compra_guardada'::uuid, :'cuotas'::uuid, :'visa_guardada'::uuid, c.id, 300000, 'COP', 'Bicicleta',
+       (now() AT TIME ZONE 'America/Bogota')::date - 30, 3, 0
+  FROM finance.categories c
+ WHERE c.user_id = :'cuotas'::uuid AND c.applies_to = 'EXPENSE' AND c.deleted_at IS NULL
+ ORDER BY c.name
+ LIMIT 1;
+
+INSERT INTO finance.transactions
+    (id, user_id, account_id, category_id, type, amount, currency_code, exchange_rate, amount_base,
+     description, occurred_at, origin, installment_purchase_id, installment_number, installment_principal)
+SELECT gen_random_uuid(), p.user_id, p.account_id, p.category_id, 'EXPENSE', 100000, 'COP', 1, 100000,
+       p.description, c.vence, 'WEB', p.id, c.numero, 100000
+  FROM finance.installment_purchases p
+ CROSS JOIN (VALUES (1, now() - INTERVAL '1 day'),
+                    (2, now() + INTERVAL '1 month'),
+                    (3, now() + INTERVAL '2 months')) AS c(numero, vence)
+ WHERE p.id = :'compra_guardada'::uuid;
+
 INSERT INTO finance.installment_purchases
     (id, user_id, account_id, category_id, amount, currency_code, description,
      purchase_date, installment_count, monthly_interest_rate)
@@ -509,6 +589,104 @@ SELECT :'compra_ajena'::uuid, :'uid'::uuid, :'credit'::uuid, c.id, 600000, 'COP'
  WHERE c.user_id = :'uid'::uuid AND c.applies_to = 'EXPENSE' AND c.deleted_at IS NULL
  ORDER BY c.name
  LIMIT 1;
+
+
+-- -----------------------------------------------------------------------------
+-- Vinculación del chat de Telegram (FIN-60) y conversación con el asistente (FIN-61)
+--
+-- bruno/telegram/ vincula el chat de telegram@ compartiendo su contacto, registra,
+-- confirma y descarta desde el chat en su cuenta Billetera (500.000 de saldo inicial:
+-- una cuenta CASH no confirma un gasto que la deje en negativo), y después le cambia el
+-- celular para desvincularlo: entre dos corridas hay que recargar este script, que
+-- también olvida los update_id ya atendidos para que la corrida siguiente los reuse.
+-- Los dos telegram-par* comparten teléfono admitido, así que ninguno vincula.
+-- +573009990003 está admitido y no es de nadie: es el celular nuevo del parche.
+-- prueba@ conserva su chat 123456789 con un phone sin admitir: cuenta como sin vincular.
+-- -----------------------------------------------------------------------------
+INSERT INTO finance.registration_allowlist (entry)
+VALUES ('+573009990001'), ('+573009990002'), ('+573009990003')
+ON CONFLICT DO NOTHING;
+
+INSERT INTO finance.users
+    (id, email, password_hash, first_name, phone, base_currency_code, timezone)
+VALUES
+    (:'telegram'::uuid, 'telegram@financeapp.local',
+     '$2a$10$a1kFiM14Uwu.ShxTcDB0seZDpwZFth4V8tIwytSj8jR46/UK1cAmy',
+     'Ana', '+573009990001', 'COP', 'America/Bogota'),
+    (:'telegram_par1'::uuid, 'telegram-par1@financeapp.local',
+     '$2a$10$a1kFiM14Uwu.ShxTcDB0seZDpwZFth4V8tIwytSj8jR46/UK1cAmy',
+     'Par uno', '+573009990002', 'COP', 'America/Bogota'),
+    (:'telegram_par2'::uuid, 'telegram-par2@financeapp.local',
+     '$2a$10$a1kFiM14Uwu.ShxTcDB0seZDpwZFth4V8tIwytSj8jR46/UK1cAmy',
+     'Par dos', '+573009990002', 'COP', 'America/Bogota');
+
+DELETE FROM finance.telegram_updates;
+
+INSERT INTO finance.categories
+    (id, user_id, name, applies_to, icon, color, sort_order, is_system)
+SELECT gen_random_uuid(), :'telegram'::uuid, d.name, d.applies_to, d.icon, d.color, d.sort_order, TRUE
+  FROM finance.default_categories d
+ WHERE d.is_active;
+
+INSERT INTO finance.accounts (id, user_id, name, type, currency_code, initial_balance)
+VALUES (:'billetera_telegram'::uuid, :'telegram'::uuid, 'Billetera', 'CASH', 'COP', 500000);
+
+
+-- -----------------------------------------------------------------------------
+-- Saldo débito en la moneda base (FIN-104)
+--
+-- Usuario aparte para bruno/reports/saldo-debito-*: cambia su moneda base a USD y
+-- la vuelve a COP, y sus cuentas cambiarían la lista que verifican otras carpetas
+-- en prueba@. Débito dólares se creó hace 50 días, antes de la tasa más antigua
+-- (3900, de hace 45): su saldo inicial vale 390.000, no 410.000 como con la de hoy.
+-- La API no deja fijar created_at, por eso el escenario vive aquí.
+--
+-- "De hoy" es una hora antes de now(): hoy y hace 35 días valen los dos 4100, así
+-- que una carga justo después de medianoche da lo mismo.
+--
+-- Saldos vigentes: Débito pesos 790.000, Débito dólares 190 USD, Débito apagada
+-- 80.000 y Efectivo saldo 400.000. En COP, debitBalance = 790.000 + 761.000
+-- (390.000 - 39.000 + 410.000) = 1.551.000; en USD, 192,6829 + 190 = 382,6829.
+-- -----------------------------------------------------------------------------
+INSERT INTO finance.users
+    (id, email, password_hash, first_name, base_currency_code, timezone)
+VALUES
+    (:'saldo'::uuid, 'saldo@financeapp.local',
+     '$2a$10$a1kFiM14Uwu.ShxTcDB0seZDpwZFth4V8tIwytSj8jR46/UK1cAmy',
+     'Saldo', 'COP', 'America/Bogota');
+
+INSERT INTO finance.categories
+    (id, user_id, name, applies_to, icon, color, sort_order, is_system)
+SELECT gen_random_uuid(), :'saldo'::uuid, d.name, d.applies_to, d.icon, d.color, d.sort_order, TRUE
+  FROM finance.default_categories d
+ WHERE d.is_active;
+
+INSERT INTO finance.accounts (id, user_id, name, type, currency_code, initial_balance, is_active, created_at)
+VALUES
+    (:'debito_pesos'::uuid,   :'saldo'::uuid, 'Débito pesos',   'DEBIT', 'COP', 1000000, TRUE,  now()),
+    (:'debito_dolares'::uuid, :'saldo'::uuid, 'Débito dólares', 'DEBIT', 'USD',     100, TRUE,  now() - INTERVAL '50 days'),
+    (:'debito_apagada'::uuid, :'saldo'::uuid, 'Débito apagada', 'DEBIT', 'COP',   80000, FALSE, now()),
+    (:'efectivo_saldo'::uuid, :'saldo'::uuid, 'Efectivo saldo', 'CASH',  'COP',  300000, TRUE,  now());
+
+-- exchange_rate y amount_base los fija trg_transactions_usd_equivalent: lo que va aquí se ignora.
+INSERT INTO finance.transactions
+    (id, user_id, account_id, destination_account_id, category_id, type, amount, destination_amount,
+     currency_code, exchange_rate, amount_base, description, occurred_at, status, origin, group_id)
+SELECT gen_random_uuid(), :'saldo'::uuid, m.cuenta, m.destino,
+       (SELECT c.id FROM finance.categories c
+         WHERE c.user_id = :'saldo'::uuid AND c.name = m.category_name),
+       m.type, m.amount, m.destination_amount, m.moneda, 1, m.amount, m.description,
+       now() - m.antes, m.status, 'WEB',
+       CASE WHEN m.status = 'PENDING' THEN :'grupo_saldo'::uuid END
+  FROM (VALUES
+        (:'debito_pesos'::uuid,   NULL::uuid,                'Salario', 'INCOME',   500000::numeric, NULL::numeric, 'COP', 'Pago',               INTERVAL '1 hour',    'CONFIRMED'),
+        (:'debito_pesos'::uuid,   NULL::uuid,                'Mercado', 'EXPENSE',  200000::numeric, NULL::numeric, 'COP', 'Mercado',            INTERVAL '1 hour',    'CONFIRMED'),
+        (:'debito_dolares'::uuid, NULL::uuid,                'Mercado', 'EXPENSE',      10::numeric, NULL::numeric, 'USD', 'Compra en dólares',  INTERVAL '40 days',   'CONFIRMED'),
+        (:'debito_pesos'::uuid,   :'debito_dolares'::uuid,   NULL,      'TRANSFER', 410000::numeric, 100::numeric,  'COP', 'Compra de dólares',  INTERVAL '1 hour',    'CONFIRMED'),
+        (:'debito_pesos'::uuid,   :'efectivo_saldo'::uuid,   NULL,      'TRANSFER', 100000::numeric, NULL::numeric, 'COP', 'Retiro',             INTERVAL '1 hour',    'CONFIRMED'),
+        (:'debito_pesos'::uuid,   NULL::uuid,                'Mercado', 'EXPENSE',   50000::numeric, NULL::numeric, 'COP', 'Gasto por aprobar',  INTERVAL '1 hour',    'PENDING'),
+        (:'debito_pesos'::uuid,   NULL::uuid,                'Mercado', 'EXPENSE',   70000::numeric, NULL::numeric, 'COP', 'Gasto programado',   INTERVAL '-1 month',  'CONFIRMED')
+       ) AS m(cuenta, destino, category_name, type, amount, destination_amount, moneda, description, antes, status);
 
 COMMIT;
 

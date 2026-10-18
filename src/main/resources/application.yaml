@@ -59,9 +59,11 @@ spring:
       # en vez de firmar todos los tokens con una clave que estaria en el repositorio.
       secret: ${JWT_SECRET}
       expiration: ${JWT_EXPIRATION:1h}
+      # Duracion de la sesion que abre el login (FIN-47): los refrescos no la extienden.
+      refresh-expiration: ${JWT_REFRESH_EXPIRATION:24h}
       issuer: ${JWT_ISSUER:financeapp-bk}
-    # Credencial compartida de las rutas que no llevan JWT: POST /auth/register, POST /auth/login
-    # y GET /status. Sin default por lo mismo que JWT_SECRET: un despliegue que las olvide no
+    # Credencial compartida de las rutas que no llevan JWT: POST /auth/register, /auth/login,
+    # /auth/refresh y /auth/logout, y GET /status. Sin default por lo mismo que JWT_SECRET: un despliegue que las olvide no
     # arranca, en vez de quedar abierto con un usuario y una clave escritos en el repositorio.
     basic:
       username: ${BASIC_USERNAME}
@@ -90,6 +92,8 @@ registro:
 # decidido y el despliegue lo elige a sabiendas. El stub solo existe fuera de prod (design.md de FA-77).
 asistente:
   proveedor: ${ASISTENTE_PROVEEDOR:gemini}
+  # Imagenes por mensaje del chat web (FIN-113), ademas de un audio. Se ajusta en el servicio tras probar.
+  max-imagenes: ${ASISTENTE_MAX_IMAGENES:3}
   gemini:
     api-key: ${GEMINI_API_KEY}
     model: ${GEMINI_MODEL}
@@ -105,6 +109,25 @@ tasas:
   exchangerate-api:
     url: ${TASAS_URL:https://open.er-api.com/v6/latest/USD}
     timeout: ${TASAS_TIMEOUT:5s}
+
+# Login con Google (FIN-52). El client ID es publico, pero no lleva default, como los secretos: con
+# uno ajeno la app aceptaria tokens de otro cliente. El JWKS es fijo de configuracion, nunca de la
+# peticion. El stub solo existe fuera de prod (design.md de FIN-52).
+google:
+  proveedor: ${GOOGLE_PROVEEDOR:google}
+  client-id: ${GOOGLE_CLIENT_ID}
+  jwks-uri: ${GOOGLE_JWKS_URI:https://www.googleapis.com/oauth2/v3/certs}
+  timeout: ${GOOGLE_TIMEOUT:5s}
+
+# Bot de Telegram (FIN-89). El token y el secreto del webhook no llevan default, como los secretos.
+# El secreto lo valida SecurityConfig al arrancar. La URL de la Bot API es fija de configuracion,
+# nunca de la peticion. El stub solo existe fuera de prod.
+telegram:
+  proveedor: ${TELEGRAM_PROVEEDOR:telegram}
+  bot-token: ${TELEGRAM_BOT_TOKEN}
+  webhook-secret: ${TELEGRAM_WEBHOOK_SECRET}
+  base-url: ${TELEGRAM_BASE_URL:https://api.telegram.org}
+  timeout: ${TELEGRAM_TIMEOUT:5s}
 
 # Verificacion de conectividad con la base al arrancar: si no responde tras agotar los intentos,
 # el contexto no termina de levantar y la aplicacion no queda escuchando. Se apaga solo donde no

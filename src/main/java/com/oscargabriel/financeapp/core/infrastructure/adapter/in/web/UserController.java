@@ -7,6 +7,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -17,10 +18,9 @@ import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestExcept
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.compartido.infrastructure.adapter.in.web.UsuarioDelToken;
 import com.oscargabriel.financeapp.core.domain.model.ChangePasswordCommand;
-import com.oscargabriel.financeapp.core.domain.port.in.ChangePasswordPort;
-import com.oscargabriel.financeapp.core.domain.port.in.GetUserProfilePort;
-import com.oscargabriel.financeapp.core.domain.port.in.UpdateUserProfilePort;
+import com.oscargabriel.financeapp.core.domain.port.in.UserPort;
 import com.oscargabriel.financeapp.core.infrastructure.adapter.in.web.dto.ChangePasswordRequest;
+import com.oscargabriel.financeapp.core.infrastructure.adapter.in.web.dto.FirstPasswordRequest;
 import com.oscargabriel.financeapp.core.infrastructure.adapter.in.web.dto.UpdateUserProfileRequest;
 import com.oscargabriel.financeapp.core.infrastructure.adapter.in.web.dto.UserProfileResponse;
 
@@ -32,13 +32,11 @@ import reactor.core.publisher.Mono;
 @AllArgsConstructor
 public class UserController {
 
-    private final GetUserProfilePort getProfile;
-    private final UpdateUserProfilePort updateProfile;
-    private final ChangePasswordPort changePassword;
+    private final UserPort usuarios;
 
     @GetMapping
     public Mono<UserProfileResponse> profile(@AuthenticationPrincipal Jwt jwt) {
-        return Mono.defer(() -> getProfile.get(UsuarioDelToken.de(jwt)))
+        return Mono.defer(() -> usuarios.get(UsuarioDelToken.de(jwt)))
                 .map(UserProfileResponse::from);
     }
 
@@ -51,7 +49,7 @@ public class UserController {
                         throw new BadRequestException(HttpStatus.BAD_REQUEST, ErrorCodes.VALIDATION_ERROR,
                                 "El parche no trae ningun campo para modificar", "body");
                     }
-                    return updateProfile.update(UsuarioDelToken.de(jwt), parche.toCommand());
+                    return usuarios.update(UsuarioDelToken.de(jwt), parche.toCommand());
                 })
                 .map(UserProfileResponse::from);
     }
@@ -62,7 +60,16 @@ public class UserController {
     public Mono<Void> changePassword(
             @AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody ChangePasswordRequest request) {
-        return Mono.defer(() -> changePassword.change(UsuarioDelToken.de(jwt),
+        return Mono.defer(() -> usuarios.changePassword(UsuarioDelToken.de(jwt),
                 new ChangePasswordCommand(request.currentPassword(), request.newPassword())));
+    }
+
+    /** POST porque crea el valor que el PUT reemplaza: solo para quien no tiene contrasena (FIN-53). */
+    @PostMapping("/password")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public Mono<Void> setFirstPassword(
+            @AuthenticationPrincipal Jwt jwt,
+            @Valid @RequestBody FirstPasswordRequest request) {
+        return Mono.defer(() -> usuarios.setFirstPassword(UsuarioDelToken.de(jwt), request.toCommand()));
     }
 }

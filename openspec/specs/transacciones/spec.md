@@ -253,17 +253,24 @@ de navegador pueda modificar movimientos.
 - **THEN** la respuesta autoriza el método `PATCH` en `Access-Control-Allow-Methods`
 
 ### Requirement: Estado de aprobación de un movimiento
-Todo movimiento SHALL tener un estado, `PENDING` o `CONFIRMED`. Los que entran por
-`POST /api/transactions` SHALL quedar `CONFIRMED`. La respuesta de un movimiento SHALL incluir el
-campo `status` en el alta, la modificación, la aprobación y la lista de pendientes.
+Todo movimiento SHALL tener un estado, `PENDING` o `CONFIRMED`. Un movimiento SHALL quedar `PENDING`
+cuando necesita que el usuario lo confirme, sea cual sea su origen: lo que registra el asistente, lo
+que el alta convierte de otra moneda y lo que otra persona comparte con el usuario (ver
+`compartidos`). Lo demás que entra por `POST /api/transactions` SHALL quedar `CONFIRMED`. La
+respuesta de un movimiento SHALL incluir el campo `status` en el alta, la modificación, la
+aprobación y la lista de pendientes.
 
 #### Scenario: El alta entra confirmada
-- **WHEN** el usuario envía `POST /api/transactions` con un lote válido
+- **WHEN** el usuario envía `POST /api/transactions` con un lote válido en la moneda de sus cuentas
 - **THEN** la respuesta es 201 y cada movimiento devuelve `"status": "CONFIRMED"`
 
 #### Scenario: El cliente no puede elegir el estado
 - **WHEN** un elemento del lote trae `"status": "PENDING"`
 - **THEN** la respuesta es 201 y el movimiento devuelve `"status": "CONFIRMED"`
+
+#### Scenario: Lo compartido entra pendiente para la otra persona
+- **WHEN** A registra un gasto confirmado con una parte para B
+- **THEN** el gasto de A devuelve `"status": "CONFIRMED"` y el de B sale en su lista de pendientes con `"status": "PENDING"`
 
 ### Requirement: Un pendiente no mueve saldos
 Un movimiento `PENDING` SHALL dejar el `currentBalance` de sus cuentas como estaba, y SHALL
@@ -297,7 +304,8 @@ respuesta del alta. No SHALL incluir movimientos confirmados ni pendientes de ot
 ### Requirement: Aprobación de un pendiente
 `POST /api/transactions/{id}/approve` sobre un pendiente del usuario SHALL confirmarlo y responder
 200 con el movimiento completo y `"status": "CONFIRMED"`. Desde ese momento SHALL mover los saldos y
-contar en los reportes.
+contar en los reportes. Un pendiente que ya tiene cuenta SHALL aprobarse sin cuerpo; uno sin cuenta
+SHALL aprobarse con `{accountId, categoryId}` (ver `compartidos`).
 
 #### Scenario: Aprobar un gasto
 - **WHEN** el usuario aprueba un gasto pendiente de 45000
@@ -306,6 +314,10 @@ contar en los reportes.
 #### Scenario: Aprobar una transferencia
 - **WHEN** el usuario aprueba una transferencia pendiente de 100000 de la cuenta A a la cuenta B
 - **THEN** la respuesta es 200, el saldo de A baja 100000 y el de B sube 100000
+
+#### Scenario: Aprobar con cuenta y categoría un pendiente sin cuenta
+- **WHEN** el usuario aprueba un pendiente compartido con `{"accountId": ..., "categoryId": ...}` propios
+- **THEN** la respuesta es 200 con `"status": "CONFIRMED"` y esa cuenta y esa categoría
 
 ### Requirement: Rechazo de un pendiente
 `POST /api/transactions/{id}/reject` sobre un pendiente del usuario SHALL borrarlo y responder 204
@@ -350,7 +362,9 @@ es UUID SHALL responder 400. Ninguno de estos casos SHALL cambiar nada.
 
 ### Requirement: Modificar o eliminar un pendiente
 `PATCH` y `DELETE` sobre `/api/transactions/{id}` SHALL funcionar igual sobre un pendiente que sobre
-un confirmado. La modificación SHALL dejarlo `PENDING` y sin efecto en los saldos.
+un confirmado. La modificación SHALL dejarlo `PENDING` y sin efecto en los saldos. La excepción es un
+pendiente que otra persona compartió con el usuario: solo se aprueba o se rechaza (ver
+`compartidos`).
 
 #### Scenario: Corregir un pendiente antes de aprobarlo
 - **WHEN** el usuario envía `PATCH /api/transactions/{id}` con `{"amount": 50000}` sobre un gasto pendiente de 45000
@@ -359,6 +373,10 @@ un confirmado. La modificación SHALL dejarlo `PENDING` y sin efecto en los sald
 #### Scenario: Eliminar un pendiente
 - **WHEN** el usuario envía `DELETE /api/transactions/{id}` sobre un pendiente propio
 - **THEN** la respuesta es 204 y el saldo de su cuenta no cambia
+
+#### Scenario: Modificar un pendiente compartido
+- **WHEN** el usuario envía `PATCH /api/transactions/{id}` sobre un pendiente que otra persona compartió con él
+- **THEN** la respuesta es 409 con un error `INVALID_STATE` en `status`, y el pendiente no cambia
 
 ### Requirement: Pendientes autenticados con JWT
 Los tres endpoints de pendientes SHALL exigir un Bearer JWT válido. Sin credencial, o con la
@@ -389,10 +407,13 @@ credencial Basic compartida, SHALL responder 401 sin cambiar nada.
 - **THEN** la respuesta es 401 con un error `UNAUTHENTICATED` en el campo `authorization`
 
 ### Requirement: Origen de un movimiento
-Todo movimiento SHALL tener un origen: `WEB`, `TELEGRAM` o `IMPORT`. Los que entran por
-`POST /api/transactions` SHALL tener origen `WEB`, y los que registra el asistente, `TELEGRAM`. Un
-movimiento de origen `TELEGRAM` SHALL entrar `PENDING`. La respuesta de un movimiento SHALL incluir
-el campo `origin` en el alta, la modificación, la aprobación y la lista de pendientes.
+Todo movimiento SHALL tener un origen: `WEB`, `TELEGRAM`, `IMPORT`, `EMAIL` o `WEB_CHAT`. Los que
+entran por `POST /api/transactions` SHALL tener origen `WEB`, y los que registra el asistente por
+`POST /api/assistant/messages`, `WEB_CHAT`. `TELEGRAM` queda para lo que registre el bot. Ningún
+endpoint SHALL producir `TELEGRAM`, `IMPORT` ni `EMAIL`, reservado este para la ingesta desde correo. El
+origen SHALL NOT decidir el estado: solo dice por dónde entró el movimiento. La respuesta de un
+movimiento SHALL incluir el campo `origin` en el alta, la modificación, la aprobación y la lista de
+pendientes.
 
 #### Scenario: El alta es WEB
 - **WHEN** el usuario envía `POST /api/transactions` con un lote válido
@@ -402,9 +423,37 @@ el campo `origin` en el alta, la modificación, la aprobación y la lista de pen
 - **WHEN** un elemento del lote trae `"origin": "TELEGRAM"`
 - **THEN** la respuesta es 201 y el movimiento devuelve `"origin": "WEB"` y `"status": "CONFIRMED"`
 
+#### Scenario: El cliente no puede declarar un correo
+- **WHEN** un elemento del lote trae `"origin": "EMAIL"`
+- **THEN** la respuesta es 201 y el movimiento devuelve `"origin": "WEB"`
+
 #### Scenario: El origen se conserva al aprobar
-- **WHEN** el usuario aprueba un pendiente creado por el asistente
+- **WHEN** el usuario aprueba un pendiente creado por el asistente desde `POST /api/assistant/messages`
+- **THEN** la respuesta es 200 con `"status": "CONFIRMED"` y `"origin": "WEB_CHAT"`
+
+#### Scenario: El cliente no puede declarar el chat web
+- **WHEN** un elemento del lote de `POST /api/transactions` trae `"origin": "WEB_CHAT"`
+- **THEN** la respuesta es 201 y el movimiento devuelve `"origin": "WEB"`
+
+#### Scenario: Un pendiente que llegó por Telegram
+- **WHEN** el usuario tiene un gasto pendiente guardado con origen `TELEGRAM` y lo aprueba
 - **THEN** la respuesta es 200 con `"status": "CONFIRMED"` y `"origin": "TELEGRAM"`
+
+#### Scenario: Un pendiente WEB
+- **WHEN** el usuario registra con `POST /api/transactions` un gasto en otra moneda que la de su cuenta
+- **THEN** la respuesta es 201 con `"status": "PENDING"` y `"origin": "WEB"`
+
+#### Scenario: Un pendiente que llegó por correo
+- **WHEN** el usuario tiene un gasto pendiente guardado con origen `EMAIL` y pide `GET /api/transactions/pending`
+- **THEN** la respuesta es 200 y ese gasto sale con `"status": "PENDING"` y `"origin": "EMAIL"`
+
+#### Scenario: Aprobar un pendiente que llegó por correo
+- **WHEN** el usuario aprueba uno a uno, o con el grupo, un pendiente con origen `EMAIL`
+- **THEN** la respuesta es 200 con `"status": "CONFIRMED"` y `"origin": "EMAIL"`, y el mismo `groupId` que tenía
+
+#### Scenario: Rechazar un pendiente que llegó por correo
+- **WHEN** el usuario rechaza uno a uno, con el grupo o en lote un pendiente con origen `EMAIL`
+- **THEN** la respuesta es 204 y deja de salir en `GET /api/transactions/pending`, igual que con cualquier otro origen
 
 ### Requirement: Aprobar un pendiente con una cuenta desactivada
 `POST /api/transactions/{id}/approve` sobre un pendiente propio cuya cuenta origen o destino está
@@ -799,3 +848,280 @@ negativo.
 #### Scenario: Llega un gasto programado mayor que el saldo
 - **WHEN** `Nómina`, con saldo 100000, tiene un gasto programado de 150000 y llega su fecha
 - **THEN** `GET /api/accounts` responde 200 con `currentBalance` -50000 para `Nómina`
+
+### Requirement: Aprobar un pendiente con una categoría que ya no sirve
+`POST /api/transactions/{id}/approve` sobre un gasto o un ingreso pendiente cuya categoría está
+borrada, o ya no aplica a su tipo, SHALL responder 409 con un error `INVALID_STATE` en `categoryId`,
+junto con los de sus cuentas desactivadas. El pendiente SHALL seguir pendiente y ningún saldo SHALL
+cambiar. Corregida la categoría con `PATCH`, SHALL aprobarse como cualquier otro.
+
+#### Scenario: Categoría borrada
+- **WHEN** el usuario borra la categoría de un gasto pendiente y luego lo aprueba
+- **THEN** la respuesta es 409 con un único error `INVALID_STATE` en el campo `categoryId`, y el gasto sigue en `GET /api/transactions/pending`
+
+#### Scenario: Categoría corregida
+- **WHEN** el usuario cambia con PATCH la categoría del pendiente por una de gasto viva y lo aprueba
+- **THEN** la respuesta es 200 con `"status": "CONFIRMED"`
+
+### Requirement: Grupo de un pendiente
+Todo pendiente SHALL pertenecer a un grupo: los movimientos que entraron juntos sin confirmar. Los
+que una misma petición deja pendientes SHALL compartir grupo, y dos peticiones SHALL NOT compartirlo.
+La respuesta de un movimiento SHALL incluir `groupId` en el alta, la modificación, la aprobación y la
+lista de pendientes: el id del grupo, o `null` si entró confirmado. El grupo SHALL conservarse al
+confirmar y al modificar. El cliente no lo envía: si llega en el cuerpo, se ignora.
+
+#### Scenario: Alta confirmada
+- **WHEN** el usuario registra un gasto en la moneda de su cuenta
+- **THEN** la respuesta es 201 con `"groupId": null`
+
+#### Scenario: Convertidos de un mismo lote
+- **WHEN** el usuario envía un lote con dos gastos en otra moneda que la de su cuenta y uno en la misma
+- **THEN** los dos convertidos devuelven `"status": "PENDING"` y el mismo `groupId`, y el tercero `"groupId": null`
+
+#### Scenario: Dos lotes
+- **WHEN** el usuario envía dos lotes, cada uno con un gasto convertido
+- **THEN** los dos pendientes tienen `groupId` distintos
+
+#### Scenario: groupId en el cuerpo
+- **WHEN** un elemento del lote trae un `groupId`
+- **THEN** la respuesta es 201 y el movimiento no lo toma: `groupId` es `null` si entra confirmado
+
+#### Scenario: El grupo en la lista de pendientes
+- **WHEN** el usuario pide `GET /api/transactions/pending`
+- **THEN** cada pendiente trae su `groupId`, no nulo
+
+#### Scenario: El grupo se conserva
+- **WHEN** el usuario corrige con PATCH un pendiente y después lo aprueba uno a uno
+- **THEN** las dos respuestas traen el mismo `groupId` que tenía
+
+### Requirement: Confirmar un grupo
+`POST /api/transactions/groups/{groupId}/approve` SHALL confirmar todos los pendientes del grupo que
+siguen pendientes y responder 200 con ellos, en el orden en que entraron, cada uno con
+`"status": "CONFIRMED"` y la forma de la respuesta del alta. Desde ese momento SHALL mover los saldos
+y contar en los reportes. Los que ya se aprobaron o rechazaron uno a uno SHALL NOT cambiar.
+
+#### Scenario: Confirmar dos gastos
+- **WHEN** el usuario confirma un grupo con un gasto de 20000 y otro de 15000 sobre la misma cuenta
+- **THEN** la respuesta es 200 con los dos movimientos `CONFIRMED`, el `currentBalance` de la cuenta baja 35000 y ninguno sale en `GET /api/transactions/pending`
+
+#### Scenario: Grupo con un movimiento ya aprobado uno a uno
+- **WHEN** el usuario aprueba uno a uno uno de los dos pendientes del grupo y luego confirma el grupo
+- **THEN** la respuesta es 200 con solo el otro movimiento, y el primero no vuelve a mover el saldo
+
+#### Scenario: Grupo con un movimiento ya rechazado
+- **WHEN** el usuario rechaza uno de los dos pendientes del grupo y luego confirma el grupo
+- **THEN** la respuesta es 200 con solo el otro movimiento
+
+### Requirement: Validaciones al confirmar un grupo
+Confirmar un grupo SHALL aplicar a cada pendiente las reglas de la aprobación uno a uno, y SHALL
+validar el saldo sobre el efecto conjunto del grupo, como el alta en lote. Si alguna falla, SHALL
+responder 409 con todos los errores, cada uno con el índice del pendiente en el orden del grupo
+(`[i].accountId`, `[i].destinationAccountId`, `[i].categoryId`, `[i].amount`), y SHALL NOT confirmar
+ninguno. Los errores `INVALID_STATE` SHALL salir sin los de saldo. Un pendiente sin cuenta SHALL dar
+`INVALID_STATE` en `[i].accountId`: se aprueba uno a uno, con cuenta y categoría.
+
+#### Scenario: Una cuenta desactivada
+- **WHEN** el usuario confirma un grupo de dos gastos y la cuenta del segundo está desactivada
+- **THEN** la respuesta es 409 con un error `INVALID_STATE` en `[1].accountId`, los dos siguen en `GET /api/transactions/pending` y ningún saldo cambia
+
+#### Scenario: Categoría borrada
+- **WHEN** el usuario confirma un grupo cuyo primer gasto tiene la categoría borrada
+- **THEN** la respuesta es 409 con un error `INVALID_STATE` en `[0].categoryId` y nada se confirma
+
+#### Scenario: Saldo que alcanza para cada uno pero no para los dos
+- **WHEN** el usuario confirma un grupo de dos gastos de 60000 sobre una cuenta `DEBIT` con saldo 100000
+- **THEN** la respuesta es 409 con un error `INSUFFICIENT_FUNDS` en `[1].amount`, los dos siguen pendientes y el saldo sigue en 100000
+
+#### Scenario: Un ingreso del grupo compensa un gasto
+- **WHEN** el usuario confirma un grupo con un gasto de 150000 y un ingreso de 100000 sobre una cuenta con saldo 100000
+- **THEN** la respuesta es 200 y el saldo queda en 50000
+
+#### Scenario: Gasto con fecha futura
+- **WHEN** el grupo tiene un gasto con fecha futura mayor que el saldo
+- **THEN** la respuesta es 200 con el gasto `"scheduled": true`, como al aprobarlo uno a uno
+
+#### Scenario: Pendiente sin cuenta
+- **WHEN** el usuario confirma el grupo de un pendiente compartido, que no tiene cuenta
+- **THEN** la respuesta es 409 con un error `INVALID_STATE` en `[0].accountId`, y nada se confirma
+
+### Requirement: Descartar un grupo
+`POST /api/transactions/groups/{groupId}/reject` SHALL borrar los pendientes del grupo que siguen
+pendientes y responder 204 sin cuerpo. No SHALL quedar rastro de ellos en saldos, reportes ni en la
+lista de pendientes. Los que ya se aprobaron uno a uno SHALL NOT cambiar.
+
+#### Scenario: Descartar dos gastos
+- **WHEN** el usuario descarta un grupo de dos gastos pendientes
+- **THEN** la respuesta es 204, ninguno sale en `GET /api/transactions/pending` y el saldo de la cuenta no cambia
+
+#### Scenario: Descartar con uno ya aprobado
+- **WHEN** el usuario aprueba uno a uno uno de los dos pendientes del grupo y luego descarta el grupo
+- **THEN** la respuesta es 204, el aprobado sigue confirmado y el otro deja de existir
+
+### Requirement: Confirmar o descartar lo que no es un grupo propio con pendientes
+Sobre un grupo inexistente, de otro usuario o cuyos movimientos ya no existen, confirmar y descartar
+SHALL responder 404 `NOT_FOUND` en `groupId`, sin revelar si existe. Sobre un grupo propio sin
+pendientes porque ya se confirmaron SHALL responder 409 `INVALID_STATE` en `status`. Un `{groupId}`
+que no es UUID SHALL responder 400 `VALIDATION_ERROR` en `groupId`. Ninguno SHALL cambiar nada.
+
+#### Scenario: Grupo de otro usuario
+- **WHEN** el usuario confirma o descarta el grupo de los pendientes de otro usuario
+- **THEN** la respuesta es 404 con un error `NOT_FOUND` en el campo `groupId`, y los pendientes del otro usuario siguen pendientes
+
+#### Scenario: Grupo que no existe
+- **WHEN** el `groupId` es un UUID válido que no corresponde a ningún movimiento
+- **THEN** confirmar y descartar responden 404 con un error `NOT_FOUND` en el campo `groupId`
+
+#### Scenario: Confirmar dos veces
+- **WHEN** el usuario confirma un grupo que ya confirmó
+- **THEN** la respuesta es 409 con un error `INVALID_STATE` en el campo `status`, y los saldos no vuelven a moverse
+
+#### Scenario: Descartar un grupo confirmado
+- **WHEN** el usuario descarta un grupo que ya confirmó
+- **THEN** la respuesta es 409 con un error `INVALID_STATE` en el campo `status`, y los movimientos siguen confirmados
+
+#### Scenario: Descartar dos veces
+- **WHEN** el usuario descarta un grupo que ya descartó
+- **THEN** la respuesta es 404 con un error `NOT_FOUND` en el campo `groupId`
+
+#### Scenario: groupId mal formado
+- **WHEN** el `{groupId}` de la ruta es `abc`
+- **THEN** confirmar y descartar responden 400 con un error `VALIDATION_ERROR` en el campo `groupId`
+
+### Requirement: Grupos autenticados con JWT
+Confirmar y descartar un grupo SHALL exigir un Bearer JWT válido. Sin credencial, o con la credencial
+Basic compartida, SHALL responder 401 sin cambiar nada.
+
+#### Scenario: Confirmar sin credencial
+- **WHEN** se envía `POST /api/transactions/groups/{groupId}/approve` sin cabecera `Authorization`
+- **THEN** la respuesta es 401 con un error `UNAUTHENTICATED` en el campo `authorization` y `WWW-Authenticate: Bearer`, y el grupo sigue pendiente
+
+#### Scenario: Confirmar con la credencial Basic compartida
+- **WHEN** se envía `POST /api/transactions/groups/{groupId}/approve` con el Basic válido de `/auth/*`
+- **THEN** la respuesta es 401 con un error `UNAUTHENTICATED` en el campo `authorization`
+
+#### Scenario: Descartar sin credencial
+- **WHEN** se envía `POST /api/transactions/groups/{groupId}/reject` sin cabecera `Authorization`
+- **THEN** la respuesta es 401 con un error `UNAUTHENTICATED` en el campo `authorization`, y el grupo sigue existiendo
+
+#### Scenario: Descartar con la credencial Basic compartida
+- **WHEN** se envía `POST /api/transactions/groups/{groupId}/reject` con el Basic válido de `/auth/*`
+- **THEN** la respuesta es 401 con un error `UNAUTHENTICATED` en el campo `authorization`
+
+### Requirement: Pendientes de una persona
+`GET /api/transactions/pending?sharedBy=<correo>` SHALL devolver 200 solo con los pendientes del
+usuario que compartió la persona de ese correo, en el mismo orden que la lista completa. El correo
+SHALL compararse con el actual de esa persona, sin espacios alrededor y sin distinguir mayúsculas.
+Sin el parámetro, la lista SHALL ser la de todos los pendientes.
+
+#### Scenario: Filtrar por una persona
+- **WHEN** B y C compartieron gastos con A, A tiene además un pendiente propio, y A pide `GET /api/transactions/pending?sharedBy=<correo de B>`
+- **THEN** la respuesta es 200 con exactamente los pendientes con `sharedBy` B, ordenados por `occurredAt` descendente
+
+#### Scenario: Correo con mayúsculas y espacios
+- **WHEN** A pide la lista con `sharedBy` igual al correo de B en mayúsculas y con espacios alrededor
+- **THEN** la respuesta es la misma que con el correo exacto
+
+#### Scenario: Persona desvinculada
+- **WHEN** A y C se desvinculan con un pendiente de C todavía abierto, y A filtra por el correo de C
+- **THEN** la respuesta es 200 con ese pendiente
+
+#### Scenario: Correo sin pendientes
+- **WHEN** A filtra por un correo sin cuenta, o por el de una persona que no compartió nada con A
+- **THEN** la respuesta es 200 con una lista vacía, la misma en los dos casos
+
+#### Scenario: Sin filtro
+- **WHEN** A pide `GET /api/transactions/pending` sin parámetros
+- **THEN** la respuesta incluye los pendientes compartidos por B, los de C y los propios
+
+### Requirement: Formato del filtro por persona
+Un `sharedBy` vacío, de más de 255 caracteres o sin formato de correo SHALL responder 400
+`VALIDATION_ERROR` en `sharedBy`.
+
+#### Scenario: Correo vacío
+- **WHEN** se pide `GET /api/transactions/pending?sharedBy=`
+- **THEN** la respuesta es 400 con un error `VALIDATION_ERROR` en el campo `sharedBy`
+
+#### Scenario: Sin formato de correo
+- **WHEN** se pide `GET /api/transactions/pending?sharedBy=laura`
+- **THEN** la respuesta es 400 con un error `VALIDATION_ERROR` en el campo `sharedBy`
+
+### Requirement: Rechazo de pendientes en lote
+`POST /api/transactions/pending/reject` con `{"ids": [...]}` SHALL rechazar todos esos pendientes del
+usuario en una sola petición y responder 204 sin cuerpo. Cada uno SHALL tener el mismo efecto que su
+rechazo individual. Los ids SHALL poder ser de grupos distintos.
+
+#### Scenario: Rechazar pendientes de grupos distintos
+- **WHEN** A rechaza en lote un pendiente propio y dos compartidos por B y C, cada uno de un grupo distinto
+- **THEN** la respuesta es 204, ninguno sale en `GET /api/transactions/pending` y el saldo de las cuentas de A no cambia
+
+#### Scenario: Lo que no se seleccionó
+- **WHEN** A rechaza en lote dos de sus tres pendientes
+- **THEN** el tercero sigue saliendo en la lista de pendientes
+
+### Requirement: El rechazo en lote es todo o nada
+Si algún id del lote no es un pendiente del usuario, el lote SHALL NOT rechazar ninguno. Un id que no
+existe, ya se rechazó o es de otro usuario SHALL dar 404 `NOT_FOUND` en `ids[i]`, la misma respuesta
+para los tres. Un movimiento propio confirmado SHALL dar 409 `INVALID_STATE` en `ids[i]`. Con errores
+de las dos clases, SHALL responder 404 solo con los no encontrados.
+
+#### Scenario: Un id de otro usuario
+- **WHEN** A envía en el lote un pendiente propio y, en la posición 1, el id de un pendiente de B
+- **THEN** la respuesta es 404 con un error `NOT_FOUND` en `ids[1]`, el pendiente de A sigue pendiente y el de B también
+
+#### Scenario: Un id que no existe
+- **WHEN** el lote trae en la posición 0 un UUID que no corresponde a ningún movimiento
+- **THEN** la respuesta es 404 con un error `NOT_FOUND` en `ids[0]`, igual que con el id de otro usuario
+
+#### Scenario: Un movimiento confirmado
+- **WHEN** el lote trae en la posición 1 un movimiento propio confirmado
+- **THEN** la respuesta es 409 con un error `INVALID_STATE` en `ids[1]`, y ningún pendiente del lote se rechaza
+
+#### Scenario: Rechazar el lote dos veces
+- **WHEN** A repite el mismo lote después de un 204
+- **THEN** la respuesta es 404 con un error `NOT_FOUND` por cada posición
+
+#### Scenario: No encontrados y confirmados juntos
+- **WHEN** el lote trae un id ajeno en la posición 0 y un confirmado propio en la posición 1
+- **THEN** la respuesta es 404 con un solo error, `NOT_FOUND` en `ids[0]`
+
+### Requirement: Formato del cuerpo del rechazo en lote
+`ids` SHALL ser obligatorio, con entre 1 y 100 elementos, sin repetidos. Si no, SHALL responder 400
+`VALIDATION_ERROR` en `ids`. Un elemento `null` o que no es UUID SHALL responder 400
+`VALIDATION_ERROR` en `ids[i]`. Un cuerpo que no es JSON SHALL responder 400 `JSON_PARSING_ERROR` en
+`body`. Ninguno SHALL rechazar nada.
+
+#### Scenario: Sin ids
+- **WHEN** el cuerpo es `{}` o `{"ids": []}`
+- **THEN** la respuesta es 400 con un error `VALIDATION_ERROR` en el campo `ids`
+
+#### Scenario: Más de 100
+- **WHEN** el cuerpo trae 101 ids
+- **THEN** la respuesta es 400 con un error `VALIDATION_ERROR` en el campo `ids`
+
+#### Scenario: Id repetido
+- **WHEN** el cuerpo trae dos veces el mismo id de un pendiente propio
+- **THEN** la respuesta es 400 con un error `VALIDATION_ERROR` en el campo `ids`, y el pendiente sigue pendiente
+
+#### Scenario: Id mal formado
+- **WHEN** el cuerpo es `{"ids": ["<pendiente propio>", "abc"]}`
+- **THEN** la respuesta es 400 con un error `VALIDATION_ERROR` en `ids[1]`, y el pendiente sigue pendiente
+
+#### Scenario: Elemento nulo
+- **WHEN** el cuerpo es `{"ids": [null]}`
+- **THEN** la respuesta es 400 con un error `VALIDATION_ERROR` en `ids[0]`
+
+#### Scenario: Cuerpo que no es JSON
+- **WHEN** el cuerpo es `{ids:`
+- **THEN** la respuesta es 400 con un error `JSON_PARSING_ERROR` en el campo `body`
+
+### Requirement: Rechazo en lote autenticado con JWT
+El rechazo en lote SHALL exigir un Bearer JWT válido. Sin credencial, o con la credencial Basic
+compartida, SHALL responder 401 sin rechazar nada.
+
+#### Scenario: Rechazo en lote sin credencial
+- **WHEN** se envía `POST /api/transactions/pending/reject` sin cabecera `Authorization`
+- **THEN** la respuesta es 401 con un error `UNAUTHENTICATED` en el campo `authorization` y `WWW-Authenticate: Bearer`
+
+#### Scenario: Rechazo en lote con la credencial Basic compartida
+- **WHEN** se envía `POST /api/transactions/pending/reject` con el Basic válido de `/auth/*`
+- **THEN** la respuesta es 401 con un error `UNAUTHENTICATED` en el campo `authorization`

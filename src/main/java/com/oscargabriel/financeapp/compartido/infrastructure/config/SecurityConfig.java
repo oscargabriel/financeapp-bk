@@ -10,6 +10,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.reactive.EnableWebFluxSecurity;
+import org.springframework.security.config.web.server.SecurityWebFiltersOrder;
 import org.springframework.security.config.web.server.ServerHttpSecurity;
 import org.springframework.security.core.userdetails.MapReactiveUserDetailsService;
 import org.springframework.security.core.userdetails.User;
@@ -27,9 +28,11 @@ import com.oscargabriel.financeapp.compartido.infrastructure.adapter.in.web.Unau
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Dos cadenas, no una. Desde FA-43 el registro, el login y el status se autentican con la
- * credencial compartida del Basic, y el resto del API con el JWT. Lo que separa las dos es el
- * securityMatcher de la primera: lo que no cae ahi lo atiende la segunda.
+ * Tres cadenas, no una. Desde FA-43 el registro, el login y el status se autentican con la
+ * credencial compartida del Basic, y desde FIN-47 tambien el refresco y el logout; desde FIN-89 el
+ * webhook de Telegram con su secreto; el resto del API con el JWT. Lo que las separa son los
+ * securityMatcher de las dos primeras: lo que no cae en ninguno lo atiende la del JWT, que por eso
+ * va ultima.
  *
  * El precio, aceptado al disenarlo: no queda ninguna ruta publica. Un cliente sin la credencial
  * compartida no puede ni crear una cuenta, y un frontend de navegador la expone a quien abra las
@@ -43,10 +46,20 @@ public class SecurityConfig {
      * Las rutas del Basic. Van sin el prefijo /api porque spring.webflux.base-path lo quita el
      * HttpHandler, antes de que la cadena de seguridad vea la peticion. El metodo es parte del
      * criterio: un GET a /auth/register no entra por aqui, cae en la cadena del JWT.
+     *
+     * El refresco y el logout van aqui y no con el Bearer (FIN-47): el refresh viaja en el cuerpo,
+     * como la contrasena en el login, y el access puede estar vencido justo cuando hacen falta. El
+     * registro y el login con Google (FIN-52), por lo mismo que el alta y el login.
      */
     private static final ServerWebExchangeMatcher RUTAS_BASIC = ServerWebExchangeMatchers.matchers(
-            ServerWebExchangeMatchers.pathMatchers(HttpMethod.POST, "/auth/register", "/auth/login"),
+            ServerWebExchangeMatchers.pathMatchers(HttpMethod.POST,
+                    "/auth/register", "/auth/login", "/auth/refresh", "/auth/logout",
+                    "/auth/google/register", "/auth/google/login"),
             ServerWebExchangeMatchers.pathMatchers(HttpMethod.GET, "/status"));
+
+    /** Telegram entrega los updates por POST; un GET a la misma ruta cae en la cadena del JWT. */
+    private static final ServerWebExchangeMatcher RUTA_TELEGRAM =
+            ServerWebExchangeMatchers.pathMatchers(HttpMethod.POST, "/telegram/webhook");
 
     private final String allowedOrigins;
 
@@ -67,12 +80,31 @@ public class SecurityConfig {
     }
 
     /**
-     * Sin securityMatcher: recoge todo lo que la cadena anterior no reclamo. El Basic se deshabilita
-     * explicitamente para que la credencial compartida no sirva tambien aqui — es la mitad del
-     * criterio que importa, porque una llave que abriera las dos puertas no separaria nada.
+     * Solo el webhook de Telegram, solo con su secreto (FIN-89). Ni Basic ni resource server: ninguna
+     * de las otras dos credenciales sirve aqui, y el 401 sale antes de leer el update. El secreto se
+     * valida al construir la cadena, y sin el la aplicacion no arranca.
      */
     @Bean
     @Order(1)
+    public SecurityWebFilterChain telegramSecurityFilterChain(ServerHttpSecurity http,
+            @Qualifier("telegramEntryPoint") UnauthenticatedEntryPoint entryPoint,
+            @Value("${telegram.webhook-secret}") String secreto) {
+        return comun(http)
+                .securityMatcher(RUTA_TELEGRAM)
+                .httpBasic(ServerHttpSecurity.HttpBasicSpec::disable)
+                .addFilterAt(AutenticacionDelWebhook.filtro(secreto, entryPoint), SecurityWebFiltersOrder.AUTHENTICATION)
+                .authorizeExchange(exchanges -> exchanges.anyExchange().authenticated())
+                .exceptionHandling(handling -> handling.authenticationEntryPoint(entryPoint))
+                .build();
+    }
+
+    /**
+     * Sin securityMatcher: recoge todo lo que las cadenas anteriores no reclamaron. El Basic se
+     * deshabilita explicitamente para que la credencial compartida no sirva tambien aqui — es la
+     * mitad del criterio que importa, porque una llave que abriera las dos puertas no separaria nada.
+     */
+    @Bean
+    @Order(2)
     public SecurityWebFilterChain jwtSecurityFilterChain(ServerHttpSecurity http,
             @Qualifier("bearerEntryPoint") UnauthenticatedEntryPoint entryPoint) {
         return comun(http)
@@ -87,7 +119,7 @@ public class SecurityConfig {
                 .build();
     }
 
-    /** Lo que vale igual en las dos cadenas, en un solo sitio para que no se separen con el tiempo. */
+    /** Lo que vale igual en las tres cadenas, en un solo sitio para que no se separen con el tiempo. */
     private ServerHttpSecurity comun(ServerHttpSecurity http) {
         return http
                 .csrf(ServerHttpSecurity.CsrfSpec::disable)
@@ -103,6 +135,12 @@ public class SecurityConfig {
     @Bean
     public UnauthenticatedEntryPoint bearerEntryPoint(ObjectMapper objectMapper) {
         return new UnauthenticatedEntryPoint(objectMapper, "Bearer");
+    }
+
+    /** Telegram no lee el reto, pero un 401 sin WWW-Authenticate no es valido en HTTP. */
+    @Bean
+    public UnauthenticatedEntryPoint telegramEntryPoint(ObjectMapper objectMapper) {
+        return new UnauthenticatedEntryPoint(objectMapper, "Telegram");
     }
 
     /**

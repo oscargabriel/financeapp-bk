@@ -45,8 +45,19 @@ la variable que lee el perfil `local`, y falla si no termina escuchando en el pu
 El script también arranca la app con `ASISTENTE_PROVEEDOR=stub` (FA-77): `bruno/assistant/` habla
 con un modelo de mentira que entiende `<funcion> <json>`, nunca con Gemini. Contra una app levantada
 a mano sin esa variable, esa carpeta falla. Lo mismo con `TASAS_PROVEEDOR=stub` (FA-120):
-`bruno/exchange-rates/` recibe tasas fijas en vez de las de ExchangeRate-API. Ninguno de los dos
-stubs existe con el perfil `prod`.
+`bruno/exchange-rates/` recibe tasas fijas en vez de las de ExchangeRate-API. Y con
+`GOOGLE_PROVEEDOR=stub` (FIN-52): `bruno/auth-google/` presenta tokens `stub|<sub>|<email>|…` en vez
+de ID tokens de Google. Y con `TELEGRAM_PROVEEDOR=stub` (FIN-89): el bot de `bruno/telegram/` deja
+sus respuestas en el log en vez de mandarlas a Telegram, y solo entrega dos archivos, `stub-jpeg` y
+`stub-ogg`, con la cabecera de un JPEG y de un Ogg (FIN-61). Ninguno de los cuatro stubs existe con el
+perfil `prod`.
+
+`bru` sale en 0 aunque descarte un archivo de la colección que no puede leer, y lo cuenta solo como
+«Skipped». Así dos requests de `bruno/assistant/` dejaron de correr sin aviso desde FIN-58. Por eso
+el script lee el reporte JSON de `bru` (`build/verificar-bruno/bru-resultados.json`, sin cabeceras ni
+cuerpos) y, si algún request quedó omitido, nombra cada archivo con su error y sale con **código 5**,
+aunque Bruno haya pasado (FIN-85). Pasa lo mismo si el reporte no aparece. `bru` carga la colección
+entera, así que un archivo roto en cualquier carpeta hace fallar también una corrida con `-Objetivo`.
 
 Después de la colección, el script corre `docs/database/check-saldos.sql` (FA-29). Ese script
 compara el `current_balance` de **todas** las cuentas con el que sale de sus movimientos
@@ -94,16 +105,18 @@ Un solo proyecto de Gradle con un solo `src/main/resources`. Los módulos son pa
 |---|---|---|
 | `core/` | Finanzas: todo lo que atiende al front | `compartido` |
 | `ia/` | El asistente: modelo de lenguaje, sus lecturas y su endpoint | `compartido` |
-| `compartido/` | Errores (`ErrorCodes`, `BadRequestException`, `WebExceptionHandler`), las dos cadenas de seguridad, la trazabilidad, el `Clock` y la conexión R2DBC | nada de los otros |
-| `puente/` | Los adaptadores que conectan `ia` con el core | `core` e `ia` |
+| `telegram/` | El bot de Telegram: el webhook y el cliente de la Bot API (FIN-89) | `compartido` |
+| `compartido/` | Errores (`ErrorCodes`, `BadRequestException`, `WebExceptionHandler`), las tres cadenas de seguridad, la trazabilidad, el `Clock` y la conexión R2DBC | nada de los otros |
+| `puente/` | Los adaptadores que conectan `ia` y `telegram` con el core, y `telegram` con `ia` (FIN-61) | `core`, `ia` y `telegram` |
 
 El `main` (`FinanceappBkApplication`) queda en la raíz del paquete.
 
 Un módulo de negocio **no importa nada de otro**. Lo que `ia` necesita del core lo declara como
 puerto de salida propio, y el adaptador que lo cumple llamando a un puerto de entrada del core vive en
-`puente/`. **Es una convención: nada la verifica** (decidido en FA-149; FA-148 la hacía cumplir con
-subproyectos de Gradle). Un import de `core` dentro de `ia`, o de `ia` dentro de `core`, es un error
-de revisión. Los puentes solo traducen; si uno empieza a decidir algo, esa regla es de un módulo.
+`puente/`. El bot llega igual a `ia` y al core: `telegram` declara sus puertos (`AsistenteDelBotPort`,
+`GruposDelBotPort`) y los cumplen adapters de `puente/` (FIN-61). **Es una convención: nada la
+verifica** (decidido en FA-149; FA-148 la hacía cumplir con subproyectos de Gradle). Un import de
+`core` o de `ia` dentro de `telegram`, o entre `core` e `ia`, es un error de revisión. Los puentes solo traducen; si uno empieza a decidir algo, esa regla es de un módulo.
 
 `ia` lee con consultas propias (`Asistente*R2dbcAdapter`) que **copian reglas del core**: solo
 movimientos confirmados, el corte de días en la zona del usuario, lo programado fuera, y la
@@ -111,7 +124,7 @@ conversión con `finance.in_currency` (la de `MontoDeLaPersona`). Al cambiar una
 core hay que cambiarla también ahí. Si las dos copias se separan, lo detecta `bruno/assistant/`, que
 compara los totales y la lista del asistente con `/reports`.
 
-Para agregar un módulo (Telegram será el primero): un paquete nuevo
+Para agregar un módulo (Telegram fue el primero): un paquete nuevo
 `com.oscargabriel.financeapp.<modulo>` con su `domain/`, `application/` e `infrastructure/`, y sus
 tests en el mismo paquete bajo `src/test/java`. Lo que necesite de otro módulo va por un puerto de
 salida propio y un adaptador en `puente/`. Los nombres de clase de los beans no se repiten entre
@@ -128,13 +141,30 @@ application/     usecase                                 ← implementa port/in,
 infrastructure/  adapter/in/web, adapter/out/persistence, config
 ```
 
-El cableado que importa: un controlador depende del **puerto de entrada**
-(`GetMonthlySpendingPort`), nunca de la clase del caso de uso. El caso de uso
-(`GetMonthlySpendingUseCase`, `@Service`) implementa ese puerto y consume un **puerto de salida**
-(`MonthlySpendingQueryPort`), que implementa un adapter de persistencia. Para un endpoint nuevo se
-tocan los cuatro archivos en ese orden. La excepción es un endpoint que solo expone los valores de un
-enum del dominio, como `GET /api/catalogs/account-types` (FA-59): no hay persistencia ni regla que
-orquestar, así que el controlador lee el enum sin puerto ni caso de uso.
+El cableado que importa: un controlador depende de **un solo puerto de entrada**, nunca de la clase
+del caso de uso. El puerto se llama como el recurso del controlador más `Port` y tiene una operación
+por endpoint: `AccountController` depende de `AccountPort`, con `list`, `create`, `update` y
+`delete`. Lo implementa un solo caso de uso, con el mismo nombre más `UseCase` (`AccountUseCase`,
+`@Service`), y la lógica auxiliar de cada operación son métodos privados suyos. El caso de uso
+consume **puertos de salida** (`AccountRepositoryPort`, `AccountQueryPort`), que implementan los
+adapters de persistencia. Los puertos de salida no se agrupan por controller: siguen como están.
+
+Un caso de uso con lógica propia que usan otros casos de uso o adapters sigue aparte, con su propio
+puerto, como `ResolveExchangeRatePort` o `CatchUpSeriesPort`: el caso de uso del controller lo
+consume en vez de absorberlo.
+
+Un endpoint nuevo en un controller que ya sigue la regla toca, en este orden, la operación del
+puerto, su implementación en el caso de uso y el método del controlador; el puerto de salida y su
+adapter, antes que todo eso, solo si la operación necesita una consulta que no existe. En un
+controller que todavía tiene un puerto por operación, el endpoint nuevo sigue el patrón que ese
+controller ya tiene —su propio puerto y su propio caso de uso—: migrarlo es una tarea aparte, y
+mezclar los dos patrones lo dejaría a medias. Mientras dure la migración conviven los controllers
+migrados y los que no. Los controllers que ya dependen de un solo puerto, como
+`MonthlySpendingController` con `GetMonthlySpendingPort`, no se fusionan con otros ni se renombran.
+
+La excepción es un endpoint que solo expone los valores de un enum del dominio, como
+`GET /api/catalogs/account-types` (FA-59): no hay persistencia ni regla que orquestar, así que el
+controlador lee el enum sin puerto ni caso de uso.
 
 Los beans (controladores, casos de uso, adapters) inyectan por constructor con `@AllArgsConstructor`
 de Lombok sobre campos `private final`; el constructor explícito queda solo para los que reciben
@@ -192,6 +222,12 @@ validación de método de Spring: sus errores llegan como `HandlerMethodValidati
 handler traduce con el índice (`[3].amount`). Los path y query params siguen el primer patrón de
 arriba, no este. El orden de los errores no está garantizado: los tests comparan por contenido.
 
+La excepción es un cuerpo `multipart/form-data`, como el del asistente con un archivo (FIN-57). Se
+recibe como `Flux<PartEvent>`, porque el lector de `FilePart` escribe en disco las partes grandes, y
+ese flujo no pasa por `@Valid`. Las reglas de formato las aplica un lector propio en
+`adapter/in/web` (`LectorDeMensajeMultipart`) mientras lee las partes, y lanza `BadRequestException`
+con el campo de cada parte. Lo que necesita la base sigue en el caso de uso.
+
 ### Trazabilidad
 
 `LoggingFilter` mete un `requestId` en el Reactor Context; `ReactorMdcHook` lo copia al MDC de SLF4J
@@ -214,8 +250,10 @@ pasen por `boundedElastic`.
   en los que Neon suspende. Si sube el máximo de instancias, rehacer esa cuenta.
 - Lee sin **default** los secretos y `CORS_ALLOWED_ORIGINS`: un despliegue sin `DB_USERNAME` /
   `DB_PASSWORD` / `JWT_SECRET` / `BASIC_USERNAME` / `BASIC_PASSWORD` / `CORS_ALLOWED_ORIGINS` /
-  `GEMINI_API_KEY` / `GEMINI_MODEL` falla
-  al arrancar en vez de levantar con valores implícitos. `DB_USERNAME` y `DB_PASSWORD` los enlaza el
+  `GEMINI_API_KEY` / `GEMINI_MODEL` / `GOOGLE_CLIENT_ID` / `TELEGRAM_BOT_TOKEN` /
+  `TELEGRAM_WEBHOOK_SECRET` falla al arrancar en vez de levantar con valores implícitos.
+  `TELEGRAM_WEBHOOK_SECRET` además tiene que tener entre 32 y 256 caracteres de `A-Za-z0-9_-`:
+  `SecurityConfig` lo comprueba al construir la cadena del webhook. `DB_USERNAME` y `DB_PASSWORD` los enlaza el
   binder de Boot, que deja pasar el placeholder sin resolver como texto literal. Lo que los hace
   fallar en el acto, como a los demás, es `R2dbcCredentialsCheck`, que los vuelve a pedir con
   `@Value` (FA-53): no lo borres por parecer vacío. `JWT_SECRET`
@@ -238,21 +276,33 @@ pasen por `boundedElastic`.
   [`docs/verificaciones-manuales.md`](docs/verificaciones-manuales.md), que cubre los dos caminos.
 - El bean `Clock` (`ClockConfig`, zona `app.timezone`) existe para que los casos de uso que dependen
   de «hoy» se puedan probar con fecha fija. Inyéctalo en vez de llamar a `YearMonth.now()`.
-- **Dos cadenas y ninguna ruta pública**: `SecurityConfig` expone dos
+- **Tres cadenas y ninguna ruta pública**: `SecurityConfig` expone tres
   `SecurityWebFilterChain`. La de `@Order(0)` lleva un `securityMatcher` con `POST /auth/register`,
-  `POST /auth/login` y `GET /status`, y las autentica con `httpBasic` contra el único usuario del
-  `MapReactiveUserDetailsService`; la de `@Order(1)` recoge todo lo demás con
-  `oauth2ResourceServer().jwt()` y el Basic deshabilitado. CSRF, CORS y `formLogin` salen del método
-  `comun(...)`, para que las dos no se separen con el tiempo. Las reglas se escriben **sin** el
-  prefijo `/api`: el base-path lo quita el `HttpHandler` antes de que la cadena vea la petición.
-  Lo que hay que probar al tocar esto no es que cada credencial sirva, sino que la otra **no**: un
-  Bearer válido contra `/status` y un Basic válido contra una ruta de la API tienen que dar 401, y
-  `JwtSecurityIT` es lo que avisa si el matcher se corre. El precio, aceptado en FA-43: ya no hay
+  `/auth/login`, `/auth/refresh` y `/auth/logout` (FIN-47), `/auth/google/register` y
+  `/auth/google/login` (FIN-52) y `GET /status`, y las autentica con `httpBasic` contra el único usuario del
+  `MapReactiveUserDetailsService`. La de `@Order(1)` solo atiende `POST /telegram/webhook` (FIN-89)
+  y lo autentica con la cabecera `X-Telegram-Bot-Api-Secret-Token`, comparada en tiempo constante con
+  el secreto del webhook (`AutenticacionDelWebhook`). La de `@Order(2)` recoge todo lo demás con
+  `oauth2ResourceServer().jwt()` y el Basic deshabilitado, y por eso va última. CSRF, CORS y
+  `formLogin` salen del método `comun(...)`, para que las tres no se separen con el tiempo. Las
+  reglas se escriben **sin** el prefijo `/api`: el base-path lo quita el `HttpHandler` antes de que
+  la cadena vea la petición.
+  Lo que hay que probar al tocar esto no es que cada credencial sirva, sino que las otras **no**: un
+  Bearer válido contra `/status`, un Basic válido contra una ruta de la API, y cualquiera de los
+  dos, o el secreto del webhook fuera de él, tienen que dar 401. `JwtSecurityIT` y
+  `TelegramWebhookIT` son los que avisan si un matcher se corre. El precio, aceptado en FA-43: ya no hay
   ruta pública, así que un cliente sin la credencial compartida no puede ni registrarse, y un
   frontend de navegador la expone a quien abra las DevTools.
 - **La clave de firma vive solo en `JwtConfig`**, que expone el `SecretKey` y el `ReactiveJwtDecoder`.
   `JwtTokenIssuerAdapter` recibe ese mismo bean: leer el secreto dos veces por separado dejaría
   emitir tokens que el propio API no acepta. El decoder valida además expiración y emisor.
+- **El decoder consulta la base en cada request Bearer** (FIN-47): exige el claim `sv` y pregunta a
+  `SesionDelTokenPort` si el usuario sigue activo con esa versión de sesión, que sube con cada
+  cambio de contraseña. El puerto vive en `compartido` porque el decoder es de todos los módulos, y
+  lo implementa `core` (`SesionDelTokenR2dbcAdapter`), dueño de `users`: `core` puede importar
+  `compartido`, al revés no. Por eso los slices que importan `JwtConfig` y los `*IT` que firman con
+  `TokenMother` importan `SesionSiempreAbierta`; sin ella, el contexto no tiene el puerto o el IT
+  intentaría consultar la base.
 - Preferir `@Value` sobre inyectar `Environment`.
 
 `src/main/resources/application-local.yaml` no se versiona y tiene las credenciales reales
@@ -281,6 +331,12 @@ asistente:
   gemini:
     api-key: ...         # sin default; con el stub de verificar-bruno.ps1 vale cualquier texto
     model: ...           # sin default; local usa gemini-3.1-flash-lite y el servicio gemini-3.5-flash-lite (FA-100)
+google:
+  client-id: ...         # sin default (FIN-52); con el stub de verificar-bruno.ps1 vale cualquier texto,
+                         # con Google real, el client ID del OAuth Client de Google Cloud Console
+telegram:
+  bot-token: ...         # sin default (FIN-89); con el stub de verificar-bruno.ps1 vale cualquier texto
+  webhook-secret: ...    # sin default; 32 a 256 de A-Za-z0-9_-, el mismo TELEGRAM_WEBHOOK_SECRET de bruno/.env
 ```
 
 ## Tests
@@ -314,9 +370,10 @@ JaCoCo mide sobre la suite de Gradle, sobre todos los módulos juntos. El report
 `build/reports/jacoco/test/html/index.html` (ábrelo en el navegador; el XML del mismo directorio
 es para herramientas). Se regenera solo: `test` lo produce como paso final.
 
-El umbral es **85 % de línea** y lo exige `jacocoTestCoverageVerification`, colgado de `check`.
-Es decir: `gradlew test` mide y deja el reporte, **`gradlew build` es el que falla** si se baja del
-umbral. El mensaje del fallo dice el ratio real y el mínimo esperado.
+Los umbrales son **85 % de línea y 90 % de rama**, globales, y los exige
+`jacocoTestCoverageVerification`, colgado de `check`. Es decir: `gradlew test` mide y deja el
+reporte, **`gradlew build` es el que falla** si se baja de cualquiera de los dos. El mensaje del
+fallo dice el contador (`lines` o `branches`), el ratio real y el mínimo esperado.
 
 Quedan fuera del cálculo dos patrones, listados en `build.gradle` con el porqué:
 `FinanceappBkApplication` (el `main`) y `*R2dbcAdapter` (los adapters R2DBC de cualquier módulo: los verifica
@@ -324,9 +381,9 @@ Quedan fuera del cálculo dos patrones, listados en `build.gradle` con el porqu�
 90 y el 100 %, y excluirlos, como suele hacerse por inercia, solo bajaría el número y escondería
 el dato.
 
-No leas el porcentaje de rama como si fuera el de línea: va por debajo, y `WebExceptionHandler` es
-la clase que más ramas deja sin cubrir. No hay umbral de rama a propósito, hasta que esa clase
-tenga tests.
+El de rama va por debajo del de línea y tiene menos margen: una clase nueva con muchas ramas sin
+test lo rompe aunque la línea siga holgada. `WebExceptionHandler` tiene un test unitario que
+ejercita cada `case` del switch; un `case` nuevo lleva el suyo.
 
 ## Base de datos
 
@@ -341,7 +398,7 @@ suite: rompe `bru run`**, y solo si te acuerdas de correrlo. El escenario de la 
 `docs/database/test-data.sql`, que se carga con psql y usa fechas relativas al mes en curso.
 
 Los datos de demo son otro script, `docs/database/demo-data.sql` (FA-93): un usuario con cuentas de
-cada tipo y seis meses de movimientos. Se carga para dos usuarios: `demo@financeapp.local`, que usa
+cada tipo y doce meses de movimientos, unos 30 por mes (FIN-97). Se carga para dos usuarios: `demo@financeapp.local`, que usa
 el front, y `dev@financeapp.local`, para las pruebas a mano del desarrollador. Los dos tienen el
 mismo escenario con ids propios, y la misma contraseña que el usuario de `test-data.sql`
 (`claveDePrueba123`). Los montos de la demo no los fija ninguna spec ni ningún assert: se cambian
@@ -359,9 +416,9 @@ recrea solo lo suyo:
 
 | Lado | Usuarios | Los recrea o limpia |
 |---|---|---|
-| Back (`bruno/`) | `prueba@`, `inactivo@`, `pendientes@` e `invitado@financeapp.local`, `*@bruno.local` | `test-data.sql` |
-| Front | `demo@financeapp.local`, `*@front.local` | `demo-data.sql` |
-| Desarrollador | `dev@financeapp.local` | `demo-data.sql` con `email` y `u = 1` |
+| Back (`bruno/`) | `prueba@`, `inactivo@`, `pendientes@`, `invitado@` y `telegram*@financeapp.local`, `*@bruno.local` | `test-data.sql` |
+| Front | `demo@financeapp.local`, sus personas afiliadas `*@demo.financeapp.local`, `*@front.local` | `demo-data.sql` |
+| Desarrollador | `dev@financeapp.local`, sus personas afiliadas `*@dev.financeapp.local` | `demo-data.sql` con `email` y `u = 1` |
 
 Nadie entra como `prueba@` para probar a mano: le cambiaría a la colección los totales que verifica.
 Para eso está `dev@`.
@@ -378,6 +435,11 @@ admite `@bruno.local` y el correo exacto `invitado@financeapp.local`, y `demo-da
 `bruno/auth/` registra a `invitado@`, así que también **solo pasa con `test-data.sql` recién
 cargado**, igual que `bruno/pending/`.
 
+La lista admite además los teléfonos E.164 de los `telegram*@financeapp.local`, que solo sirven
+para vincular un chat del bot (FIN-60). `bruno/telegram/` vincula el chat de `telegram@` y después
+le cambia el celular, así que **solo pasa con `test-data.sql` recién cargado**, igual que
+`bruno/pending/`.
+
 El front solo tiene su aplicación contra el API local: no corre psql ni recarga nada. **Por ahora
 solo lee**, así que recargar la demo no le borra trabajo y está permitido. Cuando el front empiece a
 crear o modificar datos, eso deja de valer y la recarga se acuerda antes. Las fechas de la demo se
@@ -386,15 +448,20 @@ la siguiente recarga.
 
 **Un `update/` que modifique tablas reinicia los datos de la base local.** Después de aplicarlo en
 local se corre `cargar-datos-local.sql`. El encabezado del update lo dice, y el PR lo destaca para
-que el front sepa que sus datos se reiniciaron. En Neon no aplica: ahí no hay datos de prueba.
+que el front sepa que sus datos se reiniciaron. En Neon no aplica: el update se aplica sobre los
+datos que haya, incluida la demo.
 
 `src/test/resources/db/monthly-spending-fixture.sql` quedó sin uso al salir Testcontainers. Se
 conserva porque sus fechas absolutas y su segundo usuario son la base del escenario que falta
 montar en Bruno.
 
-**Producción es Neon, y ahí no se carga ningún dato de prueba** (`test-data.sql`, `demo-data.sql`,
-`cargar-datos-local.sql`). Solo van `schema.sql`, `seed.sql` y los `update/`, aplicados a mano con
-psql, igual que en local. Cómo se aplica un update ahí, el registro de los ya aplicados y el
+**Producción es Neon, y ahí no se carga el escenario de Bruno** (`test-data.sql`,
+`cargar-datos-local.sql`). Van `schema.sql`, `seed.sql` y los `update/`, aplicados a mano con psql,
+igual que en local, y además la demo de `demo@financeapp.local` (`demo-data.sql`, decisión del
+usuario en FIN-43, 12-10-2026): la app se muestra con esos datos. Su contraseña es la del repo,
+que es público, y deja `@front.local` en la lista de admitidos: riesgos aceptados, descritos en
+`docs/despliegue.md`. Si el par USD→COP no tiene ninguna tasa, la demo inserta una de respaldo
+(FIN-45): en Neon se trae antes la real. Cómo se aplica un update ahí, el registro de los ya aplicados y el
 respaldo del plan están en [`docs/despliegue.md`](docs/despliegue.md#base-de-datos-neon). El
 encabezado de cada update dice si va antes o después del despliegue de su app; ese orden es el que
 sigue el procedimiento.
@@ -445,9 +512,12 @@ El ciclo de una tarea:
 1. La tarea sale del tablero. Un encargo que llegue suelto —un mensaje, una conversación— se
    registra primero como issue, para que tenga clave. El tablero es compartido con el front: aquí
    solo se toman issues con componente `Backend`, aunque se pida uno de `Frontend` por su clave.
+   Cada tarea cuelga de un epic, que es el tema de la app y cubre los dos repos: guarda las
+   decisiones, lo que queda fuera de alcance y el orden de las tareas del tema. La tarea se lee
+   junto con su epic, que se mantiene desde la raíz `1-finanzas` y aquí no se edita.
 2. Rama `feature/fin-<n>-<slug>` desde `dev`.
-3. Change `fin-<n>-<slug>`: explorar el código si hace falta y proponer (proposal, delta de spec con
-   escenarios, design si aplica, tasks). **Lo que se aclare conversando se escribe en esos archivos**:
+3. Change `fin-<n>-<slug>`, que parte de la tarea y de su epic: explorar el código si hace falta y
+   proponer (proposal, delta de spec con escenarios, design si aplica, tasks). **Lo que se aclare conversando se escribe en esos archivos**:
    un alcance que solo quedó dicho en el chat no existe para el siguiente que lea.
 4. Revisión humana de la propuesta. Sin aprobación no se escribe código.
 5. Implementar tarea por tarea con TDD —el test primero, fallando por la razón correcta— y marcar

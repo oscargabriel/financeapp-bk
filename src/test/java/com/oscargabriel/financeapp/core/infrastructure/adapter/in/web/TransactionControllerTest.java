@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -12,9 +13,16 @@ import static org.springframework.security.test.web.reactive.server.SecurityMock
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webflux.test.autoconfigure.WebFluxTest;
@@ -27,20 +35,20 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 
 import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
+import com.oscargabriel.financeapp.core.domain.model.ApprovalChoice;
 import com.oscargabriel.financeapp.core.domain.model.CreateTransactionCommand;
 import com.oscargabriel.financeapp.core.domain.model.OriginalAmount;
+import com.oscargabriel.financeapp.core.domain.model.ShareStatus;
+import com.oscargabriel.financeapp.core.domain.model.Sharing;
 import com.oscargabriel.financeapp.core.domain.model.Transaction;
 import com.oscargabriel.financeapp.core.domain.model.TransactionOrigin;
 import com.oscargabriel.financeapp.core.domain.model.TransactionStatus;
 import com.oscargabriel.financeapp.core.domain.model.TransactionType;
 import com.oscargabriel.financeapp.core.domain.model.UpdateTransactionCommand;
-import com.oscargabriel.financeapp.core.domain.port.in.ApprovePendingTransactionPort;
-import com.oscargabriel.financeapp.core.domain.port.in.CreateTransactionsPort;
-import com.oscargabriel.financeapp.core.domain.port.in.DeleteTransactionPort;
-import com.oscargabriel.financeapp.core.domain.port.in.ListPendingTransactionsPort;
-import com.oscargabriel.financeapp.core.domain.port.in.RejectPendingTransactionPort;
-import com.oscargabriel.financeapp.core.domain.port.in.UpdateTransactionPort;
+import com.oscargabriel.financeapp.core.domain.port.in.DescribeSharingPort;
+import com.oscargabriel.financeapp.core.domain.port.in.TransactionPort;
 import com.oscargabriel.financeapp.compartido.infrastructure.config.JwtConfig;
+import com.oscargabriel.financeapp.compartido.support.SesionSiempreAbierta;
 import com.oscargabriel.financeapp.compartido.infrastructure.config.SecurityConfig;
 import com.oscargabriel.financeapp.compartido.support.RelojFijo;
 import com.oscargabriel.financeapp.core.support.TransactionMother;
@@ -50,13 +58,17 @@ import reactor.core.publisher.Mono;
 
 /** Sin el base-path /api, igual que el resto de slices: la ruta completa la cubre TransactionsIT. */
 @WebFluxTest(TransactionController.class)
-@Import({SecurityConfig.class, JwtConfig.class, RelojFijo.class})
+@Import({SecurityConfig.class, JwtConfig.class, SesionSiempreAbierta.class, RelojFijo.class})
 class TransactionControllerTest {
 
     private static final String URI_BASE = "/transactions";
 
     private static final UUID GASTO_ID = UUID.fromString("50000000-0000-7000-8000-000000000001");
     private static final UUID TRANSFERENCIA_ID = UUID.fromString("50000000-0000-7000-8000-000000000002");
+
+    private static final UUID GRUPO_ID = UUID.fromString("71000000-0000-7000-8000-000000000001");
+
+    private static final UUID PARTE_ID = UUID.fromString("72000000-0000-7000-8000-000000000001");
 
     private static final String LOTE = """
             [{"type": "EXPENSE", "accountId": "30000000-0000-7000-8000-000000000001",
@@ -72,22 +84,16 @@ class TransactionControllerTest {
     private WebTestClient webTestClient;
 
     @MockitoBean
-    private CreateTransactionsPort createTransactions;
+    private TransactionPort movimientos;
 
     @MockitoBean
-    private UpdateTransactionPort updateTransaction;
+    private DescribeSharingPort describeSharing;
 
-    @MockitoBean
-    private DeleteTransactionPort deleteTransaction;
-
-    @MockitoBean
-    private ListPendingTransactionsPort listPending;
-
-    @MockitoBean
-    private ApprovePendingTransactionPort approvePending;
-
-    @MockitoBean
-    private RejectPendingTransactionPort rejectPending;
+    /** Sin nada compartido, salvo que el test diga otra cosa. */
+    @BeforeEach
+    void sinCompartir() {
+        when(describeSharing.describe(any(), anyList())).thenReturn(Mono.just(Map.of()));
+    }
 
     private static JwtMutator tokenDelUsuario() {
         return mockJwt().jwt(jwt -> jwt.subject(TransactionMother.USER_ID.toString()));
@@ -101,12 +107,12 @@ class TransactionControllerTest {
                 .exchange()
                 .expectStatus().isUnauthorized();
 
-        verifyNoInteractions(createTransactions);
+        verifyNoInteractions(movimientos);
     }
 
     @Test
     void respondeCreadoConLosMovimientosEnElOrdenQueLosEntregaElCasoDeUso() {
-        when(createTransactions.create(eq(TransactionMother.USER_ID), eq(TransactionOrigin.WEB), anyList()))
+        when(movimientos.create(eq(TransactionMother.USER_ID), eq(TransactionOrigin.WEB), eq(TransactionStatus.CONFIRMED), anyList()))
                 .thenReturn(Flux.just(gasto(), transferencia()));
 
         webTestClient.mutateWith(tokenDelUsuario()).post().uri(URI_BASE)
@@ -142,7 +148,7 @@ class TransactionControllerTest {
                 new OriginalAmount(new BigDecimal("12.5"), "USD"));
         Transaction entreMonedas = TransactionMother.haciaOtraMoneda(transferencia(), TransactionMother.USD_ID,
                 new BigDecimal("24.39"));
-        when(createTransactions.create(eq(TransactionMother.USER_ID), eq(TransactionOrigin.WEB), anyList()))
+        when(movimientos.create(eq(TransactionMother.USER_ID), eq(TransactionOrigin.WEB), eq(TransactionStatus.CONFIRMED), anyList()))
                 .thenReturn(Flux.just(convertido, entreMonedas, gasto()));
 
         webTestClient.mutateWith(tokenDelUsuario()).post().uri(URI_BASE)
@@ -164,7 +170,7 @@ class TransactionControllerTest {
 
     @Test
     void marcaComoProgramadoElMovimientoConFechaPosteriorAlReloj() {
-        when(createTransactions.create(eq(TransactionMother.USER_ID), eq(TransactionOrigin.WEB), anyList()))
+        when(movimientos.create(eq(TransactionMother.USER_ID), eq(TransactionOrigin.WEB), eq(TransactionStatus.CONFIRMED), anyList()))
                 .thenReturn(Flux.just(gasto(), TransactionMother.conFecha(transferencia(), RelojFijo.DESPUES)));
 
         webTestClient.mutateWith(tokenDelUsuario()).post().uri(URI_BASE)
@@ -179,7 +185,7 @@ class TransactionControllerTest {
 
     @Test
     void laMarcaDeProgramadoEnElCuerpoSeIgnora() {
-        when(createTransactions.create(eq(TransactionMother.USER_ID), eq(TransactionOrigin.WEB), anyList()))
+        when(movimientos.create(eq(TransactionMother.USER_ID), eq(TransactionOrigin.WEB), eq(TransactionStatus.CONFIRMED), anyList()))
                 .thenReturn(Flux.just(gasto()));
 
         webTestClient.mutateWith(tokenDelUsuario()).post().uri(URI_BASE)
@@ -197,7 +203,7 @@ class TransactionControllerTest {
 
     @Test
     void pasaAlCasoDeUsoElUsuarioDelTokenYCadaElementoTalCualLlega() {
-        when(createTransactions.create(eq(TransactionMother.USER_ID), eq(TransactionOrigin.WEB), anyList()))
+        when(movimientos.create(eq(TransactionMother.USER_ID), eq(TransactionOrigin.WEB), eq(TransactionStatus.CONFIRMED), anyList()))
                 .thenReturn(Flux.just(gasto(), transferencia()));
 
         webTestClient.mutateWith(tokenDelUsuario()).post().uri(URI_BASE)
@@ -208,20 +214,20 @@ class TransactionControllerTest {
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<CreateTransactionCommand>> lote = ArgumentCaptor.forClass(List.class);
-        verify(createTransactions).create(eq(TransactionMother.USER_ID), eq(TransactionOrigin.WEB), lote.capture());
+        verify(movimientos).create(eq(TransactionMother.USER_ID), eq(TransactionOrigin.WEB), eq(TransactionStatus.CONFIRMED), lote.capture());
         assertThat(lote.getValue()).containsExactly(
                 new CreateTransactionCommand("EXPENSE", "30000000-0000-7000-8000-000000000001", null,
                         "40000000-0000-7000-8000-000000000001", new BigDecimal("50000"), null, null,
-                        "Mercado", "Pagado en efectivo", "2026-09-20T10:15:00-05:00"),
+                        "Mercado", "Pagado en efectivo", "2026-09-20T10:15:00-05:00", null),
                 new CreateTransactionCommand("TRANSFER", "30000000-0000-7000-8000-000000000001",
                         "30000000-0000-7000-8000-000000000002", null, new BigDecimal("100000"),
-                        null, "COP", "Ahorro", null, "2026-09-20T11:00:00-05:00"));
+                        null, "COP", "Ahorro", null, "2026-09-20T11:00:00-05:00", null));
     }
 
     /** La fecha la pone el caso de uso: el controlador no la exige ni la inventa (FA-60). */
     @Test
     void unElementoSinFechaLlegaAlCasoDeUsoSinFecha() {
-        when(createTransactions.create(eq(TransactionMother.USER_ID), eq(TransactionOrigin.WEB), anyList())).thenReturn(Flux.just(gasto()));
+        when(movimientos.create(eq(TransactionMother.USER_ID), eq(TransactionOrigin.WEB), eq(TransactionStatus.CONFIRMED), anyList())).thenReturn(Flux.just(gasto()));
 
         webTestClient.mutateWith(tokenDelUsuario()).post().uri(URI_BASE)
                 .contentType(MediaType.APPLICATION_JSON)
@@ -235,7 +241,7 @@ class TransactionControllerTest {
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<CreateTransactionCommand>> lote = ArgumentCaptor.forClass(List.class);
-        verify(createTransactions).create(eq(TransactionMother.USER_ID), eq(TransactionOrigin.WEB), lote.capture());
+        verify(movimientos).create(eq(TransactionMother.USER_ID), eq(TransactionOrigin.WEB), eq(TransactionStatus.CONFIRMED), lote.capture());
         assertThat(lote.getValue()).singleElement()
                 .extracting(CreateTransactionCommand::occurredAt).isNull();
     }
@@ -265,7 +271,7 @@ class TransactionControllerTest {
                 .isEqualTo("La cuenta destino es obligatoria")
                 .jsonPath("$.errors[?(@.code != 'VALIDATION_ERROR')]").isEmpty();
 
-        verifyNoInteractions(createTransactions);
+        verifyNoInteractions(movimientos);
     }
 
     @Test
@@ -286,7 +292,7 @@ class TransactionControllerTest {
                 .jsonPath("$.errors[0].description").isEqualTo("El elemento no puede ser nulo")
                 .jsonPath("$.errors[0].field").isEqualTo("[1]");
 
-        verifyNoInteractions(createTransactions);
+        verifyNoInteractions(movimientos);
     }
 
     @Test
@@ -324,13 +330,13 @@ class TransactionControllerTest {
                 .jsonPath("$.errors[0].description").isEqualTo("El lote debe tener entre 1 y 500 movimientos")
                 .jsonPath("$.errors[0].field").isEqualTo("body");
 
-        verifyNoInteractions(createTransactions);
+        verifyNoInteractions(movimientos);
     }
 
     /** Que las cuentas y categorias existan y sean del usuario lo sigue reportando el caso de uso. */
     @Test
     void devuelveLosErroresIndexadosDelCasoDeUso() {
-        when(createTransactions.create(eq(TransactionMother.USER_ID), eq(TransactionOrigin.WEB), anyList()))
+        when(movimientos.create(eq(TransactionMother.USER_ID), eq(TransactionOrigin.WEB), eq(TransactionStatus.CONFIRMED), anyList()))
                 .thenReturn(Flux.error(new BadRequestException(HttpStatus.BAD_REQUEST,
                         ErrorCodes.VALIDATION_ERROR, "La cuenta no existe", "[1].accountId")));
 
@@ -350,7 +356,7 @@ class TransactionControllerTest {
      */
     @Test
     void noRespondeCreadoSiElLoteFallaDespuesDelPrimerMovimiento() {
-        when(createTransactions.create(eq(TransactionMother.USER_ID), eq(TransactionOrigin.WEB), anyList()))
+        when(movimientos.create(eq(TransactionMother.USER_ID), eq(TransactionOrigin.WEB), eq(TransactionStatus.CONFIRMED), anyList()))
                 .thenReturn(Flux.concat(Flux.just(gasto()), Flux.error(new IllegalStateException("fallo el INSERT 2"))));
 
         webTestClient.mutateWith(tokenDelUsuario()).post().uri(URI_BASE)
@@ -374,12 +380,12 @@ class TransactionControllerTest {
                 .expectBody()
                 .jsonPath("$.errors[0].code").isEqualTo(ErrorCodes.UNAUTHENTICATED.getCode());
 
-        verifyNoInteractions(createTransactions);
+        verifyNoInteractions(movimientos);
     }
 
     @Test
     void modificaElMovimientoDelUsuarioYLoDevuelveCompleto() {
-        when(updateTransaction.update(eq(TransactionMother.USER_ID), eq(GASTO_ID), any()))
+        when(movimientos.update(eq(TransactionMother.USER_ID), eq(GASTO_ID), any()))
                 .thenReturn(Mono.just(gasto()));
 
         webTestClient.mutateWith(tokenDelUsuario()).patch().uri(URI_BASE + "/" + GASTO_ID)
@@ -398,13 +404,13 @@ class TransactionControllerTest {
                 .jsonPath("$.installment").isEqualTo(null)
                 .jsonPath("$.userId").doesNotExist();
 
-        verify(updateTransaction).update(TransactionMother.USER_ID, GASTO_ID,
+        verify(movimientos).update(TransactionMother.USER_ID, GASTO_ID,
                 new UpdateTransactionCommand(null, null, null, null, new BigDecimal("50000"), "Mercado", null, null));
     }
 
     @Test
     void elPatchQueLlevaLaFechaAlFuturoDevuelveElMovimientoProgramado() {
-        when(updateTransaction.update(eq(TransactionMother.USER_ID), eq(GASTO_ID), any()))
+        when(movimientos.update(eq(TransactionMother.USER_ID), eq(GASTO_ID), any()))
                 .thenReturn(Mono.just(TransactionMother.conFecha(gasto(), RelojFijo.DESPUES)));
 
         webTestClient.mutateWith(tokenDelUsuario()).patch().uri(URI_BASE + "/" + GASTO_ID)
@@ -422,7 +428,7 @@ class TransactionControllerTest {
     @Test
     void unaCuotaModificadaDiceDeQueCompraEsYSuNumeroSinElCapital() {
         UUID compra = UUID.fromString("90000000-0000-7000-8000-000000000001");
-        when(updateTransaction.update(eq(TransactionMother.USER_ID), eq(GASTO_ID), any()))
+        when(movimientos.update(eq(TransactionMother.USER_ID), eq(GASTO_ID), any()))
                 .thenReturn(Mono.just(TransactionMother.cuota(gasto(), compra)));
 
         webTestClient.mutateWith(tokenDelUsuario()).patch().uri(URI_BASE + "/" + GASTO_ID)
@@ -439,7 +445,7 @@ class TransactionControllerTest {
 
     @Test
     void unaOcurrenciaModificadaDevuelveSuSerie() {        UUID serie = UUID.fromString("80000000-0000-7000-8000-000000000001");
-        when(updateTransaction.update(eq(TransactionMother.USER_ID), eq(GASTO_ID), any()))
+        when(movimientos.update(eq(TransactionMother.USER_ID), eq(GASTO_ID), any()))
                 .thenReturn(Mono.just(TransactionMother.deLaSerie(gasto(), serie)));
 
         webTestClient.mutateWith(tokenDelUsuario()).patch().uri(URI_BASE + "/" + GASTO_ID)
@@ -465,7 +471,7 @@ class TransactionControllerTest {
                 .jsonPath("$.errors[0].code").isEqualTo(ErrorCodes.VALIDATION_ERROR.getCode())
                 .jsonPath("$.errors[0].field").isEqualTo("body");
 
-        verifyNoInteractions(updateTransaction);
+        verifyNoInteractions(movimientos);
     }
 
     @Test
@@ -481,7 +487,7 @@ class TransactionControllerTest {
                 .jsonPath("$.errors.length()").isEqualTo(1)
                 .jsonPath("$.errors[0].field").isEqualTo("amount");
 
-        verifyNoInteractions(updateTransaction);
+        verifyNoInteractions(movimientos);
     }
 
     @Test
@@ -497,12 +503,12 @@ class TransactionControllerTest {
                 .jsonPath("$.errors[0].code").isEqualTo(ErrorCodes.VALIDATION_ERROR.getCode())
                 .jsonPath("$.errors[0].field").isEqualTo("id");
 
-        verifyNoInteractions(updateTransaction);
+        verifyNoInteractions(movimientos);
     }
 
     @Test
     void elPatchPropagaElNoEncontradoDelCasoDeUso() {
-        when(updateTransaction.update(eq(TransactionMother.USER_ID), eq(GASTO_ID), any()))
+        when(movimientos.update(eq(TransactionMother.USER_ID), eq(GASTO_ID), any()))
                 .thenReturn(Mono.error(noEncontrado()));
 
         webTestClient.mutateWith(tokenDelUsuario()).patch().uri(URI_BASE + "/" + GASTO_ID)
@@ -527,19 +533,19 @@ class TransactionControllerTest {
                 .exchange()
                 .expectStatus().isUnauthorized();
 
-        verifyNoInteractions(updateTransaction);
+        verifyNoInteractions(movimientos);
     }
 
     @Test
     void eliminaElMovimientoYRespondeSinContenido() {
-        when(deleteTransaction.delete(TransactionMother.USER_ID, GASTO_ID)).thenReturn(Mono.empty());
+        when(movimientos.delete(TransactionMother.USER_ID, GASTO_ID)).thenReturn(Mono.empty());
 
         webTestClient.mutateWith(tokenDelUsuario()).delete().uri(URI_BASE + "/" + GASTO_ID)
                 .exchange()
                 .expectStatus().isNoContent()
                 .expectBody().isEmpty();
 
-        verify(deleteTransaction).delete(TransactionMother.USER_ID, GASTO_ID);
+        verify(movimientos).delete(TransactionMother.USER_ID, GASTO_ID);
     }
 
     @Test
@@ -551,12 +557,12 @@ class TransactionControllerTest {
                 .jsonPath("$.errors[0].code").isEqualTo(ErrorCodes.VALIDATION_ERROR.getCode())
                 .jsonPath("$.errors[0].field").isEqualTo("id");
 
-        verifyNoInteractions(deleteTransaction);
+        verifyNoInteractions(movimientos);
     }
 
     @Test
     void elDeletePropagaElNoEncontradoDelCasoDeUso() {
-        when(deleteTransaction.delete(TransactionMother.USER_ID, GASTO_ID)).thenReturn(Mono.error(noEncontrado()));
+        when(movimientos.delete(TransactionMother.USER_ID, GASTO_ID)).thenReturn(Mono.error(noEncontrado()));
 
         webTestClient.mutateWith(tokenDelUsuario()).delete().uri(URI_BASE + "/" + GASTO_ID)
                 .exchange()
@@ -572,14 +578,15 @@ class TransactionControllerTest {
                 .exchange()
                 .expectStatus().isUnauthorized();
 
-        verifyNoInteractions(deleteTransaction);
+        verifyNoInteractions(movimientos);
     }
 
     @Test
-    void listaLosPendientesDelUsuarioConSuEstado() {
-        when(listPending.listPending(TransactionMother.USER_ID)).thenReturn(Flux.just(
-                TransactionMother.conEstado(gasto(), TransactionStatus.PENDING),
-                TransactionMother.conEstado(transferencia(), TransactionStatus.PENDING)));
+    void listaLosPendientesDelUsuarioConSuEstadoYSuGrupo() {
+        when(movimientos.pending(TransactionMother.USER_ID, Optional.empty())).thenReturn(Flux.just(
+                TransactionMother.enGrupo(TransactionMother.conEstado(gasto(), TransactionStatus.PENDING), GRUPO_ID),
+                TransactionMother.enGrupo(TransactionMother.conEstado(transferencia(), TransactionStatus.PENDING),
+                        GRUPO_ID)));
 
         webTestClient.mutateWith(tokenDelUsuario()).get().uri(URI_BASE + "/pending")
                 .exchange()
@@ -588,13 +595,136 @@ class TransactionControllerTest {
                 .jsonPath("$.length()").isEqualTo(2)
                 .jsonPath("$[0].id").isEqualTo(GASTO_ID.toString())
                 .jsonPath("$[0].status").isEqualTo("PENDING")
+                .jsonPath("$[0].groupId").isEqualTo(GRUPO_ID.toString())
                 .jsonPath("$[1].id").isEqualTo(TRANSFERENCIA_ID.toString())
-                .jsonPath("$[1].status").isEqualTo("PENDING");
+                .jsonPath("$[1].status").isEqualTo("PENDING")
+                .jsonPath("$[1].groupId").isEqualTo(GRUPO_ID.toString());
+    }
+
+    /** FIN-101 y FIN-112: el origen del correo y el del chat web salen en la lista. */
+    @ParameterizedTest
+    @EnumSource(value = TransactionOrigin.class, names = {"EMAIL", "WEB_CHAT"})
+    void unPendienteSaleConSuOrigen(TransactionOrigin origen) {
+        when(movimientos.pending(TransactionMother.USER_ID, Optional.empty())).thenReturn(Flux.just(
+                TransactionMother.conOrigen(TransactionMother.enGrupo(
+                        TransactionMother.conEstado(gasto(), TransactionStatus.PENDING), GRUPO_ID),
+                        origen)));
+
+        webTestClient.mutateWith(tokenDelUsuario()).get().uri(URI_BASE + "/pending")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$[0].status").isEqualTo("PENDING")
+                .jsonPath("$[0].origin").isEqualTo(origen.name());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = TransactionOrigin.class, names = {"EMAIL", "WEB_CHAT"})
+    void unLoteQueDeclaraOtroOrigenSeGuardaComoWeb(TransactionOrigin origen) {
+        when(movimientos.create(eq(TransactionMother.USER_ID), eq(TransactionOrigin.WEB), eq(TransactionStatus.CONFIRMED), anyList()))
+                .thenReturn(Flux.just(gasto()));
+
+        webTestClient.mutateWith(tokenDelUsuario()).post().uri(URI_BASE)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("""
+                        [{"type": "EXPENSE", "accountId": "30000000-0000-7000-8000-000000000001",
+                          "categoryId": "40000000-0000-7000-8000-000000000001", "amount": 50000,
+                          "description": "Mercado", "occurredAt": "2026-09-20T10:15:00-05:00", "origin": "%s"}]
+                        """.formatted(origen))
+                .exchange()
+                .expectStatus().isCreated()
+                .expectBody()
+                .jsonPath("$[0].origin").isEqualTo("WEB");
+    }
+
+    @Test
+    void unMovimientoSinCompartirTraeLosTresCamposEnNull() {
+        when(movimientos.create(eq(TransactionMother.USER_ID), eq(TransactionOrigin.WEB), eq(TransactionStatus.CONFIRMED), anyList()))
+                .thenReturn(Flux.just(gasto()));
+
+        webTestClient.mutateWith(tokenDelUsuario()).post().uri(URI_BASE)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(LOTE)
+                .exchange()
+                .expectStatus().isCreated()
+                .expectBody()
+                .jsonPath("$[0].sharedBy").isEmpty()
+                .jsonPath("$[0].sharedFrom").isEmpty()
+                .jsonPath("$[0].shares").isEmpty();
+        verify(describeSharing).describe(TransactionMother.USER_ID, List.of(GASTO_ID));
+    }
+
+    @Test
+    void elGastoDeQuienPagoTraeSusPartesConLaPersonaYElEstado() {
+        when(movimientos.create(eq(TransactionMother.USER_ID), eq(TransactionOrigin.WEB), eq(TransactionStatus.CONFIRMED), anyList()))
+                .thenReturn(Flux.just(gasto()));
+        when(describeSharing.describe(TransactionMother.USER_ID, List.of(GASTO_ID))).thenReturn(Mono.just(Map.of(
+                GASTO_ID, new Sharing(null, null, List.of(new Sharing.Share(PARTE_ID,
+                        new Sharing.Person("beto@correo.com", "Beto", "Debe"), new BigDecimal("30000"), "COP",
+                        ShareStatus.PENDING))))));
+
+        webTestClient.mutateWith(tokenDelUsuario()).post().uri(URI_BASE)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(LOTE)
+                .exchange()
+                .expectStatus().isCreated()
+                .expectBody()
+                .jsonPath("$[0].sharedBy").isEmpty()
+                .jsonPath("$[0].shares.length()").isEqualTo(1)
+                .jsonPath("$[0].shares[0].id").isEqualTo(PARTE_ID.toString())
+                .jsonPath("$[0].shares[0].person.email").isEqualTo("beto@correo.com")
+                .jsonPath("$[0].shares[0].person.firstName").isEqualTo("Beto")
+                .jsonPath("$[0].shares[0].person.lastName").isEqualTo("Debe")
+                .jsonPath("$[0].shares[0].amount").isEqualTo(30000)
+                .jsonPath("$[0].shares[0].currencyCode").isEqualTo("COP")
+                .jsonPath("$[0].shares[0].status").isEqualTo("PENDING");
+    }
+
+    /** Llega sin cuenta ni categoria hasta que quien la recibe la apruebe (FIN-66). */
+    @Test
+    void unPendienteCompartidoSaleSinCuentaYConQuienLoCompartioYDeQueGasto() {
+        Transaction pendiente = new Transaction(GASTO_ID, TransactionMother.USER_ID, TransactionType.EXPENSE, null,
+                null, null, new BigDecimal("30000"), "COP", "Cena", null, Instant.parse("2026-09-20T15:15:00Z"),
+                TransactionStatus.PENDING, TransactionOrigin.WEB, null, null, null, null, GRUPO_ID,
+                TransactionMother.USUARIO_B, PARTE_ID);
+        when(movimientos.pending(TransactionMother.USER_ID, Optional.empty())).thenReturn(Flux.just(pendiente));
+        when(describeSharing.describe(TransactionMother.USER_ID, List.of(GASTO_ID))).thenReturn(Mono.just(Map.of(
+                GASTO_ID, new Sharing(new Sharing.Person("ana@correo.com", "Ana", null),
+                        new Sharing.Source("Cena", new BigDecimal("90000"), "COP"), null))));
+
+        webTestClient.mutateWith(tokenDelUsuario()).get().uri(URI_BASE + "/pending")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$[0].accountId").isEmpty()
+                .jsonPath("$[0].categoryId").isEmpty()
+                .jsonPath("$[0].sharedBy.email").isEqualTo("ana@correo.com")
+                .jsonPath("$[0].sharedBy.firstName").isEqualTo("Ana")
+                .jsonPath("$[0].sharedFrom.description").isEqualTo("Cena")
+                .jsonPath("$[0].sharedFrom.amount").isEqualTo(90000)
+                .jsonPath("$[0].sharedFrom.currencyCode").isEqualTo("COP")
+                .jsonPath("$[0].shares").isEmpty();
+    }
+
+    @Test
+    void elAltaDevuelveElGrupoDeLoQueQuedoPendienteYNullEnLoConfirmado() {
+        when(movimientos.create(eq(TransactionMother.USER_ID), eq(TransactionOrigin.WEB), eq(TransactionStatus.CONFIRMED), anyList()))
+                .thenReturn(Flux.just(TransactionMother.enGrupo(TransactionMother.conEstado(gasto(),
+                        TransactionStatus.PENDING), GRUPO_ID), transferencia()));
+
+        webTestClient.mutateWith(tokenDelUsuario()).post().uri(URI_BASE)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(LOTE)
+                .exchange()
+                .expectStatus().isCreated()
+                .expectBody()
+                .jsonPath("$[0].groupId").isEqualTo(GRUPO_ID.toString())
+                .jsonPath("$[1].groupId").isEmpty();
     }
 
     @Test
     void laListaDePendientesMarcaLosProgramados() {
-        when(listPending.listPending(TransactionMother.USER_ID)).thenReturn(Flux.just(
+        when(movimientos.pending(TransactionMother.USER_ID, Optional.empty())).thenReturn(Flux.just(
                 TransactionMother.conFecha(TransactionMother.conEstado(gasto(), TransactionStatus.PENDING),
                         RelojFijo.DESPUES),
                 TransactionMother.conEstado(transferencia(), TransactionStatus.PENDING)));
@@ -609,7 +739,7 @@ class TransactionControllerTest {
 
     @Test
     void sinPendientesLaListaSaleVacia() {
-        when(listPending.listPending(TransactionMother.USER_ID)).thenReturn(Flux.empty());
+        when(movimientos.pending(TransactionMother.USER_ID, Optional.empty())).thenReturn(Flux.empty());
 
         webTestClient.mutateWith(tokenDelUsuario()).get().uri(URI_BASE + "/pending")
                 .exchange()
@@ -620,8 +750,9 @@ class TransactionControllerTest {
     }
 
     @Test
-    void apruebaYRespondeElMovimientoConfirmado() {
-        when(approvePending.approve(TransactionMother.USER_ID, GASTO_ID)).thenReturn(Mono.just(gasto()));
+    void apruebaYRespondeElMovimientoConfirmadoConSuGrupo() {
+        when(movimientos.approve(TransactionMother.USER_ID, GASTO_ID, ApprovalChoice.NONE))
+                .thenReturn(Mono.just(TransactionMother.enGrupo(gasto(), GRUPO_ID)));
 
         webTestClient.mutateWith(tokenDelUsuario()).post().uri(URI_BASE + "/" + GASTO_ID + "/approve")
                 .exchange()
@@ -630,19 +761,20 @@ class TransactionControllerTest {
                 .jsonPath("$.id").isEqualTo(GASTO_ID.toString())
                 .jsonPath("$.amount").isEqualTo(50000)
                 .jsonPath("$.status").isEqualTo("CONFIRMED")
-                .jsonPath("$.scheduled").isEqualTo(false);
+                .jsonPath("$.scheduled").isEqualTo(false)
+                .jsonPath("$.groupId").isEqualTo(GRUPO_ID.toString());
     }
 
     @Test
     void rechazaYRespondeSinContenido() {
-        when(rejectPending.reject(TransactionMother.USER_ID, GASTO_ID)).thenReturn(Mono.empty());
+        when(movimientos.reject(TransactionMother.USER_ID, GASTO_ID)).thenReturn(Mono.empty());
 
         webTestClient.mutateWith(tokenDelUsuario()).post().uri(URI_BASE + "/" + GASTO_ID + "/reject")
                 .exchange()
                 .expectStatus().isNoContent()
                 .expectBody().isEmpty();
 
-        verify(rejectPending).reject(TransactionMother.USER_ID, GASTO_ID);
+        verify(movimientos).reject(TransactionMother.USER_ID, GASTO_ID);
     }
 
     @Test
@@ -654,7 +786,7 @@ class TransactionControllerTest {
                 .jsonPath("$.errors[0].code").isEqualTo(ErrorCodes.VALIDATION_ERROR.getCode())
                 .jsonPath("$.errors[0].field").isEqualTo("id");
 
-        verifyNoInteractions(approvePending);
+        verifyNoInteractions(movimientos);
     }
 
     @Test
@@ -666,12 +798,12 @@ class TransactionControllerTest {
                 .jsonPath("$.errors[0].code").isEqualTo(ErrorCodes.VALIDATION_ERROR.getCode())
                 .jsonPath("$.errors[0].field").isEqualTo("id");
 
-        verifyNoInteractions(rejectPending);
+        verifyNoInteractions(movimientos);
     }
 
     @Test
     void aprobarUnConfirmadoPropagaElConflictoDelCasoDeUso() {
-        when(approvePending.approve(TransactionMother.USER_ID, GASTO_ID)).thenReturn(Mono.error(
+        when(movimientos.approve(TransactionMother.USER_ID, GASTO_ID, ApprovalChoice.NONE)).thenReturn(Mono.error(
                 new BadRequestException(HttpStatus.CONFLICT, ErrorCodes.INVALID_STATE,
                         "El movimiento ya esta confirmado", "status")));
 
@@ -684,14 +816,239 @@ class TransactionControllerTest {
     }
 
     @Test
+    void confirmaElGrupoYRespondeLosMovimientosConfirmadosEnOrden() {
+        when(movimientos.approveGroup(TransactionMother.USER_ID, GRUPO_ID)).thenReturn(Flux.just(
+                TransactionMother.enGrupo(gasto(), GRUPO_ID), TransactionMother.enGrupo(transferencia(), GRUPO_ID)));
+
+        webTestClient.mutateWith(tokenDelUsuario()).post().uri(URI_BASE + "/groups/" + GRUPO_ID + "/approve")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.length()").isEqualTo(2)
+                .jsonPath("$[0].id").isEqualTo(GASTO_ID.toString())
+                .jsonPath("$[0].status").isEqualTo("CONFIRMED")
+                .jsonPath("$[0].groupId").isEqualTo(GRUPO_ID.toString())
+                .jsonPath("$[1].id").isEqualTo(TRANSFERENCIA_ID.toString());
+    }
+
+    /** Un pendiente compartido se aprueba con la cuenta y la categoria en el cuerpo (FIN-66). */
+    @Test
+    void apruebaConLaCuentaYLaCategoriaDelCuerpo() {
+        ApprovalChoice eleccion = new ApprovalChoice(TransactionMother.ORIGEN_ID.toString(),
+                TransactionMother.MERCADO_ID.toString());
+        when(movimientos.approve(TransactionMother.USER_ID, GASTO_ID, eleccion)).thenReturn(Mono.just(gasto()));
+
+        webTestClient.mutateWith(tokenDelUsuario()).post().uri(URI_BASE + "/" + GASTO_ID + "/approve")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("""
+                        {"accountId": "30000000-0000-7000-8000-000000000001",
+                         "categoryId": "40000000-0000-7000-8000-000000000001"}
+                        """)
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.accountId").isEqualTo(TransactionMother.ORIGEN_ID.toString());
+    }
+
+    @Test
+    void unCuerpoQueNoEsJsonAlAprobarEsUn400() {
+        webTestClient.mutateWith(tokenDelUsuario()).post().uri(URI_BASE + "/" + GASTO_ID + "/approve")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{no es json")
+                .exchange()
+                .expectStatus().isBadRequest()
+                .expectBody()
+                .jsonPath("$.errors[0].code").isEqualTo("JSON_PARSING_ERROR");
+        verifyNoInteractions(movimientos);
+    }
+
+    @Test
+    void descartaElGrupoYRespondeSinContenido() {
+        when(movimientos.rejectGroup(TransactionMother.USER_ID, GRUPO_ID)).thenReturn(Mono.empty());
+
+        webTestClient.mutateWith(tokenDelUsuario()).post().uri(URI_BASE + "/groups/" + GRUPO_ID + "/reject")
+                .exchange()
+                .expectStatus().isNoContent()
+                .expectBody().isEmpty();
+
+        verify(movimientos).rejectGroup(TransactionMother.USER_ID, GRUPO_ID);
+    }
+
+    @Test
+    void unGrupoMalFormadoAlConfirmarEsUn400SobreElGrupo() {
+        webTestClient.mutateWith(tokenDelUsuario()).post().uri(URI_BASE + "/groups/abc/approve")
+                .exchange()
+                .expectStatus().isBadRequest()
+                .expectBody()
+                .jsonPath("$.errors[0].code").isEqualTo(ErrorCodes.VALIDATION_ERROR.getCode())
+                .jsonPath("$.errors[0].field").isEqualTo("groupId");
+
+        verifyNoInteractions(movimientos);
+    }
+
+    @Test
+    void unGrupoMalFormadoAlDescartarEsUn400SobreElGrupo() {
+        webTestClient.mutateWith(tokenDelUsuario()).post().uri(URI_BASE + "/groups/abc/reject")
+                .exchange()
+                .expectStatus().isBadRequest()
+                .expectBody()
+                .jsonPath("$.errors[0].code").isEqualTo(ErrorCodes.VALIDATION_ERROR.getCode())
+                .jsonPath("$.errors[0].field").isEqualTo("groupId");
+
+        verifyNoInteractions(movimientos);
+    }
+
+    @Test
+    void confirmarUnGrupoQueNoSePuedeAprobarPropagaLosErroresIndexados() {
+        when(movimientos.approveGroup(TransactionMother.USER_ID, GRUPO_ID)).thenReturn(Flux.error(
+                new BadRequestException(HttpStatus.CONFLICT, ErrorCodes.INSUFFICIENT_FUNDS,
+                        "Saldo insuficiente en Efectivo", "[1].amount")));
+
+        webTestClient.mutateWith(tokenDelUsuario()).post().uri(URI_BASE + "/groups/" + GRUPO_ID + "/approve")
+                .exchange()
+                .expectStatus().isEqualTo(HttpStatus.CONFLICT)
+                .expectBody()
+                .jsonPath("$.errors[0].code").isEqualTo(ErrorCodes.INSUFFICIENT_FUNDS.getCode())
+                .jsonPath("$.errors[0].field").isEqualTo("[1].amount");
+    }
+
+    @Test
     void rechazarUnoAjenoPropagaElNoEncontradoDelCasoDeUso() {
-        when(rejectPending.reject(TransactionMother.USER_ID, GASTO_ID)).thenReturn(Mono.error(noEncontrado()));
+        when(movimientos.reject(TransactionMother.USER_ID, GASTO_ID)).thenReturn(Mono.error(noEncontrado()));
 
         webTestClient.mutateWith(tokenDelUsuario()).post().uri(URI_BASE + "/" + GASTO_ID + "/reject")
                 .exchange()
                 .expectStatus().isNotFound()
                 .expectBody()
                 .jsonPath("$.errors[0].field").isEqualTo("id");
+    }
+
+    @Test
+    void elFiltroPasaElCorreoTalCualAlCasoDeUso() {
+        when(movimientos.pending(TransactionMother.USER_ID, Optional.of(" Laura@correo.com ")))
+                .thenReturn(Flux.just(gasto()));
+
+        webTestClient.mutateWith(tokenDelUsuario()).get()
+                .uri(b -> b.path(URI_BASE + "/pending").queryParam("sharedBy", " Laura@correo.com ").build())
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.length()").isEqualTo(1)
+                .jsonPath("$[0].id").isEqualTo(GASTO_ID.toString());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "   ", "laura", "laura@correo"})
+    void unFiltroSinFormatoDeCorreoEsUn400SobreElFiltro(String filtro) {
+        webTestClient.mutateWith(tokenDelUsuario()).get()
+                .uri(b -> b.path(URI_BASE + "/pending").queryParam("sharedBy", filtro).build())
+                .exchange()
+                .expectStatus().isBadRequest()
+                .expectBody()
+                .jsonPath("$.errors.length()").isEqualTo(1)
+                .jsonPath("$.errors[0].code").isEqualTo(ErrorCodes.VALIDATION_ERROR.getCode())
+                .jsonPath("$.errors[0].field").isEqualTo("sharedBy");
+
+        verifyNoInteractions(movimientos);
+    }
+
+    @Test
+    void unFiltroDeMasDe255CaracteresEsUn400SobreElFiltro() {
+        String largo = "a".repeat(245) + "@correo.com";
+
+        webTestClient.mutateWith(tokenDelUsuario()).get()
+                .uri(b -> b.path(URI_BASE + "/pending").queryParam("sharedBy", largo).build())
+                .exchange()
+                .expectStatus().isBadRequest()
+                .expectBody()
+                .jsonPath("$.errors[0].field").isEqualTo("sharedBy");
+
+        verifyNoInteractions(movimientos);
+    }
+
+    @Test
+    void rechazaElLoteYRespondeSinContenido() {
+        when(movimientos.rejectBatch(TransactionMother.USER_ID, List.of(GASTO_ID, TRANSFERENCIA_ID)))
+                .thenReturn(Mono.empty());
+
+        webTestClient.mutateWith(tokenDelUsuario()).post().uri(URI_BASE + "/pending/reject")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("""
+                        {"ids": ["%s", "%s"]}""".formatted(GASTO_ID, TRANSFERENCIA_ID.toString().toUpperCase()))
+                .exchange()
+                .expectStatus().isNoContent()
+                .expectBody().isEmpty();
+
+        verify(movimientos).rejectBatch(TransactionMother.USER_ID, List.of(GASTO_ID, TRANSFERENCIA_ID));
+        verify(movimientos, never()).reject(any(), any());
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "{}                                                  | ids",
+            "{\"ids\": []}                                       | ids",
+            "{\"ids\": [\"50000000-0000-7000-8000-000000000001\", \"abc\"]} | ids[1]",
+            "{\"ids\": [null]}                                   | ids[0]"})
+    void unLoteMalFormadoEsUn400SobreSuCampo(String cuerpo, String campo) {
+        webTestClient.mutateWith(tokenDelUsuario()).post().uri(URI_BASE + "/pending/reject")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(cuerpo)
+                .exchange()
+                .expectStatus().isBadRequest()
+                .expectBody()
+                .jsonPath("$.errors.length()").isEqualTo(1)
+                .jsonPath("$.errors[0].code").isEqualTo(ErrorCodes.VALIDATION_ERROR.getCode())
+                .jsonPath("$.errors[0].field").isEqualTo(campo);
+
+        verifyNoInteractions(movimientos);
+    }
+
+    @Test
+    void unLoteQueNoEsJsonEsUn400SobreElCuerpo() {
+        webTestClient.mutateWith(tokenDelUsuario()).post().uri(URI_BASE + "/pending/reject")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{ids:")
+                .exchange()
+                .expectStatus().isBadRequest()
+                .expectBody()
+                .jsonPath("$.errors[0].code").isEqualTo("JSON_PARSING_ERROR")
+                .jsonPath("$.errors[0].field").isEqualTo("body");
+
+        verifyNoInteractions(movimientos);
+    }
+
+    @Test
+    void unLoteConUnIdAjenoPropagaElNoEncontradoIndexado() {
+        when(movimientos.rejectBatch(TransactionMother.USER_ID, List.of(GASTO_ID, TRANSFERENCIA_ID)))
+                .thenReturn(Mono.error(new BadRequestException(HttpStatus.NOT_FOUND, ErrorCodes.NOT_FOUND,
+                        "El movimiento no existe", "ids[1]")));
+
+        webTestClient.mutateWith(tokenDelUsuario()).post().uri(URI_BASE + "/pending/reject")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("""
+                        {"ids": ["%s", "%s"]}""".formatted(GASTO_ID, TRANSFERENCIA_ID))
+                .exchange()
+                .expectStatus().isNotFound()
+                .expectBody()
+                .jsonPath("$.errors[0].code").isEqualTo(ErrorCodes.NOT_FOUND.getCode())
+                .jsonPath("$.errors[0].field").isEqualTo("ids[1]");
+    }
+
+    @Test
+    void unLoteConUnConfirmadoPropagaElConflictoIndexado() {
+        when(movimientos.rejectBatch(TransactionMother.USER_ID, List.of(GASTO_ID)))
+                .thenReturn(Mono.error(new BadRequestException(HttpStatus.CONFLICT, ErrorCodes.INVALID_STATE,
+                        "El movimiento ya esta confirmado", "ids[0]")));
+
+        webTestClient.mutateWith(tokenDelUsuario()).post().uri(URI_BASE + "/pending/reject")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("""
+                        {"ids": ["%s"]}""".formatted(GASTO_ID))
+                .exchange()
+                .expectStatus().isEqualTo(HttpStatus.CONFLICT)
+                .expectBody()
+                .jsonPath("$.errors[0].code").isEqualTo(ErrorCodes.INVALID_STATE.getCode())
+                .jsonPath("$.errors[0].field").isEqualTo("ids[0]");
     }
 
     private static BadRequestException noEncontrado() {
@@ -702,13 +1059,13 @@ class TransactionControllerTest {
         return new Transaction(GASTO_ID, TransactionMother.USER_ID, TransactionType.EXPENSE,
                 TransactionMother.ORIGEN_ID, null, TransactionMother.MERCADO_ID, new BigDecimal("50000"),
                 "COP", "Mercado", "Pagado en efectivo", Instant.parse("2026-09-20T15:15:00Z"),
-                TransactionStatus.CONFIRMED, TransactionOrigin.WEB, null, null, null, null);
+                TransactionStatus.CONFIRMED, TransactionOrigin.WEB, null, null, null, null, null, null, null);
     }
 
     private static Transaction transferencia() {
         return new Transaction(TRANSFERENCIA_ID, TransactionMother.USER_ID, TransactionType.TRANSFER,
                 TransactionMother.ORIGEN_ID, TransactionMother.DESTINO_ID, null, new BigDecimal("100000"),
                 "COP", "Ahorro", null, Instant.parse("2026-09-20T16:00:00Z"),
-                TransactionStatus.CONFIRMED, TransactionOrigin.WEB, null, null, null, null);
+                TransactionStatus.CONFIRMED, TransactionOrigin.WEB, null, null, null, null, null, null, null);
     }
 }

@@ -137,6 +137,21 @@ AS $$
            END;
 $$;
 
+-- p_amount en p_currency, llevado a p_target con las tasas USD→X de p_on (FIN-29).
+-- NULL si alguna de las dos monedas no tiene ninguna tasa.
+CREATE OR REPLACE FUNCTION finance.amount_in_currency(p_target TEXT, p_currency TEXT, p_amount NUMERIC,
+                                                      p_on DATE)
+RETURNS NUMERIC
+LANGUAGE sql
+STABLE
+AS $$
+    SELECT CASE
+               WHEN p_currency = p_target THEN p_amount
+               ELSE round(p_amount / (SELECT d.rate FROM finance.usd_rate(p_currency, p_on) d)
+                                   * (SELECT h.rate FROM finance.usd_rate(p_target, p_on) h), 4)
+           END;
+$$;
+
 
 -- =============================================================================
 -- USERS
@@ -145,7 +160,7 @@ $$;
 CREATE TABLE finance.users (
     id                  UUID         PRIMARY KEY,
     email               VARCHAR(255) NOT NULL,
-    password_hash       VARCHAR(255) NOT NULL,
+    password_hash       VARCHAR(255),
     first_name          VARCHAR(100) NOT NULL,
     last_name           VARCHAR(100),
     phone               VARCHAR(20),
@@ -157,20 +172,29 @@ CREATE TABLE finance.users (
     deleted_at          TIMESTAMPTZ,
     created_at          TIMESTAMPTZ  NOT NULL DEFAULT now(),
     updated_at          TIMESTAMPTZ  NOT NULL DEFAULT now(),
-    CONSTRAINT ck_users_email     CHECK (email ~ '^[^@[:space:]]+@[^@[:space:]]+\.[A-Za-z]{2,}$'),
+    token_version       INTEGER      NOT NULL DEFAULT 0,
+    google_sub          VARCHAR(255),
+    CONSTRAINT ck_users_email    CHECK (email ~ '^[^@[:space:]]+@[^@[:space:]]+\.[A-Za-z]{2,}$'),
     -- Postgres exige funciones IMMUTABLE en un CHECK, así que aquí solo cabe un
     -- límite fijo; que la fecha no sea futura lo valida la aplicación.
-    CONSTRAINT ck_users_birthdate CHECK (birth_date IS NULL OR birth_date > DATE '1900-01-01')
+    CONSTRAINT ck_users_birthdate CHECK (birth_date IS NULL OR birth_date > DATE '1900-01-01'),
+    -- Al menos una forma de entrar: contraseña, cuenta Google o las dos (FIN-52).
+    CONSTRAINT ck_users_metodo   CHECK (password_hash IS NOT NULL OR google_sub IS NOT NULL)
 );
 
-COMMENT ON TABLE  finance.users IS 'Persona que registra finanzas. La autenticación es propia (email + hash); Telegram es un canal adicional que se vincula después.';
-COMMENT ON COLUMN finance.users.password_hash IS 'Hash BCrypt/Argon2 calculado en la aplicación. Jamás la contraseña en claro.';
+COMMENT ON TABLE  finance.users IS 'Persona que registra finanzas. Entra con email + hash, con su cuenta Google o con los dos (FIN-52); Telegram es un canal adicional que se vincula después.';
+COMMENT ON COLUMN finance.users.password_hash IS 'Hash BCrypt/Argon2 calculado en la aplicación. Jamás la contraseña en claro. Nulo si el usuario se registró con Google y no ha definido una.';
 COMMENT ON COLUMN finance.users.base_currency_code IS 'Moneda en la que la persona ve sus totales y reportes. Solo es de presentación: lo guardado está en la moneda de cada cuenta y en USD (amount_base), y cambiarla no reescribe nada (FA-122).';
 COMMENT ON COLUMN finance.users.timezone IS 'Zona IANA. Determina dónde corta el mes en las vistas de gasto: un gasto del 30 a las 21:00 en Bogotá no puede caer en el mes siguiente.';
+COMMENT ON COLUMN finance.users.token_version IS 'Versión de sesión (FIN-47). Sube con cada cambio de contraseña; un access o un refresh con otra versión ya no sirve.';
+COMMENT ON COLUMN finance.users.google_sub IS 'Claim sub del ID token de Google (FIN-52): identificador estable de la cuenta Google vinculada. El login con Google busca por él, no por el correo.';
 
--- Únicos parciales: una fila borrada lógicamente libera el email y el chat de Telegram.
+-- Únicos parciales: una fila borrada lógicamente libera el email, la cuenta Google y el chat de Telegram.
 CREATE UNIQUE INDEX ux_users_email
     ON finance.users (lower(email)) WHERE deleted_at IS NULL;
+
+CREATE UNIQUE INDEX ux_users_google_sub
+    ON finance.users (google_sub) WHERE google_sub IS NOT NULL AND deleted_at IS NULL;
 
 CREATE UNIQUE INDEX ux_users_telegram_chat_id
     ON finance.users (telegram_chat_id) WHERE telegram_chat_id IS NOT NULL AND deleted_at IS NULL;
@@ -188,11 +212,49 @@ CREATE TABLE finance.registration_allowlist (
     created_at  TIMESTAMPTZ  NOT NULL DEFAULT now(),
     CONSTRAINT ck_registration_allowlist_entry CHECK (
         entry = lower(entry)
-        AND entry ~ '^[^@[:space:]]*@[^@[:space:]]+\.[a-z]{2,}$')
+        AND (entry ~ '^[^@[:space:]]*@[^@[:space:]]+\.[a-z]{2,}$'
+             OR entry ~ '^\+[1-9][0-9]{6,14}$'))
 );
 
-COMMENT ON TABLE  finance.registration_allowlist IS 'Correos que pueden registrarse cuando la restricción del alta está encendida. Se mantiene a mano con SQL. El login no la consulta: quitar un correo no afecta al usuario ya registrado.';
-COMMENT ON COLUMN finance.registration_allowlist.entry IS 'Un correo exacto (ana@correo.com) o un dominio completo (@correo.com), en minúsculas. Una fila de dominio admite a CUALQUIER cuenta de ese dominio: no usarla con dominios públicos como @gmail.com.';
+COMMENT ON TABLE  finance.registration_allowlist IS 'Correos que pueden registrarse cuando la restricción del alta está encendida, y teléfonos que pueden vincular un chat de Telegram (FIN-60). Se mantiene a mano con SQL. El login no la consulta: quitar un correo no afecta al usuario ya registrado. Quitar un teléfono sí corta el acceso del bot desde el siguiente mensaje.';
+COMMENT ON COLUMN finance.registration_allowlist.entry IS 'Un correo exacto (ana@correo.com) o un dominio completo (@correo.com), en minúsculas, o un teléfono E.164 con el + (+573001234567). Un teléfono solo sirve para el bot: el alta no lo tiene en cuenta. Una fila de dominio admite a CUALQUIER cuenta de ese dominio: no usarla con dominios públicos como @gmail.com.';
+
+-- =============================================================================
+-- TELEGRAM_UPDATES
+-- =============================================================================
+
+CREATE TABLE finance.telegram_updates (
+    update_id    BIGINT       PRIMARY KEY,
+    received_at  TIMESTAMPTZ  NOT NULL DEFAULT now()
+);
+
+COMMENT ON TABLE  finance.telegram_updates IS 'Updates del webhook de Telegram ya atendidos (FIN-61), para que un reenvío no registre ni conteste dos veces. La app inserta cada update al recibirlo y borra los de más de dos días: Telegram guarda los no entregados hasta 24 horas, y tras una semana sin updates elige el siguiente update_id al azar.';
+COMMENT ON COLUMN finance.telegram_updates.update_id IS 'El update_id que manda Telegram. Único por bot.';
+COMMENT ON COLUMN finance.telegram_updates.received_at IS 'Cuándo llegó el update por primera vez. Las filas de más de dos días se borran al atender el siguiente.';
+
+-- =============================================================================
+-- REFRESH_TOKENS
+-- =============================================================================
+
+CREATE TABLE finance.refresh_tokens (
+    id             UUID         PRIMARY KEY,
+    user_id        UUID         NOT NULL REFERENCES finance.users (id) ON DELETE CASCADE,
+    family_id      UUID         NOT NULL,
+    token_hash     CHAR(64)     NOT NULL,
+    token_version  INTEGER      NOT NULL,
+    expires_at     TIMESTAMPTZ  NOT NULL,
+    created_at     TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    used_at        TIMESTAMPTZ,
+    revoked_at     TIMESTAMPTZ,
+    CONSTRAINT ux_refresh_tokens_hash UNIQUE (token_hash)
+);
+
+COMMENT ON TABLE  finance.refresh_tokens IS 'Refresh tokens emitidos (FIN-47). El login abre una sesión (family_id) y cada refresco usa una fila y crea la siguiente, con el mismo expires_at. Reusar una fila ya usada revoca toda la sesión.';
+COMMENT ON COLUMN finance.refresh_tokens.token_hash IS 'SHA-256 en hexadecimal del refresh que recibió el cliente. Jamás el valor en claro.';
+COMMENT ON COLUMN finance.refresh_tokens.token_version IS 'users.token_version al abrir la sesión. Si ya no coincide, la contraseña cambió y el refresh no sirve.';
+COMMENT ON COLUMN finance.refresh_tokens.expires_at IS 'Fin de la sesión: el login más la duración del refresh. Los refrescos lo copian, no lo extienden.';
+
+CREATE INDEX ix_refresh_tokens_family ON finance.refresh_tokens (family_id);
 
 
 -- =============================================================================
@@ -448,7 +510,7 @@ CREATE TABLE finance.transactions (
     -- NO ACTION diferido, no RESTRICT: impide igual borrar una cuenta o categoría
     -- con movimientos, pero se verifica al final de la transacción, de modo que
     -- el borrado en cascada de un usuario no choque con el orden de las cascadas.
-    account_id              UUID           NOT NULL REFERENCES finance.accounts (id)   ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED,
+    account_id              UUID                    REFERENCES finance.accounts (id)   ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED,
     destination_account_id  UUID                    REFERENCES finance.accounts (id)   ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED,
     category_id             UUID                    REFERENCES finance.categories (id) ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED,
     type                    VARCHAR(10)    NOT NULL,
@@ -470,24 +532,37 @@ CREATE TABLE finance.transactions (
     installment_principal   NUMERIC(18,4),
     original_amount         NUMERIC(18,4),
     original_currency_code  CHAR(3)                 REFERENCES finance.currencies (code) ON DELETE RESTRICT,
+    -- SET NULL y no CASCADE: borrar a un usuario no se lleva los movimientos de otro.
+    shared_by_user_id       UUID                    REFERENCES finance.users (id) ON DELETE SET NULL,
+    -- La FK se agrega después de crear expense_shares, que a su vez apunta aquí.
+    share_id                UUID,
+    group_id                UUID,
     CONSTRAINT ck_transactions_type      CHECK (type IN ('EXPENSE', 'INCOME', 'TRANSFER')),
-    CONSTRAINT ck_transactions_origin      CHECK (origin IN ('WEB', 'TELEGRAM', 'IMPORT')),
+    CONSTRAINT ck_transactions_origin      CHECK (origin IN ('WEB', 'TELEGRAM', 'IMPORT', 'EMAIL', 'WEB_CHAT')),
     CONSTRAINT ck_transactions_status      CHECK (status IN ('PENDING', 'CONFIRMED')),
     CONSTRAINT ck_transactions_amount      CHECK (amount > 0),
     CONSTRAINT ck_transactions_amount_base CHECK (amount_base > 0),
     CONSTRAINT ck_transactions_rate        CHECK (exchange_rate > 0),
     -- Una transferencia mueve dinero entre dos cuentas propias y no se categoriza;
-    -- un gasto o ingreso siempre lleva categoría y no tiene cuenta destino.
+    -- un gasto o ingreso lleva categoría, salvo mientras está pendiente (FIN-16),
+    -- y no tiene cuenta destino. Con account_id nullable, destination_account_id
+    -- <> account_id daría NULL y el CHECK pasaría: la transferencia exige la
+    -- cuenta explícitamente.
     CONSTRAINT ck_transactions_shape CHECK (
         (type = 'TRANSFER'
+            AND account_id IS NOT NULL
             AND destination_account_id IS NOT NULL
             AND destination_account_id <> account_id
             AND category_id IS NULL)
         OR
         (type <> 'TRANSFER'
             AND destination_account_id IS NULL
-            AND category_id IS NOT NULL)
+            AND (category_id IS NOT NULL OR status = 'PENDING'))
     ),
+    -- Solo un pendiente puede no tener cuenta todavía: la elige quien lo aprueba.
+    CONSTRAINT ck_transactions_account CHECK (account_id IS NOT NULL OR status = 'PENDING'),
+    -- Todo pendiente se confirma o se descarta con su grupo, sea cual sea su origen (FIN-58).
+    CONSTRAINT ck_transactions_group CHECK (status = 'CONFIRMED' OR group_id IS NOT NULL),
     CONSTRAINT ck_transactions_destination_amount CHECK (
         destination_amount IS NULL
         OR (type = 'TRANSFER' AND destination_amount > 0)
@@ -514,10 +589,13 @@ COMMENT ON COLUMN finance.transactions.original_currency_code IS 'Moneda en que 
 COMMENT ON COLUMN finance.transactions.exchange_rate IS 'Tasa USD→currency_code de la fecha del movimiento con la que se calculó amount_base (1 si es USD). La fija trg_transactions_usd_equivalent: la aplicación nunca la escribe.';
 COMMENT ON COLUMN finance.transactions.amount_base IS 'amount en USD, la moneda del servicio: amount / exchange_rate. Es la base común entre monedas; los reportes la convierten a la moneda de la persona con finance.in_currency. La fija trg_transactions_usd_equivalent.';
 COMMENT ON COLUMN finance.transactions.occurred_at IS 'Cuándo ocurrió el movimiento, no cuándo se registró (created_at). El bot de Telegram registra gastos de días anteriores.';
-COMMENT ON COLUMN finance.transactions.status IS 'PENDING: registrado por el asistente y sin efecto hasta aprobarse; no mueve current_balance ni cuenta en reportes. CONFIRMED: todo lo demás. Rechazar un pendiente lo borra.';
+COMMENT ON COLUMN finance.transactions.status IS 'PENDING: sin efecto hasta aprobarse; no mueve current_balance ni cuenta en reportes, y si no es transferencia puede no tener cuenta ni categoría todavía (FIN-16). CONFIRMED: todo lo demás. Rechazar un pendiente lo borra.';
 COMMENT ON COLUMN finance.transactions.recurrence_id IS 'Serie de la que el movimiento es ocurrencia (FA-107). Editarlo o borrarlo a mano no lo saca de ella.';
 COMMENT ON COLUMN finance.transactions.installment_purchase_id IS 'Compra en cuotas de la que el movimiento es cuota (FA-108). Editarlo o borrarlo a mano no lo saca de ella.';
 COMMENT ON COLUMN finance.transactions.installment_principal IS 'Capital de la cuota, sin interés. Mientras la cuota no llega, finance.committed_credit lo descuenta del cupo de la tarjeta.';
+COMMENT ON COLUMN finance.transactions.shared_by_user_id IS 'Quién compartió el movimiento con el usuario (FIN-16): quien pagó, en la parte de quien debe; quien debe, en el ingreso de quien pagó; quien transfirió, en una transferencia compartida.';
+COMMENT ON COLUMN finance.transactions.share_id IS 'Parte compartida de la que sale el movimiento: el gasto de quien debe y el ingreso de quien pagó al aprobarse.';
+COMMENT ON COLUMN finance.transactions.group_id IS 'Grupo de pendientes con que entró (FIN-58): los movimientos que una misma petición dejó sin confirmar, que se confirman o se descartan juntos. Se conserva al confirmar. NULL si entró confirmado.';
 
 CREATE INDEX ix_transactions_user_date
     ON finance.transactions (user_id, occurred_at DESC);
@@ -546,6 +624,14 @@ CREATE INDEX ix_transactions_recurrence
 -- Las cuotas de una compra: resumen del listado, edición en grupo, cancelación y cupo comprometido.
 CREATE INDEX ix_transactions_installment
     ON finance.transactions (installment_purchase_id, occurred_at) WHERE installment_purchase_id IS NOT NULL;
+
+-- Del pendiente compartido a su parte, al aprobarlo o rechazarlo.
+CREATE INDEX ix_transactions_share
+    ON finance.transactions (share_id) WHERE share_id IS NOT NULL;
+
+-- Confirmar o descartar un grupo lee todos sus movimientos del usuario.
+CREATE INDEX ix_transactions_user_group
+    ON finance.transactions (user_id, group_id) WHERE group_id IS NOT NULL;
 
 CREATE TRIGGER trg_transactions_updated_at
     BEFORE UPDATE ON finance.transactions
@@ -682,6 +768,94 @@ $$;
 
 
 -- =============================================================================
+-- AFFILIATIONS  (personas afiliadas, FIN-16)
+-- =============================================================================
+
+CREATE TABLE finance.affiliations (
+    id               UUID         PRIMARY KEY,
+    requester_id     UUID         NOT NULL REFERENCES finance.users (id) ON DELETE CASCADE,
+    addressee_email  VARCHAR(255) NOT NULL,
+    addressee_id     UUID                  REFERENCES finance.users (id) ON DELETE CASCADE,
+    status           VARCHAR(10)  NOT NULL DEFAULT 'REQUESTED',
+    created_at       TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    updated_at       TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    CONSTRAINT ck_affiliations_status   CHECK (status IN ('REQUESTED', 'ACCEPTED', 'REJECTED', 'CANCELLED', 'UNLINKED')),
+    CONSTRAINT ck_affiliations_email    CHECK (addressee_email = lower(addressee_email)),
+    CONSTRAINT ck_affiliations_not_self CHECK (addressee_id <> requester_id),
+    -- Sin destinatario nadie la recibe: solo puede seguir abierta o cancelarse.
+    CONSTRAINT ck_affiliations_unknown  CHECK (addressee_id IS NOT NULL OR status IN ('REQUESTED', 'CANCELLED'))
+);
+
+COMMENT ON TABLE  finance.affiliations IS 'Solicitud de afiliación entre dos personas (FIN-16). Cada solicitud es una fila: tras un rechazo, una cancelación o una desvinculación, la siguiente es otra fila.';
+COMMENT ON COLUMN finance.affiliations.addressee_email IS 'Correo al que se envió, normalizado como en el registro. Se guarda aunque no tenga cuenta.';
+COMMENT ON COLUMN finance.affiliations.addressee_id IS 'Usuario de addressee_email al enviar la solicitud. NULL si no tenía cuenta: nadie la recibe, y no se resuelve aunque la persona se registre después.';
+COMMENT ON COLUMN finance.affiliations.status IS 'REQUESTED y ACCEPTED son las abiertas. REJECTED la decide el destinatario, CANCELLED el remitente y UNLINKED cualquiera de los dos sobre una aceptada.';
+
+-- Una sola relación abierta entre dos usuarios, en cualquier sentido. LEAST y
+-- GREATEST ignoran los NULL: sin el filtro de addressee_id, dos solicitudes de
+-- A a correos no registrados distintos chocarían como (A, A).
+CREATE UNIQUE INDEX ux_affiliations_open_pair
+    ON finance.affiliations (LEAST(requester_id, addressee_id), GREATEST(requester_id, addressee_id))
+ WHERE status IN ('REQUESTED', 'ACCEPTED') AND addressee_id IS NOT NULL;
+
+-- Y una sola solicitud abierta del mismo remitente al mismo correo, tenga cuenta o no.
+CREATE UNIQUE INDEX ux_affiliations_open_email
+    ON finance.affiliations (requester_id, addressee_email)
+ WHERE status = 'REQUESTED';
+
+CREATE INDEX ix_affiliations_requester ON finance.affiliations (requester_id);
+
+CREATE INDEX ix_affiliations_addressee
+    ON finance.affiliations (addressee_id) WHERE addressee_id IS NOT NULL;
+
+CREATE TRIGGER trg_affiliations_updated_at
+    BEFORE UPDATE ON finance.affiliations
+    FOR EACH ROW EXECUTE FUNCTION finance.set_updated_at();
+
+
+-- =============================================================================
+-- EXPENSE_SHARES  (partes de un gasto compartido, FIN-16)
+-- =============================================================================
+
+CREATE TABLE finance.expense_shares (
+    id                     UUID           PRIMARY KEY,
+    source_transaction_id  UUID                    REFERENCES finance.transactions (id) ON DELETE SET NULL,
+    payer_id               UUID           NOT NULL REFERENCES finance.users (id) ON DELETE CASCADE,
+    debtor_id              UUID           NOT NULL REFERENCES finance.users (id) ON DELETE CASCADE,
+    amount                 NUMERIC(18,4)  NOT NULL,
+    currency_code          CHAR(3)        NOT NULL REFERENCES finance.currencies (code) ON DELETE RESTRICT,
+    description            VARCHAR(255)   NOT NULL,
+    occurred_at            TIMESTAMPTZ    NOT NULL,
+    status                 VARCHAR(10)    NOT NULL DEFAULT 'PENDING',
+    resolved_at            TIMESTAMPTZ,
+    created_at             TIMESTAMPTZ    NOT NULL DEFAULT now(),
+    updated_at             TIMESTAMPTZ    NOT NULL DEFAULT now(),
+    CONSTRAINT ck_expense_shares_amount   CHECK (amount > 0),
+    CONSTRAINT ck_expense_shares_status   CHECK (status IN ('PENDING', 'PAID', 'REJECTED', 'VOIDED')),
+    CONSTRAINT ck_expense_shares_not_self CHECK (payer_id <> debtor_id),
+    CONSTRAINT ck_expense_shares_resolved CHECK ((status = 'PENDING') = (resolved_at IS NULL)),
+    CONSTRAINT ux_expense_shares_debtor   UNIQUE (source_transaction_id, debtor_id)
+);
+
+COMMENT ON TABLE  finance.expense_shares IS 'Parte de un gasto compartido que debe otra persona (FIN-16). La deuda abierta entre dos personas es la suma de sus partes PENDING, por moneda.';
+COMMENT ON COLUMN finance.expense_shares.source_transaction_id IS 'Gasto de quien pagó. NULL si se borró: la parte pagada se conserva, y anular las pendientes lo hace la aplicación al borrar.';
+COMMENT ON COLUMN finance.expense_shares.amount IS 'Lo que se debe, en currency_code, la moneda del gasto de quien pagó.';
+COMMENT ON COLUMN finance.expense_shares.description IS 'Copia de la descripción del gasto al compartirlo, para que la parte se pueda mostrar aunque el gasto ya no exista.';
+COMMENT ON COLUMN finance.expense_shares.occurred_at IS 'Copia de la fecha del gasto al compartirlo.';
+COMMENT ON COLUMN finance.expense_shares.status IS 'PENDING: deuda abierta. PAID: quien debe la aprobó. REJECTED: quien debe la rechazó. VOIDED: se anuló al borrar el gasto.';
+
+CREATE INDEX ix_expense_shares_payer  ON finance.expense_shares (payer_id, status);
+CREATE INDEX ix_expense_shares_debtor ON finance.expense_shares (debtor_id, status);
+
+CREATE TRIGGER trg_expense_shares_updated_at
+    BEFORE UPDATE ON finance.expense_shares
+    FOR EACH ROW EXECUTE FUNCTION finance.set_updated_at();
+
+ALTER TABLE finance.transactions
+    ADD FOREIGN KEY (share_id) REFERENCES finance.expense_shares (id) ON DELETE SET NULL;
+
+
+-- =============================================================================
 -- BUDGETS
 -- =============================================================================
 
@@ -701,7 +875,7 @@ CREATE TABLE finance.budgets (
 
 COMMENT ON TABLE  finance.budgets IS 'Meta de gasto de un mes. La fila con category_id NULL es el tope global del mes; las demás son topes por categoría.';
 COMMENT ON COLUMN finance.budgets.period_month IS 'Siempre el día 1 del mes (el CHECK lo garantiza), para que la comparación sea exacta.';
-COMMENT ON COLUMN finance.budgets.amount IS 'Expresado en la moneda en que la persona ve sus totales (users.base_currency_code), la misma de total_spent en las vistas.';
+COMMENT ON COLUMN finance.budgets.amount IS 'Expresado en currency_code, la moneda de la meta. Las vistas de gasto mensual lo convierten a la moneda de la persona con finance.amount_in_currency y la tasa del día 1 del mes (FIN-29).';
 
 -- Dos únicos parciales porque en Postgres NULL no colisiona con NULL:
 -- sin el segundo índice se podrían crear varias metas globales para el mismo mes.
@@ -728,6 +902,9 @@ CREATE TRIGGER trg_budgets_updated_at
 --   * Suman en la moneda de la persona con finance.in_currency (FA-122): el monto
 --     tal cual si ya está en esa moneda, si no su equivalente en USD convertido
 --     con la tasa de su fecha.
+--   * La meta está en su propio currency_code: se convierte a la moneda de la
+--     persona con finance.amount_in_currency y la tasa del día 1 de su mes
+--     (FIN-29). Las metas guardadas no se reescriben.
 --   * El mes se corta en la zona horaria del usuario.
 --   * FULL OUTER JOIN contra budgets: un mes con meta y sin gastos aparece con
 --     total 0, y un mes con gastos y sin meta aparece con budget_amount NULL.
@@ -757,8 +934,10 @@ WITH spent AS (
 budget AS (
     SELECT b.user_id,
            b.period_month,
-           b.amount AS budget_amount
+           finance.amount_in_currency(u.base_currency_code, b.currency_code, b.amount,
+                                      b.period_month)::NUMERIC(18,4) AS budget_amount
       FROM finance.budgets b
+      JOIN finance.users u ON u.id = b.user_id
      WHERE b.category_id IS NULL
 )
 SELECT COALESCE(s.user_id, b.user_id)               AS user_id,
@@ -801,8 +980,10 @@ budget AS (
     SELECT b.user_id,
            b.period_month,
            b.category_id,
-           b.amount AS category_budget
+           finance.amount_in_currency(u.base_currency_code, b.currency_code, b.amount,
+                                      b.period_month)::NUMERIC(18,4) AS category_budget
       FROM finance.budgets b
+      JOIN finance.users u ON u.id = b.user_id
      WHERE b.category_id IS NOT NULL
 ),
 merged AS (
@@ -842,3 +1023,64 @@ SELECT m.user_id,
   JOIN finance.categories c ON c.id = m.category_id;
 
 COMMENT ON VIEW finance.v_monthly_spending_by_category IS 'Desglose del gasto del mes por categoría, con su tope si existe y el peso porcentual sobre el total gastado en el mes.';
+
+
+-- =============================================================================
+-- SALDO DE CADA CUENTA EN LA MONEDA DE LA PERSONA (FIN-104)
+--
+-- Reglas:
+--   * Rehace el saldo vigente desde sus partes, no convierte current_balance:
+--     cada aporte vale lo de su propia fecha, nunca lo de hoy.
+--   * El saldo inicial se convierte con finance.amount_in_currency y la fecha
+--     local en que se creó la cuenta.
+--   * Cada movimiento que sale de la cuenta, o entra si es INCOME, se convierte
+--     con finance.in_currency y su fecha local; el signo lo da
+--     finance.balance_delta, como en trg_transactions_sync_balance.
+--   * Lo que entra por una transferencia: sin destination_amount está en la
+--     moneda del movimiento y va por finance.in_currency; con él está en la
+--     moneda de la cuenta y va por finance.amount_in_currency con la fecha del
+--     movimiento.
+--   * Solo cuentan los CONFIRMED que ya ocurrieron, como en el saldo vigente:
+--     pendientes y programados (occurred_at > now()) no.
+--   * Lo que ya está en la moneda de la persona suma su monto tal cual: una
+--     cuenta en esa moneda da exactamente current_balance menos lo programado.
+--   * Excluye las cuentas borradas; el tipo y el estado los filtra quien la lee.
+-- =============================================================================
+
+CREATE OR REPLACE VIEW finance.v_account_balance_in_base AS
+SELECT a.id                 AS account_id,
+       a.user_id,
+       a.type               AS account_type,
+       a.is_active,
+       u.base_currency_code AS currency_code,
+       finance.amount_in_currency(u.base_currency_code, a.currency_code, a.initial_balance,
+                                  (a.created_at AT TIME ZONE u.timezone)::date)
+           + COALESCE(m.efecto, 0) AS balance
+  FROM finance.accounts a
+  JOIN finance.users u ON u.id = a.user_id
+  LEFT JOIN LATERAL (
+      SELECT SUM(e.efecto) AS efecto
+        FROM (SELECT finance.balance_delta(t.type,
+                         finance.in_currency(u.base_currency_code, t.currency_code, t.amount,
+                                             t.amount_base, (t.occurred_at AT TIME ZONE u.timezone)::date))
+                         AS efecto
+                FROM finance.transactions t
+               WHERE t.account_id = a.id
+                 AND t.status = 'CONFIRMED'
+                 AND t.occurred_at <= now()
+              UNION ALL
+              SELECT CASE WHEN t.destination_amount IS NULL
+                          THEN finance.in_currency(u.base_currency_code, t.currency_code, t.amount,
+                                                   t.amount_base, (t.occurred_at AT TIME ZONE u.timezone)::date)
+                          ELSE finance.amount_in_currency(u.base_currency_code, a.currency_code,
+                                                          t.destination_amount,
+                                                          (t.occurred_at AT TIME ZONE u.timezone)::date)
+                     END
+                FROM finance.transactions t
+               WHERE t.destination_account_id = a.id
+                 AND t.status = 'CONFIRMED'
+                 AND t.occurred_at <= now()) AS e
+  ) m ON TRUE
+ WHERE a.deleted_at IS NULL;
+
+COMMENT ON VIEW finance.v_account_balance_in_base IS 'Saldo vigente de cada cuenta no borrada en la moneda base de su dueño, con cada aporte convertido con la tasa de su fecha: el saldo inicial con la de la creación de la cuenta y cada movimiento con la suya.';

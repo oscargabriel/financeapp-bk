@@ -1,6 +1,9 @@
 package com.oscargabriel.financeapp.compartido.infrastructure.adapter.in.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.when;
 import static org.springframework.web.reactive.function.server.RequestPredicates.GET;
 import static org.springframework.web.reactive.function.server.RouterFunctions.route;
 
@@ -8,6 +11,8 @@ import java.time.Duration;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -15,12 +20,17 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.core.context.ReactiveSecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.web.reactive.function.server.RouterFunction;
 import org.springframework.web.reactive.function.server.ServerResponse;
 
+import com.oscargabriel.financeapp.compartido.domain.port.out.SesionDelTokenPort;
 import com.oscargabriel.financeapp.compartido.support.BasicMother;
 import com.oscargabriel.financeapp.compartido.support.TokenMother;
+import com.oscargabriel.financeapp.telegram.support.TelegramMother;
+
+import reactor.core.publisher.Mono;
 
 /**
  * Las dos cadenas de seguridad enteras contra un servidor real, que es el unico sitio donde se
@@ -56,12 +66,17 @@ class JwtSecurityIT {
         }
     }
 
+    /** Reemplaza al adapter R2DBC: la suite no tiene base, y aqui hay que poder cerrar la sesion. */
+    @MockitoBean
+    private SesionDelTokenPort sesiones;
+
     @BeforeEach
     void setUp() {
         webTestClient = WebTestClient.bindToServer()
                 .baseUrl("http://localhost:" + port)
                 .responseTimeout(Duration.ofSeconds(10))
                 .build();
+        when(sesiones.abierta(any(), anyLong())).thenReturn(Mono.just(true));
     }
 
     @Test
@@ -103,6 +118,25 @@ class JwtSecurityIT {
     @Test
     void devuelve401ConUnaCadenaQueNiSiquieraEsUnToken() {
         esperaUn401Identico("esto-no-es-un-jwt");
+    }
+
+    /**
+     * FIN-47: el usuario cambio la contrasena o lo desactivaron despues de emitir el token. Firma,
+     * emisor y vencimiento siguen bien; el 401 tiene que ser el mismo de siempre, y con su reto.
+     */
+    @Test
+    void devuelve401ConUnTokenDeUnaSesionCerrada() {
+        when(sesiones.abierta(TokenMother.USUARIO, TokenMother.VERSION_DE_SESION))
+                .thenReturn(Mono.just(false));
+
+        esperaUn401Identico(TokenMother.valido());
+        assertThat(retoCon(TokenMother.valido())).isEqualTo("Bearer");
+    }
+
+    /** Un access de antes de FIN-47 no trae la version de sesion: al desplegar, se vuelve al login. */
+    @Test
+    void devuelve401ConUnTokenSinVersionDeSesion() {
+        esperaUn401Identico(TokenMother.sinVersionDeSesion());
     }
 
     /**
@@ -170,6 +204,77 @@ class JwtSecurityIT {
                 .expectStatus().isBadRequest();
     }
 
+    /** FIN-47: el refresco y el logout viven en la cadena del Basic, con el base-path delante. */
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/auth/refresh", "/api/auth/logout"})
+    void elRefrescoYElLogoutSonAlcanzablesConBasic(String ruta) {
+        webTestClient.post().uri(ruta)
+                .headers(BasicMother.cabecera())
+                .header(HttpHeaders.CONTENT_TYPE, "application/json")
+                .bodyValue("{}")
+                .exchange()
+                .expectStatus().isBadRequest()
+                .expectBody()
+                .jsonPath("$.errors[0].field").isEqualTo("refreshToken");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/auth/refresh", "/api/auth/logout"})
+    void elRefrescoYElLogoutNoAceptanUnTokenValido(String ruta) {
+        String reto = webTestClient.post().uri(ruta)
+                .headers(headers -> headers.setBearerAuth(TokenMother.valido()))
+                .header(HttpHeaders.CONTENT_TYPE, "application/json")
+                .bodyValue("{\"refreshToken\":\"un-refresh\"}")
+                .exchange()
+                .expectStatus().isUnauthorized()
+                .returnResult(String.class)
+                .getResponseHeaders()
+                .getFirst(HttpHeaders.WWW_AUTHENTICATE);
+
+        assertThat(reto).isEqualTo("Basic");
+    }
+
+    /** FIN-52: el registro y el login con Google viven en la cadena del Basic, con el base-path delante. */
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/auth/google/register", "/api/auth/google/login"})
+    void lasRutasDeGoogleSonAlcanzablesConBasic(String ruta) {
+        webTestClient.post().uri(ruta)
+                .headers(BasicMother.cabecera())
+                .header(HttpHeaders.CONTENT_TYPE, "application/json")
+                .bodyValue("{}")
+                .exchange()
+                .expectStatus().isBadRequest()
+                .expectBody()
+                .jsonPath("$.errors[0].field").isEqualTo("idToken");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/auth/google/register", "/api/auth/google/login"})
+    void lasRutasDeGoogleNoAceptanUnTokenValido(String ruta) {
+        String reto = webTestClient.post().uri(ruta)
+                .headers(headers -> headers.setBearerAuth(TokenMother.valido()))
+                .header(HttpHeaders.CONTENT_TYPE, "application/json")
+                .bodyValue("{\"idToken\":\"un-id-token\"}")
+                .exchange()
+                .expectStatus().isUnauthorized()
+                .returnResult(String.class)
+                .getResponseHeaders()
+                .getFirst(HttpHeaders.WWW_AUTHENTICATE);
+
+        assertThat(reto).isEqualTo("Basic");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/auth/google/register", "/api/auth/google/login"})
+    void lasRutasDeGoogleNoSonAlcanzablesSinCredenciales(String ruta) {
+        webTestClient.post().uri(ruta)
+                .header(HttpHeaders.CONTENT_TYPE, "application/json")
+                .bodyValue("{\"idToken\":\"un-id-token\"}")
+                .exchange()
+                .expectStatus().isUnauthorized()
+                .expectHeader().valueEquals(HttpHeaders.WWW_AUTHENTICATE, "Basic");
+    }
+
     @Test
     void elRegistroEsAlcanzableConBasic() {
         webTestClient.post().uri("/api/auth/register")
@@ -216,6 +321,32 @@ class JwtSecurityIT {
                 .jsonPath("$.errors[0].code").isEqualTo("UNAUTHENTICATED");
     }
 
+    /**
+     * FIN-89: el secreto del webhook de Telegram solo abre el webhook. Contra el status lo rechaza la
+     * cadena del Basic y contra una ruta de la API la del JWT, cada una con su reto.
+     */
+    @Test
+    void elSecretoDelWebhookNoAbreElStatus() {
+        webTestClient.get().uri("/api/status")
+                .headers(TelegramMother.cabecera())
+                .exchange()
+                .expectStatus().isUnauthorized()
+                .expectHeader().valueEquals(HttpHeaders.WWW_AUTHENTICATE, "Basic")
+                .expectBody()
+                .jsonPath("$.errors[0].code").isEqualTo("UNAUTHENTICATED");
+    }
+
+    @Test
+    void elSecretoDelWebhookNoAbreUnaRutaDeLaApi() {
+        webTestClient.get().uri("/api/accounts")
+                .headers(TelegramMother.cabecera())
+                .exchange()
+                .expectStatus().isUnauthorized()
+                .expectHeader().valueEquals(HttpHeaders.WWW_AUTHENTICATE, "Bearer")
+                .expectBody()
+                .jsonPath("$.errors[0].code").isEqualTo("UNAUTHENTICATED");
+    }
+
     @Test
     void cualquierOtraRutaSigueCerrada() {
         webTestClient.get().uri("/api/status")
@@ -257,6 +388,16 @@ class JwtSecurityIT {
                 .getFirst(HttpHeaders.WWW_AUTHENTICATE);
     }
 
+    private String retoCon(String token) {
+        return webTestClient.get().uri(RUTA_PROTEGIDA)
+                .headers(headers -> headers.setBearerAuth(token))
+                .exchange()
+                .expectStatus().isUnauthorized()
+                .returnResult(String.class)
+                .getResponseHeaders()
+                .getFirst(HttpHeaders.WWW_AUTHENTICATE);
+    }
+
     private void esperaUn401Identico(String token) {
         webTestClient.get().uri(RUTA_PROTEGIDA)
                 .headers(headers -> headers.setBearerAuth(token))
@@ -264,6 +405,7 @@ class JwtSecurityIT {
                 .expectStatus().isUnauthorized()
                 .expectBody()
                 .jsonPath("$.errors[0].code").isEqualTo("UNAUTHENTICATED")
-                .jsonPath("$.errors[0].description").isEqualTo("Autenticacion requerida");
+                .jsonPath("$.errors[0].description").isEqualTo("Autenticacion requerida")
+                .jsonPath("$.errors[0].field").isEqualTo("authorization");
     }
 }

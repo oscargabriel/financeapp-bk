@@ -10,11 +10,13 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 import com.oscargabriel.financeapp.compartido.support.BasicMother;
+import com.oscargabriel.financeapp.compartido.support.SesionSiempreAbierta;
 import com.oscargabriel.financeapp.compartido.support.TokenMother;
 
 /**
@@ -23,6 +25,7 @@ import com.oscargabriel.financeapp.compartido.support.TokenMother;
  * puerto sin escucha.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@Import(SesionSiempreAbierta.class)
 class TransactionsIT {
 
     @Value("${local.server.port}")
@@ -69,6 +72,28 @@ class TransactionsIT {
                 .expectBody()
                 .jsonPath("$.errors[0].code").isEqualTo("VALIDATION_ERROR")
                 .jsonPath("$.errors[0].field").isEqualTo("body");
+    }
+
+    /** Las partes se validan antes de consultar la base, cada error con el indice del elemento y el de la parte. */
+    @Test
+    void losErroresDeUnaParteLlevanElIndiceDelElementoYElDeLaParte() {
+        webTestClient.post().uri("/api/transactions")
+                .headers(headers -> headers.setBearerAuth(TokenMother.valido()))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("""
+                        [{"type": "EXPENSE", "accountId": "30000000-0000-7000-8000-000000000001",
+                          "categoryId": "40000000-0000-7000-8000-000000000001", "amount": 50000,
+                          "description": "Cena",
+                          "shares": [{"affiliationId": "60000000-0000-7000-8000-000000000001", "amount": 100},
+                                     {"affiliationId": "60000000-0000-7000-8000-000000000002", "amount": 0},
+                                     null]}]
+                        """)
+                .exchange()
+                .expectStatus().isBadRequest()
+                .expectBody()
+                .jsonPath("$.errors.length()").isEqualTo(2)
+                .jsonPath("$.errors[?(@.field == '[0].shares[1].amount')].code").isEqualTo("VALIDATION_ERROR")
+                .jsonPath("$.errors[?(@.field == '[0].shares[2]')].description").isEqualTo("La parte no puede ser nula");
     }
 
     private static final String MOVIMIENTO = "/api/transactions/50000000-0000-7000-8000-000000000001";
@@ -119,12 +144,15 @@ class TransactionsIT {
                 .jsonPath("$.errors[0].code").isEqualTo("UNAUTHENTICATED");
     }
 
-    /** Los tres endpoints de pendientes caen en la cadena del JWT, sin regla propia. */
+    /** Pendientes, grupos (FIN-58) y el lote (FIN-68) caen en la cadena del JWT, sin regla propia. */
     @ParameterizedTest
     @CsvSource({
             "GET,  /api/transactions/pending",
             "POST, /api/transactions/50000000-0000-7000-8000-000000000001/approve",
-            "POST, /api/transactions/50000000-0000-7000-8000-000000000001/reject"})
+            "POST, /api/transactions/50000000-0000-7000-8000-000000000001/reject",
+            "POST, /api/transactions/groups/71000000-0000-7000-8000-000000000001/approve",
+            "POST, /api/transactions/groups/71000000-0000-7000-8000-000000000001/reject",
+            "POST, /api/transactions/pending/reject"})
     void losPendientesSinCredencialesSonUn401ConElRetoDelJwt(HttpMethod metodo, String ruta) {
         webTestClient.method(metodo).uri(ruta)
                 .exchange()
@@ -139,7 +167,10 @@ class TransactionsIT {
     @CsvSource({
             "GET,  /api/transactions/pending",
             "POST, /api/transactions/50000000-0000-7000-8000-000000000001/approve",
-            "POST, /api/transactions/50000000-0000-7000-8000-000000000001/reject"})
+            "POST, /api/transactions/50000000-0000-7000-8000-000000000001/reject",
+            "POST, /api/transactions/groups/71000000-0000-7000-8000-000000000001/approve",
+            "POST, /api/transactions/groups/71000000-0000-7000-8000-000000000001/reject",
+            "POST, /api/transactions/pending/reject"})
     void losPendientesConElBasicCompartidoSonUn401(HttpMethod metodo, String ruta) {
         webTestClient.method(metodo).uri(ruta)
                 .headers(BasicMother.cabecera())

@@ -5,6 +5,8 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -22,6 +24,8 @@ import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestExcept
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantContext;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantDecision;
+import com.oscargabriel.financeapp.ia.domain.model.AssistantFile;
+import com.oscargabriel.financeapp.ia.domain.model.AssistantMessage;
 import com.oscargabriel.financeapp.ia.domain.port.out.AssistantModelPort;
 
 import lombok.extern.slf4j.Slf4j;
@@ -32,7 +36,7 @@ import tools.jackson.databind.ObjectMapper;
 /**
  * generateContent de Gemini con function calling, una llamada por mensaje (design.md de FA-77). La
  * clave va en el header, nunca en la URL. El log de una falla dice el status y el tipo, nunca la
- * clave, el prompt, el texto del usuario ni el cuerpo que devolvio Google.
+ * clave, el prompt, el texto o el archivo del usuario ni el cuerpo que devolvio Google.
  *
  * WebClient.builder() y no el bean: en Boot 4 el builder autoconfigurado vive en
  * spring-boot-starter-webclient, y para mandar un Map y leer un String no hace falta.
@@ -69,11 +73,11 @@ public class GeminiAssistantAdapter implements AssistantModelPort {
     }
 
     @Override
-    public Mono<AssistantDecision> interpretar(String texto, AssistantContext contexto) {
+    public Mono<AssistantDecision> interpretar(AssistantMessage mensaje, AssistantContext contexto) {
         return Mono.defer(() -> webClient.post()
                         .uri("/v1beta/models/{model}:generateContent", model)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .bodyValue(cuerpo(texto, contexto))
+                        .bodyValue(cuerpo(mensaje, contexto))
                         .retrieve()
                         .bodyToMono(String.class)
                         .timeout(timeout)
@@ -81,12 +85,30 @@ public class GeminiAssistantAdapter implements AssistantModelPort {
                 .onErrorMap(e -> !(e instanceof BadRequestException), GeminiAssistantAdapter::noDisponible);
     }
 
-    private Map<String, Object> cuerpo(String texto, AssistantContext contexto) {
+    private Map<String, Object> cuerpo(AssistantMessage mensaje, AssistantContext contexto) {
         return Map.of(
                 "systemInstruction", Map.of("parts", List.of(Map.of("text", instruccion(contexto)))),
-                "contents", List.of(Map.of("role", "user", "parts", List.of(Map.of("text", texto)))),
+                "contents", List.of(Map.of("role", "user", "parts", partes(mensaje))),
                 "tools", List.of(Map.of("functionDeclarations", funciones)),
                 "toolConfig", Map.of("functionCallingConfig", Map.of("mode", "AUTO")));
+    }
+
+    /**
+     * El texto, si lo hay, y despues cada archivo en base64 dentro del mismo turno, en el orden en que llegaron
+     * (design.md de FIN-57, decision 5, y de FIN-113, decision 6). inlineData y no la Files API, que guardaria el
+     * archivo en Google.
+     */
+    private static List<Map<String, Object>> partes(AssistantMessage mensaje) {
+        List<Map<String, Object>> partes = new ArrayList<>(mensaje.archivos().size() + 1);
+        if (mensaje.texto() != null) {
+            partes.add(Map.of("text", mensaje.texto()));
+        }
+        for (AssistantFile archivo : mensaje.archivos()) {
+            partes.add(Map.of("inlineData", Map.of(
+                    "mimeType", archivo.tipo().mime(),
+                    "data", Base64.getEncoder().encodeToString(archivo.contenido()))));
+        }
+        return partes;
     }
 
     private String instruccion(AssistantContext contexto) {
@@ -103,17 +125,16 @@ public class GeminiAssistantAdapter implements AssistantModelPort {
     }
 
     /**
-     * La primera parte con functionCall decide. Sin candidatos (Gemini bloqueo el mensaje) o sin
-     * funcion, no se hace nada: el texto que haya escrito el modelo no se usa.
+     * Todas las partes con functionCall, en orden: un mensaje puede traer varios movimientos (FIN-58). Sin candidatos
+     * (Gemini bloqueo el mensaje) o sin funcion, no se hace nada: el texto que haya escrito el modelo no se usa.
      */
     private AssistantDecision decision(String respuesta) {
         JsonNode partes = json.readTree(respuesta).path("candidates").path(0).path("content").path("parts");
-        return partes.valueStream()
+        return FuncionesDelAsistente.decision(partes.valueStream()
                 .map(parte -> parte.path("functionCall"))
                 .filter(llamada -> !llamada.isMissingNode())
-                .findFirst()
-                .map(llamada -> FuncionesDelAsistente.decision(llamada.path("name").asString(), llamada.path("args")))
-                .orElseGet(AssistantDecision.SinFuncion::new);
+                .map(llamada -> new FuncionesDelAsistente.Llamada(llamada.path("name").asString(), llamada.path("args")))
+                .toList());
     }
 
     private static BadRequestException noDisponible(Throwable e) {

@@ -7,9 +7,10 @@ se cambia la contraseña. El usuario siempre sale del token, nunca de la URL.
 ## Requirements
 
 ### Requirement: Celular en el alta
-`POST /api/auth/register` SHALL aceptar `phone` opcional: un `+` opcional seguido de 7 a 15 dígitos,
-sin espacios ni separadores, tolerando espacios en el borde, que se recortan. La respuesta del alta
-SHALL incluir `phone`, en `null` si no vino.
+`POST /api/auth/register` SHALL aceptar `phone` opcional en formato internacional E.164: un `+`, un
+primer dígito de 1 a 9 y de 7 a 15 dígitos en total, sin espacios ni separadores, tolerando espacios
+en el borde, que se recortan. El celular SHALL guardarse con el `+`. La respuesta del alta SHALL
+incluir `phone`, en `null` si no vino.
 
 #### Scenario: Alta con celular
 - **WHEN** el alta trae `"phone": " +573001234567 "` con el resto de campos válidos
@@ -23,14 +24,61 @@ SHALL incluir `phone`, en `null` si no vino.
 - **WHEN** el alta trae `"phone": "300 123"` o `"phone": "abc1234567"`
 - **THEN** la respuesta es 400 con un error `VALIDATION_ERROR` en el campo `phone` y el usuario no se crea
 
+#### Scenario: Celular sin indicativo en el alta
+- **WHEN** el alta trae `"phone": "3001234567"`
+- **THEN** la respuesta es 400 con un error `VALIDATION_ERROR` en el campo `phone` y el usuario no se crea
+
+#### Scenario: Celular con separadores en el alta
+- **WHEN** el alta trae `"phone": "+57 300 123 4567"` o `"phone": "+57-3001234567"`
+- **THEN** la respuesta es 400 con un error `VALIDATION_ERROR` en el campo `phone` y el usuario no se crea
+
+#### Scenario: Indicativo que empieza por cero
+- **WHEN** el alta trae `"phone": "+0573001234567"`
+- **THEN** la respuesta es 400 con un error `VALIDATION_ERROR` en el campo `phone` y el usuario no se crea
+
+#### Scenario: Celular con más de 15 dígitos
+- **WHEN** el alta trae `"phone": "+5730012345678901"`
+- **THEN** la respuesta es 400 con un error `VALIDATION_ERROR` en el campo `phone` y el usuario no se crea
+
 ### Requirement: Forma del perfil
 `GET /api/users/me` y `PATCH /api/users/me` SHALL presentar el perfil como `{id, email, firstName,
-lastName, phone, baseCurrencyCode, timezone}`. La respuesta MUST NOT incluir la contraseña ni su
-hash.
+lastName, phone, baseCurrencyCode, timezone, hasPassword, googleLinked, telegramLinked}`.
+`hasPassword` SHALL ser verdadero si el usuario tiene contraseña, `googleLinked` si tiene una cuenta
+Google vinculada, y `telegramLinked` si tiene un chat de Telegram vinculado y su `phone` sigue en la
+lista de admitidos. La respuesta MUST NOT incluir la contraseña, su hash, el identificador de Google
+ni el del chat.
 
 #### Scenario: Leer el perfil
-- **WHEN** un usuario registrado con `phone` `3001234567` y sin apellido pide `GET /api/users/me` con su token
-- **THEN** la respuesta es 200 con su `id`, `email`, `firstName`, `phone` `3001234567`, `lastName` en `null`, `baseCurrencyCode` y `timezone`, y sin `password` ni `passwordHash`
+- **WHEN** un usuario registrado con `phone` `+573001234567` y sin apellido pide `GET /api/users/me` con su token
+- **THEN** la respuesta es 200 con su `id`, `email`, `firstName`, `phone` `+573001234567`, `lastName` en `null`, `baseCurrencyCode` y `timezone`, y sin `password` ni `passwordHash`
+
+#### Scenario: Usuario registrado con contraseña
+- **WHEN** un usuario registrado con correo y contraseña, que nunca entró con Google, pide `GET /api/users/me`
+- **THEN** la respuesta trae `hasPassword` `true` y `googleLinked` `false`
+
+#### Scenario: Usuario registrado con Google
+- **WHEN** un usuario registrado con Google pide `GET /api/users/me`
+- **THEN** la respuesta trae `hasPassword` `false` y `googleLinked` `true`, y no trae el identificador de Google
+
+#### Scenario: Usuario con los dos métodos
+- **WHEN** un usuario con contraseña cuya cuenta se vinculó a Google en su primer login con Google pide `GET /api/users/me`
+- **THEN** la respuesta trae `hasPassword` `true` y `googleLinked` `true`
+
+#### Scenario: El PATCH trae los dos campos
+- **WHEN** un usuario registrado con Google modifica su nombre con `PATCH /api/users/me`
+- **THEN** la respuesta es 200 con `hasPassword` `false` y `googleLinked` `true`
+
+#### Scenario: Usuario sin chat de Telegram
+- **WHEN** un usuario recién registrado pide `GET /api/users/me`
+- **THEN** la respuesta trae `telegramLinked` `false` y no trae el identificador del chat
+
+#### Scenario: Chat vinculado con el teléfono admitido
+- **WHEN** un usuario cuyo chat se vinculó compartiendo su contacto, y cuyo `phone` sigue admitido, pide `GET /api/users/me`
+- **THEN** la respuesta trae `telegramLinked` `true`
+
+#### Scenario: Chat guardado con un teléfono que ya no está admitido
+- **WHEN** un usuario con un chat de Telegram guardado, cuyo `phone` no está en la lista de admitidos, pide `GET /api/users/me`
+- **THEN** la respuesta trae `telegramLinked` `false`
 
 ### Requirement: El perfil es el del usuario del token
 Las rutas de `/api/users/me` SHALL operar sobre el usuario del `sub` del token y SHALL exigir Bearer.
@@ -39,7 +87,7 @@ Un token válido de un usuario desactivado o borrado SHALL responder 401 `UNAUTH
 `authorization`.
 
 #### Scenario: Sin credenciales
-- **WHEN** se pide `GET /api/users/me`, `PATCH /api/users/me` o `PUT /api/users/me/password` sin cabecera `Authorization`
+- **WHEN** se pide `GET /api/users/me`, `PATCH /api/users/me`, `PUT /api/users/me/password` o `POST /api/users/me/password` sin cabecera `Authorization`
 - **THEN** la respuesta es 401 con un error `UNAUTHENTICATED` en el campo `authorization`
 
 #### Scenario: Con el Basic compartido
@@ -51,14 +99,14 @@ Un token válido de un usuario desactivado o borrado SHALL responder 401 `UNAUTH
 - **THEN** la respuesta es 401 con un error `UNAUTHENTICATED` en el campo `authorization`
 
 ### Requirement: Modificación parcial del perfil
-`PATCH /api/users/me` SHALL aceptar cualquier subconjunto de `firstName`, `lastName`, `email`, `phone`
-y `timezone`, con las reglas de formato del alta. Un campo ausente o en `null` SHALL conservar su
-valor. `lastName` y `phone` en blanco SHALL borrar el valor. La respuesta SHALL ser 200 con el perfil
-tal como quedó.
+`PATCH /api/users/me` SHALL aceptar cualquier subconjunto de `firstName`, `lastName`, `email`, `phone`,
+`timezone` y `baseCurrencyCode`, con las reglas de formato del alta. Un campo ausente o en `null`
+SHALL conservar su valor. `lastName` y `phone` en blanco SHALL borrar el valor. La respuesta SHALL ser
+200 con el perfil tal como quedó.
 
 #### Scenario: Cambiar nombre, celular y zona
-- **WHEN** el parche trae `{"firstName": " Ana María ", "phone": "3109876543", "timezone": "Europe/Madrid"}`
-- **THEN** la respuesta es 200 con `firstName` `Ana María`, `phone` `3109876543` y `timezone` `Europe/Madrid`, y el resto del perfil sin cambios
+- **WHEN** el parche trae `{"firstName": " Ana María ", "phone": "+573109876543", "timezone": "Europe/Madrid"}`
+- **THEN** la respuesta es 200 con `firstName` `Ana María`, `phone` `+573109876543` y `timezone` `Europe/Madrid`, y el resto del perfil sin cambios
 
 #### Scenario: Borrar el celular y el apellido
 - **WHEN** el parche trae `{"phone": "", "lastName": "  "}`
@@ -68,25 +116,14 @@ tal como quedó.
 - **WHEN** después de un `PATCH` el usuario pide `GET /api/users/me`
 - **THEN** el perfil es el de la respuesta del `PATCH`
 
-### Requirement: La moneda base no cambia desde el perfil
-Si el parche trae `baseCurrencyCode`, el sistema SHALL omitirlo: no lo valida, no lo cambia y no da
-error por él. Un parche cuyo único campo es `baseCurrencyCode` SHALL contar como parche vacío.
-
-#### Scenario: Moneda base junto a otros campos
-- **WHEN** el parche trae `{"firstName": "Ana", "baseCurrencyCode": "USD"}` y la moneda base del usuario es `COP`
-- **THEN** la respuesta es 200 con `firstName` `Ana` y `baseCurrencyCode` `COP`
-
-#### Scenario: Solo la moneda base
-- **WHEN** el parche trae solo `{"baseCurrencyCode": "USD"}`
-- **THEN** la respuesta es 400 con un error `VALIDATION_ERROR` en el campo `body`
-
 ### Requirement: Formato del parche del perfil
-Cada campo enviado SHALL cumplir el formato del alta. `firstName`, `email` y `timezone` MUST NOT ir
-en blanco. Un parche sin ningún campo modificable SHALL responder 400 `VALIDATION_ERROR` en `body`.
-Ningún error SHALL modificar el perfil.
+Cada campo enviado SHALL cumplir el formato del alta. `firstName`, `email`, `timezone` y
+`baseCurrencyCode` MUST NOT ir en blanco. Un parche sin ningún campo modificable SHALL responder 400
+`VALIDATION_ERROR` en `body`; `currentPassword` no cuenta como campo modificable. Ningún error SHALL
+modificar el perfil.
 
 #### Scenario: Parche vacío
-- **WHEN** el cuerpo es `{}` o solo trae campos en `null`
+- **WHEN** el cuerpo es `{}`, solo trae campos en `null` o solo trae `currentPassword`
 - **THEN** la respuesta es 400 con un error `VALIDATION_ERROR` en el campo `body`
 
 #### Scenario: Nombre en blanco o demasiado largo
@@ -96,6 +133,14 @@ Ningún error SHALL modificar el perfil.
 #### Scenario: Celular, correo o zona mal formados
 - **WHEN** el parche trae `"phone": "12-34"`, `"email": "sin-arroba"` o `"timezone": "Marte/Base"`
 - **THEN** la respuesta es 400 con un error `VALIDATION_ERROR` en el campo correspondiente, uno por campo
+
+#### Scenario: Celular sin indicativo en el parche
+- **WHEN** el parche trae `"phone": "3109876543"`
+- **THEN** la respuesta es 400 con un error `VALIDATION_ERROR` en el campo `phone` y el perfil no cambia
+
+#### Scenario: Moneda en blanco o mal formada
+- **WHEN** el parche trae `"baseCurrencyCode": "  "`, `"baseCurrencyCode": "US"` o `"baseCurrencyCode": "U5D"`
+- **THEN** la respuesta es 400 con un error `VALIDATION_ERROR` en el campo `baseCurrencyCode`
 
 ### Requirement: Cambiar el correo exige la contraseña actual
 Si `email`, normalizado en minúsculas y sin espacios, difiere del actual, el parche SHALL traer
@@ -125,15 +170,22 @@ sin distinguir mayúsculas. Si vuelve a ser el mismo correo, no SHALL exigirse l
 ### Requirement: Cambio de contraseña
 `PUT /api/users/me/password` SHALL recibir `{currentPassword, newPassword}`, los dos obligatorios.
 `newPassword` sigue las reglas del alta: al menos 8 caracteres y no más de 72 bytes en UTF-8. Si
-`currentPassword` coincide, SHALL guardar la nueva y responder 204 sin cuerpo.
+`currentPassword` coincide, SHALL guardar la nueva y responder 204 sin cuerpo. Un cambio correcto
+SHALL cerrar todas las sesiones del usuario: el access con el que se pidió y todo access y refresh
+emitidos antes dejan de servir, como describe la capacidad `auth`. Un cambio rechazado no cierra
+ninguna.
 
 #### Scenario: Cambio correcto
 - **WHEN** el usuario envía su contraseña actual y una nueva de 12 caracteres
 - **THEN** la respuesta es 204, el login con la nueva funciona y con la anterior da 401 `INVALID_CREDENTIALS`
 
+#### Scenario: El token del cambio deja de servir
+- **WHEN** después de un cambio correcto el usuario pide `GET /api/users/me` con el mismo access con el que cambió la contraseña
+- **THEN** la respuesta es 401 con un error `UNAUTHENTICATED` en el campo `authorization`
+
 #### Scenario: Contraseña actual equivocada
 - **WHEN** `currentPassword` no es la contraseña del usuario
-- **THEN** la respuesta es 400 con un error `INVALID_CREDENTIALS` en el campo `currentPassword` y la contraseña no cambia
+- **THEN** la respuesta es 400 con un error `INVALID_CREDENTIALS` en el campo `currentPassword`, la contraseña no cambia y el access con el que se pidió sigue sirviendo
 
 #### Scenario: Contraseña nueva que no cumple las reglas
 - **WHEN** `newPassword` tiene 7 caracteres o pasa de 72 bytes
@@ -213,3 +265,197 @@ usuario.
 #### Scenario: Usuario registrado cuyo correo no está en la lista
 - **WHEN** `prueba@financeapp.local`, que existe, está activo y no está en la lista, inicia sesión con su contraseña
 - **THEN** la respuesta es 200 con un `accessToken`
+
+### Requirement: Cambio de la moneda base desde el perfil
+`baseCurrencyCode` en el parche SHALL cambiar la moneda en que la persona ve sus totales, si es el
+código de una moneda activa del catálogo, sin distinguir mayúsculas y tolerando espacios en el borde.
+La moneda SHALL guardarse en mayúsculas y el 200 SHALL traerla. Una moneda inexistente o inactiva
+SHALL responder 400 `VALIDATION_ERROR` en `baseCurrencyCode`. Mandar la moneda actual SHALL responder
+200 sin cambiarla y sin buscar tasas.
+
+#### Scenario: Cambio de moneda válido
+- **WHEN** un usuario con moneda base `COP` manda `{"baseCurrencyCode": " usd ", "firstName": "Ana"}`
+- **THEN** la respuesta es 200 con `baseCurrencyCode` `USD` y `firstName` `Ana`, y `GET /api/users/me` trae `USD`
+
+#### Scenario: Solo la moneda
+- **WHEN** un usuario con moneda base `COP` manda solo `{"baseCurrencyCode": "EUR"}`
+- **THEN** la respuesta es 200 con `baseCurrencyCode` `EUR`
+
+#### Scenario: Moneda inactiva
+- **WHEN** el parche trae `{"firstName": "Otro", "baseCurrencyCode": "XTS"}` con `XTS` inactiva en el catálogo
+- **THEN** la respuesta es 400 con un error `VALIDATION_ERROR` en el campo `baseCurrencyCode`, y ni el nombre ni la moneda cambian
+
+#### Scenario: Moneda inexistente
+- **WHEN** el parche trae `{"baseCurrencyCode": "XYZ"}`
+- **THEN** la respuesta es 400 con un error `VALIDATION_ERROR` en el campo `baseCurrencyCode`
+
+#### Scenario: La misma moneda en otra caja
+- **WHEN** un usuario con moneda base `EUR` manda `{"baseCurrencyCode": "eur"}`
+- **THEN** la respuesta es 200 con `baseCurrencyCode` `EUR`, sin consultar el catálogo, las tasas guardadas ni el proveedor
+
+### Requirement: La moneda nueva necesita una tasa
+Antes de guardar una moneda base distinta de la actual y de `USD`, el sistema SHALL resolver la tasa
+`USD→<moneda nueva>` de hoy con las reglas de `tasas-de-cambio`: consulta al proveedor si le falta la
+fila de hoy y el límite de consultas lo permite. Si no queda ninguna tasa guardada de esa moneda,
+SHALL responder 502 `EXTERNAL_SERVICE_ERROR` en `server`, sin detalle del proveedor, y MUST NOT
+aplicar nada del parche.
+
+#### Scenario: Moneda con tasa de hoy guardada
+- **WHEN** existe `USD→EUR` de hoy y un usuario con moneda `COP` cambia a `EUR`
+- **THEN** la respuesta es 200 con `baseCurrencyCode` `EUR` y el proveedor no se consulta
+
+#### Scenario: Moneda sin la tasa de hoy
+- **WHEN** no existe `USD→EUR` de hoy, el proveedor responde EUR 0.8 y un usuario cambia a `EUR`
+- **THEN** el proveedor se consulta, queda guardada `USD→EUR` de hoy y la respuesta es 200 con `EUR`
+
+#### Scenario: Moneda sin ninguna tasa y proveedor caído
+- **WHEN** no existe ninguna fila `USD→MXN`, el proveedor falla, y el parche trae `{"firstName": "Otro", "baseCurrencyCode": "MXN"}`
+- **THEN** la respuesta es 502 con un error `EXTERNAL_SERVICE_ERROR` en el campo `server`, la descripción no menciona al proveedor, y ni el nombre ni la moneda cambian
+
+#### Scenario: Cambio a USD
+- **WHEN** un usuario con moneda `COP` cambia a `USD`
+- **THEN** la respuesta es 200 con `USD` sin buscar tasas: `USD→USD` vale 1
+
+### Requirement: Orden de las validaciones del parche del perfil
+`PATCH /api/users/me` SHALL resolver los errores en este orden, y responder solo los del primer paso
+que falle: formato de todos los campos, parche vacío, moneda base activa, contraseña actual y unicidad
+del correo, tasa de la moneda nueva. La tasa MUST NOT buscarse si un paso anterior falla.
+
+#### Scenario: Moneda inactiva y contraseña equivocada
+- **WHEN** el parche trae un `email` nuevo, un `currentPassword` equivocado y `"baseCurrencyCode": "XTS"`
+- **THEN** la respuesta es 400 con un error `VALIDATION_ERROR` en el campo `baseCurrencyCode`, y ningún `INVALID_CREDENTIALS`
+
+#### Scenario: Contraseña equivocada con una moneda válida
+- **WHEN** el parche trae un `email` nuevo, un `currentPassword` equivocado y `"baseCurrencyCode": "MXN"`
+- **THEN** la respuesta es 400 con un error `INVALID_CREDENTIALS` en el campo `currentPassword`, y no se busca la tasa de `MXN`
+
+#### Scenario: Formato inválido con una moneda inactiva
+- **WHEN** el parche trae `"firstName": "   "` y `"baseCurrencyCode": "XTS"`
+- **THEN** la respuesta es 400 con un error `VALIDATION_ERROR` solo en el campo `firstName`
+
+### Requirement: Un usuario sin contraseña no puede probar la actual
+Para un usuario sin contraseña, `PUT /api/users/me/password` y un `PATCH /api/users/me` que cambie el
+correo SHALL responder 409 `INVALID_STATE` en `currentPassword`, haya enviado o no `currentPassword`,
+sin cambiar nada y sin cerrar sesiones. Es un error distinto del de contraseña equivocada: el usuario
+define primero su contraseña con `POST /api/users/me/password`.
+
+#### Scenario: Cambio de contraseña sin tener una
+- **WHEN** un usuario registrado con Google pide `PUT /api/users/me/password` con cualquier `currentPassword` y una `newPassword` válida
+- **THEN** la respuesta es 409 con un error `INVALID_STATE` en el campo `currentPassword` y el access con el que se pidió sigue sirviendo
+
+#### Scenario: Cambio de correo sin tener contraseña
+- **WHEN** un usuario registrado con Google pide `PATCH /api/users/me` con un `email` distinto y cualquier `currentPassword`
+- **THEN** la respuesta es 409 con un error `INVALID_STATE` en el campo `currentPassword` y el correo no cambia
+
+#### Scenario: Cambio de correo sin tener contraseña y sin enviarla
+- **WHEN** un usuario registrado con Google pide `PATCH /api/users/me` con un `email` distinto y sin `currentPassword`
+- **THEN** la respuesta es 409 con un error `INVALID_STATE` en el campo `currentPassword`, no un `VALIDATION_ERROR`, y el correo no cambia
+
+#### Scenario: Otros cambios del perfil sin contraseña
+- **WHEN** un usuario registrado con Google pide `PATCH /api/users/me` con su mismo correo y un nombre nuevo
+- **THEN** la respuesta es 200 con el nombre nuevo
+
+### Requirement: Definir la primera contraseña
+`POST /api/users/me/password` SHALL recibir `{idToken, newPassword}`, los dos obligatorios, y con un
+ID token de Google aceptado SHALL guardar `newPassword` como la contraseña de un usuario que no tiene
+ninguna y responder 204 sin cuerpo. `newPassword` sigue las reglas del alta: al menos 8 caracteres y
+no más de 72 bytes en UTF-8. Desde ahí el usuario SHALL entrar también con correo y contraseña.
+
+#### Scenario: Definición correcta
+- **WHEN** un usuario registrado con Google envía un ID token recién emitido de su cuenta Google y una `newPassword` de 12 caracteres
+- **THEN** la respuesta es 204, y el login con su correo y esa contraseña da 200
+
+#### Scenario: El perfil refleja la contraseña
+- **WHEN** después de definirla el usuario hace login y pide `GET /api/users/me`
+- **THEN** la respuesta trae `hasPassword` `true` y `googleLinked` `true`
+
+#### Scenario: Sigue entrando con Google
+- **WHEN** después de definirla el usuario hace login con Google
+- **THEN** la respuesta es 200
+
+#### Scenario: Contraseña nueva que no cumple las reglas
+- **WHEN** `newPassword` tiene 7 caracteres o pasa de 72 bytes
+- **THEN** la respuesta es 400 con un error `VALIDATION_ERROR` en el campo `newPassword`
+
+#### Scenario: Faltan campos
+- **WHEN** el cuerpo no trae `idToken` o `newPassword`
+- **THEN** la respuesta es 400 con un error `VALIDATION_ERROR` en cada campo que falta
+
+### Requirement: La primera contraseña exige confirmar la identidad con Google
+El ID token SHALL pasar la verificación de Google del login con Google, su emisión SHALL estar a 5
+minutos o menos de la hora actual, antes o después, y su identificador SHALL ser el de la cuenta
+Google vinculada al usuario del token de sesión. Si no, SHALL responder 400 `INVALID_CREDENTIALS` en `idToken`, sin decir cuál falló, sin
+guardar nada y sin cerrar sesiones. Es 400 y no 401: el access con el que se pidió sigue siendo válido.
+
+#### Scenario: Token que no es de Google
+- **WHEN** el `idToken` no es un ID token de Google válido
+- **THEN** la respuesta es 400 con un error `INVALID_CREDENTIALS` en el campo `idToken`, y el access con el que se pidió sigue sirviendo
+
+#### Scenario: Token emitido hace más de 5 minutos
+- **WHEN** el `idToken` es válido y de la cuenta vinculada pero se emitió hace 10 minutos
+- **THEN** la respuesta es 400 con un error `INVALID_CREDENTIALS` en el campo `idToken` y la contraseña no se define
+
+#### Scenario: Token con la emisión una hora adelante
+- **WHEN** el `idToken` es válido y de la cuenta vinculada pero su emisión está una hora después de la hora actual
+- **THEN** la respuesta es 400 con un error `INVALID_CREDENTIALS` en el campo `idToken` y la contraseña no se define
+
+#### Scenario: Token de otra cuenta Google
+- **WHEN** el `idToken` es válido y reciente pero de una cuenta Google distinta de la vinculada al usuario
+- **THEN** la respuesta es 400 con un error `INVALID_CREDENTIALS` en el campo `idToken` y la contraseña no se define
+
+### Requirement: Solo un usuario sin contraseña define la primera
+Si el usuario ya tiene contraseña, `POST /api/users/me/password` SHALL responder 409 `INVALID_STATE`
+en `newPassword`, sin verificar el ID token, sin cambiar la contraseña y sin cerrar sesiones. Ese
+usuario cambia la suya con `PUT /api/users/me/password`.
+
+#### Scenario: Usuario con contraseña
+- **WHEN** un usuario registrado con correo y contraseña pide `POST /api/users/me/password` con un cuerpo válido
+- **THEN** la respuesta es 409 con un error `INVALID_STATE` en el campo `newPassword`, y su contraseña sigue siendo la misma
+
+#### Scenario: Segunda definición
+- **WHEN** un usuario que ya definió su primera contraseña vuelve a pedir `POST /api/users/me/password`
+- **THEN** la respuesta es 409 con un error `INVALID_STATE` en el campo `newPassword`
+
+### Requirement: Definir la primera contraseña cierra las sesiones
+Una definición correcta SHALL cerrar todas las sesiones del usuario, como el cambio de contraseña: el
+access con el que se pidió y todo access y refresh emitidos antes dejan de servir.
+
+#### Scenario: El token de la definición deja de servir
+- **WHEN** después de una definición correcta el usuario pide `GET /api/users/me` con el mismo access con el que la definió
+- **THEN** la respuesta es 401 con un error `UNAUTHENTICATED` en el campo `authorization`
+
+#### Scenario: El refresh anterior deja de servir
+- **WHEN** después de una definición correcta se pide `POST /api/auth/refresh` con un refresh emitido antes
+- **THEN** la respuesta es 401 con un error `UNAUTHENTICATED` en el campo `refreshToken`
+
+### Requirement: Google no disponible al definir la primera contraseña
+Si no se pueden obtener las llaves públicas de Google para verificar el ID token,
+`POST /api/users/me/password` SHALL responder 502 `EXTERNAL_SERVICE_ERROR` en `idToken`, sin guardar
+nada.
+
+#### Scenario: Llaves inalcanzables
+- **WHEN** las llaves de Google no responden al verificar el `idToken`
+- **THEN** la respuesta es 502 con un error `EXTERNAL_SERVICE_ERROR` en el campo `idToken`
+
+### Requirement: La lista de admitidos acepta teléfonos solo para el bot
+La lista de admitidos SHALL aceptar, además de correos y dominios, teléfonos en el mismo formato
+E.164 de `phone`, con el `+`. Un teléfono de la lista solo admite vincular un chat de Telegram:
+`POST /api/auth/register` MUST NOT tenerlo en cuenta, ni por el correo ni por el `phone` del alta.
+
+#### Scenario: Alta con el celular admitido y el correo no admitido
+- **WHEN** la lista admite `+573009990001` pero no el correo `fuera@no-admitido.local` ni su dominio, y el alta trae ese correo con `"phone": "+573009990001"` y el resto de campos válidos
+- **THEN** la respuesta es 403 con un error `REGISTRATION_NOT_ALLOWED` en el campo `email`
+
+### Requirement: Cambiar el celular desvincula el chat de Telegram
+Un `PATCH /api/users/me` que cambia el `phone` a otro valor, o lo borra, SHALL desvincular el chat de
+Telegram del usuario, porque el chat se verificó con el teléfono anterior. Un parche que no cambia el
+`phone`, o lo manda con el mismo valor, MUST NOT tocar la vinculación.
+
+#### Scenario: Cambio de celular con el chat vinculado
+- **WHEN** un usuario con `telegramLinked` `true` cambia su `phone` por otro, también admitido
+- **THEN** la respuesta es 200 con `telegramLinked` `false`
+- **AND** el siguiente mensaje desde su chat recibe el texto de chat sin vincular
+
+#### Scenario: Parche sin cambiar el celular
+- **WHEN** un usuario con `telegramLinked` `true` cambia solo su nombre, o manda su mismo `phone`
+- **THEN** la respuesta es 200 con `telegramLinked` `true`

@@ -24,6 +24,7 @@ spring:
       # ella. Tiene 32 bytes porque HS256 no firma con menos y el bean falla al construirse.
       secret: secreto-de-pruebas-de-32-bytes!!
       expiration: 1h
+      refresh-expiration: 24h
       issuer: financeapp-bk-test
     # Credencial compartida de las rutas que no llevan JWT. En main no tienen default y el
     # contexto no arranca sin ellas; aqui van fijas y duplicadas en BasicMother, que es quien
@@ -50,6 +51,7 @@ registro:
 # adapter se prueba contra su propio servidor falso (GeminiAssistantAdapterTest).
 asistente:
   proveedor: gemini
+  max-imagenes: 3
   gemini:
     api-key: clave-de-gemini-de-pruebas
     model: modelo-de-pruebas
@@ -64,6 +66,24 @@ tasas:
   exchangerate-api:
     url: http://localhost:65535/v6/latest/USD
     timeout: 2s
+
+# Igual que Gemini: ningun test de contexto sale a la red. El adapter se prueba contra su propio
+# servidor de llaves (GoogleIdTokenVerifierAdapterTest).
+google:
+  proveedor: google
+  client-id: cliente-de-pruebas.apps.googleusercontent.com
+  jwks-uri: http://localhost:65535/oauth2/v3/certs
+  timeout: 2s
+
+# Igual que Gemini: ningun test de contexto sale a la red. El adapter se prueba contra su propio
+# servidor falso (TelegramBotApiAdapterTest). El secreto esta duplicado en TelegramMother, que es
+# quien lo manda en las peticiones de la suite.
+telegram:
+  proveedor: telegram
+  bot-token: 123456:token-del-bot-de-pruebas
+  webhook-secret: secreto-del-webhook-de-pruebas-0123456789
+  base-url: http://localhost:65535
+  timeout: 2s
 
 # Apagado a proposito: el r2dbc de esta suite apunta a un puerto sin escucha, asi que el chequeo
 # de arranque abortaria el contexto de todos los tests de integracion.

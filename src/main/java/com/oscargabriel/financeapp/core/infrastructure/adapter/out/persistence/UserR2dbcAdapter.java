@@ -36,24 +36,66 @@ public class UserR2dbcAdapter implements UserRepositoryPort {
      * token para una cuenta desactivada por haberse olvidado una condicion aguas arriba.
      */
     private static final String CREDENCIALES_ACTIVAS = """
-            SELECT id, password_hash
+            SELECT id, password_hash, token_version, google_sub
               FROM finance.users
              WHERE lower(email) = lower(:email)
                AND deleted_at IS NULL
                AND is_active
             """;
 
-    /** Mismo filtro que CREDENCIALES_ACTIVAS: un token vigente de un usuario desactivado no ve su perfil. */
+    /** Mismo filtro que CREDENCIALES_ACTIVAS, por la cuenta Google vinculada (FIN-52). */
+    private static final String CREDENCIALES_GOOGLE_ACTIVAS = """
+            SELECT id, password_hash, token_version, google_sub
+              FROM finance.users
+             WHERE google_sub = :googleSub
+               AND deleted_at IS NULL
+               AND is_active
+            """;
+
+    /** Mismo criterio que ux_users_google_sub: solo entre los no borrados. */
+    private static final String EXISTE_GOOGLE = """
+            SELECT EXISTS (
+                SELECT 1
+                  FROM finance.users
+                 WHERE google_sub = :googleSub
+                   AND deleted_at IS NULL
+            )
+            """;
+
+    /**
+     * google_sub IS NULL en el WHERE: si otra peticion vinculo entre la lectura y este UPDATE, no lo
+     * pisa y no actualiza ninguna fila.
+     */
+    private static final String VINCULAR_GOOGLE = """
+            UPDATE finance.users
+               SET google_sub = :googleSub
+             WHERE id = :id
+               AND google_sub IS NULL
+               AND deleted_at IS NULL
+               AND is_active
+            """;
+
+    /**
+     * Mismo filtro que CREDENCIALES_ACTIVAS: un token vigente de un usuario desactivado no ve su perfil.
+     * Los metodos de entrada salen como booleanos: el hash y el sub no salen de la base (FIN-53).
+     * telegram_linked es el chat guardado con el phone admitido (FIN-60): la misma regla que copia
+     * TelegramChatR2dbcAdapter para el bot; si cambia aqui, cambia alli.
+     */
     private static final String PERFIL_ACTIVO = """
-            SELECT id, email, first_name, last_name, phone, base_currency_code, timezone
+            SELECT id, email, first_name, last_name, phone, base_currency_code, timezone,
+                   password_hash IS NOT NULL AS has_password, google_sub IS NOT NULL AS google_linked,
+                   telegram_chat_id IS NOT NULL
+                       AND EXISTS (SELECT 1 FROM finance.registration_allowlist a WHERE a.entry = phone)
+                       AS telegram_linked
               FROM finance.users
              WHERE id = :id
                AND deleted_at IS NULL
                AND is_active
             """;
 
-    private static final String HASH_ACTIVO = """
-            SELECT password_hash
+    /** Mismo filtro que CREDENCIALES_ACTIVAS, por id. password_hash nulo si se registro con Google. */
+    private static final String CREDENCIALES_POR_ID = """
+            SELECT id, password_hash, token_version, google_sub
               FROM finance.users
              WHERE id = :id
                AND deleted_at IS NULL
@@ -71,32 +113,63 @@ public class UserR2dbcAdapter implements UserRepositoryPort {
             )
             """;
 
-    /** updated_at lo pone trg_users_updated_at. */
+    /**
+     * updated_at lo pone trg_users_updated_at. Un phone distinto desvincula el chat, que se verifico con el
+     * anterior (FIN-60): en el SET, phone es todavia el guardado. telegram_linked, como en PERFIL_ACTIVO.
+     */
     private static final String ACTUALIZAR_PERFIL = """
             UPDATE finance.users
                SET email = :email,
                    first_name = :firstName,
                    last_name = :lastName,
                    phone = :phone,
+                   telegram_chat_id = CASE WHEN phone IS DISTINCT FROM :phone THEN NULL ELSE telegram_chat_id END,
+                   base_currency_code = :baseCurrencyCode,
                    timezone = :timezone
              WHERE id = :id
                AND deleted_at IS NULL
                AND is_active
-            RETURNING id, email, first_name, last_name, phone, base_currency_code, timezone
+            RETURNING id, email, first_name, last_name, phone, base_currency_code, timezone,
+                      password_hash IS NOT NULL AS has_password, google_sub IS NOT NULL AS google_linked,
+                      telegram_chat_id IS NOT NULL
+                          AND EXISTS (SELECT 1 FROM finance.registration_allowlist a WHERE a.entry = phone)
+                          AS telegram_linked
             """;
 
+    /**
+     * Sube token_version en la misma sentencia (FIN-47): todo access y todo refresh emitido con la
+     * version anterior deja de servir en el acto, sin tocar refresh_tokens.
+     */
     private static final String ACTUALIZAR_CLAVE = """
             UPDATE finance.users
-               SET password_hash = :passwordHash
+               SET password_hash = :passwordHash,
+                   token_version = token_version + 1
              WHERE id = :id
+               AND deleted_at IS NULL
+               AND is_active
+            """;
+
+    /**
+     * Como ACTUALIZAR_CLAVE, pero solo si no tiene contrasena y la cuenta Google es la suya: dos
+     * definiciones simultaneas no se pisan, y la segunda no actualiza ninguna fila (FIN-53).
+     */
+    private static final String DEFINIR_PRIMERA_CLAVE = """
+            UPDATE finance.users
+               SET password_hash = :passwordHash,
+                   token_version = token_version + 1
+             WHERE id = :id
+               AND password_hash IS NULL
+               AND google_sub = :googleSub
                AND deleted_at IS NULL
                AND is_active
             """;
 
     private static final String INSERTAR_USUARIO = """
             INSERT INTO finance.users
-                   (id, email, password_hash, first_name, last_name, phone, base_currency_code, timezone)
-            VALUES (:id, :email, :passwordHash, :firstName, :lastName, :phone, :baseCurrencyCode, :timezone)
+                   (id, email, password_hash, first_name, last_name, phone, base_currency_code, timezone,
+                    google_sub)
+            VALUES (:id, :email, :passwordHash, :firstName, :lastName, :phone, :baseCurrencyCode, :timezone,
+                    :googleSub)
             """;
 
     /**
@@ -132,10 +205,47 @@ public class UserR2dbcAdapter implements UserRepositoryPort {
     public Mono<UserCredentials> findActiveByEmail(String email) {
         return databaseClient.sql(CREDENCIALES_ACTIVAS)
                 .bind("email", email)
-                .map((row, metadata) -> new UserCredentials(
-                        row.get("id", UUID.class),
-                        row.get("password_hash", String.class)))
+                .map((row, metadata) -> credenciales(row))
                 .one();
+    }
+
+    @Override
+    public Mono<UserCredentials> findActiveByGoogleSub(String googleSub) {
+        return databaseClient.sql(CREDENCIALES_GOOGLE_ACTIVAS)
+                .bind("googleSub", googleSub)
+                .map((row, metadata) -> credenciales(row))
+                .one();
+    }
+
+    @Override
+    public Mono<Boolean> existsByGoogleSub(String googleSub) {
+        return databaseClient.sql(EXISTE_GOOGLE)
+                .bind("googleSub", googleSub)
+                .map((row, metadata) -> row.get(0, Boolean.class))
+                .one();
+    }
+
+    /**
+     * Un sub que otro usuario tomo entre la busqueda y el UPDATE choca con ux_users_google_sub: para
+     * el caso de uso es lo mismo que no haber podido vincular.
+     */
+    @Override
+    public Mono<Boolean> linkGoogle(UUID id, String googleSub) {
+        return databaseClient.sql(VINCULAR_GOOGLE)
+                .bind("id", id)
+                .bind("googleSub", googleSub)
+                .fetch()
+                .rowsUpdated()
+                .map(filas -> filas > 0)
+                .onErrorResume(DataIntegrityViolationException.class, e -> Mono.just(false));
+    }
+
+    private static UserCredentials credenciales(Row row) {
+        return new UserCredentials(
+                row.get("id", UUID.class),
+                row.get("password_hash", String.class),
+                row.get("token_version", Integer.class),
+                row.get("google_sub", String.class));
     }
 
     @Override
@@ -147,10 +257,10 @@ public class UserR2dbcAdapter implements UserRepositoryPort {
     }
 
     @Override
-    public Mono<String> findActivePasswordHash(UUID id) {
-        return databaseClient.sql(HASH_ACTIVO)
+    public Mono<UserCredentials> findActiveCredentials(UUID id) {
+        return databaseClient.sql(CREDENCIALES_POR_ID)
                 .bind("id", id)
-                .map((row, metadata) -> row.get("password_hash", String.class))
+                .map((row, metadata) -> credenciales(row))
                 .one();
     }
 
@@ -169,6 +279,7 @@ public class UserR2dbcAdapter implements UserRepositoryPort {
                 .bind("id", profile.id())
                 .bind("email", profile.email())
                 .bind("firstName", profile.firstName())
+                .bind("baseCurrencyCode", profile.baseCurrencyCode())
                 .bind("timezone", profile.timezone());
         sentencia = bindOpcional(sentencia, "lastName", profile.lastName());
         sentencia = bindOpcional(sentencia, "phone", profile.phone());
@@ -188,6 +299,17 @@ public class UserR2dbcAdapter implements UserRepositoryPort {
                 .then();
     }
 
+    @Override
+    public Mono<Boolean> setFirstPassword(UUID id, String googleSub, String passwordHash) {
+        return databaseClient.sql(DEFINIR_PRIMERA_CLAVE)
+                .bind("id", id)
+                .bind("googleSub", googleSub)
+                .bind("passwordHash", passwordHash)
+                .fetch()
+                .rowsUpdated()
+                .map(filas -> filas == 1);
+    }
+
     private static UserProfile perfil(Row row) {
         return new UserProfile(
                 row.get("id", UUID.class),
@@ -196,7 +318,10 @@ public class UserR2dbcAdapter implements UserRepositoryPort {
                 row.get("last_name", String.class),
                 row.get("phone", String.class),
                 row.get("base_currency_code", String.class),
-                row.get("timezone", String.class));
+                row.get("timezone", String.class),
+                row.get("has_password", Boolean.class),
+                row.get("google_linked", Boolean.class),
+                row.get("telegram_linked", Boolean.class));
     }
 
     @Override
@@ -211,13 +336,14 @@ public class UserR2dbcAdapter implements UserRepositoryPort {
         DatabaseClient.GenericExecuteSpec sentencia = databaseClient.sql(INSERTAR_USUARIO)
                 .bind("id", user.id())
                 .bind("email", user.email())
-                .bind("passwordHash", user.passwordHash())
                 .bind("firstName", user.firstName())
                 .bind("baseCurrencyCode", user.baseCurrencyCode())
                 .bind("timezone", user.timezone());
 
+        sentencia = bindOpcional(sentencia, "passwordHash", user.passwordHash());
         sentencia = bindOpcional(sentencia, "lastName", user.lastName());
         sentencia = bindOpcional(sentencia, "phone", user.phone());
+        sentencia = bindOpcional(sentencia, "googleSub", user.googleSub());
 
         return sentencia.fetch().rowsUpdated();
     }

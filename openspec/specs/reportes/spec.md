@@ -39,17 +39,33 @@ UTC.
 
 ### Requirement: Cada movimiento del reporte
 Cada elemento de `transactions` SHALL traer `id`, `type`, `accountId`, `destinationAccountId`,
-`categoryId`, `categoryName`, `amount`, `currencyCode`, `amountBase`, `description`, `notes`,
-`occurredAt` en UTC, `scheduled`, `recurrenceId` e `installment`. `categoryId` y `categoryName` SHALL ir
-en null en las transferencias, y `destinationAccountId` en null en gastos e ingresos. `scheduled` SHALL
+`categoryId`, `categoryName`, `amount`, `currencyCode`, `amountBase`, `destinationAmount`,
+`description`, `notes`, `occurredAt` en UTC, `scheduled`, `recurrenceId`, `installment`, `sharedBy`,
+`sharedFrom` y `shares`. `categoryId` y
+`categoryName` SHALL ir en null en las transferencias, y `destinationAccountId` en null en gastos e
+ingresos. `destinationAmount` SHALL ser lo que entró a la cuenta destino, en la moneda de esa cuenta, en
+una `TRANSFER` entre cuentas de monedas distintas, y null en todo otro movimiento. `scheduled` SHALL
 ser `true` si `occurredAt` es posterior al momento en que se atiende la petición. `recurrenceId` SHALL
 ser el id de la serie de la que el movimiento es ocurrencia, o null si no pertenece a ninguna.
 `installment` SHALL ser `{purchaseId, number, count}` si el movimiento es una cuota de una compra en
-cuotas, o null si no lo es.
+cuotas, o null si no lo es. `sharedBy`, `sharedFrom` y `shares` SHALL tener la forma y el sentido que
+tienen en la respuesta de un movimiento (ver `compartidos`).
 
 #### Scenario: Gasto y transferencia en el mismo reporte
 - **WHEN** el reporte incluye un gasto de Mercado y una transferencia
 - **THEN** el gasto trae `categoryName` "Mercado" y `destinationAccountId` null, y la transferencia trae `categoryId` y `categoryName` null y su `destinationAccountId`
+
+#### Scenario: Transferencia entre monedas distintas
+- **WHEN** el reporte incluye el cambio de dólares, en el que salen 100 USD de Ahorros USD y entran 410.000 COP a Bancolombia
+- **THEN** esa transferencia trae `amount` 100, `currencyCode` USD y `destinationAmount` 410000
+
+#### Scenario: Transferencia en la misma moneda
+- **WHEN** el reporte incluye el retiro de cajero de Bancolombia a Efectivo, las dos en COP
+- **THEN** esa transferencia trae `destinationAmount` null
+
+#### Scenario: Gastos e ingresos sin monto de destino
+- **WHEN** el reporte incluye gastos e ingresos
+- **THEN** todos traen `destinationAmount` null
 
 #### Scenario: Un movimiento programado en la lista
 - **WHEN** el rango incluye un gasto con fecha posterior al momento actual
@@ -62,6 +78,14 @@ cuotas, o null si no lo es.
 #### Scenario: Cuotas de una compra en la lista
 - **WHEN** el rango incluye las cuotas 1 y 2 de una compra a 3 cuotas y un gasto suelto
 - **THEN** las cuotas traen `installment` con el `purchaseId` de la compra, `number` 1 y 2 y `count` 3, y el gasto suelto `"installment": null`
+
+#### Scenario: Un gasto compartido en la lista
+- **WHEN** el rango incluye un gasto de A compartido con B, con la parte de B pendiente, y un gasto sin compartir
+- **THEN** el gasto compartido trae `shares` con la parte de B y `"status": "PENDING"`, y el otro trae `"shares": null`, `"sharedBy": null` y `"sharedFrom": null`
+
+#### Scenario: Una parte pagada en la lista de quien debe
+- **WHEN** B aprobó su parte del gasto de A y pide un reporte que la incluye
+- **THEN** su gasto trae `sharedBy` con el correo de A y `sharedFrom` con la descripción y el total del gasto de A
 
 ### Requirement: Totales del reporte
 `totalsByType` SHALL traer una entrada por cada tipo consultado —los tres sin filtro de tipo, en el
@@ -293,7 +317,8 @@ aplicación, y `period.from` y `period.to` SHALL traer el primer y el último d�
 ### Requirement: Cuentas en la consulta de saldo
 `GET /api/reports/balance` SHALL traer en `accounts` las cuentas activas y no borradas del usuario,
 ordenadas por nombre, cada una con `id`, `name`, `type`, `currencyCode`, `currentBalance`,
-`creditLimit` y `availableCredit`. Las cuentas no se suman entre sí. En una cuenta que no es
+`creditLimit` y `availableCredit`. El `currentBalance` de cada cuenta SHALL ir en la moneda de la
+cuenta, sin convertir; el único total entre cuentas es `debitBalance`. En una cuenta que no es
 `CREDIT`, o en una `CREDIT` sin cupo, `creditLimit` y `availableCredit` SHALL ser `null`.
 
 #### Scenario: Tarjeta de crédito con cupo
@@ -307,6 +332,10 @@ ordenadas por nombre, cada una con `id`, `name`, `type`, `currencyCode`, `curren
 #### Scenario: Cuentas desactivadas y borradas
 - **WHEN** el usuario tiene la cuenta desactivada Nequi y la borrada Davivienda
 - **THEN** ninguna de las dos aparece en `accounts`
+
+#### Scenario: Cuenta débito en otra moneda sin convertir
+- **WHEN** `saldo@financeapp.local` pide la consulta de saldo
+- **THEN** «Débito dólares» trae `currencyCode` USD y su `currentBalance` en dólares, aunque su aporte a `debitBalance` vaya en COP
 
 ### Requirement: Validación de los parámetros de la consulta de saldo
 `from` y `to` SHALL venir los dos o ninguno, con formato `YYYY-MM-DD`. Un parámetro inválido o
@@ -446,6 +475,10 @@ reescribir movimientos.
 - **WHEN** la persona con moneda USD tiene en su cuenta COP un ingreso de 82000 de hoy (tasa 4100) y otro de 39000 de hace 100 días (antes de la tasa más antigua, 3900)
 - **THEN** `monthly-spending` trae `totalIncome` 20 en el mes en curso y 10 en el mes de hace 100 días
 
+#### Scenario: Después de cambiar la moneda base
+- **WHEN** una persona con moneda COP cambia su moneda base a EUR desde `PATCH /api/users/me` y pide `reports/balance`
+- **THEN** la respuesta trae `currencyCode` EUR, y sus movimientos conservan `amount`, `amount_base` y `exchange_rate`
+
 ### Requirement: Ingresos de cada mes en el gasto mensual
 Cada mes de `GET /api/monthly-spending` SHALL traer `totalIncome`: la suma de los ingresos (`INCOME`)
 confirmados del mes que ya ocurrieron, con el mes decidido en la zona horaria del usuario. Las
@@ -501,3 +534,225 @@ un `from` posterior a `to`, SHALL responder 400 `VALIDATION_ERROR`.
 #### Scenario: Rango invertido
 - **WHEN** se pide `GET /api/monthly-spending` con `from` posterior a `to`
 - **THEN** la respuesta es 400 con `VALIDATION_ERROR` en el campo `from`
+
+### Requirement: Metas en la moneda de la persona
+`budgetAmount`, `remaining` y `percentUsed` de `GET /api/monthly-spending` SHALL calcularse con la
+meta en la moneda base de la persona. Una meta en esa moneda SHALL aportar su monto tal cual; una en
+otra SHALL convertirse con las tasas `USD→X` del primer día de su mes, elegidas con la regla de
+`tasas-de-cambio`, a 4 decimales. Los topes por categoría SHALL seguir la misma regla. Las metas
+guardadas MUST NOT reescribirse.
+
+#### Scenario: Meta en la moneda de la persona
+- **WHEN** el usuario del escenario, con moneda COP y meta global de 2000000 COP en el mes en curso, pide `GET /api/monthly-spending`
+- **THEN** el mes en curso trae `budgetAmount` 2000000
+
+#### Scenario: Meta en otra moneda
+- **WHEN** el usuario del escenario, con moneda COP, tiene en el mes siguiente una meta global de 500 USD y ningún movimiento, y la tasa `USD→COP` vigente el primer día de ese mes es 4100
+- **THEN** ese mes trae `budgetAmount` 2050000, `remaining` 2050000 y `percentUsed` 0
+
+#### Scenario: Tope por categoría en otra moneda
+- **WHEN** el usuario del escenario, con moneda COP, tiene en el mes en curso un tope de 100 USD en Viajes y la tasa `USD→COP` vigente el primer día del mes es 4100
+- **THEN** el desglose por categoría del mes trae para Viajes un tope de 410000
+
+### Requirement: Total de las cuentas débito en la consulta de saldo
+`GET /api/reports/balance` SHALL traer `debitBalance`, en `currencyCode`: la suma de los saldos
+vigentes de las cuentas `DEBIT` activas y no borradas del usuario, de cualquier moneda, convertidos
+a su moneda base. Las cuentas de otros tipos, las desactivadas y las borradas MUST NOT sumar. Un
+usuario sin cuentas débito SHALL recibir `debitBalance` 0.
+
+#### Scenario: Usuario del escenario con una sola cuenta débito activa
+- **WHEN** el usuario del escenario, con la cuenta débito Bancolombia activa, la débito Nequi desactivada, y Efectivo, Ahorros USD y Visa de otros tipos, pide la consulta de saldo
+- **THEN** `debitBalance` es igual al `currentBalance` de Bancolombia
+
+#### Scenario: Cuentas débito en dos monedas
+- **WHEN** el usuario `saldo@financeapp.local`, con moneda COP, tiene la débito «Débito pesos» en COP y la débito «Débito dólares» en USD, y pide la consulta de saldo
+- **THEN** `currencyCode` es COP y `debitBalance` es 1551000: 790000 de la cuenta en pesos más 761000 de la cuenta en dólares
+
+#### Scenario: Usuario sin cuentas débito
+- **WHEN** la persona en USD, que solo tiene una cuenta de efectivo, pide la consulta de saldo
+- **THEN** `debitBalance` es 0
+
+#### Scenario: Cuenta débito desactivada o de otro tipo
+- **WHEN** `saldo@financeapp.local` tiene además la débito desactivada «Débito apagada» con 80000 y la de efectivo «Efectivo saldo» con 400000
+- **THEN** ninguna de las dos está en `debitBalance` 1551000
+
+### Requirement: Conversión del total débito a la moneda base
+Cada aporte a `debitBalance` SHALL convertirse con la tasa de su propia fecha, elegida con la regla de `tasas-de-cambio`, nunca con la de hoy:
+- el saldo inicial de la cuenta, con la tasa de la fecha local en que se creó;
+- cada movimiento confirmado y ya ocurrido, con la regla de *Montos en la moneda de la persona*;
+- lo que entra por una transferencia en otra moneda, su `destinationAmount` con la tasa de su fecha.
+
+Lo que ya está en la moneda base MUST sumar su monto tal cual.
+
+#### Scenario: Saldo inicial con la tasa del día en que se creó la cuenta
+- **WHEN** «Débito dólares» se creó hace 50 días con saldo inicial 100 USD, la tasa `USD→COP` más antigua es 3900 (de hace 45 días) y la de hoy 4100
+- **THEN** su saldo inicial aporta 390000 a `debitBalance`, no 410000
+
+#### Scenario: Movimiento en otra moneda con la tasa de su fecha
+- **WHEN** «Débito dólares» tiene un gasto de 10 USD de hace 40 días, cuando regía la tasa 3900
+- **THEN** ese gasto resta 39000 de `debitBalance`
+
+#### Scenario: Transferencia entre cuentas débito de monedas distintas
+- **WHEN** hoy sale una transferencia de 410000 COP de «Débito pesos» que entra como 100 USD a «Débito dólares», con la tasa de hoy en 4100
+- **THEN** resta 410000 de la cuenta en pesos, suma 410000 a la cuenta en dólares: su efecto neto sobre `debitBalance` es 0
+
+#### Scenario: Montos en la moneda base sin pasar por el dólar
+- **WHEN** «Débito pesos» tiene saldo inicial 1000000 COP, un ingreso de 500000, un gasto de 200000, la transferencia a «Débito dólares» y una de 100000 a «Efectivo saldo», todo en COP
+- **THEN** la cuenta aporta exactamente 790000, sin diferencias de redondeo
+
+#### Scenario: Pendientes y programados no cuentan
+- **WHEN** «Débito pesos» tiene además un gasto pendiente de 50000 y un gasto programado de 70000 para el mes siguiente
+- **THEN** `debitBalance` sigue en 1551000
+
+#### Scenario: Después de cambiar la moneda base
+- **WHEN** `saldo@financeapp.local` cambia su moneda base a USD desde `PATCH /api/users/me` y pide la consulta de saldo
+- **THEN** la respuesta trae `currencyCode` USD y `debitBalance` 382.6829, y los movimientos y las cuentas conservan sus montos guardados
+
+### Requirement: Resumen de Inicio
+`GET /api/reports/home` SHALL devolver en una sola respuesta lo que muestra la pantalla de Inicio del
+usuario del token: `currencyCode` (su moneda base), `month` (el mes en curso, `YYYY-MM`), la serie
+`months`, `spent`, `spentChangePercent`, `latestExpenses`, `topExpenses`, `debitBalance` y
+`accounts`. No recibe parámetros: uno desconocido SHALL ignorarse. Los montos y porcentajes SHALL
+salir como números, sin formato.
+
+#### Scenario: Usuario del escenario
+- **WHEN** el usuario del escenario, con moneda COP, pide `GET /api/reports/home`
+- **THEN** la respuesta es 200 con `currencyCode` COP, `month` igual al mes en curso y todos los campos presentes
+
+#### Scenario: Usuario sin datos
+- **WHEN** un usuario recién registrado, sin cuentas ni movimientos, pide `GET /api/reports/home`
+- **THEN** la respuesta es 200 con los 6 meses en cero, `spent` 0, `spentChangePercent` `null`, `latestExpenses` y `topExpenses` vacías, `debitBalance` 0 y `accounts` vacía
+
+#### Scenario: Parámetro desconocido
+- **WHEN** se pide `GET /api/reports/home?from=2026-01`
+- **THEN** la respuesta es 200, igual que sin el parámetro
+
+### Requirement: Mes en curso del resumen de Inicio
+El mes en curso de `GET /api/reports/home` SHALL decidirse con la fecha de hoy en la zona horaria
+del usuario, y el mes de cada movimiento con la misma zona, como en `GET /api/monthly-spending`.
+
+#### Scenario: Fin de mes en la zona del usuario
+- **WHEN** en UTC ya es el día 1 del mes siguiente y en la zona del usuario (America/Bogota) todavía es el último día del mes
+- **THEN** `month` es el mes que termina en la zona del usuario
+
+### Requirement: Serie de seis meses del resumen de Inicio
+`months` SHALL traer exactamente los 6 meses que terminan en el mes en curso, del más antiguo al
+más reciente, cada uno con `periodMonth`, `totalIncome` y `totalSpent` con el significado de
+`GET /api/monthly-spending`. Un mes sin movimientos SHALL venir con los dos totales en 0.
+
+#### Scenario: Meses del escenario
+- **WHEN** el usuario del escenario pide el resumen
+- **THEN** `months` trae 6 meses; los tres últimos traen `totalSpent` 1445000, 1820000 y 1905500 y `totalIncome` 4500000, 4500000 y 5300000, y los tres primeros vienen en 0
+
+#### Scenario: Mes con solo meta
+- **WHEN** el usuario tiene en un mes de la ventana una meta y ningún movimiento
+- **THEN** ese mes viene con `totalIncome` 0 y `totalSpent` 0
+
+### Requirement: Gastado del mes y su variación en el resumen de Inicio
+`spent` SHALL ser el `totalSpent` del mes en curso. `spentChangePercent` SHALL ser
+`(spent − gasto del mes anterior) / gasto del mes anterior × 100`, redondeado a 2 decimales
+(mitad hacia arriba), con signo. Si el gasto del mes anterior es 0, `spentChangePercent` SHALL ser
+`null`.
+
+#### Scenario: Variación del escenario
+- **WHEN** el usuario del escenario tiene gastos por 1905500 en el mes en curso y por 1820000 en el anterior
+- **THEN** `spent` es 1905500 y `spentChangePercent` es 4.70
+
+#### Scenario: Gasto menor que el del mes anterior
+- **WHEN** el usuario gastó 500000 en el mes en curso y 1000000 en el anterior
+- **THEN** `spentChangePercent` es -50.00
+
+#### Scenario: Mes anterior sin gastos
+- **WHEN** el usuario tiene gastos en el mes en curso y ninguno en el anterior
+- **THEN** `spentChangePercent` es `null`
+
+### Requirement: Últimos gastos del resumen de Inicio
+`latestExpenses` SHALL traer los 5 gastos (`EXPENSE`) confirmados y ya ocurridos más recientes del
+usuario, de cualquier fecha, del más reciente al más antiguo. Cada uno SHALL traer `id`,
+`description`, `categoryName` (`null` sin categoría), `occurredAt`, `amount` y `currencyCode` en la
+moneda de su cuenta, y `amountBase` en la moneda base. Con menos de 5, SHALL traer los que haya.
+
+#### Scenario: Escenario con más de cinco gastos
+- **WHEN** el usuario del escenario pide el resumen
+- **THEN** `latestExpenses` trae 5 gastos ordenados por `occurredAt` descendente, ninguno posterior al momento actual
+
+#### Scenario: Pendientes y programados fuera
+- **WHEN** `saldo@financeapp.local`, con un gasto confirmado de 200000 de hace una hora, uno de 10 USD de hace 40 días, uno pendiente de 50000 y uno programado de 70000 para el mes siguiente, pide el resumen
+- **THEN** `latestExpenses` trae solo los dos confirmados: el de 200000 y el de 10 USD con `amountBase` 39000
+
+### Requirement: Gastos más costosos del mes en el resumen de Inicio
+`topExpenses` SHALL traer hasta 5 gastos confirmados y ya ocurridos del mes en curso, de mayor a
+menor `amountBase`, con los campos de `latestExpenses` y `shareOfTop`: su `amountBase` sobre el del
+primero × 100, a 2 decimales (mitad hacia arriba). El primero SHALL traer 100. Un empate SHALL
+ordenarse por `occurredAt` descendente.
+
+#### Scenario: Más costosos del escenario
+- **WHEN** el usuario del escenario pide el resumen
+- **THEN** `topExpenses` trae 5 gastos del mes en curso ordenados por `amountBase` descendente, el primero con `shareOfTop` 100 y los demás con su proporción
+
+#### Scenario: Se ordena por la moneda base
+- **WHEN** la persona, con moneda COP, tiene en el mes un gasto de 50 USD (`amountBase` 205000) y uno de 150000 COP
+- **THEN** el de 50 USD va primero y el de 150000 trae `shareOfTop` 73.17
+
+#### Scenario: Mes sin gastos
+- **WHEN** el usuario no tiene gastos ya ocurridos en el mes en curso
+- **THEN** `topExpenses` es una lista vacía
+
+### Requirement: Cuentas y cupo usado en el resumen de Inicio
+`debitBalance` SHALL ser el de `GET /api/reports/balance`, y `accounts` SHALL traer sus mismas
+cuentas activas con sus mismos campos, más `creditUsedPercent`. En una tarjeta (`CREDIT`) con
+`creditLimit` mayor que 0, SHALL ser `−currentBalance / creditLimit × 100`, a 2 decimales (mitad
+hacia arriba) y acotado entre 0 y 100. Sin cupo, o en otro tipo de cuenta, SHALL ser `null`.
+
+#### Scenario: Tarjeta con deuda
+- **WHEN** una tarjeta tiene `creditLimit` 5000000 y `currentBalance` -658000
+- **THEN** su `creditUsedPercent` es 13.16
+
+#### Scenario: Tarjeta con saldo a favor
+- **WHEN** una tarjeta tiene `creditLimit` 5000000 y `currentBalance` 20000
+- **THEN** su `creditUsedPercent` es 0
+
+#### Scenario: Tarjeta pasada del cupo
+- **WHEN** una tarjeta tiene `creditLimit` 1000000 y `currentBalance` -1200000
+- **THEN** su `creditUsedPercent` es 100
+
+#### Scenario: Tarjeta sin cupo y cuenta débito
+- **WHEN** el usuario tiene una tarjeta sin `creditLimit` y una cuenta débito
+- **THEN** las dos traen `creditUsedPercent` `null`
+
+#### Scenario: Saldo débito igual al de la consulta de saldo
+- **WHEN** `saldo@financeapp.local` pide el resumen
+- **THEN** `debitBalance` es 1551000 y `accounts` trae las mismas cuentas que `GET /api/reports/balance`
+
+### Requirement: Pendientes y programados en el resumen de Inicio
+Los movimientos pendientes y los programados SHALL quedar fuera de todo el resumen de Inicio
+(`months`, `spent`, `spentChangePercent`, `latestExpenses`, `topExpenses`, `debitBalance` y el
+`currentBalance` de las cuentas), con las mismas reglas que los demás reportes. Las transferencias
+MUST NOT contar como gasto ni como ingreso.
+
+#### Scenario: Programado del mes en curso
+- **WHEN** el usuario tiene un gasto programado para más adelante en el mes en curso
+- **THEN** no está en `spent`, ni en `latestExpenses`, ni en `topExpenses`
+
+#### Scenario: Transferencias del escenario
+- **WHEN** el mes en curso del escenario tiene dos transferencias que entran a la cuenta débito
+- **THEN** el mes en curso de `months` sigue con `totalIncome` 5300000 y ninguna transferencia está en `latestExpenses` ni en `topExpenses`
+
+### Requirement: Aislamiento por usuario en el resumen de Inicio
+`GET /api/reports/home` SHALL devolver solo datos del usuario del token.
+
+#### Scenario: Otro usuario con gastos
+- **WHEN** otro usuario tiene gastos en el mes en curso y el usuario del escenario pide su resumen
+- **THEN** ninguno de esos gastos está en `latestExpenses` ni en `topExpenses`, y los totales no cambian
+
+### Requirement: Resumen de Inicio autenticado con JWT
+`GET /api/reports/home` SHALL exigir un Bearer JWT válido. Sin credencial, o con la credencial Basic
+compartida de `/auth/*` y `/status`, SHALL responder 401.
+
+#### Scenario: Sin credencial
+- **WHEN** se pide el resumen sin cabecera `Authorization`
+- **THEN** la respuesta es 401 con un error `UNAUTHENTICATED` en el campo `authorization` y `WWW-Authenticate: Bearer`
+
+#### Scenario: Con la credencial Basic compartida
+- **WHEN** se pide el resumen con el Basic válido de `/auth/*`
+- **THEN** la respuesta es 401 con un error `UNAUTHENTICATED` en el campo `authorization`

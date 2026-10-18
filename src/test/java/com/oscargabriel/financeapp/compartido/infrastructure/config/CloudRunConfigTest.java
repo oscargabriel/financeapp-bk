@@ -35,6 +35,9 @@ class CloudRunConfigTest {
         variables.put("CORS_ALLOWED_ORIGINS", "*");
         variables.put("GEMINI_API_KEY", "clave-de-gemini");
         variables.put("GEMINI_MODEL", "modelo-de-pruebas");
+        variables.put("GOOGLE_CLIENT_ID", "cliente.apps.googleusercontent.com");
+        variables.put("TELEGRAM_BOT_TOKEN", "123456:token-del-bot");
+        variables.put("TELEGRAM_WEBHOOK_SECRET", "secreto-del-webhook-de-32-caracteres");
         return variables;
     }
 
@@ -103,12 +106,66 @@ class CloudRunConfigTest {
                 .isEqualTo("https://generativelanguage.googleapis.com");
     }
 
+    /** N se ajusta en el servicio tras probar con el usuario, sin recompilar (FIN-113). */
+    @Test
+    void elMaximoDeImagenesEsTresYLoCambiaLaVariable() throws IOException {
+        Map<String, Object> variables = variablesDelServicio();
+        assertThat(configuracion(variables).getRequiredProperty("asistente.max-imagenes", Integer.class)).isEqualTo(3);
+
+        variables.put("ASISTENTE_MAX_IMAGENES", "5");
+
+        assertThat(configuracion(variables).getRequiredProperty("asistente.max-imagenes", Integer.class)).isEqualTo(5);
+    }
+
+    /** El stub solo existe fuera de prod; el servicio verifica contra las llaves de Google (FIN-52). */
+    @Test
+    void elLoginConGoogleVerificaContraLasLlavesDeGoogle() throws IOException {
+        StandardEnvironment entorno = configuracion(variablesDelServicio());
+
+        assertThat(entorno.getRequiredProperty("google.proveedor")).isEqualTo("google");
+        assertThat(entorno.getRequiredProperty("google.client-id")).isEqualTo("cliente.apps.googleusercontent.com");
+        assertThat(entorno.getRequiredProperty("google.jwks-uri"))
+                .isEqualTo("https://www.googleapis.com/oauth2/v3/certs");
+        assertThat(entorno.getRequiredProperty("google.timeout")).isEqualTo("5s");
+    }
+
+    /** El stub solo existe fuera de prod; el servicio habla con la Bot API de Telegram (FIN-89). */
+    @Test
+    void elBotHablaConLaBotApiDeTelegram() throws IOException {
+        StandardEnvironment entorno = configuracion(variablesDelServicio());
+
+        assertThat(entorno.getRequiredProperty("telegram.proveedor")).isEqualTo("telegram");
+        assertThat(entorno.getRequiredProperty("telegram.bot-token")).isEqualTo("123456:token-del-bot");
+        assertThat(entorno.getRequiredProperty("telegram.webhook-secret"))
+                .isEqualTo("secreto-del-webhook-de-32-caracteres");
+        assertThat(entorno.getRequiredProperty("telegram.base-url")).isEqualTo("https://api.telegram.org");
+        assertThat(entorno.getRequiredProperty("telegram.timeout")).isEqualTo("5s");
+    }
+
     /** Tras un fallo de ExchangeRate-API no se le vuelve a consultar en una hora (FA-121). */
     @Test
     void elReintentoDeLasTasasTrasUnFalloEsDeUnaHoraSinVariable() throws IOException {
         StandardEnvironment entorno = configuracion(variablesDelServicio());
 
         assertThat(entorno.getRequiredProperty("tasas.reintento-tras-fallo")).isEqualTo("1h");
+    }
+
+    /** La sesion dura 24 horas desde el login sin tocar el servicio (FIN-47). */
+    @Test
+    void laSesionDura24HorasSinVariable() throws IOException {
+        StandardEnvironment entorno = configuracion(variablesDelServicio());
+
+        assertThat(entorno.getRequiredProperty("spring.security.jwt.refresh-expiration")).isEqualTo("24h");
+    }
+
+    @Test
+    void laDuracionDeLaSesionSeCambiaPorVariable() throws IOException {
+        Map<String, Object> variables = variablesDelServicio();
+        variables.put("JWT_REFRESH_EXPIRATION", "12h");
+
+        StandardEnvironment entorno = configuracion(variables);
+
+        assertThat(entorno.getRequiredProperty("spring.security.jwt.refresh-expiration")).isEqualTo("12h");
     }
 
     /** Falla cerrado: un servicio que no declara la variable queda con el registro restringido (FA-103). */
@@ -143,7 +200,10 @@ class CloudRunConfigTest {
             "BASIC_PASSWORD, spring.security.basic.password",
             "CORS_ALLOWED_ORIGINS, cors.allowed-origins",
             "GEMINI_API_KEY, asistente.gemini.api-key",
-            "GEMINI_MODEL, asistente.gemini.model"
+            "GEMINI_MODEL, asistente.gemini.model",
+            "GOOGLE_CLIENT_ID, google.client-id",
+            "TELEGRAM_BOT_TOKEN, telegram.bot-token",
+            "TELEGRAM_WEBHOOK_SECRET, telegram.webhook-secret"
     })
     void noResuelveUnSecretoSinSuVariable(String variable, String propiedad) throws IOException {
         Map<String, Object> variables = variablesDelServicio();
