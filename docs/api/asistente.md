@@ -133,14 +133,134 @@ Con `curl`: `curl -H "Authorization: Bearer $TOKEN" -F "file=@recibo.jpg;type=im
 | `intent` | Qué hizo | Objeto que trae |
 |---|---|---|
 | `CREATE_TRANSACTION` | Registró uno o varios gastos, ingresos o transferencias **sin confirmar**, en un grupo | `group`: el `id` del grupo y `transactions`, lo registrado en el orden del mensaje. Cada elemento trae solo `id`, `type`, `status`, `amount`, `currencyCode`, `description`, `occurredAt` y los nombres `account`, `destinationAccount` y `category` |
-| `LIST_TRANSACTIONS` | Consultó los movimientos | `report`, con la forma de [`GET /api/reports/transactions`](reportes.md#get-apireportstransactions) |
-| `GET_BALANCE` | Consultó ingresos, gastos y cuentas | `balance`, con la forma de [`GET /api/reports/balance`](reportes.md#get-apireportsbalance) |
+| `LIST_TRANSACTIONS` | Consultó los movimientos | `report`: el rango, los totales en la moneda base y la lista de movimientos, cada uno con las cuentas y la categoría por nombre (ver [`report`](#report)) |
+| `GET_BALANCE` | Consultó ingresos, gastos y cuentas | `balance`: los totales del rango, el neto desde siempre y las cuentas activas con su saldo (ver [`balance`](#balance)) |
 | `NEEDS_CLARIFICATION` | Nada: le falta o no reconoce un dato, y `message` dice cuál | Ninguno |
 | `UNSUPPORTED` | Nada: lo pedido no es ninguna de las tres acciones | Ninguno |
 
 Solo viene el objeto del `intent`; los otros dos salen en `null`. `message` es un texto para
 mostrar al usuario, escrito siempre por el servidor y nunca por el modelo. Como toda `description`,
 no se compara: para decidir se usa `intent`.
+
+#### `report`
+
+Lo que trae `LIST_TRANSACTIONS`. Es más liviano que
+[`GET /api/reports/transactions`](reportes.md#get-apireportstransactions) (FA-148), pero sus totales
+y su lista son los mismos con los mismos parámetros:
+
+```json
+{
+  "intent": "LIST_TRANSACTIONS",
+  "message": "Del 2026-10-01 al 2026-10-31: 3 movimientos. Ingresos 5.300.000 COP, gastos 410.000 COP, neto 4.890.000 COP.",
+  "group": null,
+  "report": {
+    "from": "2026-10-01",
+    "to": "2026-10-31",
+    "currencyCode": "COP",
+    "income": 5300000.0000,
+    "expense": 410000.0000,
+    "net": 4890000.0000,
+    "transactions": [
+      {
+        "id": "0192a3b4-...",
+        "type": "TRANSFER",
+        "amount": 1000000.0000,
+        "currencyCode": "COP",
+        "description": "Pago de la tarjeta",
+        "occurredAt": "2026-10-15T14:00:00Z",
+        "account": "Bancolombia",
+        "category": null
+      },
+      {
+        "id": "0192a3b4-...",
+        "type": "EXPENSE",
+        "amount": 100.0000,
+        "currencyCode": "USD",
+        "description": "Hotel",
+        "occurredAt": "2026-10-10T20:00:00Z",
+        "account": "Ahorros USD",
+        "category": "Viajes"
+      },
+      {
+        "id": "0192a3b4-...",
+        "type": "INCOME",
+        "amount": 5300000.0000,
+        "currencyCode": "COP",
+        "description": "Salario",
+        "occurredAt": "2026-10-01T13:00:00Z",
+        "account": "Bancolombia",
+        "category": "Salario"
+      }
+    ]
+  },
+  "balance": null
+}
+```
+
+| Campo | Significado |
+|---|---|
+| `from`, `to` | El rango consultado, `YYYY-MM-DD`. Sin rango en el mensaje, el mes en curso |
+| `currencyCode` | La moneda base del usuario: la de `income`, `expense` y `net` |
+| `income`, `expense` | Los totales de `INCOME` y `EXPENSE` del rango en la moneda base, cada movimiento convertido con la tasa de su fecha. `0` si no hay. Las transferencias no suman en ninguno |
+| `net` | `income` menos `expense`. Puede ser negativo |
+| `transactions` | Los movimientos del rango, del más reciente al más antiguo |
+| `id`, `type` | Los del movimiento: `EXPENSE`, `INCOME` o `TRANSFER` |
+| `amount`, `currencyCode` del movimiento | El monto en la moneda de la cuenta, sin convertir: el gasto del ejemplo suma 410.000 COP a `expense`, pero sale como 100 USD |
+| `occurredAt` | El instante del movimiento, en UTC |
+| `account` | El nombre de la cuenta. En una transferencia, el de la cuenta de origen |
+| `category` | El nombre de la categoría. `null` en una transferencia |
+
+Solo van los movimientos confirmados que ya ocurrieron: ni los pendientes ni los programados salen
+en la lista ni suman. Del reporte de `/reports` no vienen `totalsByType` ni `totalsByCategory`, ni,
+en cada movimiento, `amountBase`, `scheduled`, los ids de la cuenta y la categoría, la cuenta
+destino de una transferencia, `notes`, `recurrenceId`, `installment` ni lo compartido.
+
+#### `balance`
+
+Lo que trae `GET_BALANCE`. Tiene los mismos valores que
+[`GET /api/reports/balance`](reportes.md#get-apireportsbalance) con el mismo rango, pero plano y con
+menos campos (FA-148):
+
+```json
+{
+  "intent": "GET_BALANCE",
+  "message": "Del 2026-10-01 al 2026-10-31: ingresos 5.300.000 COP, gastos 1.905.500 COP, neto 3.394.500 COP. Desde siempre, neto 9.129.500 COP.",
+  "group": null,
+  "report": null,
+  "balance": {
+    "from": "2026-10-01",
+    "to": "2026-10-31",
+    "currencyCode": "COP",
+    "income": 5300000.0000,
+    "expense": 1905500.0000,
+    "net": 3394500.0000,
+    "allTimeNet": 9129500.0000,
+    "accounts": [
+      {
+        "name": "Bancolombia",
+        "currencyCode": "COP",
+        "currentBalance": 12375000.0000
+      },
+      {
+        "name": "Visa",
+        "currencyCode": "COP",
+        "currentBalance": -658000.0000
+      }
+    ]
+  }
+}
+```
+
+| Campo | Significado |
+|---|---|
+| `from`, `to` | El rango consultado, `YYYY-MM-DD`. Sin rango en el mensaje, el mes en curso. Son `period.from` y `period.to` de `/reports/balance` |
+| `currencyCode` | La moneda base del usuario: la de `income`, `expense`, `net` y `allTimeNet` |
+| `income`, `expense`, `net` | Los de `period`: ingresos, gastos y su diferencia en el rango. Las transferencias no cuentan |
+| `allTimeNet` | El `allTime.net`: el neto con todos los movimientos del usuario, sin importar el rango |
+| `accounts` | Las cuentas activas por nombre, cada una con solo su `name`, su `currencyCode` y su `currentBalance` en **su** moneda, sin convertir |
+
+De `/reports/balance` no vienen `allTime.income`, `allTime.expense` ni `debitBalance`, y de cada
+cuenta no vienen `id`, `type`, `creditLimit` ni `availableCredit`.
 
 **A tener en cuenta**
 
