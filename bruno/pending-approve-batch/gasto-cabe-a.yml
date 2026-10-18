@@ -1,0 +1,46 @@
+info:
+  name: A deja pendiente un gasto de 30 USD que solo cabe con el ingreso
+  type: http
+  seq: 15
+
+http:
+  method: POST
+  url: "{{baseUrl}}/transactions"
+  body:
+    type: json
+    data: |-
+      [
+        {
+          "type": "EXPENSE",
+          "accountId": "{{idAhorrosAprobarA}}",
+          "categoryId": "{{idMercadoAprobarA}}",
+          "amount": 30,
+          "currencyCode": "USD",
+          "description": "Gasto que cabe"
+        }
+      ]
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+    - expression: res.body[0].status
+      operator: eq
+      value: PENDING
+  scripts:
+    - type: tests
+      code: |-
+        bru.setVar("idGastoCabeAprobar", res.getBody()[0].id);
+        bru.setVar("montoGastoCabeAprobar", res.getBody()[0].amount);
+
+        test("sin el ingreso no cabria en los 50000", function() {
+          expect(res.getBody()[0].amount).to.be.above(50000);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

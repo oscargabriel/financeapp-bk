@@ -242,6 +242,15 @@ public class TransactionR2dbcAdapter implements TransactionRepositoryPort {
                AND status = 'PENDING'
             """;
 
+    private static final String CONFIRMAR_PENDIENTES = """
+            UPDATE finance.transactions
+               SET status = 'CONFIRMED'
+             WHERE id = ANY(:ids)
+               AND user_id = :userId
+               AND status = 'PENDING'
+            RETURNING id
+            """;
+
     private static final String BORRAR_PENDIENTES = """
             DELETE FROM finance.transactions
              WHERE id = ANY(:ids)
@@ -425,6 +434,16 @@ public class TransactionR2dbcAdapter implements TransactionRepositoryPort {
                 .flatMap(filas -> filas == ids.size() ? Mono.just(true) : Mono.<Boolean>error(new GrupoCambiado()))
                 .as(transaccion::transactional)
                 .onErrorResume(GrupoCambiado.class, e -> Mono.just(false));
+    }
+
+    /** Una sola sentencia: el bloqueo de fila y status = 'PENDING' impiden confirmar dos veces (FIN-139). */
+    @Override
+    public Flux<UUID> confirmPendingIn(List<UUID> ids, UUID userId) {
+        return databaseClient.sql(CONFIRMAR_PENDIENTES)
+                .bind("ids", ids.toArray(UUID[]::new))
+                .bind("userId", userId)
+                .map(row -> row.get("id", UUID.class))
+                .all();
     }
 
     @Override

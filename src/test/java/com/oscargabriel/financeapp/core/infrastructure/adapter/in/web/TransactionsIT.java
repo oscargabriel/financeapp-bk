@@ -144,7 +144,7 @@ class TransactionsIT {
                 .jsonPath("$.errors[0].code").isEqualTo("UNAUTHENTICATED");
     }
 
-    /** Pendientes, grupos (FIN-58) y el lote (FIN-68) caen en la cadena del JWT, sin regla propia. */
+    /** Pendientes, grupos (FIN-58) y los lotes (FIN-68, FIN-139) caen en la cadena del JWT, sin regla propia. */
     @ParameterizedTest
     @CsvSource({
             "GET,  /api/transactions/pending",
@@ -152,7 +152,8 @@ class TransactionsIT {
             "POST, /api/transactions/50000000-0000-7000-8000-000000000001/reject",
             "POST, /api/transactions/groups/71000000-0000-7000-8000-000000000001/approve",
             "POST, /api/transactions/groups/71000000-0000-7000-8000-000000000001/reject",
-            "POST, /api/transactions/pending/reject"})
+            "POST, /api/transactions/pending/reject",
+            "POST, /api/transactions/pending/approve"})
     void losPendientesSinCredencialesSonUn401ConElRetoDelJwt(HttpMethod metodo, String ruta) {
         webTestClient.method(metodo).uri(ruta)
                 .exchange()
@@ -170,7 +171,8 @@ class TransactionsIT {
             "POST, /api/transactions/50000000-0000-7000-8000-000000000001/reject",
             "POST, /api/transactions/groups/71000000-0000-7000-8000-000000000001/approve",
             "POST, /api/transactions/groups/71000000-0000-7000-8000-000000000001/reject",
-            "POST, /api/transactions/pending/reject"})
+            "POST, /api/transactions/pending/reject",
+            "POST, /api/transactions/pending/approve"})
     void losPendientesConElBasicCompartidoSonUn401(HttpMethod metodo, String ruta) {
         webTestClient.method(metodo).uri(ruta)
                 .headers(BasicMother.cabecera())

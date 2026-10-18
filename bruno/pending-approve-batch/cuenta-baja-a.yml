@@ -1,0 +1,34 @@
+info:
+  name: Segunda cuenta de A, que despues se desactiva
+  type: http
+  seq: 8
+
+http:
+  method: POST
+  url: "{{baseUrl}}/accounts"
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Corriente A",
+        "type": "DEBIT",
+        "currencyCode": "COP",
+        "initialBalance": 100000
+      }
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+  scripts:
+    - type: tests
+      code: |-
+        bru.setVar("idBajaAprobarA", res.getBody().id);
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
