@@ -8,16 +8,20 @@ import static com.oscargabriel.financeapp.ia.support.AsistenteMother.SALARIO_ID;
 import static com.oscargabriel.financeapp.ia.support.AsistenteMother.USER_ID;
 import static com.oscargabriel.financeapp.ia.support.AsistenteMother.unMovimiento;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -50,6 +54,7 @@ import com.oscargabriel.financeapp.ia.domain.model.AssistantBalance;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantChannel;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantContext;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantContext.CategoriaConAmbito;
+import com.oscargabriel.financeapp.ia.domain.model.AssistantConversation;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantDecision;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantFile;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantFileType;
@@ -68,6 +73,7 @@ import com.oscargabriel.financeapp.ia.domain.model.TransactionType;
 import com.oscargabriel.financeapp.ia.domain.model.UserCategory;
 import com.oscargabriel.financeapp.ia.domain.port.out.AssistantModelPort;
 import com.oscargabriel.financeapp.ia.domain.port.out.BalanceQueryPort;
+import com.oscargabriel.financeapp.ia.domain.port.out.ConversationPort;
 import com.oscargabriel.financeapp.ia.domain.port.out.NamesQueryPort;
 import com.oscargabriel.financeapp.ia.domain.port.out.PendingMovementPort;
 import com.oscargabriel.financeapp.ia.domain.port.out.ReportQueryPort;
@@ -88,6 +94,7 @@ class AssistantUseCaseTest {
     private static final Clock RELOJ = Clock.fixed(AHORA, ZoneId.of("America/Bogota"));
     private static final UUID REGISTRADO_ID = UUID.fromString("30000000-0000-7000-8000-000000000001");
     private static final UUID GRUPO_ID = UUID.fromString("71000000-0000-7000-8000-000000000001");
+    private static final Duration VENCE = Duration.ofMinutes(10);
 
     @Mock
     private AssistantModelPort modelo;
@@ -107,6 +114,9 @@ class AssistantUseCaseTest {
     @Mock
     private BalanceQueryPort saldos;
 
+    @Mock
+    private ConversationPort conversaciones;
+
     @Captor
     private ArgumentCaptor<List<NewMovement>> nuevos;
 
@@ -122,6 +132,9 @@ class AssistantUseCaseTest {
         when(pendientes.register(eq(USER_ID), any(), any())).thenAnswer(invocacion -> Mono.just(registrados(
                 invocacion.<List<NewMovement>>getArgument(2).size())));
         when(series.catchUp(USER_ID)).thenReturn(Mono.empty());
+        when(conversaciones.find(eq(USER_ID), any())).thenReturn(Mono.empty());
+        when(conversaciones.save(eq(USER_ID), any(), any())).thenReturn(Mono.empty());
+        when(conversaciones.delete(eq(USER_ID), any())).thenReturn(Mono.empty());
     }
 
     /** El primero con REGISTRADO_ID, los demas con ids que siguen; todos en GRUPO_ID. */
@@ -132,7 +145,8 @@ class AssistantUseCaseTest {
     }
 
     private AssistantUseCase useCase() {
-        return new AssistantUseCase(modelo, nombres, pendientes, series, reportes, saldos, RELOJ);
+        return new AssistantUseCase(modelo, nombres, pendientes, series, reportes, saldos, conversaciones, RELOJ,
+                VENCE);
     }
 
     private void elModeloDecide(AssistantDecision decision) {
@@ -605,6 +619,148 @@ class AssistantUseCaseTest {
                     .assertNext(r -> esAclaracion(r, "posterior"))
                     .verifyComplete();
             verifyNoInteractions(series, saldos);
+        }
+    }
+
+    /** FIN-136: la aclaracion de un alta se recuerda por usuario y canal hasta el mensaje siguiente. */
+    @Nested
+    class Conversacion {
+
+        private final AssistantDecision.CrearMovimiento sinCuenta = gasto("20000", null, "Mercado", "Almuerzo", null);
+
+        private final ArgumentCaptor<AssistantConversation> guardada = ArgumentCaptor.forClass(AssistantConversation.class);
+
+        @BeforeEach
+        void consultas() {
+            when(reportes.findBaseCurrency(USER_ID)).thenReturn(Mono.just("COP"));
+            when(reportes.findMovements(eq(USER_ID), any(), eq(AHORA))).thenReturn(Flux.empty());
+            when(saldos.findSums(eq(USER_ID), any(), any())).thenReturn(Mono.just(AsistenteMother.sumas()));
+            when(saldos.findAccounts(USER_ID)).thenReturn(Flux.just(AsistenteMother.saldoDeEfectivo()));
+        }
+
+        private AssistantConversation guardadaHace(Duration hace) {
+            return new AssistantConversation(List.of(sinCuenta), "Falta la cuenta.", AHORA.minus(hace));
+        }
+
+        private AssistantContext contextoRecibido() {
+            verify(modelo).interpretar(eq(MENSAJE), contexto.capture());
+            return contexto.getValue();
+        }
+
+        @Test
+        void dentroDelPlazoLlegaAlModeloEnElContexto() {
+            AssistantConversation pendiente = guardadaHace(Duration.ofMinutes(9));
+            when(conversaciones.find(USER_ID, WEB_CHAT)).thenReturn(Mono.just(pendiente));
+            elModeloDecide(new AssistantDecision.SinFuncion());
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE)).expectNextCount(1).verifyComplete();
+
+            assertThat(contextoRecibido().pendiente()).isEqualTo(pendiente);
+        }
+
+        @Test
+        void sinConversacionLlegaNull() {
+            elModeloDecide(new AssistantDecision.SinFuncion());
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE)).expectNextCount(1).verifyComplete();
+
+            assertThat(contextoRecibido().pendiente()).isNull();
+        }
+
+        @ParameterizedTest
+        @ValueSource(ints = {10, 11, 60})
+        void vencidaDesdeJustoElPlazoNoLlega(int minutos) {
+            when(conversaciones.find(USER_ID, WEB_CHAT)).thenReturn(Mono.just(guardadaHace(Duration.ofMinutes(minutos))));
+            elModeloDecide(new AssistantDecision.SinFuncion());
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE)).expectNextCount(1).verifyComplete();
+
+            assertThat(contextoRecibido().pendiente()).isNull();
+        }
+
+        @Test
+        void laAclaracionDeUnAltaGuardaLosMovimientosSinResolverYElMessage() {
+            AssistantDecision.CrearMovimiento bien = gasto("5000", "Efectivo", "Mercado", "Cafe", null);
+            elModeloDecide(bien, sinCuenta);
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE))
+                    .assertNext(r -> {
+                        esAclaracion(r, "Falta la cuenta");
+                        verify(conversaciones).save(eq(USER_ID), eq(WEB_CHAT), guardada.capture());
+                        assertThat(guardada.getValue())
+                                .isEqualTo(new AssistantConversation(List.of(bien, sinCuenta), r.message(), AHORA));
+                    })
+                    .verifyComplete();
+            verify(conversaciones, never()).delete(any(), any());
+        }
+
+        @Test
+        void laAclaracionDeUnRechazoDelAltaTambienGuarda() {
+            when(pendientes.register(eq(USER_ID), any(), any()))
+                    .thenReturn(Mono.error(new BadRequestException(HttpStatus.BAD_REQUEST, List.of(ErrorDetail.of(
+                            ErrorCodes.VALIDATION_ERROR.getCode(), "La cuenta esta desactivada", "[0].accountId")))));
+            AssistantDecision.CrearMovimiento rechazado = gasto("20000", "Ahorros USD", "Mercado", "Almuerzo", null);
+            elModeloDecide(rechazado);
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE)).expectNextCount(1).verifyComplete();
+
+            verify(conversaciones).save(eq(USER_ID), eq(WEB_CHAT), guardada.capture());
+            assertThat(guardada.getValue().movimientos()).containsExactly(rechazado);
+            assertThat(guardada.getValue().aclaracion()).contains("La cuenta esta desactivada");
+            verify(conversaciones, never()).delete(any(), any());
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"registro", "reporte", "saldo", "sinFuncion", "aclaracionDeConsulta"})
+        void cualquierOtraRespuestaLaBorra(String caso) {
+            elModeloDecide(switch (caso) {
+                case "registro" -> new AssistantDecision.CrearMovimientos(
+                        List.of(gasto("20000", "Efectivo", "Mercado", "Almuerzo", null)));
+                case "reporte" -> new AssistantDecision.ConsultarMovimientos(null, null, null, null, null);
+                case "saldo" -> new AssistantDecision.ConsultarSaldo(null, null);
+                case "sinFuncion" -> new AssistantDecision.SinFuncion();
+                default -> new AssistantDecision.ConsultarMovimientos(null, null, null, "No existe", null);
+            });
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE)).expectNextCount(1).verifyComplete();
+
+            verify(conversaciones).delete(USER_ID, WEB_CHAT);
+            verify(conversaciones, never()).save(any(), any(), any());
+        }
+
+        @Test
+        void unaFallaDelModeloNoLaToca() {
+            when(conversaciones.find(USER_ID, WEB_CHAT)).thenReturn(Mono.just(guardadaHace(Duration.ofMinutes(1))));
+            when(modelo.interpretar(any(), any())).thenReturn(Mono.error(new BadRequestException(HttpStatus.BAD_GATEWAY,
+                    ErrorCodes.EXTERNAL_SERVICE_ERROR, "No disponible", "server")));
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE)).expectError(BadRequestException.class)
+                    .verify();
+
+            verify(conversaciones, never()).save(any(), any(), any());
+            verify(conversaciones, never()).delete(any(), any());
+        }
+
+        @ParameterizedTest
+        @EnumSource(AssistantChannel.class)
+        void seBuscaSeGuardaYSeBorraConElUsuarioYElCanalDeLaPeticion(AssistantChannel canal) {
+            elModeloDecide(sinCuenta);
+            StepVerifier.create(useCase().atender(USER_ID, canal, MENSAJE)).expectNextCount(1).verifyComplete();
+            elModeloDecide(new AssistantDecision.SinFuncion());
+            StepVerifier.create(useCase().atender(USER_ID, canal, MENSAJE)).expectNextCount(1).verifyComplete();
+
+            verify(conversaciones, times(2)).find(USER_ID, canal);
+            verify(conversaciones).save(eq(USER_ID), eq(canal), any());
+            verify(conversaciones).delete(USER_ID, canal);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"PT0S", "-PT1M"})
+        void unPlazoQueNoEsMayorQueCeroNoDejaConstruirlo(String plazo) {
+            assertThatThrownBy(() -> new AssistantUseCase(modelo, nombres, pendientes, series, reportes, saldos,
+                    conversaciones, RELOJ, Duration.parse(plazo)))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("asistente.conversacion.vence tiene que ser mayor que cero");
         }
     }
 

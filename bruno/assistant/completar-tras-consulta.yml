@@ -1,0 +1,37 @@
+info:
+  name: Completar tras la consulta
+  type: http
+  seq: 95
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "completar {\"cuenta\":\"Efectivo\"}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: UNSUPPORTED
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Al responder una consulta se olvida la conversación (FIN-136)
+
+  El gasto de `Aclaracion antes de una consulta` no se registra: la consulta borró la conversación.

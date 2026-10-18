@@ -3,19 +3,21 @@ package com.oscargabriel.financeapp.ia.application.usecase;
 import java.math.BigDecimal;
 import java.text.NumberFormat;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
-import lombok.AllArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
@@ -24,6 +26,7 @@ import com.oscargabriel.financeapp.compartido.domain.exceptions.responses.ErrorD
 import com.oscargabriel.financeapp.ia.domain.model.AssistantBalance;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantChannel;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantContext;
+import com.oscargabriel.financeapp.ia.domain.model.AssistantConversation;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantContext.CategoriaConAmbito;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantDecision;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantMessage;
@@ -41,6 +44,7 @@ import com.oscargabriel.financeapp.ia.domain.model.UserCategory;
 import com.oscargabriel.financeapp.ia.domain.port.in.AssistantPort;
 import com.oscargabriel.financeapp.ia.domain.port.out.AssistantModelPort;
 import com.oscargabriel.financeapp.ia.domain.port.out.BalanceQueryPort;
+import com.oscargabriel.financeapp.ia.domain.port.out.ConversationPort;
 import com.oscargabriel.financeapp.ia.domain.port.out.NamesQueryPort;
 import com.oscargabriel.financeapp.ia.domain.port.out.PendingMovementPort;
 import com.oscargabriel.financeapp.ia.domain.port.out.ReportQueryPort;
@@ -59,7 +63,6 @@ import reactor.core.publisher.Mono;
  * de las series viven alla, y las lecturas copian las reglas de /reports.
  */
 @Service
-@AllArgsConstructor
 public class AssistantUseCase implements AssistantPort {
 
     static final String NO_SOPORTADO = "Solo puedo registrar un gasto, un ingreso o una transferencia, y "
@@ -77,21 +80,63 @@ public class AssistantUseCase implements AssistantPort {
     private final SeriesCatchUpPort series;
     private final ReportQueryPort reportes;
     private final BalanceQueryPort saldos;
+    private final ConversationPort conversaciones;
     private final Clock clock;
+    private final Duration vence;
+
+    public AssistantUseCase(AssistantModelPort modelo, NamesQueryPort nombres, PendingMovementPort pendientes,
+            SeriesCatchUpPort series, ReportQueryPort reportes, BalanceQueryPort saldos,
+            ConversationPort conversaciones, Clock clock, @Value("${asistente.conversacion.vence}") Duration vence) {
+        if (vence.isNegative() || vence.isZero()) {
+            throw new IllegalStateException(
+                    "asistente.conversacion.vence tiene que ser mayor que cero, y vale " + vence);
+        }
+        this.modelo = modelo;
+        this.nombres = nombres;
+        this.pendientes = pendientes;
+        this.series = series;
+        this.reportes = reportes;
+        this.saldos = saldos;
+        this.conversaciones = conversaciones;
+        this.clock = clock;
+        this.vence = vence;
+    }
 
     @Override
     public Mono<AssistantReply> atender(UUID userId, AssistantChannel canal, AssistantMessage mensaje) {
         return Mono.zip(nombres.findActiveAccounts(userId).collectList(),
-                        nombres.findLiveCategories(userId).collectList())
+                        nombres.findLiveCategories(userId).collectList(),
+                        vigente(userId, canal))
                 .flatMap(t -> {
                     DelUsuario suyo = new DelUsuario(t.getT1(), t.getT2());
-                    return modelo.interpretar(mensaje, suyo.contexto(LocalDate.now(clock)))
+                    return modelo.interpretar(mensaje, suyo.contexto(LocalDate.now(clock), t.getT3().orElse(null)))
                             .flatMap(decision -> ejecutar(userId, canal, decision, suyo)
                                     .onErrorResume(Aclaracion.class,
                                             a -> Mono.just(AssistantReply.aclaracion(a.getMessage())))
                                     .onErrorResume(AssistantUseCase::esDeValidacion,
-                                            e -> Mono.just(AssistantReply.aclaracion(descripciones(e)))));
+                                            e -> Mono.just(AssistantReply.aclaracion(descripciones(e))))
+                                    .flatMap(respuesta -> recordar(userId, canal, decision, respuesta)
+                                            .thenReturn(respuesta)));
                 });
+    }
+
+    /** La conversacion del canal, si no vencio (design.md de FIN-136, decision 5). */
+    private Mono<Optional<AssistantConversation>> vigente(UUID userId, AssistantChannel canal) {
+        return conversaciones.find(userId, canal)
+                .filter(c -> c.actualizada().plus(vence).isAfter(clock.instant()))
+                .map(Optional::of)
+                .defaultIfEmpty(Optional.empty());
+    }
+
+    /** Solo la aclaracion de un alta se recuerda; cualquier otra respuesta la olvida (decision 2). */
+    private Mono<Void> recordar(UUID userId, AssistantChannel canal, AssistantDecision decision,
+            AssistantReply respuesta) {
+        if (decision instanceof AssistantDecision.CrearMovimientos c
+                && respuesta.intent() == AssistantReply.AssistantIntent.NEEDS_CLARIFICATION) {
+            return conversaciones.save(userId, canal,
+                    new AssistantConversation(c.movimientos(), respuesta.message(), clock.instant()));
+        }
+        return conversaciones.delete(userId, canal);
     }
 
     private Mono<AssistantReply> ejecutar(UUID userId, AssistantChannel canal, AssistantDecision decision,
@@ -310,9 +355,9 @@ public class AssistantUseCase implements AssistantPort {
     /** Las cuentas activas y las categorias vivas del usuario: lo unico entre lo que se resuelven nombres. */
     private record DelUsuario(List<UserAccount> cuentas, List<UserCategory> categorias) {
 
-        AssistantContext contexto(LocalDate hoy) {
+        AssistantContext contexto(LocalDate hoy, AssistantConversation pendiente) {
             return new AssistantContext(hoy, cuentas.stream().map(UserAccount::name).toList(),
-                    categorias.stream().map(c -> new CategoriaConAmbito(c.name(), c.appliesTo())).toList());
+                    categorias.stream().map(c -> new CategoriaConAmbito(c.name(), c.appliesTo())).toList(), pendiente);
         }
 
         UserAccount cuenta(String nombre, String sujeto) {

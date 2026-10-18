@@ -1,0 +1,43 @@
+info:
+  name: Pendientes tras la respuesta por el bot
+  type: http
+  seq: 47
+
+http:
+  method: GET
+  url: "{{baseUrl}}/transactions/pending"
+  auth:
+    type: bearer
+    token: "{{tokenTelegram}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body
+      operator: length
+      value: "1"
+  scripts:
+    - type: tests
+      code: |-
+        const gasto = res.getBody()[0];
+
+        test("el gasto del primer mensaje queda pendiente en la Billetera con origen TELEGRAM", function() {
+          expect(gasto.origin).to.equal("TELEGRAM");
+          expect(gasto.amount).to.equal(32000);
+          expect(gasto.description).to.equal("Recordado por el bot");
+          expect(gasto.accountId).to.equal("20000000-0000-7000-8000-000000000024");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # El bot registra al responder la aclaración (FIN-136)
+
+  `Pendientes tras el fallo del modelo` dejó la lista vacía: el único pendiente es el gasto de
+  `Webhook con un gasto sin cuenta`, en la Billetera de `test-data.sql`.

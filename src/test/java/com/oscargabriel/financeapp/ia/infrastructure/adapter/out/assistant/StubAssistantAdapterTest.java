@@ -2,6 +2,7 @@ package com.oscargabriel.financeapp.ia.infrastructure.adapter.out.assistant;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -12,6 +13,7 @@ import org.springframework.http.HttpStatus;
 
 import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantContext;
+import com.oscargabriel.financeapp.ia.domain.model.AssistantConversation;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantDecision;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantFile;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantFileType;
@@ -25,7 +27,7 @@ import tools.jackson.databind.json.JsonMapper;
 class StubAssistantAdapterTest {
 
     private static final AssistantContext CONTEXTO = new AssistantContext(LocalDate.of(2026, 10, 8), List.of(),
-            List.of());
+            List.of(), null);
 
     private final StubAssistantAdapter stub = new StubAssistantAdapter(JsonMapper.builder().build());
 
@@ -86,6 +88,67 @@ class StubAssistantAdapterTest {
 
         StepVerifier.create(stub.interpretar(new AssistantMessage("consultar_saldo", List.of(recibo)), CONTEXTO))
                 .expectNext(new AssistantDecision.ConsultarSaldo(null, null))
+                .verifyComplete();
+    }
+
+    /** FIN-136: completar simula lo que Gemini hace con la aclaracion pendiente de la instruccion. */
+    private static AssistantContext conPendiente(AssistantDecision.CrearMovimiento... movimientos) {
+        return new AssistantContext(CONTEXTO.hoy(), List.of(), List.of(), new AssistantConversation(
+                List.of(movimientos), "Falta la cuenta.", Instant.parse("2026-10-08T15:00:00Z")));
+    }
+
+    @Test
+    void completarLeDaLaCuentaAlMovimientoPendiente() {
+        StepVerifier.create(stub.interpretar(AssistantMessage.deTexto("completar {\"cuenta\":\"Efectivo\"}"),
+                        conPendiente(new AssistantDecision.CrearMovimiento("EXPENSE", "20000", null, null, "mercado",
+                                "Almuerzo", null))))
+                .expectNext(new AssistantDecision.CrearMovimientos(List.of(new AssistantDecision.CrearMovimiento(
+                        "EXPENSE", "20000", "Efectivo", null, "mercado", "Almuerzo", null))))
+                .verifyComplete();
+    }
+
+    @Test
+    void completarLeDaLaCuentaATodosLosMovimientosPendientes() {
+        StepVerifier.create(stub.interpretar(AssistantMessage.deTexto("completar {\"cuenta\":\"Efectivo\"}"),
+                        conPendiente(
+                                new AssistantDecision.CrearMovimiento("EXPENSE", "20000", null, null, null, "Almuerzo",
+                                        null),
+                                new AssistantDecision.CrearMovimiento("EXPENSE", "15000", "", null, null, "Taxi",
+                                        "2026-10-07"))))
+                .expectNext(new AssistantDecision.CrearMovimientos(List.of(
+                        new AssistantDecision.CrearMovimiento("EXPENSE", "20000", "Efectivo", null, null, "Almuerzo",
+                                null),
+                        new AssistantDecision.CrearMovimiento("EXPENSE", "15000", "Efectivo", null, null, "Taxi",
+                                "2026-10-07"))))
+                .verifyComplete();
+    }
+
+    @Test
+    void completarSobrescribeLosCamposQueYaTenia() {
+        StepVerifier.create(stub.interpretar(AssistantMessage.deTexto("""
+                        completar {"cuenta":"Ahorros","cuenta_destino":"Nequi","monto":30000}"""),
+                        conPendiente(new AssistantDecision.CrearMovimiento("TRANSFER", "20000", "Bancolombia",
+                                "Efectivo", null, null, null))))
+                .expectNext(new AssistantDecision.CrearMovimientos(List.of(new AssistantDecision.CrearMovimiento(
+                        "TRANSFER", "30000", "Ahorros", "Nequi", null, null, null))))
+                .verifyComplete();
+    }
+
+    @Test
+    void completarSinArgumentosRepiteLosMovimientosPendientes() {
+        AssistantDecision.CrearMovimiento almuerzo = new AssistantDecision.CrearMovimiento("EXPENSE", "20000", null,
+                null, null, "Almuerzo", null);
+
+        StepVerifier.create(stub.interpretar(AssistantMessage.deTexto(" completar "), conPendiente(almuerzo)))
+                .expectNext(new AssistantDecision.CrearMovimientos(List.of(almuerzo)))
+                .verifyComplete();
+    }
+
+    @Test
+    void completarSinAclaracionPendienteEsSinFuncion() {
+        StepVerifier.create(stub.interpretar(AssistantMessage.deTexto("completar {\"cuenta\":\"Efectivo\"}"),
+                        CONTEXTO))
+                .expectNext(new AssistantDecision.SinFuncion())
                 .verifyComplete();
     }
 

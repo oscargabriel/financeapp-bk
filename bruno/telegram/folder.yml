@@ -37,5 +37,9 @@ docs: |
   cualquier otro `file_id` falla como si Telegram no lo diera. `test-data.sql` vacía
   `finance.telegram_updates`, así que esta parte **también pide los datos recién cargados**.
 
+  **La aclaración se recuerda por canal (FIN-136).** Del `seq` 44 al 47, Ana manda un gasto sin
+  cuenta por el bot, escribe `completar` por el chat web (que no ve la conversación del bot) y lo
+  responde por el bot: el gasto queda pendiente en la Billetera con origen `TELEGRAM`.
+
   Necesita `auth/login` antes, por el `accessToken` de `Webhook con Bearer` y de
   `Perfil con un chat guardado sin telefono admitido`.

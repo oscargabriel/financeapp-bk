@@ -23,6 +23,7 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantContext;
+import com.oscargabriel.financeapp.ia.domain.model.AssistantConversation;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantDecision;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantFile;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantMessage;
@@ -53,6 +54,7 @@ public class GeminiAssistantAdapter implements AssistantModelPort {
     private final Duration timeout;
     private final ObjectMapper json;
     private final String instrucciones;
+    private final String aclaracionPendiente;
     private final JsonNode funciones;
 
     public GeminiAssistantAdapter(
@@ -69,6 +71,7 @@ public class GeminiAssistantAdapter implements AssistantModelPort {
         this.timeout = timeout;
         this.json = json;
         this.instrucciones = leer("asistente/instrucciones.txt");
+        this.aclaracionPendiente = leer("asistente/aclaracion-pendiente.txt");
         this.funciones = json.readTree(leer("asistente/funciones.json"));
     }
 
@@ -112,11 +115,24 @@ public class GeminiAssistantAdapter implements AssistantModelPort {
     }
 
     private String instruccion(AssistantContext contexto) {
-        return instrucciones
+        String base = instrucciones
                 .replace("{hoy}", contexto.hoy().toString())
                 .replace("{cuentas}", lista(contexto.cuentas().stream()))
                 .replace("{categorias}", lista(contexto.categorias().stream()
                         .map(c -> c.nombre() + ": " + c.ambito().name())));
+        return contexto.pendiente() == null ? base : base + aclaracion(contexto.pendiente());
+    }
+
+    /**
+     * La aclaracion que espera respuesta, al final de la instruccion y no en el turno user (design.md de FIN-136,
+     * decision 3): un movimiento por linea, como la llamada que el modelo tendria que repetir.
+     */
+    private String aclaracion(AssistantConversation pendiente) {
+        return aclaracionPendiente
+                .replace("{movimientos}", pendiente.movimientos().stream()
+                        .map(m -> "crear_movimiento " + json.writeValueAsString(FuncionesDelAsistente.argumentos(m)))
+                        .collect(Collectors.joining("\n")))
+                .replace("{aclaracion}", pendiente.aclaracion());
     }
 
     private static String lista(java.util.stream.Stream<String> nombres) {

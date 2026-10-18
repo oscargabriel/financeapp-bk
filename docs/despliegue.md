@@ -429,6 +429,13 @@ restringido a la lista de *Correos admitidos* (FA-103). Para abrirlo a cualquier
 mensaje del chat web, además de un audio (FIN-113). Se ajusta en el servicio tras probar con el
 usuario, sin desplegar. Un valor menor que 1 impide que la revisión arranque.
 
+`ASISTENTE_CONVERSACION_VENCE` tampoco se define: vale `10m` por defecto, y es cuánto espera el
+asistente la respuesta a una aclaración de alta antes de olvidarla (FIN-136). Se ajusta en el
+servicio sin desplegar, con el formato de `Duration` de Spring (`30m`, `90s`). Un valor de cero o
+negativo impide que la revisión arranque. La tabla que la guarda,
+`finance.assistant_conversations`, la crea `update/20261018_01_conversaciones_del_asistente.sql`,
+que se aplica en Neon **antes** de desplegar: sin ella, cada mensaje al asistente falla.
+
 El resto de propiedades (`DB_SSL_MODE`, `JWT_EXPIRATION`, `APP_TIMEZONE`, `STARTUP_DB_CHECK_*`,
 `GEMINI_BASE_URL`, `GOOGLE_JWKS_URI`, `GOOGLE_TIMEOUT`, `TELEGRAM_BASE_URL`,
 `TELEGRAM_TIMEOUT`…)
