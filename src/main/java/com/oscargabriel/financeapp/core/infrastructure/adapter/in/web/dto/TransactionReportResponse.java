@@ -13,8 +13,9 @@ import com.oscargabriel.financeapp.core.domain.model.TransactionReport;
  * El reporte de movimientos. occurredAt sale en UTC, como en el resto del API. scheduled marca los
  * programados (FA-106): salen en la lista y no en los totales. recurrenceId es la serie de la que el
  * movimiento es ocurrencia (FA-107), o null, e installment la cuota de una compra (FA-108), o null.
- * destinationAmount es lo que entro al destino de una transferencia entre monedas, o null (FIN-63). sharedBy,
- * sharedFrom y shares son lo compartido, como en la respuesta de un movimiento (FIN-66).
+ * destinationAmount es lo que entro al destino de una transferencia entre monedas, o null (FIN-63).
+ * originalAmount y originalCurrencyCode son lo que se recibio de un movimiento convertido, o null (FIN-98).
+ * sharedBy, sharedFrom y shares son lo compartido, como en la respuesta de un movimiento (FIN-66).
  */
 public record TransactionReportResponse(
         String from,
@@ -36,6 +37,8 @@ public record TransactionReportResponse(
             String currencyCode,
             BigDecimal amountBase,
             BigDecimal destinationAmount,
+            BigDecimal originalAmount,
+            String originalCurrencyCode,
             String description,
             String notes,
             String occurredAt,
@@ -58,6 +61,8 @@ public record TransactionReportResponse(
                     t.currencyCode(),
                     t.amountBase(),
                     t.destinationAmount(),
+                    t.originalAmount(),
+                    t.originalCurrencyCode(),
                     t.description(),
                     t.notes(),
                     t.occurredAt().toString(),
