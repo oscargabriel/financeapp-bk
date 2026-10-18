@@ -56,13 +56,22 @@ final class SaldoNoNegativo {
 
     /** Lanza un 409 con un error por cada cuenta que el cambio baja por debajo de cero, todos en el mismo campo. */
     void exigir(Map<UUID, BigDecimal> cambio, String campo) {
+        rechazarSiHay(faltantes(Map.of(), cambio, campo));
+    }
+
+    /**
+     * Un error por cada cuenta de la que el efecto saca dinero y que, sumado a lo acumulado antes, queda por debajo de
+     * cero. Sin acumulado es la regla de exigir; con el, la aprobacion en lote en el orden de la peticion (FIN-139).
+     */
+    List<ErrorDetail> faltantes(Map<UUID, BigDecimal> acumulado, Map<UUID, BigDecimal> efecto, String campo) {
         List<ErrorDetail> errores = new ArrayList<>();
-        cambio.forEach((cuenta, monto) -> {
-            if (quedaEnNegativo(cuenta, monto)) {
-                errores.add(insuficiente(cuenta, monto, campo));
+        efecto.forEach((cuenta, monto) -> {
+            BigDecimal cambio = acumulado.getOrDefault(cuenta, BigDecimal.ZERO).add(monto);
+            if (monto.signum() < 0 && cruzaElCero(cuenta, cambio)) {
+                errores.add(insuficiente(cuenta, cambio, campo));
             }
         });
-        rechazarSiHay(errores);
+        return errores;
     }
 
     /**
@@ -101,10 +110,13 @@ final class SaldoNoNegativo {
     }
 
     private boolean quedaEnNegativo(UUID cuenta, BigDecimal cambio) {
+        return cambio.signum() < 0 && cruzaElCero(cuenta, cambio);
+    }
+
+    private boolean cruzaElCero(UUID cuenta, BigDecimal cambio) {
         Account guardada = cuentas.get(cuenta);
         return guardada != null
                 && guardada.type() != AccountType.CREDIT
-                && cambio.signum() < 0
                 && guardada.currentBalance().add(cambio).signum() < 0;
     }
 

@@ -8,7 +8,9 @@ import java.util.UUID;
  * Un movimiento tal como sale en el reporte: con el nombre de su categoria y con amountBase, el monto
  * en la moneda base del usuario que suman los totales. categoryId y categoryName van en null en las
  * transferencias. destinationAmount es lo que entro al destino de una transferencia entre monedas, en la
- * moneda del destino, y null en todo lo demas (FIN-63).
+ * moneda del destino, y null en todo lo demas (FIN-63). originalAmount y originalCurrencyCode son lo que se
+ * recibio de un movimiento que llego en otra moneda que la de su cuenta y se convirtio, y null en todo lo
+ * demas; no suman en ningun total (FIN-98).
  */
 public record ReportedTransaction(
         UUID id,
@@ -21,6 +23,8 @@ public record ReportedTransaction(
         String currencyCode,
         BigDecimal amountBase,
         BigDecimal destinationAmount,
+        BigDecimal originalAmount,
+        String originalCurrencyCode,
         String description,
         String notes,
         Instant occurredAt,

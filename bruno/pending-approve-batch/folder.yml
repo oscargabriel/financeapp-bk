@@ -1,0 +1,32 @@
+info:
+  name: Pending approve batch
+  type: folder
+  seq: 23
+
+request:
+  auth:
+    type: bearer
+    token: "{{tokenAprobarA}}"
+
+docs: |
+  # Aprobacion de pendientes en lote (FIN-139)
+
+  Corre con dos usuarios que registra en cada corrida: `aprobar-a-` y `-b-<timestamp>@bruno.local`,
+  con sus tokens en `tokenAprobarA` y `tokenAprobarB`. La carpeta autentica con A; los requests de B
+  declaran su token. A se afilia con B.
+
+  A tiene una cuenta de ahorros con 50000 y una segunda cuenta. Sobre los ahorros deja pendientes,
+  cada uno en su propia peticion (grupos distintos): un ingreso de 25 USD, un gasto de 30 USD con una
+  categoria que despues se borra, un gasto de 30 USD que solo cabe gracias al ingreso y uno de 10 USD
+  que ya no cabe. Sobre la segunda cuenta, un gasto de 1 USD pendiente, otro confirmado en pesos, y
+  despues la desactiva. B comparte una cena con A y deja pendiente un gasto propio.
+
+  Los errores del cuerpo no aprueban nada. El lote, en este orden: el ingreso, el de la categoria
+  borrada, el que cabe, el que no cabe, el de la cuenta desactivada, la parte de la cena, el pendiente
+  de B, el confirmado y un UUID inexistente. Se aprueban el ingreso y el que cabe; los demas salen en
+  `failed` con su error y siguen pendientes. El de la categoria borrada no consume saldo: si lo
+  hiciera, el que cabe no cabria. Repetir el lote no aprueba nada. Termina con los 401.
+
+  Necesita `TASAS_PROVEEDOR=stub`, como `pending-batch/`. Los montos en pesos dependen de la tasa
+  sembrada (`test-data.sql`), asi que el saldo se compara con lo que devolvio el alta.
+  Se repite sin recargar datos: cada corrida usa usuarios nuevos.

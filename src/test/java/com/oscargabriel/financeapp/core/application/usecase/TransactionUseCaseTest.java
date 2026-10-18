@@ -40,6 +40,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Stream;
 
+import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -60,8 +61,10 @@ import com.oscargabriel.financeapp.core.domain.model.Account;
 import com.oscargabriel.financeapp.core.domain.model.ApprovalChoice;
 import com.oscargabriel.financeapp.core.domain.model.CreateTransactionCommand;
 import com.oscargabriel.financeapp.core.domain.model.ExchangeRate;
+import com.oscargabriel.financeapp.core.domain.model.FailedApproval;
 import com.oscargabriel.financeapp.core.domain.model.InstallmentRef;
 import com.oscargabriel.financeapp.core.domain.model.OriginalAmount;
+import com.oscargabriel.financeapp.core.domain.model.PendingBatchApproval;
 import com.oscargabriel.financeapp.core.domain.model.Transaction;
 import com.oscargabriel.financeapp.core.domain.model.TransactionOrigin;
 import com.oscargabriel.financeapp.core.domain.model.TransactionStatus;
@@ -1237,6 +1240,142 @@ class TransactionUseCaseTest {
 
         private static Transaction transferenciaPendiente() {
             return TransactionMother.unaTransferenciaPendienteEntre(ORIGEN_ID, DESTINO_ID);
+        }
+    }
+
+    /** No es todo o nada (FIN-139): cada id sale aprobado o con sus errores, en el orden de la peticion. */
+    @Nested
+    class AprobarLote {
+
+        private static final UUID AJENO_ID = UUID.fromString("50000000-0000-7000-8000-0000000000ff");
+
+        @BeforeEach
+        void escenario() {
+            for (Account cuenta : TransactionMother.cuentasDelUsuario()) {
+                lenient().when(cuentas.findActiveByIdAndUser(cuenta.id(), USER_ID)).thenReturn(Mono.just(cuenta));
+            }
+            lenient().when(categorias.findActiveByIdAndUser(MERCADO_ID, USER_ID))
+                    .thenReturn(Mono.just(TransactionMother.categoriasDelUsuario().getFirst()));
+        }
+
+        @Test
+        void apruebaTodosLosAprobablesYLosDevuelveConfirmadosEnElOrdenDeLaPeticion() {
+            Transaction transferencia = TransactionMother.unaTransferenciaPendienteEntre(ORIGEN_ID, DESTINO_ID);
+            Transaction gasto = TransactionMother.unGastoPendiente();
+            List<UUID> ids = List.of(TRANSFERENCIA_GUARDADA_ID, GASTO_GUARDADO_ID);
+            when(repositorio.findByIdsAndUser(ids, USER_ID)).thenReturn(Flux.just(gasto, transferencia));
+            when(repositorio.confirmPendingIn(ids, USER_ID))
+                    .thenReturn(Flux.just(GASTO_GUARDADO_ID, TRANSFERENCIA_GUARDADA_ID));
+
+            StepVerifier.create(useCase().approveBatch(USER_ID, ids))
+                    .assertNext(resultado -> {
+                        assertThat(resultado.approved()).containsExactly(
+                                conEstado(transferencia, TransactionStatus.CONFIRMED),
+                                conEstado(gasto, TransactionStatus.CONFIRMED));
+                        assertThat(resultado.failed()).isEmpty();
+                    })
+                    .verifyComplete();
+        }
+
+        @Test
+        void losQueNoSePuedenAprobarSalenConSusErroresYLosDemasSeAprueban() {
+            Transaction compartido = compartido();
+            List<UUID> ids = List.of(compartido.id(), AJENO_ID, GASTO_GUARDADO_ID, INGRESO_GUARDADO_ID);
+            when(repositorio.findByIdsAndUser(ids, USER_ID))
+                    .thenReturn(Flux.just(unIngresoGuardado(), TransactionMother.unGastoPendiente(), compartido));
+            when(repositorio.confirmPendingIn(List.of(GASTO_GUARDADO_ID), USER_ID))
+                    .thenReturn(Flux.just(GASTO_GUARDADO_ID));
+
+            StepVerifier.create(useCase().approveBatch(USER_ID, ids))
+                    .assertNext(resultado -> {
+                        assertThat(resultado.approved()).extracting(Transaction::id, Transaction::status)
+                                .containsExactly(tuple(GASTO_GUARDADO_ID, TransactionStatus.CONFIRMED));
+                        assertThat(fallidos(resultado)).containsExactly(
+                                tuple(compartido.id(), ErrorCodes.INVALID_STATE.getCode(), "accountId"),
+                                tuple(AJENO_ID, ErrorCodes.NOT_FOUND.getCode(), "id"),
+                                tuple(INGRESO_GUARDADO_ID, ErrorCodes.INVALID_STATE.getCode(), "status"));
+                    })
+                    .verifyComplete();
+        }
+
+        @Test
+        void losMensajesSonLosDeAprobarDeAUno() {
+            List<UUID> ids = List.of(AJENO_ID, INGRESO_GUARDADO_ID);
+            when(repositorio.findByIdsAndUser(ids, USER_ID)).thenReturn(Flux.just(unIngresoGuardado()));
+
+            StepVerifier.create(useCase().approveBatch(USER_ID, ids))
+                    .assertNext(resultado -> assertThat(resultado.failed())
+                            .flatExtracting(FailedApproval::errors)
+                            .extracting(ErrorDetail::getDescription)
+                            .containsExactly("El movimiento no existe", "El movimiento ya esta confirmado"))
+                    .verifyComplete();
+        }
+
+        @Test
+        void siNingunoSePuedeAprobarNoEscribe() {
+            List<UUID> ids = List.of(AJENO_ID, INGRESO_GUARDADO_ID);
+            when(repositorio.findByIdsAndUser(ids, USER_ID)).thenReturn(Flux.just(unIngresoGuardado()));
+
+            StepVerifier.create(useCase().approveBatch(USER_ID, ids))
+                    .assertNext(resultado -> {
+                        assertThat(resultado.approved()).isEmpty();
+                        assertThat(resultado.failed()).extracting(FailedApproval::id)
+                                .containsExactly(AJENO_ID, INGRESO_GUARDADO_ID);
+                    })
+                    .verifyComplete();
+
+            verify(repositorio, never()).confirmPendingIn(any(), any());
+        }
+
+        @Test
+        void elQueOtroRequestResolvioEnMedioSaleNoEncontradoYLosDemasSeAprueban() {
+            List<UUID> ids = List.of(GASTO_GUARDADO_ID, TRANSFERENCIA_GUARDADA_ID);
+            when(repositorio.findByIdsAndUser(ids, USER_ID)).thenReturn(Flux.just(TransactionMother.unGastoPendiente(),
+                    TransactionMother.unaTransferenciaPendienteEntre(ORIGEN_ID, DESTINO_ID)));
+            when(repositorio.confirmPendingIn(ids, USER_ID)).thenReturn(Flux.just(TRANSFERENCIA_GUARDADA_ID));
+
+            StepVerifier.create(useCase().approveBatch(USER_ID, ids))
+                    .assertNext(resultado -> {
+                        assertThat(resultado.approved()).extracting(Transaction::id)
+                                .containsExactly(TRANSFERENCIA_GUARDADA_ID);
+                        assertThat(fallidos(resultado)).containsExactly(
+                                tuple(GASTO_GUARDADO_ID, ErrorCodes.NOT_FOUND.getCode(), "id"));
+                    })
+                    .verifyComplete();
+        }
+
+        @Test
+        void elSaldoSeAcumulaEnElOrdenDeLaPeticion() {
+            Transaction primero = TransactionMother.conId(pendienteEnAhorros("70000"), UUID.randomUUID());
+            Transaction segundo = TransactionMother.conId(pendienteEnAhorros("70000"), UUID.randomUUID());
+            List<UUID> ids = List.of(primero.id(), segundo.id());
+            when(repositorio.findByIdsAndUser(ids, USER_ID)).thenReturn(Flux.just(segundo, primero));
+            when(repositorio.confirmPendingIn(List.of(primero.id()), USER_ID)).thenReturn(Flux.just(primero.id()));
+
+            StepVerifier.create(useCase().approveBatch(USER_ID, ids))
+                    .assertNext(resultado -> {
+                        assertThat(resultado.approved()).extracting(Transaction::id).containsExactly(primero.id());
+                        assertThat(fallidos(resultado)).containsExactly(
+                                tuple(segundo.id(), ErrorCodes.INSUFFICIENT_FUNDS.getCode(), "amount"));
+                    })
+                    .verifyComplete();
+        }
+
+        private static Transaction pendienteEnAhorros(String monto) {
+            return conEstado(en(unGastoGuardado(), DESTINO_ID, null, monto), TransactionStatus.PENDING);
+        }
+
+        private static Transaction compartido() {
+            return new Transaction(UUID.fromString("50000000-0000-7000-8000-0000000000cc"), USER_ID,
+                    TransactionType.EXPENSE, null, null, null, new BigDecimal("30000"), "COP", "Cena", null,
+                    TransactionMother.INSTANTE, TransactionStatus.PENDING, TransactionOrigin.WEB, null, null, null,
+                    null, UUID.randomUUID(), TransactionMother.USUARIO_B, UUID.randomUUID());
+        }
+
+        private static List<Tuple> fallidos(PendingBatchApproval resultado) {
+            return resultado.failed().stream()
+                    .flatMap(f -> f.errors().stream().map(e -> tuple(f.id(), e.getCode(), e.getField())))
+                    .toList();
         }
     }
 

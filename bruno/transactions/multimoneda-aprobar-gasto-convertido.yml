@@ -1,0 +1,39 @@
+info:
+  name: Multimoneda — aprobar el gasto convertido
+  type: http
+  seq: 73
+
+http:
+  method: POST
+  url: "{{baseUrl}}/transactions/{{idGastoConvertido}}/approve"
+  auth:
+    type: bearer
+    token: "{{tokenTransacciones}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.status
+      operator: eq
+      value: CONFIRMED
+    - expression: res.body.originalAmount
+      operator: eq
+      value: "41000"
+    - expression: res.body.originalCurrencyCode
+      operator: eq
+      value: COP
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Aprobar el gasto de 41000 COP convertido a 10 USD
+
+  Se aprueba al final de la carpeta y no junto a los pendientes: `multimoneda-saldos.yml` y
+  `multimoneda-saldos-final.yml` cuentan el saldo de la cuenta en USD sin el. Despues de aprobarlo ya no
+  lo cuenta nadie, y `check-saldos.sql` lo cubre al terminar la corrida (FIN-98).

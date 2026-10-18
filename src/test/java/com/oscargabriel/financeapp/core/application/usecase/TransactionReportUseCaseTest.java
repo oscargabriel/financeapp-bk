@@ -9,6 +9,7 @@ import static com.oscargabriel.financeapp.core.support.ReportMother.HASTA;
 import static com.oscargabriel.financeapp.core.support.ReportMother.MERCADO_ID;
 import static com.oscargabriel.financeapp.core.support.ReportMother.USER_ID;
 import static com.oscargabriel.financeapp.core.support.ReportMother.unGasto;
+import static com.oscargabriel.financeapp.core.support.ReportMother.unGastoConvertido;
 import static com.oscargabriel.financeapp.core.support.ReportMother.unaTransferenciaEnDolares;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -41,6 +42,7 @@ import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestExcept
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.responses.ErrorDetail;
 import com.oscargabriel.financeapp.core.domain.model.ReportedTransaction;
+import com.oscargabriel.financeapp.core.domain.model.TransactionReport.CategoryTotal;
 import com.oscargabriel.financeapp.core.domain.model.TransactionReport.TypeTotal;
 import com.oscargabriel.financeapp.core.domain.model.TransactionReportFilter;
 import com.oscargabriel.financeapp.core.domain.model.TransactionType;
@@ -143,6 +145,39 @@ class TransactionReportUseCaseTest {
                             .containsExactly(
                                     tuple(TransactionType.TRANSFER, new BigDecimal("410000.0000")),
                                     tuple(TransactionType.EXPENSE, null)))
+                    .verifyComplete();
+        }
+
+        @Test
+        void conservaLoRecibidoQueTraeElPuerto() {
+            when(reportes.findBaseCurrency(USER_ID)).thenReturn(Mono.just("COP"));
+            when(reportes.findByUser(eq(USER_ID), any())).thenReturn(Flux.just(
+                    unGastoConvertido("2026-09-10T20:00:00Z"),
+                    unGasto(MERCADO_ID, "Mercado", "85000.0000", "2026-09-02T15:00:00Z")));
+
+            StepVerifier.create(casoDeUso.transactions(USER_ID, DESDE, HASTA, Set.of(), Set.of(), Set.of()))
+                    .assertNext(reporte -> assertThat(reporte.transactions())
+                            .extracting(ReportedTransaction::originalAmount, ReportedTransaction::originalCurrencyCode)
+                            .containsExactly(
+                                    tuple(new BigDecimal("41000.0000"), "COP"),
+                                    tuple(null, null)))
+                    .verifyComplete();
+        }
+
+        @Test
+        void loRecibidoNoSumaEnLosTotales() {
+            when(reportes.findBaseCurrency(USER_ID)).thenReturn(Mono.just("COP"));
+            when(reportes.findByUser(eq(USER_ID), any())).thenReturn(Flux.just(
+                    unGastoConvertido("2026-09-10T20:00:00Z"),
+                    unGasto(MERCADO_ID, "Mercado", "85000.0000", "2026-09-02T15:00:00Z")));
+
+            StepVerifier.create(casoDeUso.transactions(USER_ID, DESDE, HASTA, Set.of(), Set.of(), Set.of()))
+                    .assertNext(reporte -> {
+                        assertThat(reporte.totalsByType().getFirst())
+                                .isEqualTo(new TypeTotal(TransactionType.EXPENSE, new BigDecimal("126000.0000"), 2));
+                        assertThat(reporte.totalsByCategory()).containsExactly(
+                                new CategoryTotal(MERCADO_ID, "Mercado", new BigDecimal("126000.0000"), 2));
+                    })
                     .verifyComplete();
         }
 

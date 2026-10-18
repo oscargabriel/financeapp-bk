@@ -12,10 +12,10 @@ import com.oscargabriel.financeapp.core.infrastructure.adapter.in.web.dto.valida
 import com.oscargabriel.financeapp.core.infrastructure.adapter.in.web.dto.validation.SinRepetidos;
 
 /**
- * Los pendientes a rechazar en una peticion (FIN-68). Los errores de un id salen sobre su posicion, ids[i]; los del
- * lote entero, sobre ids. Si cada id es un pendiente del usuario lo decide el caso de uso.
+ * Los pendientes a rechazar (FIN-68) o a aprobar (FIN-139) en una peticion. Los errores de un id salen sobre su
+ * posicion, ids[i]; los del lote entero, sobre ids. Si cada id es un pendiente del usuario lo decide el caso de uso.
  */
-public record RejectPendingBatchRequest(
+public record PendingBatchRequest(
 
         @NotNull(message = "Los ids son obligatorios")
         @Size(min = 1, max = 100, message = "El lote lleva entre 1 y 100 ids")

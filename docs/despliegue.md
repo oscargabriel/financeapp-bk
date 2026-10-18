@@ -3,11 +3,12 @@
 Cloud Run (`financeapp-bk-git`, región `europe-west1`) contra Neon. Los dos en plan gratuito y con
 escala a 0: hay un solo usuario.
 
-**Estado al 12-10-2026:** el servicio corre el merge de `dev` a `main` del PR #76 (commit
-`c122550`, build `8544bcba`, revisión `financeapp-bk-git-00011-tk2`, FIN-43). El anterior era el
-del PR #64 (`4894df2`, 11-10-2026). Neon se recreó el 12-10-2026 con `schema.sql` de `970844c`,
-que incluye todos los `update/` hasta `20261011_02`, y con la demo de `demo@financeapp.local` (ver
-el registro y *La demo en Neon*).
+**Estado al 17-10-2026:** el servicio corre el merge de `dev` a `main` del PR #122 (commit
+`0351994`, build `31bb8c61`, revisión `financeapp-bk-git-00016-6zk`, FIN-134). El anterior era el
+del PR #76 (`c122550`, 13-10-2026). Neon se recreó el 17-10-2026 con `schema.sql` de `0ab5e6f`,
+que incluye todos los `update/` hasta `20261017_02`, y con la demo de `demo@financeapp.local` (ver
+el registro y *La demo en Neon*). Desde esta versión el servicio tiene login con Google y el bot de
+Telegram (ver *Webhook de Telegram*).
 
 ## Base de datos (Neon)
 
@@ -44,9 +45,13 @@ Para inspeccionar, se deja puesto. Al terminar, `Remove-Item env:PGPASSWORD`.
 
 ### Crear la base desde cero
 
+**Mientras la app siga en pruebas, cada promoción recrea la base** en vez de aplicar los `update/`
+(decisión del epic FIN-13, 17-10-2026): se borra el esquema y se carga el `schema.sql` del commit que
+se promueve, con la semilla, una tasa y la demo. FA-128, FIN-43 y FIN-134 se hicieron así.
+
 Si se recrea el proyecto: en la consola de Neon, **New project**, con PostgreSQL 18. De
 **Connect**, con *Connection pooling* apagado, se toman host, base, rol y contraseña. Si se recrea
-solo el esquema en el mismo proyecto (FA-128, FIN-43), el snapshot va primero y después
+solo el esquema en el mismo proyecto (FA-128, FIN-43, FIN-134), el snapshot va primero y después
 `DROP SCHEMA finance CASCADE`, sin quitar la solo lectura hasta ese momento. `drop.sql` no sirve: no
 está versionado y le faltan objetos. Después:
 
@@ -61,6 +66,14 @@ psql -X -v ON_ERROR_STOP=1 -f docs/database/seed.sql
 - El `schema.sql` del día ya incluye todos los `update/` emitidos hasta entonces: **no se
   aplican**. El registro de abajo se reinicia, con el commit del `schema.sql` cargado.
 - La demo va después: ver *La demo en Neon*.
+- **En una promoción, el momento importa.** El esquema nuevo va antes del merge, porque la app nueva
+  no arranca contra el viejo. Si algún update del tramo pide ir *después* del despliegue (como
+  `20261013_03`) o la demo trae datos que la app vieja no sabe leer (los orígenes `EMAIL` y
+  `WEB_CHAT` de `20261015_02` y `20261017_01`), la demo se carga después del despliegue: entre la
+  recreación y el merge, la app vieja corre sobre una base sin usuarios. El porqué está en el
+  `design.md` de FIN-134. En FIN-134 la demo se cargó antes del merge, y la app vieja pudo fallar en
+  los reportes de `demo@` durante esos minutos.
+- La tasa USD→COP no depende de la app: va con el esquema, antes del merge.
 - Si se creó un proyecto nuevo, actualizar los secretos `db-*` que cambiaron y forzar una revisión
   (ver *Rotar un secreto*).
 
@@ -74,7 +87,11 @@ Tiene que dar `0`.
 
 El editor SQL de la consola de Neon no sirve para estos scripts: no entiende los comandos de psql
 (`\set`, `\if`) y parte los bloques `DO $$ … $$` en cada `;`, así que `demo-data.sql` y
-`check-saldos.sql` fallan ahí. Se corren con psql y la conexión de arriba.
+`check-saldos.sql` fallan ahí. Se corren con psql y la conexión de arriba. Si hay que usar el
+editor, `demo-data.sql` se pasa a SQL plano corriéndolo en una base local desechable con
+`psql -e -o NUL`, que imprime cada sentencia con las variables ya resueltas, y quitando el
+`SELECT … AS dominio` del `\gset` (FIN-134). `check-saldos.sql` se reemplaza por su consulta sin
+el `DO`, que cuenta las cuentas cuyo `current_balance` difiere del saldo esperado.
 
 ### La demo en Neon
 
@@ -114,10 +131,12 @@ psql -X -v ON_ERROR_STOP=1 -f docs/database/check-saldos.sql
 
 Construye en un `postgres:18` desechable la línea base más los `update/` hasta el último aplicado,
 y compara su estructura con la de Neon. Con `$hasta` en el último update del registro, el
-resultado es el `schema.sql` que Neon debería tener. Necesita Docker y la conexión de arriba.
+resultado es el `schema.sql` que Neon debería tener. Necesita Docker y la conexión de arriba. Sin
+Docker, el esperado se arma igual en una base desechable del PostgreSQL 18 local, como en FIN-43 y
+FIN-134.
 
 ```powershell
-$hasta = '20261011_02'   # AAAAMMDD_NN del último update aplicado en Neon, según el registro
+$hasta = '20261017_02'   # AAAAMMDD_NN del último update aplicado en Neon, según el registro
 # Sin esto, con la consola en 437 u 850, PowerShell decodifica git show y pg_dump con esa página y
 # los COMMENT ON con tildes salen como diferencias falsas (FIN-43).
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
@@ -210,12 +229,13 @@ verdad.
 
 | Update | Aplicado en Neon | Notas |
 |---|---|---|
-| Base recreada: `schema.sql` de `970844c` y `seed.sql` de `00c3b63`, más una tasa USD→COP y la demo de `demo@` | 12-10-2026 (FIN-43), antes del merge del PR #76 | Decisión del usuario: borró el esquema y lo recreó desde el editor SQL de Neon en vez de aplicar `20261011_01` y `20261011_02`, y cargó la demo para mostrar la app. Ese `schema.sql` ya los incluye, así que no se aplicó ninguno encima. `demo-data.sql` se cargó en una versión de SQL plano, porque el editor no acepta comandos de psql, con una tasa de 3198,099135 (ExchangeRate-API) antes. Los datos anteriores, entre ellos la cuenta del usuario, se perdieron a sabiendas. **Sin snapshot previo**: el usuario lo aceptó porque la app todavía no se libera. Comparación con `$hasta = '20261011_02'` (13-10-2026, con el PostgreSQL 18 local en vez de Docker): `sin diferencias`, 1007 líneas de cada lado. `/api/status` 200 `UP` y `GET /api/monthly-spending` de `demo@` con `totalIncome` contra la revisión `00011-tk2` |
+| Base recreada: `schema.sql` y `seed.sql` de `0ab5e6f`, más una tasa USD→COP y la demo de `demo@` | 17-10-2026 (FIN-134), antes del merge del PR #122 | Decisión del epic FIN-13: se recrea en vez de aplicar los once updates de `20261012_01` a `20261017_02`, que ese `schema.sql` ya incluye. El usuario borró el esquema y lo recreó desde el editor SQL de Neon, con la tasa y la demo en SQL plano (ver *Crear la base desde cero*), todo antes del merge. **Sin snapshot previo**, como en FIN-43. Comprobación en el editor: 4 usuarios (`demo@`, con 374 movimientos, y sus tres personas), 9 monedas, 22 categorías semilla, 1 tasa; 11 cuentas, 0 descuadradas. Comparación con `$hasta = '20261017_02'` (PostgreSQL 18 local): `sin diferencias`, 1327 líneas de cada lado |
 
-Los registros anteriores (el de FA-128, con `schema.sql` de `de1f996` del 10-10-2026, y antes la
-línea base de `00c3b63` más `20261005_01` y `20261005_02`, 05-10-2026) quedaron sin efecto con las
-recreaciones; están en la historia de git de este archivo. El script de comparación sigue partiendo
-de `00c3b63` más los updates: con `$hasta = '20261011_02'` reproduce el `schema.sql` cargado.
+Los registros anteriores (el de FIN-43, con `schema.sql` de `970844c` del 12-10-2026; el de
+FA-128, con `schema.sql` de `de1f996` del 10-10-2026, y antes la línea base de `00c3b63` más
+`20261005_01` y `20261005_02`, 05-10-2026) quedaron sin efecto con las recreaciones; están en la
+historia de git de este archivo. El script de comparación sigue partiendo de `00c3b63` más los
+updates: con `$hasta = '20261017_02'` reproduce el `schema.sql` cargado.
 
 ### Correos admitidos
 
@@ -363,16 +383,16 @@ la imagen de `deployment/Dockerfile`, ver abajo).
 | `basic-username` | `BASIC_USERNAME` | `spring.security.basic.username` | Usuario de la credencial compartida de `/auth/register`, `/auth/login` y `/status` |
 | `basic-password` | `BASIC_PASSWORD` | `spring.security.basic.password` | Su contraseña |
 | `gemini-api-key` | `GEMINI_API_KEY` | `asistente.gemini.api-key` | Key de Google AI Studio para el asistente (FA-77). Hoy es la misma que la de local (decisión del 10-10-2026, FA-100) |
-| `telegram-bot-token` | `TELEGRAM_BOT_TOKEN` | `telegram.bot-token` | Token del bot que entrega @BotFather (FIN-89). **Pendiente de crear** |
-| `telegram-webhook-secret` | `TELEGRAM_WEBHOOK_SECRET` | `telegram.webhook-secret` | Secreto con el que Telegram autentica cada update del webhook: 32 a 256 caracteres de `A-Z`, `a-z`, `0-9`, `_` y `-`, o `SecurityConfig` aborta el arranque (FIN-89). **Pendiente de crear** |
+| `telegram-bot-token` | `TELEGRAM_BOT_TOKEN` | `telegram.bot-token` | Token del bot que entrega @BotFather (FIN-89). Creado el 17-10-2026 (FIN-134) |
+| `telegram-webhook-secret` | `TELEGRAM_WEBHOOK_SECRET` | `telegram.webhook-secret` | Secreto con el que Telegram autentica cada update del webhook: 32 a 256 caracteres de `A-Z`, `a-z`, `0-9`, `_` y `-`, o `SecurityConfig` aborta el arranque (FIN-89). Creado el 17-10-2026 (FIN-134) |
 
-Los dos de Telegram **hay que crearlos y enlazarlos al servicio antes de llevar FIN-89 a `main`**, o
-la revisión no arranca (ver *Webhook de Telegram*).
-
-Comparadas el 10-10-2026 (FA-128) con `application.yaml` de `dev`: el servicio tiene las nueve
-propiedades sin default (las seis de esta tabla que lo son, más `SPRING_PROFILES_ACTIVE`,
-`CORS_ALLOWED_ORIGINS` y `GEMINI_MODEL` de la siguiente), y también `DB_HOST`, `DB_PORT` y `DB_NAME`,
-que tienen default pero apuntarían a `localhost`. Ningún `@Value` del código pide otra sin default.
+Comparadas el 17-10-2026 (FIN-134) con `application.yaml` de `0ab5e6f`: el servicio tiene las doce
+propiedades sin default (las ocho de esta tabla que lo son, más `SPRING_PROFILES_ACTIVE`,
+`CORS_ALLOWED_ORIGINS`, `GEMINI_MODEL` y `GOOGLE_CLIENT_ID` de la siguiente), y también `DB_HOST`,
+`DB_PORT` y `DB_NAME`, que tienen default pero apuntarían a `localhost`. Ningún `@Value` del código
+pide otra sin default. Una propiedad sin default nueva se agrega al servicio **antes** del merge que
+la trae: `gcloud run services update` crea una revisión con la imagen vigente, que no la lee y
+arranca igual.
 
 Si falta cualquiera de estas variables, la revisión no arranca y el log dice
 `Could not resolve placeholder '<VARIABLE>'`. Con `DB_USERNAME` y `DB_PASSWORD` pasa lo mismo, aunque
@@ -389,8 +409,8 @@ producción.
 | `SPRING_PROFILES_ACTIVE` | `prod` | La imagen ya lo trae; el servicio lo repite |
 | `CORS_ALLOWED_ORIGINS` | `*` | Provisional mientras no haya frontend (26-09-2026). Se reemplaza en FA-65 |
 | `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Elegido en FA-100 (10-10-2026): el de la prueba contra Gemini real de FA-101. En local se usa `gemini-3.1-flash-lite`. El asistente solo elige una de tres funciones y extrae sus argumentos; `gemini-3.5-flash` quedó descartado por costo. Cambiarlo no requiere desplegar |
-| `GOOGLE_CLIENT_ID` | **pendiente de crear** | Client ID del OAuth Client de tipo Web de Google Cloud Console, el mismo que usa el front (FIN-52). Es público, pero va sin default: con uno ajeno la app aceptaría tokens de otro cliente. **Hay que crearlo en el servicio antes de llevar FIN-52 a `main`**, o la revisión no arranca |
-| `GEMINI_TIMEOUT` | `30s`, **pendiente de definir** | FIN-113: con varios archivos en un mensaje, el default de 20 s de `application.yaml` se queda corto. Medido el 17-10-2026 con `gemini-3.1-flash-lite`: casi todos responden entre 2 y 16 s, pero dos recibos con una nota de voz llegaron una vez a los 20 s (502), y una nota WebM sola tardó 25 s en el peor de tres intentos (`docs/verificaciones-manuales.md`). Cambiarlo no requiere desplegar |
+| `GOOGLE_CLIENT_ID` | El ID del OAuth Client *Aplicación web* de Google Cloud Console, con `https://financeapp-fr.vercel.app` como origen autorizado | El mismo que usa el front (FIN-52). Es público, pero va sin default: con uno ajeno la app aceptaría tokens de otro cliente. El *Client secret* de ese cliente no se usa y no se guarda. Definido el 17-10-2026 (FIN-134) |
+| `GEMINI_TIMEOUT` | `30s` | FIN-113: con varios archivos en un mensaje, el default de 20 s de `application.yaml` se queda corto. Definido el 17-10-2026 (FIN-134). Medido el 17-10-2026 con `gemini-3.1-flash-lite`: casi todos responden entre 2 y 16 s, pero dos recibos con una nota de voz llegaron una vez a los 20 s (502), y una nota WebM sola tardó 25 s en el peor de tres intentos (`docs/verificaciones-manuales.md`). Cambiarlo no requiere desplegar |
 
 `GOOGLE_PROVEEDOR` no se define: vale `google` por defecto, y el stub de `bruno/auth-google/` no
 existe con el perfil `prod` aunque se pida (FIN-52).
@@ -408,6 +428,13 @@ restringido a la lista de *Correos admitidos* (FA-103). Para abrirlo a cualquier
 `ASISTENTE_MAX_IMAGENES` tampoco se define: vale `3` por defecto, y es cuántas imágenes admite un
 mensaje del chat web, además de un audio (FIN-113). Se ajusta en el servicio tras probar con el
 usuario, sin desplegar. Un valor menor que 1 impide que la revisión arranque.
+
+`ASISTENTE_CONVERSACION_VENCE` tampoco se define: vale `10m` por defecto, y es cuánto espera el
+asistente la respuesta a una aclaración de alta antes de olvidarla (FIN-136). Se ajusta en el
+servicio sin desplegar, con el formato de `Duration` de Spring (`30m`, `90s`). Un valor de cero o
+negativo impide que la revisión arranque. La tabla que la guarda,
+`finance.assistant_conversations`, la crea `update/20261018_01_conversaciones_del_asistente.sql`,
+que se aplica en Neon **antes** de desplegar: sin ella, cada mensaje al asistente falla.
 
 El resto de propiedades (`DB_SSL_MODE`, `JWT_EXPIRATION`, `APP_TIMEZONE`, `STARTUP_DB_CHECK_*`,
 `GEMINI_BASE_URL`, `GOOGLE_JWKS_URI`, `GOOGLE_TIMEOUT`, `TELEGRAM_BASE_URL`,
@@ -470,8 +497,14 @@ Lo propio de cada uno:
 
 Telegram entrega los mensajes del bot en `POST /api/telegram/webhook` (FIN-89). El webhook se
 registra a mano una vez, después del primer despliegue con FIN-89; la app no lo registra al arrancar.
+Los secretos y el webhook se crearon en FIN-134 (17-10-2026); esta sección queda para recrearlos.
 
-Crear los dos secretos y enlazarlos al servicio, **antes** de desplegar FIN-89:
+Crear los dos secretos y enlazarlos al servicio, **antes** de desplegar FIN-89. En PowerShell 7
+(`pwsh`): Windows PowerShell 5 no tiene `ToHexString`, y su `Set-Content` escribe con otra
+codificación. **El formato del secreto lo valida la app al arrancar**: en FIN-134 el primer valor no
+lo cumplía y la revisión del merge no arrancó (el log dice «telegram.webhook-secret tiene que tener
+entre 32 y 256 caracteres…»). El tráfico se quedó en la revisión anterior; se corrigió agregando una
+versión nueva del secreto y reintentando el build (`gcloud builds retry <id> --region europe-west1`).
 
 ```powershell
 # El token lo entrega @BotFather (/newbot). El secreto se genera al azar: 64 caracteres hexadecimales,
@@ -479,7 +512,7 @@ Crear los dos secretos y enlazarlos al servicio, **antes** de desplegar FIN-89:
 $tmp = New-TemporaryFile
 Set-Content -Path $tmp -Value (Read-Host -MaskInput 'Token del bot') -NoNewline
 gcloud secrets create telegram-bot-token --data-file=$tmp
-Set-Content -Path $tmp -Value (openssl rand -hex 32) -NoNewline
+Set-Content -Path $tmp -Value ([Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).ToLower()) -NoNewline
 gcloud secrets create telegram-webhook-secret --data-file=$tmp
 Remove-Item $tmp
 

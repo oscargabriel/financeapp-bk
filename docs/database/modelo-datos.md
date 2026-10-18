@@ -31,6 +31,7 @@ erDiagram
     categories      ||--o{ budgets        : "tope por categoría"
     default_categories ..|| categories    : "se copia al registrarse"
     users           ||--o{ refresh_tokens : "sesiones de"
+    users           ||--o{ assistant_conversations : "aclaración pendiente"
     users           ||--o{ affiliations   : solicita
     users           |o--o{ affiliations   : recibe
     users           ||--o{ expense_shares : "paga"
@@ -206,6 +207,14 @@ erDiagram
     telegram_updates {
         bigint update_id PK
         timestamptz received_at
+    }
+
+    assistant_conversations {
+        uuid user_id PK, FK
+        varchar channel PK
+        jsonb movements
+        text clarification
+        timestamptz updated_at
     }
 
     refresh_tokens {
@@ -555,6 +564,25 @@ no entregados hasta 24 horas y, tras una semana sin updates, elige el siguiente
 memoria para sobrevivir a un reinicio y valer con más de una instancia. No se
 relaciona con `users`: el update se registra antes de saber de qué chat es. El
 porqué está en el `design.md` del change `fin-61-bot-telegram-asistente`.
+
+### Conversaciones del asistente
+
+`assistant_conversations` guarda la aclaración de alta que el asistente espera
+que el usuario responda (FIN-136): los argumentos de `crear_movimiento` tal como
+los escribió el modelo, sin resolver, y el `message` de la aclaración. Nunca
+guarda el texto, la foto ni el audio del usuario. Hay a lo sumo una fila por
+usuario y canal (`WEB_CHAT` o `TELEGRAM`), por la clave primaria: cada mensaje
+atendido la reescribe con `ON CONFLICT DO UPDATE` si termina en otra aclaración
+de alta, y la borra con cualquier otro resultado. Una falla del modelo no la
+toca.
+
+El vencimiento (`asistente.conversacion.vence`, 10 minutos por defecto) lo
+decide la app con su `Clock` al leer la fila, no un filtro en el SQL: así lo
+prueba la suite de Gradle, que no tiene base. Una vencida queda hasta el
+siguiente mensaje de ese usuario por ese canal, que la reemplaza o la borra, así
+que no hace falta un barrido. `ON DELETE CASCADE` hace que `test-data.sql` y
+`demo-data.sql` la limpien al recrear sus usuarios. El porqué está en el
+`design.md` del change `fin-136-memoria-aclaracion`.
 
 ### Sesiones y refresh tokens
 

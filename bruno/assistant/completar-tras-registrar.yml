@@ -1,0 +1,38 @@
+info:
+  name: Completar tras registrar
+  type: http
+  seq: 92
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "completar {\"cuenta\":\"Efectivo\"}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: UNSUPPORTED
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Al registrar se olvida la conversación (FIN-136)
+
+  Sin conversación, el stub no tiene qué completar: el mismo mensaje que antes registró ya no
+  registra otra vez.

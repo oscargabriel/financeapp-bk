@@ -1,0 +1,72 @@
+info:
+  name: Multimoneda — el reporte trae lo recibido
+  type: http
+  seq: 74
+
+http:
+  method: GET
+  url: "{{baseUrl}}/reports/transactions?from={{primerDiaMultimoneda}}&to={{ultimoDiaMultimoneda}}&accountId={{idUsd}}"
+  auth:
+    type: bearer
+    token: "{{tokenTransacciones}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: before-request
+      code: |-
+        const dos = function (n) { return String(n).padStart(2, "0"); };
+        const comoDia = function (f) {
+          return f.getFullYear() + "-" + dos(f.getMonth() + 1) + "-" + dos(f.getDate());
+        };
+        const hoy = new Date();
+        bru.setVar("primerDiaMultimoneda", comoDia(new Date(hoy.getFullYear(), hoy.getMonth(), 1)));
+        bru.setVar("ultimoDiaMultimoneda", comoDia(new Date(hoy.getFullYear(), hoy.getMonth() + 1, 0)));
+    - type: tests
+      code: |-
+        const r = res.getBody();
+        const porId = function (id) {
+          return r.transactions.find(function (t) { return t.id === id; });
+        };
+
+        test("el gasto convertido trae lo que se recibio", function() {
+          const t = porId(bru.getVar("idGastoConvertido"));
+          expect(t.amount).to.equal(10);
+          expect(t.currencyCode).to.equal("USD");
+          expect(t.originalAmount).to.equal(41000);
+          expect(t.originalCurrencyCode).to.equal("COP");
+        });
+
+        test("los movimientos que no se convirtieron traen lo recibido en null", function() {
+          expect(porId(bru.getVar("idGastoUsd"))).to.not.equal(undefined);
+          r.transactions.filter(function (t) { return t.id !== bru.getVar("idGastoConvertido"); })
+              .forEach(function (t) {
+                expect(t.originalAmount).to.equal(null);
+                expect(t.originalCurrencyCode).to.equal(null);
+              });
+        });
+
+        test("lo recibido no suma: el total de gastos es la suma de amountBase", function() {
+          const suma = r.transactions
+              .filter(function (t) { return t.type === "EXPENSE" && t.scheduled === false; })
+              .reduce(function (a, t) { return a + t.amountBase; }, 0);
+          const gastos = r.totalsByType.find(function (x) { return x.type === "EXPENSE"; });
+          expect(gastos.total).to.equal(suma);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # GET /api/reports/transactions de la cuenta en dolares
+
+  Mes en curso, filtrado por la cuenta en USD de la carpeta. Ahi conviven el gasto de 41000 COP
+  convertido a 10 USD y aprobado en el request anterior, y los que no se convirtieron (`Suscripcion en
+  dolares`, que llego en USD, y las transferencias). Solo el convertido trae `originalAmount` y
+  `originalCurrencyCode`, y ninguno de los dos entra en los totales (FIN-98).

@@ -32,7 +32,7 @@ runtime:
           expect(r.currencyCode).to.equal("COP");
           expect(r.transactions[0]).to.have.all.keys("id", "type", "accountId", "destinationAccountId",
               "categoryId", "categoryName", "amount", "currencyCode", "amountBase", "destinationAmount",
-              "description", "notes", "occurredAt", "scheduled", "recurrenceId", "installment", "sharedBy", "sharedFrom",
+              "originalAmount", "originalCurrencyCode", "description", "notes", "occurredAt", "scheduled", "recurrenceId", "installment", "sharedBy", "sharedFrom",
               "shares");
           r.transactions.forEach(function (t) {
             expect(t.scheduled).to.equal(false);
@@ -70,6 +70,13 @@ runtime:
           expect(porDescripcion("Retiro de cajero").destinationAmount).to.equal(null);
           r.transactions.filter(function (t) { return t.type !== "TRANSFER"; }).forEach(function (t) {
             expect(t.destinationAmount).to.equal(null);
+          });
+        });
+
+        test("ningun movimiento del escenario se convirtio: lo recibido va en null", function() {
+          r.transactions.forEach(function (t) {
+            expect(t.originalAmount).to.equal(null);
+            expect(t.originalCurrencyCode).to.equal(null);
           });
         });
 

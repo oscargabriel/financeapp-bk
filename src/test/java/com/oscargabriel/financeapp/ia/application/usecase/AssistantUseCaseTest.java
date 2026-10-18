@@ -4,20 +4,25 @@ import static com.oscargabriel.financeapp.ia.domain.model.AssistantChannel.WEB_C
 import static com.oscargabriel.financeapp.ia.support.AsistenteMother.AHORROS_ID;
 import static com.oscargabriel.financeapp.ia.support.AsistenteMother.EFECTIVO_ID;
 import static com.oscargabriel.financeapp.ia.support.AsistenteMother.MERCADO_ID;
+import static com.oscargabriel.financeapp.ia.support.AsistenteMother.REINTEGROS_ID;
 import static com.oscargabriel.financeapp.ia.support.AsistenteMother.SALARIO_ID;
 import static com.oscargabriel.financeapp.ia.support.AsistenteMother.USER_ID;
 import static com.oscargabriel.financeapp.ia.support.AsistenteMother.unMovimiento;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -33,6 +38,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
@@ -50,6 +56,7 @@ import com.oscargabriel.financeapp.ia.domain.model.AssistantBalance;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantChannel;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantContext;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantContext.CategoriaConAmbito;
+import com.oscargabriel.financeapp.ia.domain.model.AssistantConversation;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantDecision;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantFile;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantFileType;
@@ -68,6 +75,7 @@ import com.oscargabriel.financeapp.ia.domain.model.TransactionType;
 import com.oscargabriel.financeapp.ia.domain.model.UserCategory;
 import com.oscargabriel.financeapp.ia.domain.port.out.AssistantModelPort;
 import com.oscargabriel.financeapp.ia.domain.port.out.BalanceQueryPort;
+import com.oscargabriel.financeapp.ia.domain.port.out.ConversationPort;
 import com.oscargabriel.financeapp.ia.domain.port.out.NamesQueryPort;
 import com.oscargabriel.financeapp.ia.domain.port.out.PendingMovementPort;
 import com.oscargabriel.financeapp.ia.domain.port.out.ReportQueryPort;
@@ -88,6 +96,7 @@ class AssistantUseCaseTest {
     private static final Clock RELOJ = Clock.fixed(AHORA, ZoneId.of("America/Bogota"));
     private static final UUID REGISTRADO_ID = UUID.fromString("30000000-0000-7000-8000-000000000001");
     private static final UUID GRUPO_ID = UUID.fromString("71000000-0000-7000-8000-000000000001");
+    private static final Duration VENCE = Duration.ofMinutes(10);
 
     @Mock
     private AssistantModelPort modelo;
@@ -107,6 +116,9 @@ class AssistantUseCaseTest {
     @Mock
     private BalanceQueryPort saldos;
 
+    @Mock
+    private ConversationPort conversaciones;
+
     @Captor
     private ArgumentCaptor<List<NewMovement>> nuevos;
 
@@ -122,6 +134,9 @@ class AssistantUseCaseTest {
         when(pendientes.register(eq(USER_ID), any(), any())).thenAnswer(invocacion -> Mono.just(registrados(
                 invocacion.<List<NewMovement>>getArgument(2).size())));
         when(series.catchUp(USER_ID)).thenReturn(Mono.empty());
+        when(conversaciones.find(eq(USER_ID), any())).thenReturn(Mono.empty());
+        when(conversaciones.save(eq(USER_ID), any(), any())).thenReturn(Mono.empty());
+        when(conversaciones.delete(eq(USER_ID), any())).thenReturn(Mono.empty());
     }
 
     /** El primero con REGISTRADO_ID, los demas con ids que siguen; todos en GRUPO_ID. */
@@ -132,7 +147,8 @@ class AssistantUseCaseTest {
     }
 
     private AssistantUseCase useCase() {
-        return new AssistantUseCase(modelo, nombres, pendientes, series, reportes, saldos, RELOJ);
+        return new AssistantUseCase(modelo, nombres, pendientes, series, reportes, saldos, conversaciones, RELOJ,
+                VENCE);
     }
 
     private void elModeloDecide(AssistantDecision decision) {
@@ -147,6 +163,18 @@ class AssistantUseCaseTest {
     private static AssistantDecision.CrearMovimiento gasto(String monto, String cuenta, String categoria,
             String descripcion, String fecha) {
         return new AssistantDecision.CrearMovimiento("EXPENSE", monto, cuenta, null, categoria, descripcion, fecha);
+    }
+
+    /** FIN-137: un producto de un recibo, en Efectivo, de Mercado y del 5 de octubre. */
+    private static AssistantDecision.CrearMovimiento producto(String monto, String recibo, String total,
+            String categoriaRecibo) {
+        return new AssistantDecision.CrearMovimiento("EXPENSE", monto, "Efectivo", null, "Mercado", "Producto " + monto,
+                "2026-10-05", recibo, total, categoriaRecibo);
+    }
+
+    private List<NewMovement> registrados() {
+        verify(pendientes).register(eq(USER_ID), eq(WEB_CHAT), nuevos.capture());
+        return nuevos.getValue();
     }
 
     private void esAclaracion(AssistantReply respuesta, String... contiene) {
@@ -435,6 +463,114 @@ class AssistantUseCaseTest {
 
             verifyNoInteractions(series);
         }
+
+        @Test
+        void losProductosQueSumanMenosQueElTotalLlevanOtrosConLaCuentaLaFechaYLaCategoriaDelRecibo() {
+            elModeloDecide(producto("28000", "1", "38500", "Reintegros"),
+                    new AssistantDecision.CrearMovimiento("EXPENSE", "6000", "Ahorros", null, "Mercado", "Limonada",
+                            "2026-10-06", "1", "38500", "Reintegros"));
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE))
+                    .assertNext(r -> {
+                        assertThat(r.group().transactions()).extracting(CreatedMovement::description)
+                                .containsExactly("Producto 28000", "Limonada", "Otros");
+                        assertThat(r.message()).startsWith("Registre 3 movimientos:");
+                    })
+                    .verifyComplete();
+
+            assertThat(registrados()).hasSize(3).last().isEqualTo(new NewMovement(TransactionType.EXPENSE,
+                    EFECTIVO_ID, null, REINTEGROS_ID, new BigDecimal("4500"), "COP", "Otros",
+                    "2026-10-05T12:00-05:00"));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"34000", "30000"})
+        void losProductosQueSumanElTotalOMasNoLlevanOtros(String total) {
+            elModeloDecide(producto("28000", "1", total, "Mercado"), producto("6000", "1", total, "Mercado"));
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE)).expectNextCount(1).verifyComplete();
+
+            assertThat(registrados()).extracting(NewMovement::amount)
+                    .containsExactly(new BigDecimal("28000"), new BigDecimal("6000"));
+        }
+
+        @ParameterizedTest
+        @NullSource
+        @ValueSource(strings = {"0", "-5", "abc", "1.00001"})
+        void sinTotalOConUnTotalInvalidoNoLlevanOtros(String total) {
+            elModeloDecide(producto("28000", "1", total, "Mercado"), producto("6000", "1", total, "Mercado"));
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE))
+                    .assertNext(r -> assertThat(r.intent()).isEqualTo(AssistantIntent.CREATE_TRANSACTION))
+                    .verifyComplete();
+
+            assertThat(registrados()).hasSize(2);
+        }
+
+        @Test
+        void unMontoInvalidoDelReciboNoLlevaOtrosYPideAclararEseMonto() {
+            elModeloDecide(producto("28000", "1", "38500", "Mercado"), producto("veinte", "1", "38500", "Mercado"));
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE))
+                    .assertNext(r -> esAclaracion(r, "Movimiento 2:", "monto"))
+                    .verifyComplete();
+            verifyNoInteractions(pendientes);
+        }
+
+        /** Un recibo puede venir partido por otro movimiento: su «Otros» va despues del ultimo de sus productos. */
+        @Test
+        void cadaReciboLlevaSuOtrosDespuesDeSuUltimoProducto() {
+            elModeloDecide(producto("10000", "1", "16000", "Mercado"),
+                    gasto("15000", "Efectivo", "Mercado", "Taxi", null),
+                    producto("5000", "1", "16000", "Mercado"),
+                    producto("3000", " 2 ", "5500", "Mercado"),
+                    producto("2000", "2", "5500", "Mercado"));
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE)).expectNextCount(1).verifyComplete();
+
+            assertThat(registrados()).extracting(NewMovement::description, NewMovement::amount).containsExactly(
+                    tuple("Producto 10000", new BigDecimal("10000")), tuple("Taxi", new BigDecimal("15000")),
+                    tuple("Producto 5000", new BigDecimal("5000")), tuple("Otros", new BigDecimal("1000")),
+                    tuple("Producto 3000", new BigDecimal("3000")), tuple("Producto 2000", new BigDecimal("2000")),
+                    tuple("Otros", new BigDecimal("500")));
+        }
+
+        @Test
+        void elTotalYLaCategoriaDelReciboSonLosPrimerosQueLlegan() {
+            elModeloDecide(producto("5000", "1", "abc", null), producto("3000", "1", "10000", "Reintegros"),
+                    producto("1000", "1", "20000", "Mercado"));
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE)).expectNextCount(1).verifyComplete();
+
+            assertThat(registrados()).last().extracting(NewMovement::amount, NewMovement::categoryId)
+                    .containsExactly(new BigDecimal("1000"), REINTEGROS_ID);
+        }
+
+        @Test
+        void sinCategoriaDelReciboElOtrosLlevaLaDeLaPrimeraLlamada() {
+            elModeloDecide(
+                    new AssistantDecision.CrearMovimiento("EXPENSE", "5000", "Efectivo", null, "Reintegros", "Pila",
+                            null, "1", "10000", null),
+                    producto("4000", "1", "10000", null));
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE)).expectNextCount(1).verifyComplete();
+
+            assertThat(registrados()).last().extracting(NewMovement::description, NewMovement::categoryId)
+                    .containsExactly("Otros", REINTEGROS_ID);
+        }
+
+        @Test
+        void unaCategoriaDelReciboQueNoExistePideAclaracionConLaPosicionDelOtros() {
+            elModeloDecide(producto("4000", "1", "10000", "Joyeria"), producto("5000", "1", "10000", "Joyeria"));
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE))
+                    .assertNext(r -> {
+                        esAclaracion(r, "Joyeria", "Mercado");
+                        assertThat(r.message()).startsWith("Movimiento 3:");
+                    })
+                    .verifyComplete();
+            verifyNoInteractions(pendientes);
+        }
     }
 
     @Nested
@@ -605,6 +741,165 @@ class AssistantUseCaseTest {
                     .assertNext(r -> esAclaracion(r, "posterior"))
                     .verifyComplete();
             verifyNoInteractions(series, saldos);
+        }
+    }
+
+    /** FIN-136: la aclaracion de un alta se recuerda por usuario y canal hasta el mensaje siguiente. */
+    @Nested
+    class Conversacion {
+
+        private final AssistantDecision.CrearMovimiento sinCuenta = gasto("20000", null, "Mercado", "Almuerzo", null);
+
+        private final ArgumentCaptor<AssistantConversation> guardada = ArgumentCaptor.forClass(AssistantConversation.class);
+
+        @BeforeEach
+        void consultas() {
+            when(reportes.findBaseCurrency(USER_ID)).thenReturn(Mono.just("COP"));
+            when(reportes.findMovements(eq(USER_ID), any(), eq(AHORA))).thenReturn(Flux.empty());
+            when(saldos.findSums(eq(USER_ID), any(), any())).thenReturn(Mono.just(AsistenteMother.sumas()));
+            when(saldos.findAccounts(USER_ID)).thenReturn(Flux.just(AsistenteMother.saldoDeEfectivo()));
+        }
+
+        private AssistantConversation guardadaHace(Duration hace) {
+            return new AssistantConversation(List.of(sinCuenta), "Falta la cuenta.", AHORA.minus(hace));
+        }
+
+        private AssistantContext contextoRecibido() {
+            verify(modelo).interpretar(eq(MENSAJE), contexto.capture());
+            return contexto.getValue();
+        }
+
+        @Test
+        void dentroDelPlazoLlegaAlModeloEnElContexto() {
+            AssistantConversation pendiente = guardadaHace(Duration.ofMinutes(9));
+            when(conversaciones.find(USER_ID, WEB_CHAT)).thenReturn(Mono.just(pendiente));
+            elModeloDecide(new AssistantDecision.SinFuncion());
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE)).expectNextCount(1).verifyComplete();
+
+            assertThat(contextoRecibido().pendiente()).isEqualTo(pendiente);
+        }
+
+        @Test
+        void sinConversacionLlegaNull() {
+            elModeloDecide(new AssistantDecision.SinFuncion());
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE)).expectNextCount(1).verifyComplete();
+
+            assertThat(contextoRecibido().pendiente()).isNull();
+        }
+
+        @ParameterizedTest
+        @ValueSource(ints = {10, 11, 60})
+        void vencidaDesdeJustoElPlazoNoLlega(int minutos) {
+            when(conversaciones.find(USER_ID, WEB_CHAT)).thenReturn(Mono.just(guardadaHace(Duration.ofMinutes(minutos))));
+            elModeloDecide(new AssistantDecision.SinFuncion());
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE)).expectNextCount(1).verifyComplete();
+
+            assertThat(contextoRecibido().pendiente()).isNull();
+        }
+
+        @Test
+        void laAclaracionDeUnAltaGuardaLosMovimientosSinResolverYElMessage() {
+            AssistantDecision.CrearMovimiento bien = gasto("5000", "Efectivo", "Mercado", "Cafe", null);
+            elModeloDecide(bien, sinCuenta);
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE))
+                    .assertNext(r -> {
+                        esAclaracion(r, "Falta la cuenta");
+                        verify(conversaciones).save(eq(USER_ID), eq(WEB_CHAT), guardada.capture());
+                        assertThat(guardada.getValue())
+                                .isEqualTo(new AssistantConversation(List.of(bien, sinCuenta), r.message(), AHORA));
+                    })
+                    .verifyComplete();
+            verify(conversaciones, never()).delete(any(), any());
+        }
+
+        /** FIN-137: el «Otros» se calcula de nuevo al completar la aclaracion, asi que no se guarda. */
+        @Test
+        void laAclaracionDeUnReciboGuardaLasLlamadasDelModeloSinElOtros() {
+            AssistantDecision.CrearMovimiento galletas = new AssistantDecision.CrearMovimiento("EXPENSE", "4000", null,
+                    null, "Mercado", "Galletas", null, "1", "10000", "Mercado");
+            AssistantDecision.CrearMovimiento jugo = new AssistantDecision.CrearMovimiento("EXPENSE", "5000", null,
+                    null, "Mercado", "Jugo", null, "1", "10000", "Mercado");
+            elModeloDecide(galletas, jugo);
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE))
+                    .assertNext(r -> esAclaracion(r, "Falta la cuenta"))
+                    .verifyComplete();
+
+            verify(conversaciones).save(eq(USER_ID), eq(WEB_CHAT), guardada.capture());
+            assertThat(guardada.getValue().movimientos()).containsExactly(galletas, jugo);
+        }
+
+        @Test
+        void laAclaracionDeUnRechazoDelAltaTambienGuarda() {
+            when(pendientes.register(eq(USER_ID), any(), any()))
+                    .thenReturn(Mono.error(new BadRequestException(HttpStatus.BAD_REQUEST, List.of(ErrorDetail.of(
+                            ErrorCodes.VALIDATION_ERROR.getCode(), "La cuenta esta desactivada", "[0].accountId")))));
+            AssistantDecision.CrearMovimiento rechazado = gasto("20000", "Ahorros USD", "Mercado", "Almuerzo", null);
+            elModeloDecide(rechazado);
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE)).expectNextCount(1).verifyComplete();
+
+            verify(conversaciones).save(eq(USER_ID), eq(WEB_CHAT), guardada.capture());
+            assertThat(guardada.getValue().movimientos()).containsExactly(rechazado);
+            assertThat(guardada.getValue().aclaracion()).contains("La cuenta esta desactivada");
+            verify(conversaciones, never()).delete(any(), any());
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"registro", "reporte", "saldo", "sinFuncion", "aclaracionDeConsulta"})
+        void cualquierOtraRespuestaLaBorra(String caso) {
+            elModeloDecide(switch (caso) {
+                case "registro" -> new AssistantDecision.CrearMovimientos(
+                        List.of(gasto("20000", "Efectivo", "Mercado", "Almuerzo", null)));
+                case "reporte" -> new AssistantDecision.ConsultarMovimientos(null, null, null, null, null);
+                case "saldo" -> new AssistantDecision.ConsultarSaldo(null, null);
+                case "sinFuncion" -> new AssistantDecision.SinFuncion();
+                default -> new AssistantDecision.ConsultarMovimientos(null, null, null, "No existe", null);
+            });
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE)).expectNextCount(1).verifyComplete();
+
+            verify(conversaciones).delete(USER_ID, WEB_CHAT);
+            verify(conversaciones, never()).save(any(), any(), any());
+        }
+
+        @Test
+        void unaFallaDelModeloNoLaToca() {
+            when(conversaciones.find(USER_ID, WEB_CHAT)).thenReturn(Mono.just(guardadaHace(Duration.ofMinutes(1))));
+            when(modelo.interpretar(any(), any())).thenReturn(Mono.error(new BadRequestException(HttpStatus.BAD_GATEWAY,
+                    ErrorCodes.EXTERNAL_SERVICE_ERROR, "No disponible", "server")));
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE)).expectError(BadRequestException.class)
+                    .verify();
+
+            verify(conversaciones, never()).save(any(), any(), any());
+            verify(conversaciones, never()).delete(any(), any());
+        }
+
+        @ParameterizedTest
+        @EnumSource(AssistantChannel.class)
+        void seBuscaSeGuardaYSeBorraConElUsuarioYElCanalDeLaPeticion(AssistantChannel canal) {
+            elModeloDecide(sinCuenta);
+            StepVerifier.create(useCase().atender(USER_ID, canal, MENSAJE)).expectNextCount(1).verifyComplete();
+            elModeloDecide(new AssistantDecision.SinFuncion());
+            StepVerifier.create(useCase().atender(USER_ID, canal, MENSAJE)).expectNextCount(1).verifyComplete();
+
+            verify(conversaciones, times(2)).find(USER_ID, canal);
+            verify(conversaciones).save(eq(USER_ID), eq(canal), any());
+            verify(conversaciones).delete(USER_ID, canal);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"PT0S", "-PT1M"})
+        void unPlazoQueNoEsMayorQueCeroNoDejaConstruirlo(String plazo) {
+            assertThatThrownBy(() -> new AssistantUseCase(modelo, nombres, pendientes, series, reportes, saldos,
+                    conversaciones, RELOJ, Duration.parse(plazo)))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("asistente.conversacion.vence tiene que ser mayor que cero");
         }
     }
 

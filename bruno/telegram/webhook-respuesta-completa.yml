@@ -1,0 +1,41 @@
+info:
+  name: Webhook con la respuesta a la aclaracion
+  type: http
+  seq: 46
+
+http:
+  method: POST
+  url: "{{baseUrl}}/telegram/webhook"
+  headers:
+    - name: X-Telegram-Bot-Api-Secret-Token
+      value: "{{telegramSecret}}"
+  body:
+    type: json
+    data: |-
+      {
+        "update_id": 10212,
+        "message": {
+          "message_id": 212,
+          "date": 1791590461,
+          "from": {"id": 777001, "is_bot": false, "first_name": "Ana"},
+          "chat": {"id": 777001, "type": "private", "first_name": "Ana"},
+          "text": "completar {\"cuenta\":\"Billetera\"}"
+        }
+      }
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # La respuesta por el bot completa el gasto (FIN-136)
+
+  Lo registrado se observa en `Pendientes tras la respuesta por el bot`.

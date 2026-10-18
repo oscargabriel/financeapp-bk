@@ -1,0 +1,49 @@
+info:
+  name: Respuesta que completa el gasto
+  type: http
+  seq: 90
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "completar {\"cuenta\":\"Efectivo\"}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: CREATE_TRANSACTION
+  scripts:
+    - type: tests
+      code: |-
+        const grupo = res.getBody().group;
+        bru.setVar("grupoRecordado", grupo.id);
+
+        test("registra el gasto del primer mensaje", function() {
+          expect(grupo.transactions.length).to.equal(1);
+          expect(grupo.transactions[0].amount).to.equal(20000);
+          expect(grupo.transactions[0].description).to.equal("Almuerzo recordado");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # La tercera respuesta registra (FIN-136)
+
+  Con una cuenta válida, el gasto entendido en `Aclaracion de un gasto sin cuenta` se registra sin
+  repetir el monto ni la descripción.

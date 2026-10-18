@@ -124,6 +124,8 @@ dos extremos. Errores 400 `VALIDATION_ERROR`, en el campo del parámetro:
       "currencyCode": "USD",
       "amountBase": 410000.0000,
       "destinationAmount": 410000.0000,
+      "originalAmount": null,
+      "originalCurrencyCode": null,
       "description": "Cambio de dólares",
       "notes": null,
       "occurredAt": "2026-10-10T20:00:00Z",
@@ -142,6 +144,8 @@ dos extremos. Errores 400 `VALIDATION_ERROR`, en el campo del parámetro:
       "currencyCode": "COP",
       "amountBase": 85000.0000,
       "destinationAmount": null,
+      "originalAmount": null,
+      "originalCurrencyCode": null,
       "description": "Carne y verduras",
       "notes": null,
       "occurredAt": "2026-10-02T15:00:00Z",
@@ -168,6 +172,7 @@ dos extremos. Errores 400 `VALIDATION_ERROR`, en el campo del parámetro:
 | `amount` / `currencyCode` del movimiento | El monto en la moneda de la cuenta origen |
 | `amountBase` | El mismo monto en la moneda base. Si el movimiento ya está en esa moneda, es su `amount` tal cual; si no, se convierte con la tasa de su fecha, no con la de hoy. Es lo que suman los totales |
 | `destinationAmount` | Solo en una `TRANSFER` entre cuentas de monedas distintas: lo que entró al destino, en la moneda del destino, tal como se registró. `null` en todo lo demás, incluidas las transferencias en la misma moneda, donde entra el mismo `amount`. No suma en ningún total |
+| `originalAmount`, `originalCurrencyCode` | Solo en un movimiento que llegó en otra moneda que la de su cuenta y se convirtió: el monto y la moneda en que llegó, tal como llegaron aunque `amount` se haya ajustado antes de aprobarlo. `null` los dos en todo lo demás. No suman en ningún total |
 | `scheduled` | `true` si el movimiento está programado: sale en la lista, pero no en los totales ni en `net` |
 | `recurrenceId` | La serie de la que el movimiento es ocurrencia, o `null`. Sirve para mostrar juntas las ocurrencias de una serie |
 | `installment` | `{purchaseId, number, count}` si el movimiento es una cuota de una [compra en cuotas](cuotas.md#compras-en-cuotas) ("3 de 12"), o `null` |

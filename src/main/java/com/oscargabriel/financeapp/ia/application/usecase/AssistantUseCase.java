@@ -3,19 +3,23 @@ package com.oscargabriel.financeapp.ia.application.usecase;
 import java.math.BigDecimal;
 import java.text.NumberFormat;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
-import lombok.AllArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
@@ -24,6 +28,7 @@ import com.oscargabriel.financeapp.compartido.domain.exceptions.responses.ErrorD
 import com.oscargabriel.financeapp.ia.domain.model.AssistantBalance;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantChannel;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantContext;
+import com.oscargabriel.financeapp.ia.domain.model.AssistantConversation;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantContext.CategoriaConAmbito;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantDecision;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantMessage;
@@ -41,6 +46,7 @@ import com.oscargabriel.financeapp.ia.domain.model.UserCategory;
 import com.oscargabriel.financeapp.ia.domain.port.in.AssistantPort;
 import com.oscargabriel.financeapp.ia.domain.port.out.AssistantModelPort;
 import com.oscargabriel.financeapp.ia.domain.port.out.BalanceQueryPort;
+import com.oscargabriel.financeapp.ia.domain.port.out.ConversationPort;
 import com.oscargabriel.financeapp.ia.domain.port.out.NamesQueryPort;
 import com.oscargabriel.financeapp.ia.domain.port.out.PendingMovementPort;
 import com.oscargabriel.financeapp.ia.domain.port.out.ReportQueryPort;
@@ -59,7 +65,6 @@ import reactor.core.publisher.Mono;
  * de las series viven alla, y las lecturas copian las reglas de /reports.
  */
 @Service
-@AllArgsConstructor
 public class AssistantUseCase implements AssistantPort {
 
     static final String NO_SOPORTADO = "Solo puedo registrar un gasto, un ingreso o una transferencia, y "
@@ -77,21 +82,63 @@ public class AssistantUseCase implements AssistantPort {
     private final SeriesCatchUpPort series;
     private final ReportQueryPort reportes;
     private final BalanceQueryPort saldos;
+    private final ConversationPort conversaciones;
     private final Clock clock;
+    private final Duration vence;
+
+    public AssistantUseCase(AssistantModelPort modelo, NamesQueryPort nombres, PendingMovementPort pendientes,
+            SeriesCatchUpPort series, ReportQueryPort reportes, BalanceQueryPort saldos,
+            ConversationPort conversaciones, Clock clock, @Value("${asistente.conversacion.vence}") Duration vence) {
+        if (vence.isNegative() || vence.isZero()) {
+            throw new IllegalStateException(
+                    "asistente.conversacion.vence tiene que ser mayor que cero, y vale " + vence);
+        }
+        this.modelo = modelo;
+        this.nombres = nombres;
+        this.pendientes = pendientes;
+        this.series = series;
+        this.reportes = reportes;
+        this.saldos = saldos;
+        this.conversaciones = conversaciones;
+        this.clock = clock;
+        this.vence = vence;
+    }
 
     @Override
     public Mono<AssistantReply> atender(UUID userId, AssistantChannel canal, AssistantMessage mensaje) {
         return Mono.zip(nombres.findActiveAccounts(userId).collectList(),
-                        nombres.findLiveCategories(userId).collectList())
+                        nombres.findLiveCategories(userId).collectList(),
+                        vigente(userId, canal))
                 .flatMap(t -> {
                     DelUsuario suyo = new DelUsuario(t.getT1(), t.getT2());
-                    return modelo.interpretar(mensaje, suyo.contexto(LocalDate.now(clock)))
+                    return modelo.interpretar(mensaje, suyo.contexto(LocalDate.now(clock), t.getT3().orElse(null)))
                             .flatMap(decision -> ejecutar(userId, canal, decision, suyo)
                                     .onErrorResume(Aclaracion.class,
                                             a -> Mono.just(AssistantReply.aclaracion(a.getMessage())))
                                     .onErrorResume(AssistantUseCase::esDeValidacion,
-                                            e -> Mono.just(AssistantReply.aclaracion(descripciones(e)))));
+                                            e -> Mono.just(AssistantReply.aclaracion(descripciones(e))))
+                                    .flatMap(respuesta -> recordar(userId, canal, decision, respuesta)
+                                            .thenReturn(respuesta)));
                 });
+    }
+
+    /** La conversacion del canal, si no vencio (design.md de FIN-136, decision 5). */
+    private Mono<Optional<AssistantConversation>> vigente(UUID userId, AssistantChannel canal) {
+        return conversaciones.find(userId, canal)
+                .filter(c -> c.actualizada().plus(vence).isAfter(clock.instant()))
+                .map(Optional::of)
+                .defaultIfEmpty(Optional.empty());
+    }
+
+    /** Solo la aclaracion de un alta se recuerda; cualquier otra respuesta la olvida (decision 2). */
+    private Mono<Void> recordar(UUID userId, AssistantChannel canal, AssistantDecision decision,
+            AssistantReply respuesta) {
+        if (decision instanceof AssistantDecision.CrearMovimientos c
+                && respuesta.intent() == AssistantReply.AssistantIntent.NEEDS_CLARIFICATION) {
+            return conversaciones.save(userId, canal,
+                    new AssistantConversation(c.movimientos(), respuesta.message(), clock.instant()));
+        }
+        return conversaciones.delete(userId, canal);
     }
 
     private Mono<AssistantReply> ejecutar(UUID userId, AssistantChannel canal, AssistantDecision decision,
@@ -106,10 +153,13 @@ public class AssistantUseCase implements AssistantPort {
 
     /**
      * Todo o nada (FIN-58): se resuelven todos antes de registrar, y el primero que no se pueda pide aclarar sin crear
-     * ninguno. Con varios, la aclaracion dice cual por su posicion en el mensaje. Se registran en un solo grupo.
+     * ninguno. Con varios, la aclaracion dice cual por su posicion en el mensaje. Se registran en un solo grupo. Antes de
+     * resolver, cada recibo al que le falta para su total recibe su «Otros» (FIN-137), que se resuelve y se numera como
+     * cualquier otra llamada.
      */
     private Mono<AssistantReply> crear(UUID userId, AssistantChannel canal,
             List<AssistantDecision.CrearMovimiento> llamadas, DelUsuario suyo) {
+        llamadas = conOtros(llamadas);
         List<Resuelto> resueltos = new ArrayList<>(llamadas.size());
         for (int i = 0; i < llamadas.size(); i++) {
             try {
@@ -123,6 +173,61 @@ public class AssistantUseCase implements AssistantPort {
                         IntStream.range(0, resueltos.size())
                                 .mapToObj(i -> resueltos.get(i).creado(registrado.movements().get(i)))
                                 .toList())));
+    }
+
+    /** Las llamadas en su orden, con el «Otros» de cada recibo justo despues de su ultimo producto. */
+    private static List<AssistantDecision.CrearMovimiento> conOtros(List<AssistantDecision.CrearMovimiento> llamadas) {
+        Map<String, List<AssistantDecision.CrearMovimiento>> recibos = new HashMap<>();
+        Map<String, Integer> ultima = new HashMap<>();
+        for (int i = 0; i < llamadas.size(); i++) {
+            String recibo = recibo(llamadas.get(i));
+            if (recibo != null) {
+                recibos.computeIfAbsent(recibo, r -> new ArrayList<>()).add(llamadas.get(i));
+                ultima.put(recibo, i);
+            }
+        }
+        List<AssistantDecision.CrearMovimiento> resultado = new ArrayList<>(llamadas.size() + recibos.size());
+        for (int i = 0; i < llamadas.size(); i++) {
+            resultado.add(llamadas.get(i));
+            String recibo = recibo(llamadas.get(i));
+            if (recibo != null && ultima.get(recibo) == i) {
+                otros(recibos.get(recibo)).ifPresent(resultado::add);
+            }
+        }
+        return resultado;
+    }
+
+    private static String recibo(AssistantDecision.CrearMovimiento c) {
+        return c.recibo() == null || c.recibo().isBlank() ? null : c.recibo().strip();
+    }
+
+    /**
+     * La diferencia entre el primer total valido del recibo y la suma de sus productos, con la cuenta y la fecha del
+     * primero y la primera categoria del recibo (design.md de FIN-137, decisiones 4 y 5). Nada si no hay total, si un
+     * monto no es valido (la resolucion lo va a pedir aclarar) o si no falta nada.
+     */
+    private static Optional<AssistantDecision.CrearMovimiento> otros(List<AssistantDecision.CrearMovimiento> productos) {
+        Optional<BigDecimal> total = productos.stream()
+                .map(c -> montoValido(c.totalRecibo()))
+                .flatMap(Optional::stream)
+                .findFirst();
+        List<Optional<BigDecimal>> montos = productos.stream().map(c -> montoValido(c.monto())).toList();
+        if (total.isEmpty() || montos.stream().anyMatch(Optional::isEmpty)) {
+            return Optional.empty();
+        }
+        BigDecimal falta = total.get().subtract(montos.stream().map(Optional::orElseThrow)
+                .reduce(BigDecimal.ZERO, BigDecimal::add));
+        if (falta.signum() <= 0) {
+            return Optional.empty();
+        }
+        AssistantDecision.CrearMovimiento primero = productos.getFirst();
+        String categoria = productos.stream()
+                .map(AssistantDecision.CrearMovimiento::categoriaRecibo)
+                .filter(nombre -> nombre != null && !nombre.isBlank())
+                .findFirst()
+                .orElse(primero.categoria());
+        return Optional.of(new AssistantDecision.CrearMovimiento(TransactionType.EXPENSE.name(), falta.toPlainString(),
+                primero.cuenta(), null, categoria, "Otros", primero.fecha()));
     }
 
     private Resuelto resolver(AssistantDecision.CrearMovimiento c, DelUsuario suyo) {
@@ -220,19 +325,23 @@ public class AssistantUseCase implements AssistantPort {
         }
     }
 
-    /** Las mismas reglas que CreateTransactionRequest le pone al monto del alta. */
     private static BigDecimal monto(String valor) {
-        String regla = "El monto debe ser un numero mayor que cero, con hasta " + MAX_DECIMALES + " decimales.";
+        return montoValido(valor).orElseThrow(() -> new Aclaracion(
+                "El monto debe ser un numero mayor que cero, con hasta " + MAX_DECIMALES + " decimales."));
+    }
+
+    /** Las mismas reglas que CreateTransactionRequest le pone al monto del alta. */
+    private static Optional<BigDecimal> montoValido(String valor) {
         BigDecimal monto;
         try {
             monto = new BigDecimal(valor == null ? "" : valor.strip());
         } catch (NumberFormatException e) {
-            throw new Aclaracion(regla);
+            return Optional.empty();
         }
         if (monto.signum() <= 0 || monto.scale() > MAX_DECIMALES || monto.precision() - monto.scale() > MAX_ENTEROS) {
-            throw new Aclaracion(regla);
+            return Optional.empty();
         }
-        return monto;
+        return Optional.of(monto);
     }
 
     private static String descripcion(String valor) {
@@ -310,9 +419,9 @@ public class AssistantUseCase implements AssistantPort {
     /** Las cuentas activas y las categorias vivas del usuario: lo unico entre lo que se resuelven nombres. */
     private record DelUsuario(List<UserAccount> cuentas, List<UserCategory> categorias) {
 
-        AssistantContext contexto(LocalDate hoy) {
+        AssistantContext contexto(LocalDate hoy, AssistantConversation pendiente) {
             return new AssistantContext(hoy, cuentas.stream().map(UserAccount::name).toList(),
-                    categorias.stream().map(c -> new CategoriaConAmbito(c.name(), c.appliesTo())).toList());
+                    categorias.stream().map(c -> new CategoriaConAmbito(c.name(), c.appliesTo())).toList(), pendiente);
         }
 
         UserAccount cuenta(String nombre, String sujeto) {

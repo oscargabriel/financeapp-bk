@@ -1,0 +1,61 @@
+info:
+  name: A aprueba el lote
+  type: http
+  seq: 31
+
+http:
+  method: POST
+  url: "{{baseUrl}}/transactions/pending/approve"
+  body:
+    type: json
+    data: |-
+      { "ids": {{loteAprobar}} }
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.approved
+      operator: length
+      value: "2"
+    - expression: res.body.failed
+      operator: length
+      value: "7"
+  scripts:
+    - type: tests
+      code: |-
+        const body = res.getBody();
+        const v = function (nombre) { return bru.getVar(nombre); };
+
+        test("se aprueban el ingreso y el gasto que cabe, en el orden de la peticion", function() {
+          expect(body.approved.map(function (t) { return t.id; }))
+            .to.eql([v("idIngresoAprobar"), v("idGastoCabeAprobar")]);
+          body.approved.forEach(function (t) { expect(t.status).to.equal("CONFIRMED"); });
+          expect(body.approved[0].amount).to.equal(Number(v("montoIngresoAprobar")));
+        });
+
+        test("cada fallido con su id y su error, en el orden de la peticion", function() {
+          expect(body.failed.map(function (f) {
+            return [f.id, f.errors.length, f.errors[0].code, f.errors[0].field];
+          })).to.eql([
+            [v("idCategoriaBorradaAprobar"), 1, "INVALID_STATE", "categoryId"],
+            [v("idGastoNoCabeAprobar"), 1, "INSUFFICIENT_FUNDS", "amount"],
+            [v("idCuentaBajaAprobar"), 1, "INVALID_STATE", "accountId"],
+            [v("idCompartidoAprobar"), 1, "INVALID_STATE", "accountId"],
+            [v("idPendienteDeBAprobar"), 1, "NOT_FOUND", "id"],
+            [v("idConfirmadoAprobar"), 1, "INVALID_STATE", "status"],
+            [v("idInexistenteAprobar"), 1, "NOT_FOUND", "id"]
+          ]);
+        });
+
+        test("cada error trae su descripcion", function() {
+          body.failed.forEach(function (f) { expect(f.errors[0].description).to.be.a("string").that.is.not.empty; });
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

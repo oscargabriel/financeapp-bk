@@ -132,7 +132,7 @@ modificación, pendientes y aprobación. Lo pone el servidor: si el cuerpo trae 
 `destinationAmount`, `originalAmount` y `originalCurrencyCode` van en toda respuesta de un movimiento,
 en `null` cuando no aplican: el primero solo en una transferencia entre monedas distintas, y los otros
 dos solo si el movimiento se convirtió. El [reporte de movimientos](reportes.md#get-apireportstransactions) tiene
-su propia forma: trae `destinationAmount`, pero no `originalAmount` ni `originalCurrencyCode`.
+su propia forma, pero también trae los tres campos.
 
 `origin` dice por dónde entró el movimiento, y no cambia después. No decide si entra pendiente:
 
@@ -281,7 +281,7 @@ un mensaje al asistente, los convertidos de un lote) comparten grupo, y se confi
 juntos con las dos rutas de grupo. También se pueden aprobar o rechazar uno a uno: las rutas de grupo
 actúan sobre lo que siga pendiente. Cada pendiente compartido tiene un grupo propio.
 
-Los seis endpoints son **Bearer**.
+Los siete endpoints son **Bearer**.
 
 **`GET /api/transactions/pending`** — **200 OK** con los pendientes del usuario, del más reciente al
 más antiguo por `occurredAt`, con la misma forma que un elemento de la respuesta del alta. Sin
@@ -370,6 +370,58 @@ puede rechazar, no se rechaza ninguno.
 | 404 | `NOT_FOUND` | `ids` | Otra petición aprobó o rechazó alguno mientras se rechazaba el lote |
 
 Ninguno de esos errores rechaza nada.
+
+**`POST /api/transactions/pending/approve`** — aprueba en una petición varios pendientes elegidos, de
+cualquier grupo (FIN-139). El cuerpo y sus reglas son los de `POST /api/transactions/pending/reject`.
+Cada aprobado tiene el mismo efecto que `POST /api/transactions/{id}/approve` sin cuerpo. **No es
+todo o nada**: se aprueban los que se pueden, y los demás siguen pendientes, sin mover saldos.
+**200 OK** aunque no se apruebe ninguno:
+
+```json
+{
+  "approved": [
+    { "id": "0199b2d0-...", "status": "CONFIRMED", "amount": 45000, "...": "..." }
+  ],
+  "failed": [
+    {
+      "id": "0199b2e4-...",
+      "errors": [
+        { "code": "INSUFFICIENT_FUNDS", "description": "Saldo insuficiente en Nómina: quedaría en -50000 COP", "field": "amount" }
+      ]
+    }
+  ]
+}
+```
+
+- `approved` trae cada aprobado completo, con la forma de la respuesta de aprobar uno solo.
+- `failed` trae, por cada id que no se aprobó, su `id` y sus `errors`. El `field` es el del
+  movimiento, sin `ids[i].` delante: la fila se reconoce por el `id`.
+- Las dos listas siguen el orden de la petición.
+- El saldo se valida **en el orden de la petición**: cada pendiente se aprueba si, sumado a los
+  aprobados antes que él en el lote, no deja por debajo de cero una cuenta que no es de crédito. Un
+  ingreso que va antes cubre un gasto que va después; uno que va después no lo rescata. Lo que no se
+  aprueba no cuenta para los que siguen.
+- Si otra petición aprueba o rechaza alguno mientras se aprueba el lote, ese sale en `failed` con
+  `NOT_FOUND` en `id`, y los demás se aprueban igual. Ninguno se aprueba dos veces.
+
+Errores de la petición, que no aprueban nada:
+
+| HTTP | `code` | `field` | Cuándo |
+|---|---|---|---|
+| 400 | `VALIDATION_ERROR` | `ids` | Falta, está vacío, trae más de 100, o repite un id (en cualquier combinación de mayúsculas) |
+| 400 | `VALIDATION_ERROR` | `ids[i]` | El elemento `i` es `null`, está en blanco o no es un UUID |
+| 400 | `JSON_PARSING_ERROR` | `body` | El cuerpo no es JSON válido |
+
+Errores de un id, dentro de `failed`:
+
+| `code` | `field` | Cuándo |
+|---|---|---|
+| `NOT_FOUND` | `id` | No existe, ya se rechazó, es de otro usuario, u otra petición lo aprobó o rechazó en medio: la respuesta es la misma. Sale solo |
+| `INVALID_STATE` | `status` | Es del usuario pero ya está confirmado. Sale solo |
+| `INVALID_STATE` | `accountId` | No tiene cuenta (es compartido): se aprueba uno a uno, con cuenta y categoría |
+| `INVALID_STATE` | `accountId` / `destinationAccountId` | La cuenta de ese campo está desactivada, un error por cuenta |
+| `INVALID_STATE` | `categoryId` | Un gasto o un ingreso cuya categoría se borró. Sale junto con los de las cuentas |
+| `INSUFFICIENT_FUNDS` | `amount` | Sin errores `INVALID_STATE`: aprobarlo, después de los aprobados antes que él, dejaría en negativo una cuenta que no es de crédito. Un pendiente con fecha futura se aprueba sin este chequeo |
 
 Un pendiente también se corrige con `PATCH` y se borra con `DELETE`, igual que uno confirmado, y
 conserva su `groupId`. La excepción es un pendiente compartido: solo se aprueba o se rechaza, y

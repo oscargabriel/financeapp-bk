@@ -12,6 +12,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.IntPredicate;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import lombok.AllArgsConstructor;
@@ -25,6 +26,8 @@ import com.oscargabriel.financeapp.core.domain.model.Account;
 import com.oscargabriel.financeapp.core.domain.model.ApprovalChoice;
 import com.oscargabriel.financeapp.core.domain.model.CreateTransactionCommand;
 import com.oscargabriel.financeapp.core.domain.model.Currency;
+import com.oscargabriel.financeapp.core.domain.model.FailedApproval;
+import com.oscargabriel.financeapp.core.domain.model.PendingBatchApproval;
 import com.oscargabriel.financeapp.core.domain.model.Transaction;
 import com.oscargabriel.financeapp.core.domain.model.TransactionOrigin;
 import com.oscargabriel.financeapp.core.domain.model.TransactionStatus;
@@ -293,6 +296,55 @@ public class TransactionUseCase implements TransactionPort {
                 .flatMap(borrados -> borrados ? Mono.<Void>empty() : Mono.error(loteCambiado()));
     }
 
+    /**
+     * No es todo o nada (FIN-139). Se valida como aprobar uno, sin lanzar, con el saldo acumulado en el orden de ids
+     * (AprobacionDePendientes.enOrden), y se confirma en una sola sentencia lo que siga pendiente. El que esa sentencia
+     * no confirma lo resolvio otro request en medio: el mismo 404 que da esa carrera al aprobar uno.
+     */
+    @Override
+    public Mono<PendingBatchApproval> approveBatch(UUID userId, List<UUID> ids) {
+        return repositorio.findByIdsAndUser(ids, userId)
+                .collectMap(Transaction::id)
+                .flatMap(suyos -> {
+                    List<Transaction> pendientes = ids.stream().map(suyos::get)
+                            .filter(t -> t != null && t.status() == TransactionStatus.PENDING)
+                            .toList();
+                    return AprobacionDePendientes.de(pendientes, userId, cuentas, categorias, clock.instant())
+                            .map(aprobacion -> aprobacion.enOrden(pendientes))
+                            .flatMap(fallidos -> confirmarAprobables(pendientes, fallidos, userId)
+                                    .map(confirmados -> resultadoDelLote(ids, suyos, fallidos, confirmados)));
+                });
+    }
+
+    private Mono<Set<UUID>> confirmarAprobables(List<Transaction> pendientes, Map<UUID, List<ErrorDetail>> fallidos,
+            UUID userId) {
+        List<UUID> aprobables = pendientes.stream().map(Transaction::id)
+                .filter(id -> !fallidos.containsKey(id))
+                .toList();
+        return aprobables.isEmpty()
+                ? Mono.just(Set.of())
+                : repositorio.confirmPendingIn(aprobables, userId).collect(Collectors.toSet());
+    }
+
+    private static PendingBatchApproval resultadoDelLote(List<UUID> ids, Map<UUID, Transaction> suyos,
+            Map<UUID, List<ErrorDetail>> fallidos, Set<UUID> confirmados) {
+        List<Transaction> aprobados = new ArrayList<>();
+        List<FailedApproval> noAprobados = new ArrayList<>();
+        for (UUID id : ids) {
+            Transaction t = suyos.get(id);
+            if (confirmados.contains(id)) {
+                aprobados.add(AprobacionDePendientes.confirmado(t));
+            } else if (t == null) {
+                noAprobados.add(new FailedApproval(id, List.of(noExiste())));
+            } else if (t.status() != TransactionStatus.PENDING) {
+                noAprobados.add(new FailedApproval(id, List.of(yaConfirmado())));
+            } else {
+                noAprobados.add(new FailedApproval(id, fallidos.getOrDefault(id, List.of(noExiste()))));
+            }
+        }
+        return new PendingBatchApproval(List.copyOf(aprobados), List.copyOf(noAprobados));
+    }
+
     private static boolean confirmado(Map<UUID, Transaction> suyos, UUID id) {
         return suyos.get(id).status() != TransactionStatus.PENDING;
     }
@@ -363,13 +415,19 @@ public class TransactionUseCase implements TransactionPort {
 
     /** Inexistente y ajeno dan lo mismo: distinguirlos confirmaria que el id existe para otro usuario. */
     private static BadRequestException noEncontrado() {
-        return new BadRequestException(HttpStatus.NOT_FOUND, List.of(
-                ErrorDetail.of(ErrorCodes.NOT_FOUND.getCode(), "El movimiento no existe", "id")));
+        return new BadRequestException(HttpStatus.NOT_FOUND, List.of(noExiste()));
+    }
+
+    private static ErrorDetail noExiste() {
+        return ErrorDetail.of(ErrorCodes.NOT_FOUND.getCode(), "El movimiento no existe", "id");
     }
 
     private static BadRequestException movimientoYaConfirmado() {
-        return new BadRequestException(HttpStatus.CONFLICT, List.of(ErrorDetail.of(
-                ErrorCodes.INVALID_STATE.getCode(), "El movimiento ya esta confirmado", "status")));
+        return new BadRequestException(HttpStatus.CONFLICT, List.of(yaConfirmado()));
+    }
+
+    private static ErrorDetail yaConfirmado() {
+        return ErrorDetail.of(ErrorCodes.INVALID_STATE.getCode(), "El movimiento ya esta confirmado", "status");
     }
 
     // ---- La lectura que confirmar y descartar un grupo comparten antes de escribir (FIN-58) ---------------------

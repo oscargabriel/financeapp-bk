@@ -1,7 +1,7 @@
 info:
   name: Parche sin cambiar el celular
   type: http
-  seq: 45
+  seq: 49
 
 http:
   method: PATCH

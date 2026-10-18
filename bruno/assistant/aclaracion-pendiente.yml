@@ -1,0 +1,37 @@
+info:
+  name: Aclaracion que queda pendiente
+  type: http
+  seq: 102
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "crear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":9000,\"categoria\":\"Mercado\",\"descripcion\":\"Sin responder\"}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: NEEDS_CLARIFICATION
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Una conversación que no se responde (FIN-136)
+
+  Queda guardada a propósito: `bruno/telegram/` comprueba que otro usuario no la ve por el chat web.

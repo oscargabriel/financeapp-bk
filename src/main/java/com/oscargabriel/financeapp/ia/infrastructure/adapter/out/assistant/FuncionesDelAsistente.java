@@ -1,6 +1,8 @@
 package com.oscargabriel.financeapp.ia.infrastructure.adapter.out.assistant;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import com.oscargabriel.financeapp.ia.domain.model.AssistantDecision;
 
@@ -54,10 +56,33 @@ final class FuncionesDelAsistente {
         };
     }
 
-    private static AssistantDecision.CrearMovimiento movimiento(JsonNode args) {
+    static AssistantDecision.CrearMovimiento movimiento(JsonNode args) {
         return new AssistantDecision.CrearMovimiento(texto(args, "tipo"), texto(args, "monto"), texto(args, "cuenta"),
                 texto(args, "cuenta_destino"), texto(args, "categoria"), texto(args, "descripcion"),
-                texto(args, "fecha"));
+                texto(args, "fecha"), texto(args, "recibo"), texto(args, "total_recibo"),
+                texto(args, "categoria_recibo"));
+    }
+
+    /** El camino inverso de movimiento: los argumentos con los nombres de funciones.json, sin los null (FIN-136). */
+    static Map<String, String> argumentos(AssistantDecision.CrearMovimiento movimiento) {
+        Map<String, String> args = new LinkedHashMap<>();
+        poner(args, "tipo", movimiento.tipo());
+        poner(args, "monto", movimiento.monto());
+        poner(args, "cuenta", movimiento.cuenta());
+        poner(args, "cuenta_destino", movimiento.cuentaDestino());
+        poner(args, "categoria", movimiento.categoria());
+        poner(args, "descripcion", movimiento.descripcion());
+        poner(args, "fecha", movimiento.fecha());
+        poner(args, "recibo", movimiento.recibo());
+        poner(args, "total_recibo", movimiento.totalRecibo());
+        poner(args, "categoria_recibo", movimiento.categoriaRecibo());
+        return args;
+    }
+
+    private static void poner(Map<String, String> args, String campo, String valor) {
+        if (valor != null) {
+            args.put(campo, valor);
+        }
     }
 
     /** Un numero sale en notacion plana: el modelo manda 20000 y el caso de uso lo parsea igual que un texto. */

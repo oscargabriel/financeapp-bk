@@ -6,6 +6,7 @@ import java.util.UUID;
 
 import com.oscargabriel.financeapp.core.domain.model.ApprovalChoice;
 import com.oscargabriel.financeapp.core.domain.model.CreateTransactionCommand;
+import com.oscargabriel.financeapp.core.domain.model.PendingBatchApproval;
 import com.oscargabriel.financeapp.core.domain.model.Transaction;
 import com.oscargabriel.financeapp.core.domain.model.TransactionOrigin;
 import com.oscargabriel.financeapp.core.domain.model.TransactionStatus;
@@ -54,6 +55,13 @@ public interface TransactionPort {
      * Un id que no es del usuario: 404 en ids[i]; uno confirmado: 409 en ids[i].
      */
     Mono<Void> rejectBatch(UUID userId, List<UUID> ids);
+
+    /**
+     * Aprueba los de esos que se puedan aprobar, sin cuerpo, y deja pendientes los demas con sus errores (FIN-139): no
+     * es todo o nada. Los errores de cada id son los de aprobarlo de a uno; uno que no es del usuario sale con
+     * NOT_FOUND en id, y uno confirmado con INVALID_STATE en status. El saldo se acumula en el orden de ids.
+     */
+    Mono<PendingBatchApproval> approveBatch(UUID userId, List<UUID> ids);
 
     /**
      * Confirma todo lo que sigue pendiente del grupo, o nada, y lo devuelve CONFIRMED en el orden en que entro (FIN-58).

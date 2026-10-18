@@ -35,9 +35,12 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 
 import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.responses.ErrorDetail;
 import com.oscargabriel.financeapp.core.domain.model.ApprovalChoice;
 import com.oscargabriel.financeapp.core.domain.model.CreateTransactionCommand;
+import com.oscargabriel.financeapp.core.domain.model.FailedApproval;
 import com.oscargabriel.financeapp.core.domain.model.OriginalAmount;
+import com.oscargabriel.financeapp.core.domain.model.PendingBatchApproval;
 import com.oscargabriel.financeapp.core.domain.model.ShareStatus;
 import com.oscargabriel.financeapp.core.domain.model.Sharing;
 import com.oscargabriel.financeapp.core.domain.model.Transaction;
@@ -1049,6 +1052,85 @@ class TransactionControllerTest {
                 .expectBody()
                 .jsonPath("$.errors[0].code").isEqualTo(ErrorCodes.INVALID_STATE.getCode())
                 .jsonPath("$.errors[0].field").isEqualTo("ids[0]");
+    }
+
+    /** No es todo o nada (FIN-139): los errores de cada id van dentro del 200, y la ruta no cae en /{id}/approve. */
+    @Test
+    void apruebaElLoteYRespondeLosAprobadosYLosFallidos() {
+        when(movimientos.approveBatch(TransactionMother.USER_ID, List.of(GASTO_ID, TRANSFERENCIA_ID)))
+                .thenReturn(Mono.just(new PendingBatchApproval(List.of(gasto()), List.of(new FailedApproval(
+                        TRANSFERENCIA_ID, List.of(ErrorDetail.of(ErrorCodes.INSUFFICIENT_FUNDS.getCode(),
+                                "Saldo insuficiente en Efectivo", "amount")))))));
+
+        webTestClient.mutateWith(tokenDelUsuario()).post().uri(URI_BASE + "/pending/approve")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("""
+                        {"ids": ["%s", "%s"]}""".formatted(GASTO_ID, TRANSFERENCIA_ID.toString().toUpperCase()))
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.approved.length()").isEqualTo(1)
+                .jsonPath("$.approved[0].id").isEqualTo(GASTO_ID.toString())
+                .jsonPath("$.approved[0].amount").exists()
+                .jsonPath("$.failed.length()").isEqualTo(1)
+                .jsonPath("$.failed[0].id").isEqualTo(TRANSFERENCIA_ID.toString())
+                .jsonPath("$.failed[0].errors.length()").isEqualTo(1)
+                .jsonPath("$.failed[0].errors[0].code").isEqualTo(ErrorCodes.INSUFFICIENT_FUNDS.getCode())
+                .jsonPath("$.failed[0].errors[0].field").isEqualTo("amount");
+
+        verify(movimientos, never()).approve(any(), any(), any());
+    }
+
+    @Test
+    void unLoteSinAprobadosTambienEsUn200() {
+        when(movimientos.approveBatch(TransactionMother.USER_ID, List.of(GASTO_ID)))
+                .thenReturn(Mono.just(new PendingBatchApproval(List.of(), List.of(new FailedApproval(GASTO_ID,
+                        List.of(ErrorDetail.of(ErrorCodes.NOT_FOUND.getCode(), "El movimiento no existe", "id")))))));
+
+        webTestClient.mutateWith(tokenDelUsuario()).post().uri(URI_BASE + "/pending/approve")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("""
+                        {"ids": ["%s"]}""".formatted(GASTO_ID))
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.approved.length()").isEqualTo(0)
+                .jsonPath("$.failed[0].id").isEqualTo(GASTO_ID.toString())
+                .jsonPath("$.failed[0].errors[0].field").isEqualTo("id");
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "{}                                                  | ids",
+            "{\"ids\": []}                                       | ids",
+            "{\"ids\": [\"50000000-0000-7000-8000-000000000001\", \"abc\"]} | ids[1]",
+            "{\"ids\": [null]}                                   | ids[0]"})
+    void unLoteAAprobarMalFormadoEsUn400SobreSuCampo(String cuerpo, String campo) {
+        webTestClient.mutateWith(tokenDelUsuario()).post().uri(URI_BASE + "/pending/approve")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(cuerpo)
+                .exchange()
+                .expectStatus().isBadRequest()
+                .expectBody()
+                .jsonPath("$.errors.length()").isEqualTo(1)
+                .jsonPath("$.errors[0].code").isEqualTo(ErrorCodes.VALIDATION_ERROR.getCode())
+                .jsonPath("$.errors[0].field").isEqualTo(campo);
+
+        verifyNoInteractions(movimientos);
+    }
+
+    @Test
+    void unLoteAAprobarQueNoEsJsonEsUn400SobreElCuerpo() {
+        webTestClient.mutateWith(tokenDelUsuario()).post().uri(URI_BASE + "/pending/approve")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{ids:")
+                .exchange()
+                .expectStatus().isBadRequest()
+                .expectBody()
+                .jsonPath("$.errors[0].code").isEqualTo("JSON_PARSING_ERROR")
+                .jsonPath("$.errors[0].field").isEqualTo("body");
+
+        verifyNoInteractions(movimientos);
     }
 
     private static BadRequestException noEncontrado() {
