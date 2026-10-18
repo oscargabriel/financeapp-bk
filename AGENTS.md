@@ -457,7 +457,9 @@ montar en Bruno.
 
 **Producción es Neon, y ahí no se carga el escenario de Bruno** (`test-data.sql`,
 `cargar-datos-local.sql`). Van `schema.sql`, `seed.sql` y los `update/`, aplicados a mano con psql,
-igual que en local, y además la demo de `demo@financeapp.local` (`demo-data.sql`, decisión del
+igual que en local. Mientras la app siga en pruebas, una promoción no aplica los `update/`: borra el
+esquema y lo recrea con el `schema.sql` del commit que se promueve (decisión del epic FIN-13,
+17-10-2026; se aplicó en FIN-134). Va además la demo de `demo@financeapp.local` (`demo-data.sql`, decisión del
 usuario en FIN-43, 12-10-2026): la app se muestra con esos datos. Su contraseña es la del repo,
 que es público, y deja `@front.local` en la lista de admitidos: riesgos aceptados, descritos en
 `docs/despliegue.md`. Si el par USD→COP no tiene ninguna tasa, la demo inserta una de respaldo
