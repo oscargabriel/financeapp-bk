@@ -144,6 +144,18 @@ class StubAssistantAdapterTest {
                 .verifyComplete();
     }
 
+    /** FIN-137: el «Otros» se recalcula al completar, asi que los datos del recibo tienen que sobrevivir. */
+    @Test
+    void completarConservaLosDatosDelRecibo() {
+        StepVerifier.create(stub.interpretar(AssistantMessage.deTexto("completar {\"cuenta\":\"Efectivo\"}"),
+                        conPendiente(new AssistantDecision.CrearMovimiento("EXPENSE", "28000", null, null, "mercado",
+                                "Bandeja paisa", null, "1", "38500", "mercado"))))
+                .expectNext(new AssistantDecision.CrearMovimientos(List.of(new AssistantDecision.CrearMovimiento(
+                        "EXPENSE", "28000", "Efectivo", null, "mercado", "Bandeja paisa", null, "1", "38500",
+                        "mercado"))))
+                .verifyComplete();
+    }
+
     @Test
     void completarSinAclaracionPendienteEsSinFuncion() {
         StepVerifier.create(stub.interpretar(AssistantMessage.deTexto("completar {\"cuenta\":\"Efectivo\"}"),

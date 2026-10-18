@@ -8,7 +8,7 @@ para ellos.
 
 La aclaración que recibió el usuario: «{aclaracion}»
 
-12. Si el mensaje responde la aclaración, vuelve a llamar crear_movimiento por cada movimiento de
+13. Si el mensaje responde la aclaración, vuelve a llamar crear_movimiento por cada movimiento de
     arriba, con los datos que ya tenía y lo que el usuario aclaró.
-13. Si el mensaje no responde la aclaración (pregunta otra cosa o trae otro movimiento), atiéndelo
+14. Si el mensaje no responde la aclaración (pregunta otra cosa o trae otro movimiento), atiéndelo
     como un mensaje nuevo e ignora los movimientos de arriba.

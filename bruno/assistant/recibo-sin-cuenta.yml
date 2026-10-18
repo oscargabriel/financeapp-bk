@@ -1,0 +1,45 @@
+info:
+  name: Recibo sin cuenta
+  type: http
+  seq: 100
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "crear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":4000,\"categoria\":\"Mercado\",\"descripcion\":\"Galletas\",\"recibo\":1,\"total_recibo\":10000,\"categoria_recibo\":\"Mercado\"}\ncrear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":5000,\"categoria\":\"Mercado\",\"descripcion\":\"Jugo\",\"recibo\":1,\"total_recibo\":10000,\"categoria_recibo\":\"Mercado\"}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: NEEDS_CLARIFICATION
+  scripts:
+    - type: tests
+      code: |-
+        test("pide la cuenta y no registra nada", function() {
+          expect(res.getBody().message).to.contain("Falta la cuenta");
+          expect(res.getBody().group).to.equal(null);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # La aclaración de un recibo guarda sus datos (FIN-137)
+
+  La conversación guarda los dos productos con `recibo`, `total_recibo` y `categoria_recibo`, sin el
+  «Otros». `Recibo completado` la responde.

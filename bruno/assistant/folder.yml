@@ -26,3 +26,7 @@ docs: |
   Corre con un usuario nuevo por corrida (`asistente-<timestamp>@bruno.local`), sus dos cuentas y dos
   categorias de mas, `Café` y `Cafe`, que normalizan igual y dan el caso ambiguo. No depende de
   `test-data.sql` y se puede correr dos veces.
+
+  Del `seq` 97 al 101 se ejerce el cuadre de recibos de FIN-137: los productos de un `recibo` que suman
+  menos que su `total_recibo` reciben un «Otros» por la diferencia. `Aclaracion que queda pendiente` va
+  después, en el 102, para que su conversación siga guardada al llegar a `bruno/telegram/`.

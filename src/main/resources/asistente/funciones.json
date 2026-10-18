@@ -1,7 +1,7 @@
 [
   {
     "name": "crear_movimiento",
-    "description": "Registra un gasto, un ingreso o una transferencia entre cuentas del usuario. Una llamada por movimiento.",
+    "description": "Registra un gasto, un ingreso o una transferencia entre cuentas del usuario. Una llamada por movimiento, y por producto de un recibo.",
     "parameters": {
       "type": "object",
       "properties": {
@@ -33,6 +33,18 @@
         "fecha": {
           "type": "string",
           "description": "Día del movimiento como AAAA-MM-DD. Omitir si el usuario no lo dice."
+        },
+        "recibo": {
+          "type": "number",
+          "description": "Solo en los productos leídos de un recibo o factura: número del comprobante dentro del mensaje, desde 1, igual en todos sus productos."
+        },
+        "total_recibo": {
+          "type": "number",
+          "description": "El total que muestra ese comprobante, igual en todos sus productos. Omitir si no se ve."
+        },
+        "categoria_recibo": {
+          "type": "string",
+          "description": "Nombre exacto de la categoría de gasto que tendría el recibo entero."
         }
       },
       "required": ["tipo", "monto", "cuenta", "descripcion"]

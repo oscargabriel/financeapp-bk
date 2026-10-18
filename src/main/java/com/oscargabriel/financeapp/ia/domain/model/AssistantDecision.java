@@ -13,9 +13,20 @@ public sealed interface AssistantDecision {
     record CrearMovimientos(List<CrearMovimiento> movimientos) implements AssistantDecision {
     }
 
-    /** Una llamada a crear_movimiento. fecha es un dia (YYYY-MM-DD) o null para "ahora". */
+    /**
+     * Una llamada a crear_movimiento. fecha es un dia (YYYY-MM-DD) o null para "ahora". Los tres ultimos solo vienen en
+     * los productos de un recibo (FIN-137): recibo es el numero del comprobante dentro del mensaje, totalRecibo el total
+     * que muestra si se ve, y categoriaRecibo la categoria del recibo entero. Con ellos el caso de uso agrega el «Otros»
+     * que falta para el total.
+     */
     record CrearMovimiento(String tipo, String monto, String cuenta, String cuentaDestino, String categoria,
-            String descripcion, String fecha) {
+            String descripcion, String fecha, String recibo, String totalRecibo, String categoriaRecibo) {
+
+        /** Un movimiento que no sale de un recibo. */
+        public CrearMovimiento(String tipo, String monto, String cuenta, String cuentaDestino, String categoria,
+                String descripcion, String fecha) {
+            this(tipo, monto, cuenta, cuentaDestino, categoria, descripcion, fecha, null, null, null);
+        }
     }
 
     /** desde y hasta, los dos o ninguno; los filtros en null no filtran. */

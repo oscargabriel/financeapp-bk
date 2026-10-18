@@ -4,6 +4,7 @@ import static com.oscargabriel.financeapp.ia.domain.model.AssistantChannel.WEB_C
 import static com.oscargabriel.financeapp.ia.support.AsistenteMother.AHORROS_ID;
 import static com.oscargabriel.financeapp.ia.support.AsistenteMother.EFECTIVO_ID;
 import static com.oscargabriel.financeapp.ia.support.AsistenteMother.MERCADO_ID;
+import static com.oscargabriel.financeapp.ia.support.AsistenteMother.REINTEGROS_ID;
 import static com.oscargabriel.financeapp.ia.support.AsistenteMother.SALARIO_ID;
 import static com.oscargabriel.financeapp.ia.support.AsistenteMother.USER_ID;
 import static com.oscargabriel.financeapp.ia.support.AsistenteMother.unMovimiento;
@@ -37,6 +38,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
@@ -161,6 +163,18 @@ class AssistantUseCaseTest {
     private static AssistantDecision.CrearMovimiento gasto(String monto, String cuenta, String categoria,
             String descripcion, String fecha) {
         return new AssistantDecision.CrearMovimiento("EXPENSE", monto, cuenta, null, categoria, descripcion, fecha);
+    }
+
+    /** FIN-137: un producto de un recibo, en Efectivo, de Mercado y del 5 de octubre. */
+    private static AssistantDecision.CrearMovimiento producto(String monto, String recibo, String total,
+            String categoriaRecibo) {
+        return new AssistantDecision.CrearMovimiento("EXPENSE", monto, "Efectivo", null, "Mercado", "Producto " + monto,
+                "2026-10-05", recibo, total, categoriaRecibo);
+    }
+
+    private List<NewMovement> registrados() {
+        verify(pendientes).register(eq(USER_ID), eq(WEB_CHAT), nuevos.capture());
+        return nuevos.getValue();
     }
 
     private void esAclaracion(AssistantReply respuesta, String... contiene) {
@@ -449,6 +463,114 @@ class AssistantUseCaseTest {
 
             verifyNoInteractions(series);
         }
+
+        @Test
+        void losProductosQueSumanMenosQueElTotalLlevanOtrosConLaCuentaLaFechaYLaCategoriaDelRecibo() {
+            elModeloDecide(producto("28000", "1", "38500", "Reintegros"),
+                    new AssistantDecision.CrearMovimiento("EXPENSE", "6000", "Ahorros", null, "Mercado", "Limonada",
+                            "2026-10-06", "1", "38500", "Reintegros"));
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE))
+                    .assertNext(r -> {
+                        assertThat(r.group().transactions()).extracting(CreatedMovement::description)
+                                .containsExactly("Producto 28000", "Limonada", "Otros");
+                        assertThat(r.message()).startsWith("Registre 3 movimientos:");
+                    })
+                    .verifyComplete();
+
+            assertThat(registrados()).hasSize(3).last().isEqualTo(new NewMovement(TransactionType.EXPENSE,
+                    EFECTIVO_ID, null, REINTEGROS_ID, new BigDecimal("4500"), "COP", "Otros",
+                    "2026-10-05T12:00-05:00"));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"34000", "30000"})
+        void losProductosQueSumanElTotalOMasNoLlevanOtros(String total) {
+            elModeloDecide(producto("28000", "1", total, "Mercado"), producto("6000", "1", total, "Mercado"));
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE)).expectNextCount(1).verifyComplete();
+
+            assertThat(registrados()).extracting(NewMovement::amount)
+                    .containsExactly(new BigDecimal("28000"), new BigDecimal("6000"));
+        }
+
+        @ParameterizedTest
+        @NullSource
+        @ValueSource(strings = {"0", "-5", "abc", "1.00001"})
+        void sinTotalOConUnTotalInvalidoNoLlevanOtros(String total) {
+            elModeloDecide(producto("28000", "1", total, "Mercado"), producto("6000", "1", total, "Mercado"));
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE))
+                    .assertNext(r -> assertThat(r.intent()).isEqualTo(AssistantIntent.CREATE_TRANSACTION))
+                    .verifyComplete();
+
+            assertThat(registrados()).hasSize(2);
+        }
+
+        @Test
+        void unMontoInvalidoDelReciboNoLlevaOtrosYPideAclararEseMonto() {
+            elModeloDecide(producto("28000", "1", "38500", "Mercado"), producto("veinte", "1", "38500", "Mercado"));
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE))
+                    .assertNext(r -> esAclaracion(r, "Movimiento 2:", "monto"))
+                    .verifyComplete();
+            verifyNoInteractions(pendientes);
+        }
+
+        /** Un recibo puede venir partido por otro movimiento: su «Otros» va despues del ultimo de sus productos. */
+        @Test
+        void cadaReciboLlevaSuOtrosDespuesDeSuUltimoProducto() {
+            elModeloDecide(producto("10000", "1", "16000", "Mercado"),
+                    gasto("15000", "Efectivo", "Mercado", "Taxi", null),
+                    producto("5000", "1", "16000", "Mercado"),
+                    producto("3000", " 2 ", "5500", "Mercado"),
+                    producto("2000", "2", "5500", "Mercado"));
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE)).expectNextCount(1).verifyComplete();
+
+            assertThat(registrados()).extracting(NewMovement::description, NewMovement::amount).containsExactly(
+                    tuple("Producto 10000", new BigDecimal("10000")), tuple("Taxi", new BigDecimal("15000")),
+                    tuple("Producto 5000", new BigDecimal("5000")), tuple("Otros", new BigDecimal("1000")),
+                    tuple("Producto 3000", new BigDecimal("3000")), tuple("Producto 2000", new BigDecimal("2000")),
+                    tuple("Otros", new BigDecimal("500")));
+        }
+
+        @Test
+        void elTotalYLaCategoriaDelReciboSonLosPrimerosQueLlegan() {
+            elModeloDecide(producto("5000", "1", "abc", null), producto("3000", "1", "10000", "Reintegros"),
+                    producto("1000", "1", "20000", "Mercado"));
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE)).expectNextCount(1).verifyComplete();
+
+            assertThat(registrados()).last().extracting(NewMovement::amount, NewMovement::categoryId)
+                    .containsExactly(new BigDecimal("1000"), REINTEGROS_ID);
+        }
+
+        @Test
+        void sinCategoriaDelReciboElOtrosLlevaLaDeLaPrimeraLlamada() {
+            elModeloDecide(
+                    new AssistantDecision.CrearMovimiento("EXPENSE", "5000", "Efectivo", null, "Reintegros", "Pila",
+                            null, "1", "10000", null),
+                    producto("4000", "1", "10000", null));
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE)).expectNextCount(1).verifyComplete();
+
+            assertThat(registrados()).last().extracting(NewMovement::description, NewMovement::categoryId)
+                    .containsExactly("Otros", REINTEGROS_ID);
+        }
+
+        @Test
+        void unaCategoriaDelReciboQueNoExistePideAclaracionConLaPosicionDelOtros() {
+            elModeloDecide(producto("4000", "1", "10000", "Joyeria"), producto("5000", "1", "10000", "Joyeria"));
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE))
+                    .assertNext(r -> {
+                        esAclaracion(r, "Joyeria", "Mercado");
+                        assertThat(r.message()).startsWith("Movimiento 3:");
+                    })
+                    .verifyComplete();
+            verifyNoInteractions(pendientes);
+        }
     }
 
     @Nested
@@ -692,6 +814,23 @@ class AssistantUseCaseTest {
                     })
                     .verifyComplete();
             verify(conversaciones, never()).delete(any(), any());
+        }
+
+        /** FIN-137: el «Otros» se calcula de nuevo al completar la aclaracion, asi que no se guarda. */
+        @Test
+        void laAclaracionDeUnReciboGuardaLasLlamadasDelModeloSinElOtros() {
+            AssistantDecision.CrearMovimiento galletas = new AssistantDecision.CrearMovimiento("EXPENSE", "4000", null,
+                    null, "Mercado", "Galletas", null, "1", "10000", "Mercado");
+            AssistantDecision.CrearMovimiento jugo = new AssistantDecision.CrearMovimiento("EXPENSE", "5000", null,
+                    null, "Mercado", "Jugo", null, "1", "10000", "Mercado");
+            elModeloDecide(galletas, jugo);
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE))
+                    .assertNext(r -> esAclaracion(r, "Falta la cuenta"))
+                    .verifyComplete();
+
+            verify(conversaciones).save(eq(USER_ID), eq(WEB_CHAT), guardada.capture());
+            assertThat(guardada.getValue().movimientos()).containsExactly(galletas, jugo);
         }
 
         @Test

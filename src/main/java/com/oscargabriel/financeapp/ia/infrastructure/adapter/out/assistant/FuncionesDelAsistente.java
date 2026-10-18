@@ -59,7 +59,8 @@ final class FuncionesDelAsistente {
     static AssistantDecision.CrearMovimiento movimiento(JsonNode args) {
         return new AssistantDecision.CrearMovimiento(texto(args, "tipo"), texto(args, "monto"), texto(args, "cuenta"),
                 texto(args, "cuenta_destino"), texto(args, "categoria"), texto(args, "descripcion"),
-                texto(args, "fecha"));
+                texto(args, "fecha"), texto(args, "recibo"), texto(args, "total_recibo"),
+                texto(args, "categoria_recibo"));
     }
 
     /** El camino inverso de movimiento: los argumentos con los nombres de funciones.json, sin los null (FIN-136). */
@@ -72,6 +73,9 @@ final class FuncionesDelAsistente {
         poner(args, "categoria", movimiento.categoria());
         poner(args, "descripcion", movimiento.descripcion());
         poner(args, "fecha", movimiento.fecha());
+        poner(args, "recibo", movimiento.recibo());
+        poner(args, "total_recibo", movimiento.totalRecibo());
+        poner(args, "categoria_recibo", movimiento.categoriaRecibo());
         return args;
     }
 

@@ -1,0 +1,46 @@
+info:
+  name: Recibo con una categoria que no existe
+  type: http
+  seq: 99
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "crear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":4000,\"cuenta\":\"Efectivo\",\"categoria\":\"Mercado\",\"descripcion\":\"Pila\",\"recibo\":1,\"total_recibo\":10000,\"categoria_recibo\":\"Joyeria\"}\ncrear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":5000,\"cuenta\":\"Efectivo\",\"categoria\":\"Mercado\",\"descripcion\":\"Correa\",\"recibo\":1,\"total_recibo\":10000,\"categoria_recibo\":\"Joyeria\"}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: NEEDS_CLARIFICATION
+  scripts:
+    - type: tests
+      code: |-
+        test("pide aclarar la categoría del Otros con su posición y no registra nada", function() {
+          expect(res.getBody().message.indexOf("Movimiento 3:")).to.equal(0);
+          expect(res.getBody().message).to.contain("Mercado");
+          expect(res.getBody().group).to.equal(null);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # El «Otros» se valida como un producto más (FIN-137)
+
+  Los productos suman 9000 de 10000, así que el asistente agrega el «Otros» con la categoría del
+  recibo, que no es una del usuario: la aclaración nombra la tercera posición.
