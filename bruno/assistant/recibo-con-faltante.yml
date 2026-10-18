@@ -1,0 +1,58 @@
+info:
+  name: Recibo al que le falta para el total
+  type: http
+  seq: 97
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "crear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":28000,\"cuenta\":\"Efectivo\",\"categoria\":\"Mercado\",\"descripcion\":\"Bandeja paisa\",\"fecha\":\"2026-10-13\",\"recibo\":1,\"total_recibo\":38500,\"categoria_recibo\":\"Mercado\"}\ncrear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":6000,\"cuenta\":\"Efectivo\",\"categoria\":\"Mercado\",\"descripcion\":\"Limonada\",\"fecha\":\"2026-10-13\",\"recibo\":1,\"total_recibo\":38500,\"categoria_recibo\":\"Mercado\"}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: CREATE_TRANSACTION
+  scripts:
+    - type: tests
+      code: |-
+        const lista = res.getBody().group.transactions;
+
+        test("agrega un Otros por la diferencia después de los productos", function() {
+          expect(lista.map(function (t) { return t.amount; })).to.eql([28000, 6000, 4500]);
+          expect(lista.map(function (t) { return t.description; })).to.eql(["Bandeja paisa", "Limonada", "Otros"]);
+          lista.forEach(function (t) { expect(t.status).to.equal("PENDING"); });
+        });
+
+        test("el Otros lleva la cuenta y la fecha del primer producto y la categoría del recibo", function() {
+          expect(lista[2].type).to.equal("EXPENSE");
+          expect(lista[2].account).to.equal("Efectivo");
+          expect(lista[2].category).to.equal("Mercado");
+          expect(lista[2].occurredAt).to.equal(lista[0].occurredAt);
+        });
+
+        test("el mensaje cuenta los tres", function() {
+          expect(res.getBody().message).to.contain("3 movimientos");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # El back cuadra el recibo contra su total (FIN-137)
+
+  Los dos productos suman 34000 y el recibo dice 38500: el asistente agrega un gasto «Otros» de 4500.

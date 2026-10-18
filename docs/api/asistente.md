@@ -67,13 +67,22 @@ con la Nequi
 Con `curl`: `curl -H "Authorization: Bearer $TOKEN" -F "file=@recibo.jpg;type=image/jpeg" -F "file=@factura.png;type=image/png" -F "data=con la Nequi" .../api/assistant/messages`.
 
 - **La nota de voz** vale como si el usuario hubiera escrito lo que dice.
-- **De la foto de un recibo, factura o voucher** se toman el monto total, la fecha y una descripción
-  corta. **La cuenta nunca sale de la imagen**: va en `data` o en el audio, y si no viene la
-  respuesta es `NEEDS_CLARIFICATION` pidiéndola. Una imagen que no es un comprobante es
-  `UNSUPPORTED`.
+- **De la foto de un recibo o factura con productos sale un gasto por producto** (FIN-137), con su
+  monto, su descripción, la fecha del recibo y su categoría, o la del recibo si para el producto no
+  encaja ninguna. Las líneas repetidas van juntas ("Empanada ×2"), los descuentos se restan del
+  producto, y la propina, el domicilio y los impuestos aparte van como gastos propios. **Si los
+  productos suman menos que el total del recibo, el back agrega después del último un gasto "Otros"
+  por la diferencia**, con la cuenta y la fecha del recibo, y el grupo suma el total. Sin total
+  visible, o si los productos suman igual o más, van tal como se leyeron.
+- De un comprobante sin productos (un voucher de datáfono, una foto de solo el total), o si el
+  usuario pide "solo el total" o "sin separar", sale un solo gasto con el monto total, la fecha y
+  una descripción corta.
+- **La cuenta nunca sale de la imagen**: va en `data` o en el audio, y si no viene la respuesta es
+  `NEEDS_CLARIFICATION` pidiéndola. Una imagen que no es un comprobante es `UNSUPPORTED`.
 - Con imagen y texto se usan los dos ("con la Nequi" junto a la foto).
-- **Con varios comprobantes, cada uno es un movimiento aparte**, y el texto y la nota de voz valen
-  para todos: tres recibos con "con la Nequi" dan un solo grupo con tres gastos en la Nequi.
+- **Con varios comprobantes, todos van en el mismo grupo**, cada uno separado por producto, y el
+  texto y la nota de voz valen para todos: tres recibos con "con la Nequi" dan un solo grupo con
+  los gastos de los tres en la Nequi.
 - **Los archivos no se guardan**: ni en la base ni en disco, y no aparecen en los logs. Van al
   modelo en la misma petición que el texto, en el orden en que llegaron, y se descartan al
   responder. Lo registrado guarda los mismos campos que con un texto.

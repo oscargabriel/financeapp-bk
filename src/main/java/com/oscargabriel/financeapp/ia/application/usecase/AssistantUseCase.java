@@ -8,8 +8,10 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -151,10 +153,13 @@ public class AssistantUseCase implements AssistantPort {
 
     /**
      * Todo o nada (FIN-58): se resuelven todos antes de registrar, y el primero que no se pueda pide aclarar sin crear
-     * ninguno. Con varios, la aclaracion dice cual por su posicion en el mensaje. Se registran en un solo grupo.
+     * ninguno. Con varios, la aclaracion dice cual por su posicion en el mensaje. Se registran en un solo grupo. Antes de
+     * resolver, cada recibo al que le falta para su total recibe su «Otros» (FIN-137), que se resuelve y se numera como
+     * cualquier otra llamada.
      */
     private Mono<AssistantReply> crear(UUID userId, AssistantChannel canal,
             List<AssistantDecision.CrearMovimiento> llamadas, DelUsuario suyo) {
+        llamadas = conOtros(llamadas);
         List<Resuelto> resueltos = new ArrayList<>(llamadas.size());
         for (int i = 0; i < llamadas.size(); i++) {
             try {
@@ -168,6 +173,61 @@ public class AssistantUseCase implements AssistantPort {
                         IntStream.range(0, resueltos.size())
                                 .mapToObj(i -> resueltos.get(i).creado(registrado.movements().get(i)))
                                 .toList())));
+    }
+
+    /** Las llamadas en su orden, con el «Otros» de cada recibo justo despues de su ultimo producto. */
+    private static List<AssistantDecision.CrearMovimiento> conOtros(List<AssistantDecision.CrearMovimiento> llamadas) {
+        Map<String, List<AssistantDecision.CrearMovimiento>> recibos = new HashMap<>();
+        Map<String, Integer> ultima = new HashMap<>();
+        for (int i = 0; i < llamadas.size(); i++) {
+            String recibo = recibo(llamadas.get(i));
+            if (recibo != null) {
+                recibos.computeIfAbsent(recibo, r -> new ArrayList<>()).add(llamadas.get(i));
+                ultima.put(recibo, i);
+            }
+        }
+        List<AssistantDecision.CrearMovimiento> resultado = new ArrayList<>(llamadas.size() + recibos.size());
+        for (int i = 0; i < llamadas.size(); i++) {
+            resultado.add(llamadas.get(i));
+            String recibo = recibo(llamadas.get(i));
+            if (recibo != null && ultima.get(recibo) == i) {
+                otros(recibos.get(recibo)).ifPresent(resultado::add);
+            }
+        }
+        return resultado;
+    }
+
+    private static String recibo(AssistantDecision.CrearMovimiento c) {
+        return c.recibo() == null || c.recibo().isBlank() ? null : c.recibo().strip();
+    }
+
+    /**
+     * La diferencia entre el primer total valido del recibo y la suma de sus productos, con la cuenta y la fecha del
+     * primero y la primera categoria del recibo (design.md de FIN-137, decisiones 4 y 5). Nada si no hay total, si un
+     * monto no es valido (la resolucion lo va a pedir aclarar) o si no falta nada.
+     */
+    private static Optional<AssistantDecision.CrearMovimiento> otros(List<AssistantDecision.CrearMovimiento> productos) {
+        Optional<BigDecimal> total = productos.stream()
+                .map(c -> montoValido(c.totalRecibo()))
+                .flatMap(Optional::stream)
+                .findFirst();
+        List<Optional<BigDecimal>> montos = productos.stream().map(c -> montoValido(c.monto())).toList();
+        if (total.isEmpty() || montos.stream().anyMatch(Optional::isEmpty)) {
+            return Optional.empty();
+        }
+        BigDecimal falta = total.get().subtract(montos.stream().map(Optional::orElseThrow)
+                .reduce(BigDecimal.ZERO, BigDecimal::add));
+        if (falta.signum() <= 0) {
+            return Optional.empty();
+        }
+        AssistantDecision.CrearMovimiento primero = productos.getFirst();
+        String categoria = productos.stream()
+                .map(AssistantDecision.CrearMovimiento::categoriaRecibo)
+                .filter(nombre -> nombre != null && !nombre.isBlank())
+                .findFirst()
+                .orElse(primero.categoria());
+        return Optional.of(new AssistantDecision.CrearMovimiento(TransactionType.EXPENSE.name(), falta.toPlainString(),
+                primero.cuenta(), null, categoria, "Otros", primero.fecha()));
     }
 
     private Resuelto resolver(AssistantDecision.CrearMovimiento c, DelUsuario suyo) {
@@ -265,19 +325,23 @@ public class AssistantUseCase implements AssistantPort {
         }
     }
 
-    /** Las mismas reglas que CreateTransactionRequest le pone al monto del alta. */
     private static BigDecimal monto(String valor) {
-        String regla = "El monto debe ser un numero mayor que cero, con hasta " + MAX_DECIMALES + " decimales.";
+        return montoValido(valor).orElseThrow(() -> new Aclaracion(
+                "El monto debe ser un numero mayor que cero, con hasta " + MAX_DECIMALES + " decimales."));
+    }
+
+    /** Las mismas reglas que CreateTransactionRequest le pone al monto del alta. */
+    private static Optional<BigDecimal> montoValido(String valor) {
         BigDecimal monto;
         try {
             monto = new BigDecimal(valor == null ? "" : valor.strip());
         } catch (NumberFormatException e) {
-            throw new Aclaracion(regla);
+            return Optional.empty();
         }
         if (monto.signum() <= 0 || monto.scale() > MAX_DECIMALES || monto.precision() - monto.scale() > MAX_ENTEROS) {
-            throw new Aclaracion(regla);
+            return Optional.empty();
         }
-        return monto;
+        return Optional.of(monto);
     }
 
     private static String descripcion(String valor) {

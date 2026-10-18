@@ -1,0 +1,52 @@
+info:
+  name: Recibo completado
+  type: http
+  seq: 101
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "completar {\"cuenta\":\"Efectivo\"}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: CREATE_TRANSACTION
+  scripts:
+    - type: tests
+      code: |-
+        const lista = res.getBody().group.transactions;
+
+        test("registra los dos productos y un solo Otros por lo que falta", function() {
+          expect(lista.map(function (t) { return t.amount; })).to.eql([4000, 5000, 1000]);
+          expect(lista.map(function (t) { return t.description; })).to.eql(["Galletas", "Jugo", "Otros"]);
+        });
+
+        test("todos en la cuenta aclarada", function() {
+          lista.forEach(function (t) { expect(t.account).to.equal("Efectivo"); });
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # El «Otros» se calcula de nuevo al completar (FIN-137)
+
+  `completar` le pone la cuenta a los productos que guardó `Recibo sin cuenta`, con sus datos del
+  recibo, y el asistente vuelve a cuadrar contra el total: un solo «Otros», no uno guardado más uno
+  nuevo.

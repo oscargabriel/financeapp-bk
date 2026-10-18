@@ -90,9 +90,10 @@ instrucción (`asistente/instrucciones.txt`) que el modelo deja de seguir, o un 
 Gemini rechaza.
 
 **Correr esto al tocar `instrucciones.txt`, `GeminiAssistantAdapter`, el modelo
-(`GEMINI_MODEL`) o los tipos de `AssistantFileType`.** Verificado por última vez el 17-10-2026 con
-`gemini-3.1-flash-lite`: un archivo el 14-10-2026 (FIN-57), y varios archivos y el audio del
-navegador el 17-10-2026 (FIN-113, *Varios archivos y el audio del navegador*).
+(`GEMINI_MODEL`) o los tipos de `AssistantFileType`.** Verificado por última vez el 18-10-2026 con
+`gemini-3.1-flash-lite`: un archivo el 14-10-2026 (FIN-57), varios archivos y el audio del
+navegador el 17-10-2026 (FIN-113, *Varios archivos y el audio del navegador*), y los recibos por
+producto el 18-10-2026 (FIN-137, *Recibos por producto*).
 
 ### Los archivos
 
@@ -334,6 +335,10 @@ Lo esperado, y lo que dio el 17-10-2026 con `gemini-3.1-flash-lite`:
 | Dos recibos y `nota-dos.webm`, sin texto | Un grupo con dos gastos en Nequi | `CREATE_TRANSACTION`, 38.500 y 23.500 en Nequi | 502 a los 20 s (`TimeoutException`), 2,9 s, 6,2 s |
 | Tres recibos y `nota-tres.webm` | Un grupo con tres gastos en Nequi | `CREATE_TRANSACTION`, los mismos tres gastos que con el texto | 2,2 s, 9,0 s, 1,7 s |
 
+Desde FIN-137 un recibo con productos ya no da un gasto por recibo sino uno por producto: las filas
+de los recibos de esta tabla quedan como registro de FIN-113, y lo que se espera hoy está en *Recibos
+por producto*, que repite esos envíos.
+
 Los resultados correctos fueron iguales en todas las corridas que respondieron. La fecha queda a las
 12:00 de Bogotá, como en FIN-57. Una de nueve corridas con varios archivos llegó al timeout de 20 s:
 por eso el servicio pasa a `GEMINI_TIMEOUT=30s`.
@@ -342,6 +347,87 @@ Después, descartar los grupos creados y buscar en el log de la app el texto de 
 (`RESTAURANTE EL BUEN SABOR`, `DROGUERIA LA SALUD`), el comienzo del base64 del PNG (`iVBORw0`), del
 WebM (`GkXfo`) y del MP4 de Chrome (`AAAAJGZ0eXBpc29t`), e `inlineData`: ninguno debe dar una línea.
 El 17-10-2026 no dio ninguna.
+
+### Recibos por producto
+
+FIN-137 cambió la regla 10 de `instrucciones.txt`: de un recibo con productos sale un gasto por
+producto, con `recibo`, `total_recibo` y `categoria_recibo`, y el back agrega el «Otros» si los
+productos suman menos que el total. El stub de `bruno/assistant/` prueba el cuadre; lo que solo se ve
+aquí es que el modelo lea cada línea, junte las repetidas, reste el descuento y no separe un
+comprobante sin productos.
+
+**Los archivos.** En `build/verificacion-fin-137/`, con `powershell.exe` (5.1) y el script guardado
+como `generar.ps1` fuera del repo, llamado con `-d <ruta absoluta de la carpeta>`. Trae los tres
+recibos de FIN-113 con las mismas líneas, tres nuevos y la nota «los dos con la Nequi» en WAV, que
+el asistente acepta desde FIN-57 y no hace falta grabar en Chrome:
+
+```powershell
+param([string]$d)
+Add-Type -AssemblyName System.Speech
+$s = New-Object System.Speech.Synthesis.SpeechSynthesizer
+$v = $s.GetInstalledVoices() | Where-Object { $_.VoiceInfo.Culture.Name -like 'es*' } | Select-Object -First 1
+if ($v) { $s.SelectVoice($v.VoiceInfo.Name) }
+$s.SetOutputToWaveFile("$d\nota-dos.wav"); $s.Speak('los dos con la Nequi'); $s.Dispose()
+Add-Type -AssemblyName System.Drawing
+$recibos = [ordered]@{
+  'recibo-1' = @('RESTAURANTE EL BUEN SABOR','NIT 900.123.456-7','Calle 10 # 5-20, Bogota','','Fecha: 13/10/2026  Hora: 12:45','Factura No. 004512','----------------------------------','1 Bandeja paisa        28.000','1 Limonada natural      6.000','1 Postre del dia        4.500','----------------------------------','TOTAL A PAGAR    38.500','Medio de pago: TARJETA DEBITO','Gracias por su compra')
+  'recibo-2' = @('DROGUERIA LA SALUD','NIT 800.456.789-1','Carrera 7 # 45-10, Bogota','','Fecha: 14/10/2026  Hora: 09:10','Factura No. 118230','----------------------------------','1 Acetaminofen 500mg    7.900','1 Vitamina C            15.600','----------------------------------','TOTAL A PAGAR    23.500','Medio de pago: TARJETA CREDITO','Gracias por su compra')
+  'recibo-3' = @('PARQUEADERO CENTRAL','NIT 901.222.333-4','Avenida 19 # 100-05, Bogota','','Fecha: 15/10/2026  Hora: 18:30','Recibo No. 77231','----------------------------------','Entrada 15:02  Salida 18:28','Tiempo: 3 h 26 min','----------------------------------','TOTAL A PAGAR    12.000','Medio de pago: EFECTIVO','Gracias por su visita')
+  'recibo-super' = @('MINIMERCADO LA ECONOMIA','NIT 900.555.111-2','Calle 45 # 12-30, Bogota','','Fecha: 16/10/2026  Hora: 18:05','Factura No. 230118','----------------------------------','1 Empanada              5.000','1 Empanada              5.000','1 Leche entera 1L       4.200','1 Leche entera 1L        -800','1 Gaseosa 400ml         3.000','----------------------------------','SUBTOTAL         16.400','Propina voluntaria  1.500','TOTAL A PAGAR    17.900','Medio de pago: TARJETA DEBITO')
+  'recibo-parcial' = @('ASADERO LA BRASA','NIT 901.777.888-5','Carrera 15 # 80-12, Bogota','','Fecha: 13/10/2026  Hora: 13:20','Factura No. 009871','----------------------------------','1 Bandeja paisa        28.000','1 Limonada natural      6.000','----------------------------------','TOTAL A PAGAR    38.500','Medio de pago: TARJETA DEBITO','Gracias por su compra')
+  'voucher' = @('REDEBAN','FERRETERIA EL TORNILLO','Calle 68 # 20-15, Bogota','Terminal 00123456','','Fecha: 15/10/2026  Hora: 16:20','','COMPRA','Tarjeta ************1234','Aprobacion 654321','','TOTAL           $23.500','','Firma: _________________')
+}
+foreach ($nombre in $recibos.Keys) {
+  $b = New-Object System.Drawing.Bitmap 420, 560; $g = [System.Drawing.Graphics]::FromImage($b)
+  $g.Clear([System.Drawing.Color]::White); $f = New-Object System.Drawing.Font 'Consolas', 14; $y = 20
+  foreach ($l in $recibos[$nombre]) { $g.DrawString($l, $f, [System.Drawing.Brushes]::Black, 20, $y); $y += 28 }
+  $b.Save("$d\$nombre.png", [System.Drawing.Imaging.ImageFormat]::Png); $g.Dispose(); $b.Dispose()
+}
+```
+
+`recibo-parcial.png` no trae a propósito el postre de 4.500 que sí suma su total: es el «Otros».
+`recibo-super.png` se copia también a `bruno-personal/asistente/archivos/recibo-productos.png`.
+
+**La corrida.** La app como en *La corrida* de arriba, con `GEMINI_TIMEOUT=30s` como el servicio.
+Desde Git Bash, en `build/verificacion-fin-137`, el «sin texto» al final, porque deja una aclaración
+pendiente que el envío siguiente respondería (FIN-136):
+
+```bash
+U=http://localhost:8082/api/assistant/messages; C=(-s -w "\n%{time_total}s\n" -H "Authorization: Bearer $T")
+curl "${C[@]}" -F "data=con la Nequi" -F "file=@recibo-1.png;type=image/png" $U
+curl "${C[@]}" -F "data=con la Nequi" -F "file=@recibo-super.png;type=image/png" $U
+curl "${C[@]}" -F "data=con la Nequi" -F "file=@recibo-parcial.png;type=image/png" $U
+curl "${C[@]}" -F "data=con la Nequi" -F "file=@voucher.png;type=image/png" $U
+curl "${C[@]}" -F "data=solo el total, con la Nequi" -F "file=@recibo-1.png;type=image/png" $U
+curl "${C[@]}" -F "data=con la Nequi" -F "file=@recibo-1.png;type=image/png" -F "file=@recibo-2.png;type=image/png" -F "file=@recibo-3.png;type=image/png" $U
+curl "${C[@]}" -F "file=@recibo-1.png;type=image/png" -F "file=@recibo-2.png;type=image/png" -F "file=@nota-dos.wav;type=audio/wav" $U
+curl "${C[@]}" -F "file=@recibo-1.png;type=image/png" $U
+```
+
+Lo esperado, y lo que dio el 18-10-2026 con `gemini-3.1-flash-lite` y `dev@financeapp.local`. Todas
+las fechas quedaron a las 12:00 de Bogotá del día del recibo:
+
+| Envío | Esperado | Resultado | Tiempos |
+|---|---|---|---|
+| `recibo-1` con «con la Nequi» | Tres gastos, uno por producto, que suman 38.500, sin «Otros» | 28.000 «Bandeja paisa», 6.000 «Limonada natural», 4.500 «Postre del dia», los tres en Nequi y Restaurantes | 4,6 s, 3,2 s |
+| `recibo-super` con «con la Nequi» | Cuatro gastos: 10.000 de las empanadas con la cantidad, 3.400 de la leche, 3.000 de la gaseosa y 1.500 de la propina, que suman 17.900 | 10.000 «Empanada x2», 3.400 «Leche entera 1L», 3.000 «Gaseosa 400ml» (Mercado) y 1.500 «Propina voluntaria» (Restaurantes), en Nequi | 502 a los 20 s (`TimeoutException`, con el timeout local), 6,1 s |
+| `recibo-parcial` con «con la Nequi» | Los dos productos y un «Otros» de 4.500, que suman 38.500 | 28.000, 6.000 y 4.500 «Otros», en Nequi y Restaurantes | 502 a los 20 s, 2,3 s |
+| `voucher` con «con la Nequi» | Un solo gasto de 23.500 en Nequi | Una vez `NEEDS_CLARIFICATION` por la categoría (ninguna encaja con una ferretería, regla 4); otra, 23.500 «Compra en Ferretería El Tornillo» en Nequi, Otros gastos | 502 a los 20 s, 502 a los 30 s, 1,3 s, 1,3 s, 502 a los 16,6 s (Gemini respondió 503) |
+| `recibo-1` con «solo el total, con la Nequi» | Un solo gasto de 38.500 en Nequi | 38.500 «Restaurante El Buen Sabor», Nequi, Restaurantes | 4,9 s, 6,2 s |
+| Tres recibos con «con la Nequi» | Un grupo: tres gastos del primero, dos del segundo y uno con el total del parqueadero, en ese orden | Los tres productos del restaurante (Restaurantes), 7.900 y 15.600 de la droguería (Salud) y 12.000 «Parqueadero Central» (Transporte), todos en Nequi | 2,8 s, 2,6 s |
+| Dos recibos y `nota-dos.wav`, sin texto | Un grupo con los productos de los dos recibos en Nequi | Los cinco productos, en Nequi | 2,4 s, 2,5 s |
+| `recibo-1` sin texto | `NEEDS_CLARIFICATION` pidiendo la cuenta | «Movimiento 1: Falta la cuenta. Tus cuentas: …» | 502 a los 20 s, 2,7 s |
+
+Los 502 son de Gemini (timeout o 503), no de la regla: los envíos que respondieron dieron lo
+esperado. Con el timeout de 20 s cayeron por tiempo cuatro de ocho envíos; con el de 30 s, uno de once, y
+otro por un 503.
+
+Después, descartar los grupos creados y buscar en el log `MINIMERCADO`, `ASADERO LA BRASA`,
+`FERRETERIA`, `iVBORw0`, `UklGR` e `inlineData`. El 18-10-2026 los textos de los recibos y `UklGR` no
+dieron ninguna línea, pero `iVBORw0` e `inlineData` dieron una por envío: el cuerpo que
+`HttpLogging` imprime truncado cuando `application-local.yaml` deja `org.springframework.web` en
+`DEBUG`. El servicio no lo tiene (`application.yaml` deja `org.springframework` en `INFO`); para que
+esta comprobación sirva en local, bajar ese logger a `INFO` antes de la corrida.
 
 ## La respuesta a una aclaración contra Gemini
 
