@@ -4,6 +4,8 @@ import static com.oscargabriel.financeapp.ia.domain.model.AssistantChannel.WEB_C
 import static com.oscargabriel.financeapp.ia.support.AsistenteMother.AHORROS_ID;
 import static com.oscargabriel.financeapp.ia.support.AsistenteMother.EFECTIVO_ID;
 import static com.oscargabriel.financeapp.ia.support.AsistenteMother.MERCADO_ID;
+import static com.oscargabriel.financeapp.ia.support.AsistenteMother.OTROS_GASTOS_ID;
+import static com.oscargabriel.financeapp.ia.support.AsistenteMother.OTROS_INGRESOS_ID;
 import static com.oscargabriel.financeapp.ia.support.AsistenteMother.REINTEGROS_ID;
 import static com.oscargabriel.financeapp.ia.support.AsistenteMother.SALARIO_ID;
 import static com.oscargabriel.financeapp.ia.support.AsistenteMother.USER_ID;
@@ -197,7 +199,9 @@ class AssistantUseCaseTest {
         assertThat(contexto.getValue().categorias()).containsExactly(
                 new CategoriaConAmbito("Mercado", CategoryScope.EXPENSE),
                 new CategoriaConAmbito("Salario", CategoryScope.INCOME),
-                new CategoriaConAmbito("Reintegros", CategoryScope.BOTH));
+                new CategoriaConAmbito("Reintegros", CategoryScope.BOTH),
+                new CategoriaConAmbito("Otros gastos", CategoryScope.EXPENSE),
+                new CategoriaConAmbito("Otros ingresos", CategoryScope.INCOME));
     }
 
     /** FIN-57: el archivo no cambia nada en el caso de uso; lo que el modelo saque de el se resuelve como un texto. */
@@ -307,7 +311,7 @@ class AssistantUseCaseTest {
 
         @Test
         void unaCategoriaAmbiguaPideAclaracion() {
-            categoriasDelUsuario.add(new UserCategory(UUID.randomUUID(), "mercado ", CategoryScope.EXPENSE));
+            categoriasDelUsuario.add(new UserCategory(UUID.randomUUID(), "mercado ", CategoryScope.EXPENSE, false));
             elModeloDecide(gasto("20000", "Efectivo", "Mercado", "Almuerzo", null));
 
             StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT,MENSAJE))
@@ -327,12 +331,43 @@ class AssistantUseCaseTest {
             verifyNoInteractions(pendientes);
         }
 
+        /** FIN-145: sin categoria, la de respaldo del tipo, sin pedir aclaracion. */
         @Test
-        void unGastoSinCategoriaPideAclaracion() {
+        void unGastoSinCategoriaQuedaEnOtrosGastos() {
+            elModeloDecide(gasto("20000", "Efectivo", null, "Sex shop", null));
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE))
+                    .assertNext(r -> {
+                        assertThat(r.intent()).isEqualTo(AssistantIntent.CREATE_TRANSACTION);
+                        assertThat(r.message()).contains("(Otros gastos)");
+                    })
+                    .verifyComplete();
+
+            assertThat(registrados().getFirst().categoryId()).isEqualTo(OTROS_GASTOS_ID);
+            verify(conversaciones).delete(USER_ID, WEB_CHAT);
+        }
+
+        @Test
+        void unIngresoSinCategoriaQuedaEnOtrosIngresos() {
+            elModeloDecide(new AssistantDecision.CrearMovimiento("INCOME", "50000", "Efectivo", null, " ", "Rifa",
+                    null));
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE))
+                    .assertNext(r -> assertThat(r.group().transactions().getFirst().category())
+                            .isEqualTo("Otros ingresos"))
+                    .verifyComplete();
+
+            assertThat(registrados().getFirst().categoryId()).isEqualTo(OTROS_INGRESOS_ID);
+        }
+
+        /** FIN-144 garantiza las de respaldo; sin ellas, la aclaracion de antes en vez de un 500. */
+        @Test
+        void sinLaDeRespaldoPideLaCategoria() {
+            categoriasDelUsuario.removeIf(UserCategory::fallback);
             elModeloDecide(gasto("20000", "Efectivo", null, "Almuerzo", null));
 
-            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT,MENSAJE))
-                    .assertNext(r -> esAclaracion(r, "categoria"))
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE))
+                    .assertNext(r -> esAclaracion(r, "Falta la categoria", "Mercado"))
                     .verifyComplete();
             verifyNoInteractions(pendientes);
         }
@@ -557,6 +592,43 @@ class AssistantUseCaseTest {
 
             assertThat(registrados()).last().extracting(NewMovement::description, NewMovement::categoryId)
                     .containsExactly("Otros", REINTEGROS_ID);
+        }
+
+        /** FIN-145: el producto sin categoria toma la del recibo antes que la de respaldo. */
+        @Test
+        void unProductoSinCategoriaTomaLaDelRecibo() {
+            elModeloDecide(new AssistantDecision.CrearMovimiento("EXPENSE", "5000", "Efectivo", null, null, "Pila",
+                    null, "1", null, "Reintegros"));
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE)).expectNextCount(1).verifyComplete();
+
+            assertThat(registrados().getFirst().categoryId()).isEqualTo(REINTEGROS_ID);
+        }
+
+        @Test
+        void unProductoSinCategoriaNiLaDelReciboQuedaEnOtrosGastos() {
+            elModeloDecide(new AssistantDecision.CrearMovimiento("EXPENSE", "5000", "Efectivo", null, null, "Pila",
+                    null, "1", null, null));
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE)).expectNextCount(1).verifyComplete();
+
+            assertThat(registrados().getFirst().categoryId()).isEqualTo(OTROS_GASTOS_ID);
+        }
+
+        @Test
+        void sinNingunaCategoriaElOtrosQuedaEnOtrosGastos() {
+            elModeloDecide(
+                    new AssistantDecision.CrearMovimiento("EXPENSE", "4000", "Efectivo", null, null, "Pila", null, "1",
+                            "10000", null),
+                    new AssistantDecision.CrearMovimiento("EXPENSE", "5000", "Efectivo", null, null, "Cable", null, "1",
+                            "10000", null));
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE)).expectNextCount(1).verifyComplete();
+
+            assertThat(registrados()).extracting(NewMovement::description, NewMovement::amount, NewMovement::categoryId)
+                    .containsExactly(tuple("Pila", new BigDecimal("4000"), OTROS_GASTOS_ID),
+                            tuple("Cable", new BigDecimal("5000"), OTROS_GASTOS_ID),
+                            tuple("Otros", new BigDecimal("1000"), OTROS_GASTOS_ID));
         }
 
         @Test

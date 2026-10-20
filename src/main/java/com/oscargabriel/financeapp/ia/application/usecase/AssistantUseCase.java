@@ -203,8 +203,9 @@ public class AssistantUseCase implements AssistantPort {
 
     /**
      * La diferencia entre el primer total valido del recibo y la suma de sus productos, con la cuenta y la fecha del
-     * primero y la primera categoria del recibo (design.md de FIN-137, decisiones 4 y 5). Nada si no hay total, si un
-     * monto no es valido (la resolucion lo va a pedir aclarar) o si no falta nada.
+     * primero y la primera categoria del recibo (design.md de FIN-137, decisiones 4 y 5). Si ninguna trae categoria, sale
+     * sin ella y la resolucion le pone la de respaldo (FIN-145). Nada si no hay total, si un monto no es valido (la
+     * resolucion lo va a pedir aclarar) o si no falta nada.
      */
     private static Optional<AssistantDecision.CrearMovimiento> otros(List<AssistantDecision.CrearMovimiento> productos) {
         Optional<BigDecimal> total = productos.stream()
@@ -236,7 +237,9 @@ public class AssistantUseCase implements AssistantPort {
         String descripcion = descripcion(c.descripcion());
         UserAccount cuenta = suyo.cuenta(c.cuenta(), "la cuenta");
         UserAccount destino = tipo == TransactionType.TRANSFER ? suyo.cuenta(c.cuentaDestino(), "la cuenta destino") : null;
-        UserCategory categoria = tipo == TransactionType.TRANSFER ? null : suyo.categoriaPara(tipo, c.categoria());
+        UserCategory categoria = tipo == TransactionType.TRANSFER ? null
+                : suyo.categoriaPara(tipo, c.categoria() == null || c.categoria().isBlank()
+                        ? c.categoriaRecibo() : c.categoria());
         return new Resuelto(tipo, monto, descripcion, cuenta, destino, categoria, instante(c.fecha()));
     }
 
@@ -432,11 +435,18 @@ public class AssistantUseCase implements AssistantPort {
             return resolver(categorias, UserCategory::name, nombre, "la categoria", "Tus categorias");
         }
 
+        /** Sin nombre, la de respaldo del tipo (FIN-145); la de respaldo nunca es BOTH, asi que se compara exacto. */
         UserCategory categoriaPara(TransactionType tipo, String nombre) {
             CategoryScope alcance = tipo == TransactionType.EXPENSE ? CategoryScope.EXPENSE : CategoryScope.INCOME;
             List<UserCategory> validas = categorias.stream()
                     .filter(c -> alcance.compatibles().contains(c.appliesTo())).toList();
             String para = tipo == TransactionType.EXPENSE ? "Tus categorias de gasto" : "Tus categorias de ingreso";
+            if (nombre == null || nombre.isBlank()) {
+                return validas.stream()
+                        .filter(c -> c.fallback() && c.appliesTo() == alcance)
+                        .findFirst()
+                        .orElseGet(() -> resolver(validas, UserCategory::name, nombre, "la categoria", para));
+            }
             return resolver(validas, UserCategory::name, nombre, "la categoria", para);
         }
 

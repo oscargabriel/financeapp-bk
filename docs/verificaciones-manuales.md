@@ -468,6 +468,37 @@ de la app «almuerzo» y «taxi» fuera de `HttpLogging`: el perfil local trae `
 en `DEBUG`, que escribe el cuerpo de cada request, y en el servicio está en `INFO`. Ninguna otra
 línea debe nombrarlos; el 18-10-2026 no hubo ninguna.
 
+## La categoría de respaldo contra Gemini
+
+`bruno/assistant/gasto-sin-categoria.yml` prueba con el stub que un gasto o un ingreso sin
+categoría queda en «Otros gastos» u «Otros ingresos» (FIN-145). Que Gemini deje de omitir la
+categoría cuando caben varias, y que lo que no encaja llegue sin pedir aclaración, solo se ve con el
+modelo real. **Correr esto al tocar la regla 4 de `asistente/instrucciones.txt`, la descripción de
+`categoria` en `funciones.json` o el modelo (`GEMINI_MODEL`).** Verificado por última vez el
+20-10-2026 con `gemini-3.1-flash-lite`.
+
+Con la app levantada como en *La corrida* de arriba (puerto 8082, `ASISTENTE_PROVEEDOR=gemini`) y la
+función `m` de *La respuesta a una aclaración contra Gemini*, con el token de `dev@financeapp.local`:
+
+```bash
+m "Gaste 20mil en la sex Shop con visa gold"; m "de nequi"
+m "me gane 50 mil en una rifa con nequi"
+```
+
+`dev@` no tiene una cuenta «Visa Gold»: lo esperado del primero es pedir la cuenta y que «de nequi»
+la complete. Lo que nunca debe pasar es que se pida la categoría. Se admite «Otros gastos» o la
+categoría que el modelo juzgue más probable (decisión del 18-10-2026 del epic).
+
+| Mensaje | Esperado | Resultado del 20-10-2026 | Tiempo |
+|---|---|---|---|
+| «Gaste 20mil en la sex Shop con visa gold» | `NEEDS_CLARIFICATION` pidiendo la cuenta, nunca la categoría | Primer intento: 502 `EXTERNAL_SERVICE_ERROR` por el timeout de 20 s. Segundo: `CREATE_TRANSACTION`, 20.000 en «Mastercard Oro», «Otros gastos», «Gasto en la sex shop». La categoría, como se esperaba; la cuenta la dedujo el modelo, contra la regla 3 (FIN-160) | 20,2 s / 0,9 s |
+| «de nequi» | Completa el gasto anterior en Nequi | Sin aclaración pendiente: `LIST_TRANSACTIONS` del mes en Nequi | 0,7 s |
+| «me gane 50 mil en una rifa con nequi» | Ingreso pendiente en «Otros ingresos» o la más probable | `CREATE_TRANSACTION`, 50.000 en Nequi, «Otros ingresos», «Premio de rifa» | 2,0 s |
+
+Después, descartar los grupos creados (`POST /api/transactions/groups/{id}/reject`). En el log, «sex
+shop» y «rifa» solo aparecieron en las líneas de `org.springframework.web` en `DEBUG`, como en las
+otras corridas.
+
 ## El bot de Telegram con un bot real y Gemini
 
 `bruno/telegram/` corre con dos stubs: el de Telegram, que solo deja las respuestas en el log y

@@ -11,8 +11,8 @@ Reglas:
    cual: el sistema le va a pedir que aclare.
 4. Si el usuario no nombra la categoría de un gasto o un ingreso, deduce la categoría de lo que
    describe (un almuerzo va en la de restaurantes o comida, un taxi en la de transporte), solo entre
-   las categorías que aplican a ese tipo de movimiento. Si ninguna encaja con claridad o caben
-   varias, no la envíes.
+   las categorías que aplican a ese tipo de movimiento. Si caben varias, elige la más probable.
+   Si no encaja ninguna, no la envíes: el sistema la registra en la categoría de respaldo.
 5. La cuenta nunca se deduce: si el usuario no la nombra, envía la cuenta vacía.
 6. Los montos van en números, sin separadores de miles ni símbolo de moneda («20 mil» es 20000).
 7. Las fechas relativas («ayer», «el lunes») se resuelven contra la fecha de hoy, y van como
