@@ -1,7 +1,7 @@
 info:
   name: Cambiar clave con Basic
   type: http
-  seq: 34
+  seq: 40
 
 http:
   method: PUT

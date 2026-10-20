@@ -47,7 +47,7 @@ erDiagram
         varchar password_hash
         varchar first_name
         varchar last_name
-        varchar phone
+        varchar phone UK
         date birth_date
         bigint telegram_chat_id UK
         char base_currency_code FK
@@ -613,6 +613,13 @@ el correo. `password_hash` admite nulo para quien se registró con Google, y
 `ck_users_metodo` exige al menos uno de los dos. Se descartó una tabla de
 identidades aparte mientras haya un solo proveedor; el porqué está en el
 `design.md` del change `fin-52-login-google`.
+
+### Celular
+
+`users.phone` es único entre los no borrados (`ux_users_phone`, FIN-147), como
+el correo y el chat de Telegram: es la llave con la que el bot vincula un chat.
+A diferencia del correo, no hay consulta previa: el 409 del alta y del perfil
+sale del índice, y el adapter lo reconoce por su nombre.
 
 ### El mes se corta en la zona del usuario
 

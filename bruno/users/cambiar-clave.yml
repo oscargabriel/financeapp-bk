@@ -1,7 +1,7 @@
 info:
   name: Cambiar clave
   type: http
-  seq: 23
+  seq: 29
 
 http:
   method: PUT

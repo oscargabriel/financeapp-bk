@@ -189,11 +189,10 @@ para compartir el contacto, y no SHALL vincular el chat ni consultar la lista de
 - **WHEN** llega un contacto sin `user_id` a un chat privado sin vincular
 - **THEN** el bot envía el texto de contacto ajeno con el botón y el chat no queda vinculado
 
-### Requirement: Una vinculación fallida no revela el motivo
+### Requirement: Una vinculación rechazada no revela el motivo
 Si el contacto es el propio pero su teléfono no tiene formato E.164 tras agregarle el `+`, no está en
-la lista de admitidos, no es el `phone` de ningún usuario activo o es el de más de uno, el bot SHALL
-responder «No pude vincular este chat con ese número.», el mismo texto en todos los casos, y no
-SHALL vincular nada.
+la lista de admitidos o no es el `phone` de ningún usuario activo, el bot SHALL responder «No pude
+vincular este chat con ese número.», el mismo texto en todos los casos, y no SHALL vincular nada.
 
 #### Scenario: Teléfono no admitido
 - **WHEN** llega el contacto propio con el teléfono de un usuario activo que no está en la lista
@@ -207,10 +206,6 @@ SHALL vincular nada.
 #### Scenario: Teléfono de un usuario inactivo
 - **WHEN** llega el contacto propio con el teléfono admitido de un usuario desactivado
 - **THEN** el bot envía el mismo texto genérico y el chat no queda vinculado
-
-#### Scenario: Teléfono admitido de dos usuarios
-- **WHEN** llega el contacto propio con un teléfono admitido que es el `phone` de dos usuarios activos
-- **THEN** el bot envía el mismo texto genérico y ninguno de los dos queda vinculado
 
 ### Requirement: Un chat vinculado depende de la lista de admitidos
 En cada mensaje, un chat SHALL contar como vinculado solo si el usuario que lo tiene está activo y su

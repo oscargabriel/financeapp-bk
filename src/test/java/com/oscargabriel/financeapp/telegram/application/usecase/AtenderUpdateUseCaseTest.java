@@ -259,7 +259,7 @@ class AtenderUpdateUseCaseTest {
             verify(chats, never()).vincular(anyLong(), anyString());
         }
 
-        /** Sin admitir, sin usuario, inactivo o de dos usuarios: el adapter termina vacio y el texto no dice cual. */
+        /** Sin admitir, sin usuario o inactivo: el adapter termina vacio y el texto no dice cual. */
         @Test
         void unaVinculacionRechazadaRecibeElGenerico() {
             envioPosible();

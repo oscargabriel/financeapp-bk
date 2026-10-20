@@ -1,7 +1,7 @@
 info:
   name: Modificar perfil borrando opcionales
   type: http
-  seq: 8
+  seq: 14
 
 http:
   method: PATCH

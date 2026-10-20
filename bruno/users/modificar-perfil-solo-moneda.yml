@@ -1,7 +1,7 @@
 info:
   name: Modificar perfil solo con la moneda
   type: http
-  seq: 10
+  seq: 16
 
 http:
   method: PATCH

@@ -1,0 +1,41 @@
+info:
+  name: Modificar perfil de vuelta al celular anterior
+  type: http
+  seq: 12
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/users/me"
+  body:
+    type: json
+    data: |-
+      {
+        "phone": "{{celularPerfilNuevo}}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenPerfil}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        test("vuelve al celular de Modificar perfil", function() {
+          expect(res.getBody().phone).to.equal(bru.getVar("celularPerfilNuevo"));
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Deja el perfil como lo dejó Modificar perfil
+
+  Lo que sigue en la carpeta espera el celular de `Modificar perfil`, y suelta el de
+  `borrado-perfil@` para la corrida siguiente.

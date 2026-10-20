@@ -38,7 +38,7 @@ runtime:
           expect(res.getBody().email).to.equal(bru.getVar("emailPerfil"));
           expect(res.getBody().firstName).to.equal("Perfil");
           expect(res.getBody().lastName).to.equal("Bruno");
-          expect(res.getBody().phone).to.equal("+573001234567");
+          expect(res.getBody().phone).to.equal(bru.getVar("celularPerfil"));
           expect(res.getBody().baseCurrencyCode).to.equal("COP");
           expect(res.getBody().timezone).to.equal("America/Bogota");
         });

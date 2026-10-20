@@ -193,7 +193,7 @@ INSERT INTO finance.users
 VALUES
     (:'uid'::uuid, :'email',
      '$2a$10$a1kFiM14Uwu.ShxTcDB0seZDpwZFth4V8tIwytSj8jR46/UK1cAmy',
-     'Laura', 'Gómez', '+573109876543', DATE '1992-07-21',
+     'Laura', 'Gómez', '+5731098765' || (43 + :u), DATE '1992-07-21',
      'COP', 'America/Bogota',
      (date_trunc('month', now() AT TIME ZONE 'America/Bogota') - INTERVAL '12 months') AT TIME ZONE 'America/Bogota');
 

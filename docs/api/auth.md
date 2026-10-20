@@ -65,9 +65,12 @@ incluye la contraseña ni su hash.
 2. 403 `REGISTRATION_NOT_ALLOWED` en `email` si el correo no está admitido. No se crea nada.
 3. 409 `DUPLICATE_RESOURCE` en `email` si el correo ya está registrado. Las mayúsculas no cuentan:
    `Ana@correo.com` y `ana@correo.com` son el mismo correo.
+4. 409 `DUPLICATE_RESOURCE` en `phone` si el celular, ya recortado, es el de otro usuario no
+   borrado, esté activo o no (FIN-147). El de un usuario borrado queda libre. Con el correo y el
+   celular repetidos sale solo el error de `email`.
 
-Un correo no admitido recibe el 403 aunque ya tenga cuenta: el alta no dice qué correos están
-registrados. Para el cliente, el 403 es un mensaje propio en el campo de correo, distinto del de
+Un correo no admitido recibe el 403 aunque ya tenga cuenta o traiga el celular de otro usuario: el
+alta no dice qué correos ni qué celulares están registrados. Para el cliente, el 403 es un mensaje propio en el campo de correo, distinto del de
 correo repetido.
 
 **A tener en cuenta**
