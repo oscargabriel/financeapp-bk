@@ -29,8 +29,8 @@ de su recurso en el mismo PR; aquí, solo su fila de la tabla.
 | `DELETE` | `/api/accounts/{id}` | Bearer | Borrar una cuenta | [cuentas.md](cuentas.md) |
 | `GET` | `/api/categories` | Bearer | Listar las categorías del usuario | [categorias.md](categorias.md) |
 | `POST` | `/api/categories` | Bearer | Crear una categoría | [categorias.md](categorias.md) |
-| `PATCH` | `/api/categories/{id}` | Bearer | Modificar una categoría | [categorias.md](categorias.md) |
-| `DELETE` | `/api/categories/{id}` | Bearer | Borrar una categoría | [categorias.md](categorias.md) |
+| `PATCH` | `/api/categories/{id}` | Bearer | Modificar una categoría (de las de respaldo, solo el icono y el color) | [categorias.md](categorias.md) |
+| `DELETE` | `/api/categories/{id}` | Bearer | Borrar una categoría, salvo las de respaldo | [categorias.md](categorias.md) |
 | `GET` | `/api/catalogs/account-types` | Bearer | Tipos de cuenta válidos | [catalogos.md](catalogos.md) |
 | `GET` | `/api/catalogs/transaction-types` | Bearer | Tipos de movimiento válidos | [catalogos.md](catalogos.md) |
 | `GET` | `/api/catalogs/currencies` | Bearer | Monedas activas | [catalogos.md](catalogos.md) |

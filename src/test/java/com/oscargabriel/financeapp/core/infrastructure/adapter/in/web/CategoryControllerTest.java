@@ -78,7 +78,22 @@ class CategoryControllerTest {
                 .jsonPath("$[0].icon").isEqualTo("shopping-cart")
                 .jsonPath("$[0].color").isEqualTo("#2E7D32")
                 .jsonPath("$[0].isSystem").isEqualTo(true)
+                .jsonPath("$[0].isFallback").isEqualTo(false)
                 .jsonPath("$[0].userId").doesNotExist();
+    }
+
+    @Test
+    void marcaLasCategoriasDeRespaldo() {
+        when(categorias.list(eq(CategoryMother.USER_ID), any()))
+                .thenReturn(Flux.just(CategoryMother.otrosGastos()));
+
+        webTestClient.mutateWith(tokenDelUsuario()).get().uri(URI_BASE)
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$[0].name").isEqualTo("Otros gastos")
+                .jsonPath("$[0].isSystem").isEqualTo(true)
+                .jsonPath("$[0].isFallback").isEqualTo(true);
     }
 
     @Test
@@ -184,6 +199,7 @@ class CategoryControllerTest {
                 .jsonPath("$.icon").isEqualTo("sprout")
                 .jsonPath("$.color").isEqualTo("#7CB342")
                 .jsonPath("$.isSystem").isEqualTo(false)
+                .jsonPath("$.isFallback").isEqualTo(false)
                 .jsonPath("$.userId").doesNotExist();
     }
 
@@ -292,6 +308,7 @@ class CategoryControllerTest {
                 .jsonPath("$.appliesTo").isEqualTo("EXPENSE")
                 .jsonPath("$.color").isEqualTo("#7CB342")
                 .jsonPath("$.isSystem").isEqualTo(false)
+                .jsonPath("$.isFallback").isEqualTo(false)
                 .jsonPath("$.userId").doesNotExist();
     }
 
@@ -416,6 +433,24 @@ class CategoryControllerTest {
     }
 
     @Test
+    void devuelve409AlRenombrarUnaDeRespaldo() {
+        when(categorias.update(eq(CategoryMother.USER_ID), eq(CategoryMother.OTROS_GASTOS_ID), any()))
+                .thenReturn(Mono.error(new BadRequestException(HttpStatus.CONFLICT, ErrorCodes.INVALID_STATE,
+                        "Una categoria de respaldo no cambia de nombre", "name")));
+
+        webTestClient.mutateWith(tokenDelUsuario()).patch().uri(URI_BASE + "/" + CategoryMother.OTROS_GASTOS_ID)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("""
+                        {"name": "Varios"}
+                        """)
+                .exchange()
+                .expectStatus().isEqualTo(HttpStatus.CONFLICT)
+                .expectBody()
+                .jsonPath("$.errors[0].code").isEqualTo(ErrorCodes.INVALID_STATE.getCode())
+                .jsonPath("$.errors[0].field").isEqualTo("name");
+    }
+
+    @Test
     void devuelve401AlModificarSinCredenciales() {
         webTestClient.patch().uri(URI_PLANTAS)
                 .contentType(MediaType.APPLICATION_JSON)
@@ -463,6 +498,20 @@ class CategoryControllerTest {
                 .expectStatus().isNotFound()
                 .expectBody()
                 .jsonPath("$.errors[0].code").isEqualTo(ErrorCodes.NOT_FOUND.getCode())
+                .jsonPath("$.errors[0].field").isEqualTo("id");
+    }
+
+    @Test
+    void devuelve409AlBorrarUnaDeRespaldo() {
+        when(categorias.delete(CategoryMother.USER_ID, CategoryMother.OTROS_INGRESOS_ID))
+                .thenReturn(Mono.error(new BadRequestException(HttpStatus.CONFLICT, ErrorCodes.INVALID_STATE,
+                        "Una categoria de respaldo no se borra", "id")));
+
+        webTestClient.mutateWith(tokenDelUsuario()).delete().uri(URI_BASE + "/" + CategoryMother.OTROS_INGRESOS_ID)
+                .exchange()
+                .expectStatus().isEqualTo(HttpStatus.CONFLICT)
+                .expectBody()
+                .jsonPath("$.errors[0].code").isEqualTo(ErrorCodes.INVALID_STATE.getCode())
                 .jsonPath("$.errors[0].field").isEqualTo("id");
     }
 

@@ -9,5 +9,6 @@ public record Category(
         CategoryScope appliesTo,
         String icon,
         String color,
-        boolean isSystem) {
+        boolean isSystem,
+        boolean isFallback) {
 }

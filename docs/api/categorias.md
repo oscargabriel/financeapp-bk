@@ -27,7 +27,8 @@ mayúsculas: `expense` es 400 `VALIDATION_ERROR` en `appliesTo`.
     "appliesTo": "EXPENSE",
     "icon": "shopping-cart",
     "color": "#2E7D32",
-    "isSystem": true
+    "isSystem": true,
+    "isFallback": false
   }
 ]
 ```
@@ -37,6 +38,7 @@ mayúsculas: `expense` es 400 `VALIDATION_ERROR` en `appliesTo`.
 | `icon` | Nombre de un ícono. Nunca es `null`. Las categorías por defecto usan nombres del set [Lucide](https://lucide.dev/icons) (`shopping-cart`, `heart-pulse`, `wallet`); el API no los valida |
 | `color` | `#RRGGBB`. Nunca es `null` |
 | `isSystem` | `true` si vino de las categorías por defecto al registrarse |
+| `isFallback` | `true` solo en las dos categorías de respaldo, `Otros gastos` (`EXPENSE`) y `Otros ingresos` (`INCOME`). Todo usuario las tiene; no se borran ni cambian de nombre o de tipo (FIN-144) |
 
 Para el selector de categoría de un movimiento, pide `appliesTo=EXPENSE` en un gasto e
 `appliesTo=INCOME` en un ingreso. Así solo aparecen las que el alta va a aceptar.
@@ -64,7 +66,7 @@ Crea una categoría del usuario del token. **Bearer.**
 ```
 
 **201 Created** — la categoría con la misma forma de un elemento de `GET /categories`, con
-`isSystem` en `false`. Queda **al final** de la lista del usuario: después de todas las que ya
+`isSystem` e `isFallback` en `false`. Queda **al final** de la lista del usuario: después de todas las que ya
 tenía, incluidas las de la semilla.
 
 **Errores:** 400 `VALIDATION_ERROR` por campo, todos en la misma respuesta; 409
@@ -74,7 +76,8 @@ la semilla. El nombre de una categoría borrada sí se puede reutilizar.
 ### `PATCH /api/categories/{id}`
 
 Modifica una categoría del usuario del token. **Bearer.** Se envían solo los campos que cambian.
-Las categorías de la semilla se modifican igual que las propias, y siguen con `isSystem` en `true`.
+Las categorías de la semilla se modifican igual que las propias, y siguen con `isSystem` en `true`,
+salvo las de respaldo (`isFallback` en `true`): de esas solo cambian `icon` y `color`.
 
 **Parche**
 
@@ -91,6 +94,9 @@ Las categorías de la semilla se modifican igual que las propias, y siguen con `
 - Cambiar solo las mayúsculas del nombre de la propia categoría no es un choque.
 - Pasar `appliesTo` a `EXPENSE` cuando la categoría tiene ingresos, o a `INCOME` cuando tiene gastos,
   es 409 y no cambia nada del parche. Pasar a `BOTH` siempre se puede.
+- En una categoría de respaldo, un `name` o un `appliesTo` distinto del guardado es 409 y no cambia
+  nada del parche. Mandar el mismo valor, después de recortarlo (y de pasar `appliesTo` a
+  mayúsculas), no es un cambio y se acepta; cambiar solo las mayúsculas del nombre sí lo es.
 - La categoría conserva su lugar en la lista.
 
 ```json
@@ -113,6 +119,7 @@ Las categorías de la semilla se modifican igual que las propias, y siguen con `
 | 400 | `VALIDATION_ERROR` | el campo | Formato inválido o campo en blanco, todos en la misma respuesta |
 | 404 | `NOT_FOUND` | `id` | La categoría no existe, está borrada o es de otro usuario: la respuesta es la misma |
 | 409 | `DUPLICATE_RESOURCE` | `name` | Otra categoría viva del usuario ya usa ese nombre |
+| 409 | `INVALID_STATE` | `name`, `appliesTo` | La categoría es de respaldo y el parche cambia ese campo; un error por cada uno que cambia |
 | 409 | `RESOURCE_IN_USE` | `appliesTo` | La categoría tiene movimientos del tipo que el alcance nuevo dejaría fuera |
 
 ### `DELETE /api/categories/{id}`
@@ -123,7 +130,8 @@ recuperarla desde el API.
 
 **204 No Content**, sin cuerpo.
 
-- Se puede borrar aunque tenga movimientos, y también una de la semilla.
+- Se puede borrar aunque tenga movimientos, y también una de la semilla, salvo las de respaldo:
+  borrar `Otros gastos` u `Otros ingresos` es 409 `INVALID_STATE` en `id`, antes de mirar las series.
 - No se puede borrar mientras la use alguna serie activa —las de `GET /api/recurrences`—: 409
   `RESOURCE_IN_USE` en `id`, con la cantidad de series en la `description` (FA-116). Hay que cancelar
   cada serie o cambiarle la categoría con `PATCH /api/recurrences/{id}`.
@@ -138,4 +146,5 @@ recuperarla desde el API.
 |---|---|---|---|
 | 400 | `VALIDATION_ERROR` | `id` | El id de la ruta no es un UUID |
 | 404 | `NOT_FOUND` | `id` | La categoría no existe, ya está borrada o es de otro usuario: la respuesta es la misma |
+| 409 | `INVALID_STATE` | `id` | La categoría es de respaldo |
 | 409 | `RESOURCE_IN_USE` | `id` | La categoría la usa alguna serie activa |

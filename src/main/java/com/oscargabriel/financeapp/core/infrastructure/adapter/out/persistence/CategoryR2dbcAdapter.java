@@ -32,7 +32,8 @@ public class CategoryR2dbcAdapter implements CategoryQueryPort, CategoryReposito
                    applies_to,
                    icon,
                    color,
-                   is_system
+                   is_system,
+                   is_fallback
               FROM finance.categories
              WHERE user_id = :userId
                AND deleted_at IS NULL
@@ -53,7 +54,7 @@ public class CategoryR2dbcAdapter implements CategoryQueryPort, CategoryReposito
                                FROM finance.categories
                               WHERE user_id = :userId
                                 AND deleted_at IS NULL), 0) + 10
-            RETURNING id, name, applies_to, icon, color, is_system
+            RETURNING id, name, applies_to, icon, color, is_system, is_fallback
             """;
 
     private static final String POR_ID = """
@@ -62,7 +63,8 @@ public class CategoryR2dbcAdapter implements CategoryQueryPort, CategoryReposito
                    applies_to,
                    icon,
                    color,
-                   is_system
+                   is_system,
+                   is_fallback
               FROM finance.categories
              WHERE id = :id
                AND user_id = :userId
@@ -86,7 +88,7 @@ public class CategoryR2dbcAdapter implements CategoryQueryPort, CategoryReposito
              WHERE id = :id
                AND user_id = :userId
                AND deleted_at IS NULL
-            RETURNING id, name, applies_to, icon, color, is_system
+            RETURNING id, name, applies_to, icon, color, is_system, is_fallback
             """;
 
     /** Ya borrada no cuenta como fila afectada: borrarla otra vez es el mismo 404 que una inexistente. */
@@ -171,7 +173,8 @@ public class CategoryR2dbcAdapter implements CategoryQueryPort, CategoryReposito
                 CategoryScope.valueOf(row.get("applies_to", String.class)),
                 row.get("icon", String.class),
                 row.get("color", String.class),
-                Boolean.TRUE.equals(row.get("is_system", Boolean.class)));
+                Boolean.TRUE.equals(row.get("is_system", Boolean.class)),
+                Boolean.TRUE.equals(row.get("is_fallback", Boolean.class)));
     }
 
     /**

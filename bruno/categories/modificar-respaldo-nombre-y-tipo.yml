@@ -1,0 +1,43 @@
+info:
+  name: Modificar respaldo nombre y tipo
+  type: http
+  seq: 60
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/categories/{{idOtrosGastosUsuarioNuevo}}"
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Varios",
+        "appliesTo": "INCOME"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenCategorias}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "409"
+  scripts:
+    - type: tests
+      code: |-
+        test("un INVALID_STATE por cada campo que cambia", function() {
+          const errores = res.getBody().errors;
+          expect(errores.map(function (e) { return e.code + ":" + e.field; }))
+            .to.have.members(["INVALID_STATE:name", "INVALID_STATE:appliesTo"]);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Nombre y tipo a la vez
+
+  Los dos errores en la misma respuesta. El orden no esta garantizado: se comparan por contenido.

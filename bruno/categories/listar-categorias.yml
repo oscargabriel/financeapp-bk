@@ -34,8 +34,17 @@ runtime:
             expect(c.name).to.be.a("string");
             expect(["EXPENSE", "INCOME", "BOTH"]).to.include(c.appliesTo);
             expect(c.isSystem).to.be.a("boolean");
-            expect(c).to.have.all.keys("id", "name", "appliesTo", "icon", "color", "isSystem");
+            expect(c).to.have.all.keys("id", "name", "appliesTo", "icon", "color", "isSystem", "isFallback");
           });
+        });
+
+        test("solo Otros gastos y Otros ingresos son de respaldo", function() {
+          const respaldo = res.getBody().filter(function (c) { return c.isFallback === true; });
+          expect(respaldo.map(function (c) { return c.name; })).to.have.members(["Otros gastos", "Otros ingresos"]);
+          expect(porNombre("Otros gastos").appliesTo).to.equal("EXPENSE");
+          expect(porNombre("Otros ingresos").appliesTo).to.equal("INCOME");
+          expect(porNombre("Mercado").isFallback).to.equal(false);
+          expect(porNombre("Gimnasio").isFallback).to.equal(false);
         });
 
         test("no trae la categoria borrada logicamente", function() {
@@ -71,6 +80,8 @@ runtime:
 
         bru.setVar("idsCategoriasEscenario", JSON.stringify(res.getBody().map(function (c) { return c.id; })));
         bru.setVar("idGimnasioEscenario", porNombre("Gimnasio").id);
+        bru.setVar("idOtrosGastosEscenario", porNombre("Otros gastos").id);
+        bru.setVar("idOtrosIngresosEscenario", porNombre("Otros ingresos").id);
 
 settings:
   encodeUrl: true
@@ -84,11 +95,13 @@ docs: |
   Categorias vivas del usuario del token, ordenadas por `sort_order` y luego por nombre:
 
       [{ "id": "...", "name": "Mercado", "appliesTo": "EXPENSE", "icon": "shopping-cart",
-         "color": "#2E7D32", "isSystem": true }]
+         "color": "#2E7D32", "isSystem": true, "isFallback": false }]
 
   El escenario de `docs/database/test-data.sql` deja 24: las 22 de la semilla, `Gimnasio` y
   `Ajustes` (BOTH, sin icono ni color). `Cigarrillos` existe pero esta borrada logicamente, y es
   la que prueba que `deleted_at` filtra.
 
   Guarda los ids en `idsCategoriasEscenario` para que "Categorias de un usuario nuevo" compruebe
-  que otro usuario no ve ninguno.
+  que otro usuario no ve ninguno, y los de sus dos categorias de respaldo en
+  `idOtrosGastosEscenario` e `idOtrosIngresosEscenario`, para los requests que intentan tocar las
+  de otro usuario.

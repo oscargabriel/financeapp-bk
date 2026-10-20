@@ -31,7 +31,7 @@ runtime:
 
         test("devuelve el mismo contrato que el listado, con id v7", function() {
           expect(categoria.id).to.match(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
-          expect(categoria).to.have.all.keys("id", "name", "appliesTo", "icon", "color", "isSystem");
+          expect(categoria).to.have.all.keys("id", "name", "appliesTo", "icon", "color", "isSystem", "isFallback");
         });
 
         test("normaliza nombre, alcance y color", function() {
@@ -41,8 +41,9 @@ runtime:
           expect(categoria.color).to.equal("#7CB342");
         });
 
-        test("es propia, no de la semilla", function() {
+        test("es propia, no de la semilla ni de respaldo", function() {
           expect(categoria.isSystem).to.equal(false);
+          expect(categoria.isFallback).to.equal(false);
         });
 
         bru.setVar("idPlantas", categoria.id);

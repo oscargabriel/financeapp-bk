@@ -26,7 +26,7 @@ runtime:
         test("la modificada sigue en su posicion, con los datos del PATCH", function() {
           expect(lista[22]).to.deep.equal({
             id: bru.getVar("idPlantas"), name: "Huerta", appliesTo: "EXPENSE",
-            icon: "leaf", color: "#33691E", isSystem: false
+            icon: "leaf", color: "#33691E", isSystem: false, isFallback: false
           });
         });
 

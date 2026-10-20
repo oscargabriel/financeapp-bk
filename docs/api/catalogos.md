@@ -41,10 +41,10 @@ cuentas en cualquiera de ellas, y van en la moneda de su cuenta.
 ```
 
 **`GET /api/catalogs/categories`** — 200 OK, las categorías del usuario del token como
-`{ "id", "name" }`, con el mismo orden y el mismo filtro `appliesTo` que
+`{ "id", "name", "isFallback" }`, con el mismo orden y el mismo filtro `appliesTo` que
 [`GET /api/categories`](categorias.md#get-apicategories), y el mismo 400 si el valor no es válido. Para mostrar
-ícono o color, usa ese endpoint.
+ícono o color, usa ese endpoint. `isFallback` es `true` solo en las dos categorías de respaldo.
 
 ```json
-[{ "id": "0199a1c0-...", "name": "Mercado" }]
+[{ "id": "0199a1c0-...", "name": "Mercado", "isFallback": false }]
 ```

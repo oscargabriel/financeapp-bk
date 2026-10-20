@@ -1,0 +1,45 @@
+info:
+  name: Modificar respaldo nombre
+  type: http
+  seq: 57
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/categories/{{idOtrosGastosUsuarioNuevo}}"
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Varios"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenCategorias}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "409"
+    - expression: res.body.errors
+      operator: length
+      value: "1"
+    - expression: res.body.errors[0].code
+      operator: eq
+      value: INVALID_STATE
+    - expression: res.body.errors[0].field
+      operator: eq
+      value: name
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Una categoria de respaldo no cambia de nombre
+
+  `Otros gastos` del usuario nuevo, cuyo id deja "Categorias de un usuario nuevo" en
+  `idOtrosGastosUsuarioNuevo`. Se usa ese usuario y no el del escenario para no cambiarle a
+  `prueba@` los datos que verifican otras carpetas (FIN-144).

@@ -1,6 +1,7 @@
 package com.oscargabriel.financeapp.core.application.usecase;
 
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -60,6 +61,10 @@ public class CategoryUseCase implements CategoryPort {
                 .switchIfEmpty(Mono.error(CategoryUseCase::noEncontrada))
                 .flatMap(guardada -> {
                     Category resultante = aplicar(guardada, parche);
+                    List<ErrorDetail> bloqueados = camposBloqueados(guardada, resultante);
+                    if (!bloqueados.isEmpty()) {
+                        return Mono.error(new BadRequestException(HttpStatus.CONFLICT, bloqueados));
+                    }
                     return alcanceCompatible(guardada, resultante.appliesTo())
                             .then(Mono.defer(() -> categorias.update(userId, resultante)));
                 })
@@ -67,13 +72,18 @@ public class CategoryUseCase implements CategoryPort {
     }
 
     /**
-     * Un UPDATE filtrado por usuario: cero filas es 404, sin leer la categoria antes. Lo unico que se consulta
-     * antes son sus series activas, que seguirian creando ocurrencias con la categoria borrada (FA-116). El
-     * conteo solo ve categorias vivas del usuario, asi que una ajena o ya borrada llega al UPDATE y da 404.
+     * Lee la categoria antes: inexistente, ajena o borrada es 404, y una de respaldo no se borra (FIN-144). Despues
+     * mira sus series activas, que seguirian creando ocurrencias con la categoria borrada (FA-116), y por ultimo
+     * hace el UPDATE filtrado por usuario, donde cero filas (borrada entre medias) tambien es 404.
      */
     @Override
     public Mono<Void> delete(UUID userId, UUID categoryId) {
-        return series.countActiveByCategory(categoryId, userId)
+        return categorias.findActiveByIdAndUser(categoryId, userId)
+                .switchIfEmpty(Mono.error(CategoryUseCase::noEncontrada))
+                .flatMap(guardada -> guardada.isFallback()
+                        ? Mono.<Long>error(new BadRequestException(HttpStatus.CONFLICT, ErrorCodes.INVALID_STATE,
+                                "Una categoria de respaldo no se borra", "id"))
+                        : series.countActiveByCategory(categoryId, userId))
                 .flatMap(activas -> activas == 0
                         ? categorias.softDelete(categoryId, userId)
                         : Mono.error(new BadRequestException(HttpStatus.CONFLICT, ErrorCodes.RESOURCE_IN_USE,
@@ -105,7 +115,28 @@ public class CategoryUseCase implements CategoryPort {
                         : CategoryScope.valueOf(parche.appliesTo().trim().toUpperCase()),
                 parche.icon() == null ? guardada.icon() : parche.icon().trim(),
                 parche.color() == null ? guardada.color() : parche.color().trim().toUpperCase(),
-                guardada.isSystem());
+                guardada.isSystem(),
+                guardada.isFallback());
+    }
+
+    /**
+     * Una categoria de respaldo conserva nombre y tipo (FIN-144). Se compara ya normalizado, asi que repetir el
+     * valor guardado no es un cambio, pero cambiar solo las mayusculas del nombre si.
+     */
+    private static List<ErrorDetail> camposBloqueados(Category guardada, Category resultante) {
+        if (!guardada.isFallback()) {
+            return List.of();
+        }
+        List<ErrorDetail> errores = new ArrayList<>();
+        if (!resultante.name().equals(guardada.name())) {
+            errores.add(ErrorDetail.of(ErrorCodes.INVALID_STATE.getCode(),
+                    "Una categoria de respaldo no cambia de nombre", "name"));
+        }
+        if (resultante.appliesTo() != guardada.appliesTo()) {
+            errores.add(ErrorDetail.of(ErrorCodes.INVALID_STATE.getCode(),
+                    "Una categoria de respaldo no cambia de tipo", "appliesTo"));
+        }
+        return errores;
     }
 
     /**

@@ -376,12 +376,14 @@ CREATE TABLE finance.default_categories (
     is_active   BOOLEAN      NOT NULL DEFAULT TRUE,
     created_at  TIMESTAMPTZ  NOT NULL DEFAULT now(),
     updated_at  TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    is_fallback BOOLEAN      NOT NULL DEFAULT FALSE,
     CONSTRAINT ux_default_categories_name  UNIQUE (name),
     CONSTRAINT ck_default_categories_scope CHECK (applies_to IN ('EXPENSE', 'INCOME', 'BOTH')),
     CONSTRAINT ck_default_categories_color CHECK (color IS NULL OR color ~ '^#[0-9A-Fa-f]{6}$')
 );
 
 COMMENT ON TABLE finance.default_categories IS 'Categorías semilla que se copian a cada usuario al registrarse. Editar esta tabla NO afecta a los usuarios ya creados.';
+COMMENT ON COLUMN finance.default_categories.is_fallback IS 'TRUE en las categorías de respaldo (Otros gastos, Otros ingresos): el registro las copia marcadas (FIN-144).';
 
 CREATE TRIGGER trg_default_categories_updated_at
     BEFORE UPDATE ON finance.default_categories
@@ -404,12 +406,15 @@ CREATE TABLE finance.categories (
     deleted_at  TIMESTAMPTZ,
     created_at  TIMESTAMPTZ  NOT NULL DEFAULT now(),
     updated_at  TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    is_fallback BOOLEAN      NOT NULL DEFAULT FALSE,
     CONSTRAINT ck_categories_scope CHECK (applies_to IN ('EXPENSE', 'INCOME', 'BOTH')),
-    CONSTRAINT ck_categories_color CHECK (color IS NULL OR color ~ '^#[0-9A-Fa-f]{6}$')
+    CONSTRAINT ck_categories_color CHECK (color IS NULL OR color ~ '^#[0-9A-Fa-f]{6}$'),
+    CONSTRAINT ck_categories_fallback_viva CHECK (NOT is_fallback OR deleted_at IS NULL)
 );
 
-COMMENT ON TABLE  finance.categories IS 'Categorías propias de cada usuario. Al registrarse se copian desde default_categories y desde ahí las edita libremente.';
-COMMENT ON COLUMN finance.categories.is_system IS 'TRUE si la fila nació de la semilla. Solo informativo: el usuario puede editarla o borrarla igual.';
+COMMENT ON TABLE  finance.categories IS 'Categorías propias de cada usuario. Al registrarse se copian desde default_categories y desde ahí las edita libremente, salvo el nombre y el tipo de las de respaldo, que tampoco se borran.';
+COMMENT ON COLUMN finance.categories.is_system IS 'TRUE si la fila nació de la semilla. Solo informativo: lo que protege a una categoría es is_fallback.';
+COMMENT ON COLUMN finance.categories.is_fallback IS 'TRUE en las categorías de respaldo (Otros gastos, Otros ingresos): una viva por usuario y tipo, sin cambiar nombre ni tipo y sin borrarse (FIN-144).';
 COMMENT ON COLUMN finance.categories.deleted_at IS 'Borrado lógico: una categoría con movimientos históricos no puede desaparecer sin romper los reportes.';
 
 CREATE UNIQUE INDEX ux_categories_user_name
@@ -417,6 +422,9 @@ CREATE UNIQUE INDEX ux_categories_user_name
 
 CREATE INDEX ix_categories_user_scope
     ON finance.categories (user_id, applies_to) WHERE deleted_at IS NULL;
+
+CREATE UNIQUE INDEX ux_categories_user_fallback
+    ON finance.categories (user_id, applies_to) WHERE is_fallback AND deleted_at IS NULL;
 
 CREATE TRIGGER trg_categories_updated_at
     BEFORE UPDATE ON finance.categories

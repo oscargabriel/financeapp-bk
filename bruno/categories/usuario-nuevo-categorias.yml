@@ -34,6 +34,19 @@ runtime:
           res.getBody().forEach(function (c) { expect(ajenos).to.not.include(c.id); });
         });
 
+        test("el registro copia marcadas solo Otros gastos y Otros ingresos", function() {
+          const respaldo = res.getBody().filter(function (c) { return c.isFallback === true; });
+          expect(respaldo.map(function (c) { return c.name + ":" + c.appliesTo; }))
+            .to.have.members(["Otros gastos:EXPENSE", "Otros ingresos:INCOME"]);
+          res.getBody().forEach(function (c) { expect(c.isFallback).to.be.a("boolean"); });
+        });
+
+        const porNombre = function (nombre) {
+          return res.getBody().find(function (c) { return c.name === nombre; });
+        };
+        bru.setVar("idOtrosGastosUsuarioNuevo", porNombre("Otros gastos").id);
+        bru.setVar("idOtrosIngresosUsuarioNuevo", porNombre("Otros ingresos").id);
+
 settings:
   encodeUrl: true
   timeout: 0

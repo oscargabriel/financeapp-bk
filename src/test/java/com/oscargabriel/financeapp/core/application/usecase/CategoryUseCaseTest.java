@@ -194,7 +194,7 @@ class CategoryUseCaseTest {
 
             verify(categorias).update(eq(CategoryMother.USER_ID), categoriaGuardada.capture());
             assertThat(categoriaGuardada.getValue()).isEqualTo(new Category(CategoryMother.PLANTAS_ID, "Huerta",
-                    CategoryScope.EXPENSE, "leaf", "#558B2F", false));
+                    CategoryScope.EXPENSE, "leaf", "#558B2F", false, false));
         }
 
         @Test
@@ -209,7 +209,7 @@ class CategoryUseCaseTest {
 
             verify(categorias).update(eq(CategoryMother.USER_ID), categoriaGuardada.capture());
             assertThat(categoriaGuardada.getValue()).isEqualTo(new Category(CategoryMother.PLANTAS_ID, "Plantas",
-                    CategoryScope.EXPENSE, "sprout", "#33691E", false));
+                    CategoryScope.EXPENSE, "sprout", "#33691E", false, false));
         }
 
         @Test
@@ -229,7 +229,7 @@ class CategoryUseCaseTest {
         @Test
         void devuelveLaCategoriaComoLaDejoLaBase() {
             Category comoQuedo = new Category(CategoryMother.PLANTAS_ID, "Huerta", CategoryScope.EXPENSE, "sprout",
-                    "#7CB342", false);
+                    "#7CB342", false, false);
             guardada(CategoryMother.plantasCreada());
             when(categorias.update(any(), any())).thenReturn(Mono.just(comoQuedo));
 
@@ -348,9 +348,89 @@ class CategoryUseCaseTest {
                     .verify();
         }
 
-        private void guardada(Category categoria) {
-            when(categorias.findActiveByIdAndUser(categoria.id(), CategoryMother.USER_ID))
-                    .thenReturn(Mono.just(categoria));
+        @Test
+        void rechazaRenombrarUnaDeRespaldoSinGuardarNada() {
+            guardada(CategoryMother.otrosGastos());
+
+            StepVerifier.create(useCase().update(CategoryMother.USER_ID, CategoryMother.OTROS_GASTOS_ID,
+                            new UpdateCategoryCommand("Varios", null, null, null)))
+                    .expectErrorSatisfies(error -> esError(error, HttpStatus.CONFLICT, ErrorCodes.INVALID_STATE, "name"))
+                    .verify();
+
+            verify(categorias, never()).update(any(), any());
+        }
+
+        @Test
+        void rechazaCambiarSoloLasMayusculasDeUnaDeRespaldo() {
+            guardada(CategoryMother.otrosGastos());
+
+            StepVerifier.create(useCase().update(CategoryMother.USER_ID, CategoryMother.OTROS_GASTOS_ID,
+                            new UpdateCategoryCommand("OTROS GASTOS", null, null, null)))
+                    .expectErrorSatisfies(error -> esError(error, HttpStatus.CONFLICT, ErrorCodes.INVALID_STATE, "name"))
+                    .verify();
+        }
+
+        /** Sin stub de hasTransactionsOfType: el modo estricto de Mockito falla si se llama. */
+        @Test
+        void rechazaCambiarElAlcanceDeUnaDeRespaldoSinConsultarMovimientos() {
+            guardada(CategoryMother.otrosIngresos());
+
+            StepVerifier.create(useCase().update(CategoryMother.USER_ID, CategoryMother.OTROS_INGRESOS_ID,
+                            new UpdateCategoryCommand(null, "EXPENSE", null, "#000000")))
+                    .expectErrorSatisfies(error -> esError(error, HttpStatus.CONFLICT, ErrorCodes.INVALID_STATE,
+                            "appliesTo"))
+                    .verify();
+
+            verify(categorias, never()).hasTransactionsOfType(any(), any());
+            verify(categorias, never()).update(any(), any());
+        }
+
+        @Test
+        void reportaNombreYAlcanceJuntos() {
+            guardada(CategoryMother.otrosGastos());
+
+            StepVerifier.create(useCase().update(CategoryMother.USER_ID, CategoryMother.OTROS_GASTOS_ID,
+                            new UpdateCategoryCommand("Varios", "INCOME", null, null)))
+                    .expectErrorSatisfies(error -> {
+                        BadRequestException bre = (BadRequestException) error;
+                        assertThat(bre.getHttpStatus()).isEqualTo(HttpStatus.CONFLICT);
+                        assertThat(bre.getErrorResponse().getErrors())
+                                .extracting(ErrorDetail::getCode, ErrorDetail::getField)
+                                .containsExactlyInAnyOrder(
+                                        tuple(ErrorCodes.INVALID_STATE.getCode(), "name"),
+                                        tuple(ErrorCodes.INVALID_STATE.getCode(), "appliesTo"));
+                    })
+                    .verify();
+        }
+
+        @Test
+        void aceptaElMismoNombreYAlcanceNormalizadosEnUnaDeRespaldo() {
+            guardada(CategoryMother.otrosGastos());
+            actualizacionPosible();
+
+            StepVerifier.create(useCase().update(CategoryMother.USER_ID, CategoryMother.OTROS_GASTOS_ID,
+                            new UpdateCategoryCommand(" Otros gastos ", "expense", "receipt", null)))
+                    .expectNextCount(1)
+                    .verifyComplete();
+
+            verify(categorias).update(eq(CategoryMother.USER_ID), categoriaGuardada.capture());
+            assertThat(categoriaGuardada.getValue()).isEqualTo(new Category(CategoryMother.OTROS_GASTOS_ID,
+                    "Otros gastos", CategoryScope.EXPENSE, "receipt", "#757575", true, true));
+        }
+
+        @Test
+        void aceptaIconoYColorEnUnaDeRespaldo() {
+            guardada(CategoryMother.otrosIngresos());
+            actualizacionPosible();
+
+            StepVerifier.create(useCase().update(CategoryMother.USER_ID, CategoryMother.OTROS_INGRESOS_ID,
+                            new UpdateCategoryCommand(null, null, "circle-help", "#607d8b")))
+                    .expectNextCount(1)
+                    .verifyComplete();
+
+            verify(categorias).update(eq(CategoryMother.USER_ID), categoriaGuardada.capture());
+            assertThat(categoriaGuardada.getValue()).isEqualTo(new Category(CategoryMother.OTROS_INGRESOS_ID,
+                    "Otros ingresos", CategoryScope.INCOME, "circle-help", "#607D8B", true, true));
         }
 
         private void actualizacionPosible() {
@@ -362,7 +442,33 @@ class CategoryUseCaseTest {
     class Borrar {
 
         @Test
+        void rechazaBorrarUnaDeRespaldoSinContarSeriesNiBorrar() {
+            guardada(CategoryMother.otrosGastos());
+
+            StepVerifier.create(useCase().delete(CategoryMother.USER_ID, CategoryMother.OTROS_GASTOS_ID))
+                    .expectErrorSatisfies(error -> esError(error, HttpStatus.CONFLICT, ErrorCodes.INVALID_STATE, "id"))
+                    .verify();
+
+            verifyNoInteractions(series);
+            verify(categorias, never()).softDelete(any(), any());
+        }
+
+        @Test
+        void daNotFoundSinContarSeriesCuandoNoEstaEntreLasVivas() {
+            when(categorias.findActiveByIdAndUser(CategoryMother.PLANTAS_ID, CategoryMother.USER_ID))
+                    .thenReturn(Mono.empty());
+
+            StepVerifier.create(useCase().delete(CategoryMother.USER_ID, CategoryMother.PLANTAS_ID))
+                    .expectErrorSatisfies(error -> esError(error, HttpStatus.NOT_FOUND, ErrorCodes.NOT_FOUND, "id"))
+                    .verify();
+
+            verifyNoInteractions(series);
+            verify(categorias, never()).softDelete(any(), any());
+        }
+
+        @Test
         void borraLaCategoriaDelUsuarioYCompletaVacio() {
+            guardada(CategoryMother.plantasCreada());
             conSeries(0L);
             when(categorias.softDelete(CategoryMother.PLANTAS_ID, CategoryMother.USER_ID)).thenReturn(Mono.just(true));
 
@@ -374,6 +480,7 @@ class CategoryUseCaseTest {
 
         @Test
         void sinFilaBorradaRespondeNotFoundSobreElId() {
+            guardada(CategoryMother.plantasCreada());
             conSeries(0L);
             when(categorias.softDelete(CategoryMother.PLANTAS_ID, CategoryMother.USER_ID)).thenReturn(Mono.just(false));
 
@@ -384,6 +491,7 @@ class CategoryUseCaseTest {
 
         @Test
         void rechazaUnaCategoriaConSeriesActivasSinBorrarla() {
+            guardada(CategoryMother.plantasCreada());
             conSeries(1L);
 
             StepVerifier.create(useCase().delete(CategoryMother.USER_ID, CategoryMother.PLANTAS_ID))
@@ -401,6 +509,11 @@ class CategoryUseCaseTest {
             when(series.countActiveByCategory(CategoryMother.PLANTAS_ID, CategoryMother.USER_ID))
                     .thenReturn(Mono.just(cuantas));
         }
+    }
+
+    private void guardada(Category categoria) {
+        when(categorias.findActiveByIdAndUser(categoria.id(), CategoryMother.USER_ID))
+                .thenReturn(Mono.just(categoria));
     }
 
     private CategoryUseCase useCase() {
