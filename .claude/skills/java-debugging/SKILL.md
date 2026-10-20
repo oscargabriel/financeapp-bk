@@ -5,6 +5,8 @@ description: >
   financeapp-bk, before proposing a fix — and especially for Spring WebFlux reactive code:
   Mono/Flux pipeline issues, backpressure, race conditions, context propagation failures, or
   reactive stack traces. Combines a root-cause-first debugging method with WebFlux domain knowledge.
+model: opus
+effort: high
 license: El método y references/root-cause-tracing.md vienen de superpowers (MIT, ver LICENSE-superpowers); el resto, del catálogo propio.
 metadata:
   origen: skills-catalogo 2026-10-04

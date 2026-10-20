@@ -177,7 +177,8 @@ Esta es la única espera del ciclo. La entrega del paso 8 sigue sin esperar revi
 **Con el "aprobado", la sesión termina.** Antes, comprobar que lo aclarado en el chat esté escrito
 en los artefactos (paso 3.3): es lo único que se pierde. Después, decir en chat:
 
-> Aprobado. Abre una sesión nueva (`/clear`) y escribe `aplica fin-<n>-<slug>`.
+> Aprobado. En `/effort` elige medium y pulsa `s` (solo esta sesión), abre una sesión nueva
+> (`/clear`) y escribe `aplica fin-<n>-<slug>`.
 
 El change ya guarda todo lo que la implementación necesita. Lo que entró al contexto para proponer
 —issue, epic, specs, código explorado, plantillas de `openspec instructions`— no hace falta en el
