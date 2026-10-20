@@ -58,9 +58,9 @@ public final class TransactionMother {
 
     public static List<Category> categoriasDelUsuario() {
         return List.of(
-                new Category(MERCADO_ID, "Mercado", CategoryScope.EXPENSE, "shopping-cart", "#2E7D32", true),
-                new Category(SALARIO_ID, "Salario", CategoryScope.INCOME, "wallet", "#1B5E20", true),
-                new Category(AMBAS_ID, "Reintegros", CategoryScope.BOTH, null, null, false));
+                new Category(MERCADO_ID, "Mercado", CategoryScope.EXPENSE, "shopping-cart", "#2E7D32", true, false),
+                new Category(SALARIO_ID, "Salario", CategoryScope.INCOME, "wallet", "#1B5E20", true, false),
+                new Category(AMBAS_ID, "Reintegros", CategoryScope.BOTH, null, null, false, false));
     }
 
     public static Elemento unGasto() {

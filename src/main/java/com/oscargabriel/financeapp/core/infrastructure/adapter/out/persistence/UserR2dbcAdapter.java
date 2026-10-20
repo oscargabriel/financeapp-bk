@@ -179,8 +179,8 @@ public class UserR2dbcAdapter implements UserRepositoryPort {
      */
     private static final String COPIAR_CATEGORIAS = """
             INSERT INTO finance.categories
-                   (id, user_id, name, applies_to, icon, color, sort_order, is_system)
-            SELECT uuidv7(), :userId, d.name, d.applies_to, d.icon, d.color, d.sort_order, TRUE
+                   (id, user_id, name, applies_to, icon, color, sort_order, is_system, is_fallback)
+            SELECT uuidv7(), :userId, d.name, d.applies_to, d.icon, d.color, d.sort_order, TRUE, d.is_fallback
               FROM finance.default_categories d
              WHERE d.is_active
             """;

@@ -83,6 +83,7 @@ erDiagram
         varchar icon
         char color
         boolean is_system
+        boolean is_fallback
         timestamptz deleted_at
     }
 
@@ -197,6 +198,7 @@ erDiagram
         varchar icon
         char color
         smallint sort_order
+        boolean is_fallback
     }
 
     registration_allowlist {
@@ -533,6 +535,13 @@ pendiente. El porqué está en el `design.md` del change de FA-51.
 sus filas a `categories` con `is_system = TRUE`. Desde ahí cada quien edita,
 agrega o borra las suyas sin afectar a nadie más, y cambiar la semilla no toca a
 los usuarios existentes.
+
+La excepción son las dos categorías de respaldo, «Otros gastos» y «Otros
+ingresos», marcadas con `is_fallback` en la semilla y en la copia (FIN-144): el
+asistente registra ahí lo que no sabe clasificar, así que cada usuario tiene viva
+una por tipo (`ux_categories_user_fallback`). No se borran (`ck_categories_fallback_viva`)
+ni cambian de nombre o de tipo, aunque sí de icono y color. Lo segundo lo hace
+cumplir el caso de uso, no la base.
 
 `applies_to` (`EXPENSE` / `INCOME` / `BOTH`) evita ofrecer «Salario» al registrar
 un gasto.

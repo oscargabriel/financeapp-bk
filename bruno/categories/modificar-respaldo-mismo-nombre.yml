@@ -1,0 +1,49 @@
+info:
+  name: Modificar respaldo mismo nombre
+  type: http
+  seq: 61
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/categories/{{idOtrosGastosUsuarioNuevo}}"
+  body:
+    type: json
+    data: |-
+      {
+        "name": " Otros gastos ",
+        "appliesTo": "expense",
+        "icon": "receipt"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenCategorias}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.name
+      operator: eq
+      value: Otros gastos
+    - expression: res.body.appliesTo
+      operator: eq
+      value: EXPENSE
+    - expression: res.body.icon
+      operator: eq
+      value: receipt
+    - expression: res.body.isFallback
+      operator: eq
+      value: "true"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # El mismo nombre y el mismo tipo no son un cambio
+
+  Normalizados (`trim`, y mayusculas en `appliesTo`) coinciden con los guardados, asi que el front
+  puede mandar el formulario completo y cambiar solo el icono.

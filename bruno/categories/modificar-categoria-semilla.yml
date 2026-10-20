@@ -30,6 +30,9 @@ runtime:
     - expression: res.body.isSystem
       operator: eq
       value: "true"
+    - expression: res.body.isFallback
+      operator: eq
+      value: "false"
 
 settings:
   encodeUrl: true

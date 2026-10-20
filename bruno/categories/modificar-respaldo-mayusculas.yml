@@ -1,0 +1,41 @@
+info:
+  name: Modificar respaldo mayusculas
+  type: http
+  seq: 58
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/categories/{{idOtrosGastosUsuarioNuevo}}"
+  body:
+    type: json
+    data: |-
+      {
+        "name": "OTROS GASTOS"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenCategorias}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "409"
+    - expression: res.body.errors[0].code
+      operator: eq
+      value: INVALID_STATE
+    - expression: res.body.errors[0].field
+      operator: eq
+      value: name
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Cambiar solo las mayusculas tambien es cambiar el nombre
+
+  En una categoria propia no es un choque de nombres, pero en una de respaldo es otro nombre
+  visible, y se rechaza igual.

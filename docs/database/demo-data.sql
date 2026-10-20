@@ -202,8 +202,8 @@ VALUES
 -- Categorias: copia de la semilla, como hace el registro, y dos propias
 -- -----------------------------------------------------------------------------
 INSERT INTO finance.categories
-    (id, user_id, name, applies_to, icon, color, sort_order, is_system)
-SELECT gen_random_uuid(), :'uid'::uuid, d.name, d.applies_to, d.icon, d.color, d.sort_order, TRUE
+    (id, user_id, name, applies_to, icon, color, sort_order, is_system, is_fallback)
+SELECT gen_random_uuid(), :'uid'::uuid, d.name, d.applies_to, d.icon, d.color, d.sort_order, TRUE, d.is_fallback
   FROM finance.default_categories d
  WHERE d.is_active;
 
@@ -609,8 +609,8 @@ VALUES
      '$2a$10$a1kFiM14Uwu.ShxTcDB0seZDpwZFth4V8tIwytSj8jR46/UK1cAmy', 'Andrés',    'Mejía',  now() - INTERVAL '5 days');
 
 INSERT INTO finance.categories
-    (id, user_id, name, applies_to, icon, color, sort_order, is_system)
-SELECT gen_random_uuid(), p.id, d.name, d.applies_to, d.icon, d.color, d.sort_order, TRUE
+    (id, user_id, name, applies_to, icon, color, sort_order, is_system, is_fallback)
+SELECT gen_random_uuid(), p.id, d.name, d.applies_to, d.icon, d.color, d.sort_order, TRUE, d.is_fallback
   FROM finance.default_categories d
  CROSS JOIN (VALUES (:'carlos'::uuid), (:'valentina'::uuid), (:'andres'::uuid)) AS p(id)
  WHERE d.is_active;

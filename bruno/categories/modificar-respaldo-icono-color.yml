@@ -1,0 +1,50 @@
+info:
+  name: Modificar respaldo icono y color
+  type: http
+  seq: 62
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/categories/{{idOtrosIngresosUsuarioNuevo}}"
+  body:
+    type: json
+    data: |-
+      {
+        "icon": "circle-help",
+        "color": "#607d8b"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenCategorias}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.name
+      operator: eq
+      value: Otros ingresos
+    - expression: res.body.appliesTo
+      operator: eq
+      value: INCOME
+    - expression: res.body.icon
+      operator: eq
+      value: circle-help
+    - expression: res.body.color
+      operator: eq
+      value: "#607D8B"
+    - expression: res.body.isFallback
+      operator: eq
+      value: "true"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Icono y color de una categoria de respaldo
+
+  Se modifican como en cualquier categoria, y la marca se conserva.

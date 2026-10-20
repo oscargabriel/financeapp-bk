@@ -145,8 +145,8 @@ VALUES
 -- Categorías: copia de la semilla, igual que hace el registro en la aplicación
 -- -----------------------------------------------------------------------------
 INSERT INTO finance.categories
-    (id, user_id, name, applies_to, icon, color, sort_order, is_system)
-SELECT gen_random_uuid(), :'uid'::uuid, d.name, d.applies_to, d.icon, d.color, d.sort_order, TRUE
+    (id, user_id, name, applies_to, icon, color, sort_order, is_system, is_fallback)
+SELECT gen_random_uuid(), :'uid'::uuid, d.name, d.applies_to, d.icon, d.color, d.sort_order, TRUE, d.is_fallback
   FROM finance.default_categories d
  WHERE d.is_active;
 
@@ -390,8 +390,8 @@ VALUES
      'Pendientes', 'COP', 'America/Bogota');
 
 INSERT INTO finance.categories
-    (id, user_id, name, applies_to, icon, color, sort_order, is_system)
-SELECT gen_random_uuid(), :'pendientes'::uuid, d.name, d.applies_to, d.icon, d.color, d.sort_order, TRUE
+    (id, user_id, name, applies_to, icon, color, sort_order, is_system, is_fallback)
+SELECT gen_random_uuid(), :'pendientes'::uuid, d.name, d.applies_to, d.icon, d.color, d.sort_order, TRUE, d.is_fallback
   FROM finance.default_categories d
  WHERE d.is_active;
 
@@ -455,8 +455,8 @@ VALUES
      'Series', 'COP', 'America/Bogota');
 
 INSERT INTO finance.categories
-    (id, user_id, name, applies_to, icon, color, sort_order, is_system)
-SELECT gen_random_uuid(), :'series'::uuid, d.name, d.applies_to, d.icon, d.color, d.sort_order, TRUE
+    (id, user_id, name, applies_to, icon, color, sort_order, is_system, is_fallback)
+SELECT gen_random_uuid(), :'series'::uuid, d.name, d.applies_to, d.icon, d.color, d.sort_order, TRUE, d.is_fallback
   FROM finance.default_categories d
  WHERE d.is_active;
 
@@ -539,8 +539,8 @@ VALUES
      'Cuotas', 'COP', 'America/Bogota');
 
 INSERT INTO finance.categories
-    (id, user_id, name, applies_to, icon, color, sort_order, is_system)
-SELECT gen_random_uuid(), :'cuotas'::uuid, d.name, d.applies_to, d.icon, d.color, d.sort_order, TRUE
+    (id, user_id, name, applies_to, icon, color, sort_order, is_system, is_fallback)
+SELECT gen_random_uuid(), :'cuotas'::uuid, d.name, d.applies_to, d.icon, d.color, d.sort_order, TRUE, d.is_fallback
   FROM finance.default_categories d
  WHERE d.is_active;
 
@@ -623,8 +623,8 @@ VALUES
 DELETE FROM finance.telegram_updates;
 
 INSERT INTO finance.categories
-    (id, user_id, name, applies_to, icon, color, sort_order, is_system)
-SELECT gen_random_uuid(), :'telegram'::uuid, d.name, d.applies_to, d.icon, d.color, d.sort_order, TRUE
+    (id, user_id, name, applies_to, icon, color, sort_order, is_system, is_fallback)
+SELECT gen_random_uuid(), :'telegram'::uuid, d.name, d.applies_to, d.icon, d.color, d.sort_order, TRUE, d.is_fallback
   FROM finance.default_categories d
  WHERE d.is_active;
 
@@ -656,8 +656,8 @@ VALUES
      'Saldo', 'COP', 'America/Bogota');
 
 INSERT INTO finance.categories
-    (id, user_id, name, applies_to, icon, color, sort_order, is_system)
-SELECT gen_random_uuid(), :'saldo'::uuid, d.name, d.applies_to, d.icon, d.color, d.sort_order, TRUE
+    (id, user_id, name, applies_to, icon, color, sort_order, is_system, is_fallback)
+SELECT gen_random_uuid(), :'saldo'::uuid, d.name, d.applies_to, d.icon, d.color, d.sort_order, TRUE, d.is_fallback
   FROM finance.default_categories d
  WHERE d.is_active;
 
