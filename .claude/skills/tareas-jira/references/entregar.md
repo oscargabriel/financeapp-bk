@@ -78,4 +78,6 @@ se repite.
 ## En chat
 
 El enlace del issue y el del PR, en una línea. La evidencia ya está en los dos y no se vuelve a
-redactar.
+redactar. Después, una segunda línea: la siguiente propuesta va en esfuerzo high, con una sesión
+nueva (`claude`) o con `/effort` en high y `s` antes de `/clear` (*Modelo por etapa* en
+`.claude/rules/claude-code.md`).
