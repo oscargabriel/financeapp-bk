@@ -89,6 +89,8 @@ la tasa de la fecha de cada movimiento. Los saldos de las cuentas siguen en la m
 4. Si el correo cambia: que el usuario tenga contraseña (409 en `currentPassword`), que la haya
    mandado y sea la correcta (400 en `currentPassword`) y que el correo esté libre (409 en `email`).
 5. Tasa de la moneda nueva (502 en `server`).
+6. Que el celular no sea de otro usuario no borrado (409 en `phone`). El propio, sin cambios, no
+   cuenta, y el de un usuario borrado queda libre (FIN-147).
 
 ```json
 {
@@ -112,6 +114,7 @@ la tasa de la fecha de cada movimiento. Los saldos de las cuentas siguen en la m
 | 400 | `INVALID_CREDENTIALS` | `currentPassword` | El correo cambia y la contraseña actual no es correcta |
 | 409 | `INVALID_STATE` | `currentPassword` | El correo cambia y el usuario no tiene contraseña (`hasPassword: false`), la mande o no |
 | 409 | `DUPLICATE_RESOURCE` | `email` | Otro usuario ya usa ese correo, sin distinguir mayúsculas |
+| 409 | `DUPLICATE_RESOURCE` | `phone` | Otro usuario no borrado ya usa ese celular |
 | 502 | `EXTERNAL_SERVICE_ERROR` | `server` | La moneda nueva no tiene ninguna tasa guardada y el proveedor no respondió. Se puede reintentar |
 
 **La contraseña equivocada es 400, no 401.** El token es válido: un 401 haría que el cliente cerrara

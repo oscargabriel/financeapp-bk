@@ -1,7 +1,7 @@
 info:
   name: Cambiar correo con la clave equivocada
   type: http
-  seq: 16
+  seq: 22
 
 http:
   method: PATCH

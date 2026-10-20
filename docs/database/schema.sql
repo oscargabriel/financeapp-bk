@@ -189,7 +189,7 @@ COMMENT ON COLUMN finance.users.timezone IS 'Zona IANA. Determina dónde corta e
 COMMENT ON COLUMN finance.users.token_version IS 'Versión de sesión (FIN-47). Sube con cada cambio de contraseña; un access o un refresh con otra versión ya no sirve.';
 COMMENT ON COLUMN finance.users.google_sub IS 'Claim sub del ID token de Google (FIN-52): identificador estable de la cuenta Google vinculada. El login con Google busca por él, no por el correo.';
 
--- Únicos parciales: una fila borrada lógicamente libera el email, la cuenta Google y el chat de Telegram.
+-- Únicos parciales: una fila borrada lógicamente libera el email, la cuenta Google, el chat de Telegram y el celular.
 CREATE UNIQUE INDEX ux_users_email
     ON finance.users (lower(email)) WHERE deleted_at IS NULL;
 
@@ -198,6 +198,10 @@ CREATE UNIQUE INDEX ux_users_google_sub
 
 CREATE UNIQUE INDEX ux_users_telegram_chat_id
     ON finance.users (telegram_chat_id) WHERE telegram_chat_id IS NOT NULL AND deleted_at IS NULL;
+
+-- UserR2dbcAdapter reconoce el 409 de celular por este nombre (FIN-147): renombrarlo es tocar el adapter.
+CREATE UNIQUE INDEX ux_users_phone
+    ON finance.users (phone) WHERE phone IS NOT NULL AND deleted_at IS NULL;
 
 CREATE TRIGGER trg_users_updated_at
     BEFORE UPDATE ON finance.users

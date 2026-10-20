@@ -1,0 +1,42 @@
+info:
+  name: Modificar perfil con el celular de un usuario borrado
+  type: http
+  seq: 11
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/users/me"
+  body:
+    type: json
+    data: |-
+      {
+        "phone": "+573009990006"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenPerfil}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        test("toma el celular del usuario borrado", function() {
+          expect(res.getBody().phone).to.equal("+573009990006");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # El celular de un usuario borrado queda libre (FIN-147)
+
+  `+573009990006` es el `phone` de `borrado-perfil@`, borrado lógicamente en `test-data.sql`. El
+  request siguiente devuelve el celular, así que la carpeta lo suelta en cada corrida y no depende de
+  recargar los datos.

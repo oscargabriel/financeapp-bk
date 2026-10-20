@@ -1,0 +1,34 @@
+info:
+  name: Login con el correo del alta rechazada por celular
+  type: http
+  seq: 33
+
+http:
+  method: POST
+  url: "{{baseUrl}}/auth/login"
+  body:
+    type: json
+    data: |-
+      {
+        "email": "{{emailCelularDuplicado}}",
+        "password": "unaClaveLarga"
+      }
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "401"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # El alta con celular repetido no creó el usuario (FIN-147)
+
+  Usa el correo de `Registro con el celular de otro usuario`: si el 409 hubiera llegado después de
+  crear la fila, este login entraría.

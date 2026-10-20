@@ -1,0 +1,46 @@
+info:
+  name: Registro con el celular de un usuario borrado
+  type: http
+  seq: 35
+
+http:
+  method: POST
+  url: "{{baseUrl}}/auth/register"
+  body:
+    type: json
+    data: |-
+      {
+        "email": "{{emailCelularBorrado}}",
+        "password": "unaClaveLarga",
+        "firstName": "Otra",
+        "phone": "+573009990004"
+      }
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+  scripts:
+    - type: before-request
+      code: |-
+        bru.setVar("emailCelularBorrado", "registro-borrado-" + Date.now() + "@bruno.local");
+    - type: tests
+      code: |-
+        test("crea el usuario con ese celular", function() {
+          expect(res.getBody().email).to.equal(bru.getVar("emailCelularBorrado"));
+          expect(res.getBody().phone).to.equal("+573009990004");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # El celular de un usuario borrado queda libre (FIN-147)
+
+  `+573009990004` es el `phone` de `borrado@`, borrado lógicamente en `test-data.sql`. Como toma ese
+  celular, **solo pasa con `test-data.sql` recién cargado**.

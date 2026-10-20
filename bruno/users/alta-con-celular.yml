@@ -14,7 +14,7 @@ http:
         "password": "{{clavePerfil}}",
         "firstName": "Perfil",
         "lastName": "Bruno",
-        "phone": " +573001234567 ",
+        "phone": " {{celularPerfil}} ",
         "timezone": "America/Bogota"
       }
   auth:
@@ -37,11 +37,15 @@ runtime:
         bru.setVar("emailPerfilNuevo", "perfil2-" + sello + "@bruno.local");
         bru.setVar("clavePerfil", "unaClaveLarga");
         bru.setVar("clavePerfilNueva", "otraClaveLarga");
+        // Celulares propios de la corrida: el phone es unico (FIN-147). Los prefijos +57301 y +57311
+        // no los usa ningun celular fijo de test-data.sql ni de demo-data.sql.
+        bru.setVar("celularPerfil", "+57301" + String(sello).slice(-7));
+        bru.setVar("celularPerfilNuevo", "+57311" + String(sello).slice(-7));
     - type: tests
       code: |-
         // El celular va en un test y no en una assertion: Bruno convierte "+573001234567" en numero.
         test("guarda el celular recortado", function() {
-          expect(res.getBody().phone).to.equal("+573001234567");
+          expect(res.getBody().phone).to.equal(bru.getVar("celularPerfil"));
         });
 
 settings:

@@ -22,6 +22,9 @@ import reactor.core.publisher.Mono;
 @Component
 public class UserR2dbcAdapter implements UserRepositoryPort {
 
+    /** Nombre del unico de phone en docs/database/schema.sql: renombrarlo alli manda el 409 a email. */
+    private static final String INDICE_CELULAR = "ux_users_phone";
+
     private static final String EXISTE_EMAIL = """
             SELECT EXISTS (
                 SELECT 1
@@ -362,11 +365,17 @@ public class UserR2dbcAdapter implements UserRepositoryPort {
     }
 
     /**
-     * El caso de uso ya pregunta si el email esta libre, pero entre esa consulta y el INSERT del alta
-     * o el UPDATE del perfil cabe otro registro con el mismo correo. Cuando pasa, el unico ux_users_email lo corta y aqui se
-     * traduce al mismo 409 en vez de dejar que salga como un 500.
+     * Traduce al 409 la violacion de un unico de users en el INSERT del alta o el UPDATE del perfil.
+     * El celular siempre llega por aqui: nadie pregunta antes si esta libre, y ux_users_phone es el que
+     * responde (FIN-147). El correo solo en la carrera: el caso de uso ya pregunto, pero entre esa
+     * consulta y la escritura cabe otro registro, y ux_users_email lo corta. Se reconoce el indice por
+     * su nombre en el mensaje, nunca por el valor, que va en el detalle de PostgreSQL.
      */
     private BadRequestException comoConflicto(DataIntegrityViolationException e) {
+        if (e.getMessage() != null && e.getMessage().contains(INDICE_CELULAR)) {
+            return new BadRequestException(HttpStatus.CONFLICT, ErrorCodes.DUPLICATE_RESOURCE,
+                    "Ya hay una cuenta registrada con ese celular", "phone", e);
+        }
         return new BadRequestException(HttpStatus.CONFLICT, ErrorCodes.DUPLICATE_RESOURCE,
                 "Ya hay una cuenta registrada con ese correo", "email", e);
     }

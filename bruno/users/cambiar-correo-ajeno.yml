@@ -1,7 +1,7 @@
 info:
   name: Cambiar correo a uno ajeno
   type: http
-  seq: 17
+  seq: 23
 
 http:
   method: PATCH

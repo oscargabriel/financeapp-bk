@@ -1,7 +1,7 @@
 info:
   name: Modificar perfil con campos invalidos
   type: http
-  seq: 14
+  seq: 20
 
 http:
   method: PATCH
