@@ -74,7 +74,7 @@ final class LectorDeMensajeMultipart {
         }
         if (DATA.equals(nombre)) {
             lectura.conTexto = true;
-        } else if (++lectura.archivos > lectura.maxImagenes + 1) {
+        } else if (++lectura.archivos > lectura.maxImagenes + AssistantMessage.MAX_AUDIOS) {
             return Mono.error(invalido(FILE, demasiados(lectura.maxImagenes)));
         }
         int numero = lectura.archivos;
@@ -118,7 +118,7 @@ final class LectorDeMensajeMultipart {
             validos.add(archivo.get());
         }
         long audios = validos.stream().filter(archivo -> archivo.tipo().esAudio()).count();
-        if (audios > 1) {
+        if (audios > AssistantMessage.MAX_AUDIOS) {
             return Mono.error(invalido(FILE, AUDIO_REPETIDO));
         }
         if (validos.size() - audios > maxImagenes) {

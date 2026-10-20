@@ -11,6 +11,9 @@ public record AssistantMessage(String texto, List<AssistantFile> archivos) {
 
     public static final int TOPE_TOTAL_BYTES = 10 * 1024 * 1024;
 
+    /** La publica GET /assistant/limits (FIN-114). Los mensajes de error dicen "un audio" sin citarla. */
+    public static final int MAX_AUDIOS = 1;
+
     public AssistantMessage {
         archivos = archivos == null ? List.of() : List.copyOf(archivos);
         if (texto == null && archivos.isEmpty()) {
@@ -19,7 +22,7 @@ public record AssistantMessage(String texto, List<AssistantFile> archivos) {
         if (texto != null && texto.isBlank()) {
             throw new IllegalArgumentException("El texto del mensaje no puede estar en blanco");
         }
-        if (archivos.stream().filter(archivo -> archivo.tipo().esAudio()).count() > 1) {
+        if (archivos.stream().filter(archivo -> archivo.tipo().esAudio()).count() > MAX_AUDIOS) {
             throw new IllegalArgumentException("El mensaje lleva como mucho un audio");
         }
         if (archivos.stream().mapToLong(AssistantFile::tamano).sum() > TOPE_TOTAL_BYTES) {
