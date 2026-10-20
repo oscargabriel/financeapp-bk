@@ -28,7 +28,7 @@ entrega y la de implementación no carga la propuesta.
 
 ## Dónde está el tablero
 
-Proyecto `FIN`: https://<sitio>.atlassian.net/browse/FIN
+Proyecto `FIN`.
 
 Todas las llamadas al MCP `atlassian` llevan `cloudId` = `d1af94ae-8a43-4c17-b205-f6376c06f68d`.
 Cada issue tiene una clave `FIN-n`. Úsala al referirte a una tarea en el chat, en la rama y en los

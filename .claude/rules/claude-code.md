@@ -57,6 +57,28 @@ change. La ejecución la cubren las skills del proyecto: `java-testing` (TDD por
 `java-debugging`, `verificar` y las de dominio que cada grupo de `tasks.md` nombra (tabla de
 `references/proponer.md` de `tareas-jira`).
 
+## Modelo por etapa
+
+| Etapa | Modelo | Cómo se aplica |
+|---|---|---|
+| Proponer | Opus high | Es el predeterminado de `~/.claude/settings.json` |
+| Aplicar (cada tramo) | Opus medium | A mano: `/effort`, medium, `s`. Lo recuerdan los mensajes de traspaso de `proponer.md` y `aplicar.md` |
+| Depurar | Opus high | Solo: `java-debugging` lleva `model: opus` y `effort: high`, que rigen el turno en que se carga |
+| Verificar | Haiku | Solo: `verificar` corre con `context: fork` en el subagente `.claude/agents/verificador.md`, que reporta y no edita |
+
+El esfuerzo de la sesión no cambia solo entre turnos: el frontmatter de una skill rige mientras la
+skill está activa, nada más. Por eso aplicar es el único paso manual. `/effort medium` con argumento
+lo **guarda** como predeterminado y dejaría la siguiente propuesta en medium: se usa el selector con
+`s`.
+
+Se vuelve a high a mano, sin esperar a `java-debugging`, si el mismo test queda rojo dos veces
+seguidas, si un arreglo toca archivos que el grupo de `tasks.md` no nombra, o si
+`verificar-bruno.ps1` sale con 4 o 5.
+
+`verificar` es la excepción a la regla global de no delegar en subagentes: solo corre comandos y
+devuelve conteos, así que Opus no paga en contexto las salidas de Gradle y Bruno. El resto del tramo
+sigue en la sesión principal, que es la que guarda el contexto del change.
+
 ## Tareas en Jira
 
 El servidor MCP `atlassian` está declarado en `.mcp.json` con alcance de proyecto: solo existe

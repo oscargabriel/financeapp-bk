@@ -38,27 +38,27 @@ tramos: cada turno de la segunda mitad de una sesión larga relee todo lo anteri
 tercer grupo (y cada tres después), con sus casillas marcadas y sus tests en verde, se para y se
 dice en chat:
 
-> Grupos 1 a 3 listos, sin commit en la rama. Abre una sesión nueva (`/clear`) y escribe
-> `aplica fin-<n>-<slug>`.
+> Grupos 1 a 3 listos, sin commit en la rama. Abre una sesión nueva (`/clear`), revisa que
+> `/effort` siga en medium (si no, elígelo y pulsa `s`) y escribe `aplica fin-<n>-<slug>`.
 
 *Retomar* sigue desde la primera casilla sin marcar. El trabajo queda en el working tree de la rama;
 no se commitea a medias.
 
 ## 6. Verificar
 
-`.\gradlew.bat build` — la suite completa más el umbral de cobertura, que `test` no exige. No
-necesita Docker ni base.
+Con la skill `verificar`, que corre `.\gradlew.bat build` y `verificar-bruno.ps1 -RecargarDatos` en
+el subagente `verificador` (Haiku) y devuelve los conteos. La sesión no corre esos comandos por su
+cuenta: el subagente le ahorra a Opus leer sus salidas. Bruno va **siempre**, no solo cuando el
+issue toca endpoints. Es la única capa que ejerce el SQL de las vistas y la base real, así que un
+issue que cambie una consulta, el esquema o el escenario de datos sin pasar por aquí se cierra sin
+verificar.
 
-`pwsh -NoProfile -File .claude/scripts/verificar-bruno.ps1 -RecargarDatos`. El script comprueba
-que el puerto esté libre y que la base sea la local antes de levantar la app; si se detiene, ver
-`verificar`. Va **siempre**, no solo cuando el issue toca endpoints. Es la única capa que ejerce
-el SQL de las vistas y la base real, así que un issue que cambie una consulta, el esquema o el
-escenario de datos sin pasar por aquí se cierra sin verificar. Si `bru` no está en el PATH, eso es
-un bloqueo que se reporta, no un paso que se omite.
+Si vuelve en rojo, el arreglo es de esta sesión: con `java-debugging` si la causa no es evidente
+(sube el turno a Opus high). Después se invoca `verificar` otra vez. Un bloqueo —`bru` fuera del
+PATH, la base que no es la local, la app que no levanta— se reporta al usuario, no se omite.
 
-Las salidas se recortan (`Select-Object -Last 30`); los conteos de las dos corridas se anotan para
-el cuerpo del PR del paso 8. Este proyecto **no tiene checkstyle ni linter**: no reportes un paso
-de lint que no corrió.
+Los conteos del reporte se anotan para el cuerpo del PR del paso 8. Este proyecto **no tiene
+checkstyle ni linter**: no reportes un paso de lint que no corrió.
 
 **Sin verde no se pasa al paso 7.** No se cierra un issue con tests rojos ni con una corrida de
 `bru` que no se ejecutó. Todas las casillas de `tasks.md` tienen que estar marcadas.
