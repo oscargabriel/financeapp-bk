@@ -12,7 +12,7 @@ import com.oscargabriel.financeapp.ia.domain.model.TransactionType;
 import com.oscargabriel.financeapp.ia.domain.model.UserAccount;
 import com.oscargabriel.financeapp.ia.domain.model.UserCategory;
 
-/** El usuario del asistente: tres cuentas activas y una categoria de cada alcance. */
+/** El usuario del asistente: tres cuentas activas, una categoria de cada alcance y las dos de respaldo. */
 public final class AsistenteMother {
 
     public static final UUID USER_ID = UUID.fromString("00000000-0000-7000-8000-000000000001");
@@ -22,6 +22,8 @@ public final class AsistenteMother {
     public static final UUID MERCADO_ID = UUID.fromString("20000000-0000-7000-8000-000000000001");
     public static final UUID SALARIO_ID = UUID.fromString("20000000-0000-7000-8000-000000000002");
     public static final UUID REINTEGROS_ID = UUID.fromString("20000000-0000-7000-8000-000000000003");
+    public static final UUID OTROS_GASTOS_ID = UUID.fromString("20000000-0000-7000-8000-000000000004");
+    public static final UUID OTROS_INGRESOS_ID = UUID.fromString("20000000-0000-7000-8000-000000000005");
 
     private AsistenteMother() {
     }
@@ -35,9 +37,11 @@ public final class AsistenteMother {
 
     public static List<UserCategory> categorias() {
         return List.of(
-                new UserCategory(MERCADO_ID, "Mercado", CategoryScope.EXPENSE),
-                new UserCategory(SALARIO_ID, "Salario", CategoryScope.INCOME),
-                new UserCategory(REINTEGROS_ID, "Reintegros", CategoryScope.BOTH));
+                new UserCategory(MERCADO_ID, "Mercado", CategoryScope.EXPENSE, false),
+                new UserCategory(SALARIO_ID, "Salario", CategoryScope.INCOME, false),
+                new UserCategory(REINTEGROS_ID, "Reintegros", CategoryScope.BOTH, false),
+                new UserCategory(OTROS_GASTOS_ID, "Otros gastos", CategoryScope.EXPENSE, true),
+                new UserCategory(OTROS_INGRESOS_ID, "Otros ingresos", CategoryScope.INCOME, true));
     }
 
     /** amountBase distinto de amount para notar si un total sale de la columna equivocada. */

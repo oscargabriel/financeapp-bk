@@ -228,17 +228,40 @@ arrancar sin ellas, sea cual sea el proveedor. El stub del modelo SHALL NOT exis
 ### Requirement: Categoría que el usuario no nombra
 La instrucción que el asistente envía al modelo SHALL pedirle que, si el usuario no nombra la
 categoría de un gasto o un ingreso, la deduzca de lo que describe, solo entre las categorías del
-usuario que aplican a ese tipo, y la omita si ninguna encaja con claridad o caben varias. SHALL
-pedirle también que no deduzca la cuenta. La categoría que envíe el modelo SHALL resolverse igual
-que una nombrada por el usuario.
+usuario que aplican a ese tipo; que elija la más probable si caben varias, y que la omita solo si no
+encaja ninguna. SHALL pedirle también que no deduzca la cuenta. La categoría que envíe el modelo
+SHALL resolverse igual que una nombrada por el usuario. Un gasto o un ingreso que llegue sin
+categoría SHALL registrarse en la categoría de respaldo del usuario para ese tipo («Otros gastos» u
+«Otros ingresos»), sin pedir aclaración; un producto de recibo sin categoría SHALL tomar antes su
+`categoria_recibo`.
 
 #### Scenario: La instrucción pide deducir la categoría y no la cuenta
 - **WHEN** el asistente consulta al modelo
-- **THEN** la instrucción de sistema y la descripción de `categoria` en `crear_movimiento` piden deducir la categoría de lo que describe el usuario cuando no la nombra, y la instrucción pide enviar la cuenta vacía cuando el usuario no la nombra
+- **THEN** la instrucción de sistema y la descripción de `categoria` en `crear_movimiento` piden deducir la categoría de lo que describe el usuario cuando no la nombra, elegir la más probable si caben varias y omitirla solo si no encaja ninguna, y la instrucción pide enviar la cuenta vacía cuando el usuario no la nombra
 
 #### Scenario: Gasto sin categoría
 - **WHEN** el modelo llama `crear_movimiento` con `tipo` `EXPENSE` y sin `categoria`
-- **THEN** la respuesta es 200 con `"intent": "NEEDS_CLARIFICATION"`, un `message` que nombra las categorías de gasto del usuario, `group` en `null`, y `GET /api/transactions/pending` no cambia
+- **THEN** la respuesta es 200 con `"intent": "CREATE_TRANSACTION"`, un gasto pendiente con `category` «Otros gastos», y el `message` lo nombra
+
+#### Scenario: Ingreso sin categoría
+- **WHEN** el modelo llama `crear_movimiento` con `tipo` `INCOME` y sin `categoria`
+- **THEN** la respuesta es 200 con `"intent": "CREATE_TRANSACTION"` y un ingreso pendiente con `category` «Otros ingresos»
+
+#### Scenario: Categoría que el usuario no tiene
+- **WHEN** el modelo llama `crear_movimiento` con un gasto cuya `categoria` no es ninguna de gasto del usuario
+- **THEN** la respuesta es 200 con `"intent": "NEEDS_CLARIFICATION"`, un `message` que nombra la categoría enviada y las categorías de gasto del usuario, `group` en `null`, y `GET /api/transactions/pending` no cambia
+
+#### Scenario: Producto sin categoría con la del recibo
+- **WHEN** el modelo llama `crear_movimiento` con un producto de `recibo` 1 sin `categoria` y con `categoria_recibo` Mercado
+- **THEN** el producto queda en Mercado
+
+#### Scenario: Producto sin categoría ni la del recibo
+- **WHEN** el modelo llama `crear_movimiento` con un producto de `recibo` 1 sin `categoria` ni `categoria_recibo`
+- **THEN** el producto queda en «Otros gastos»
+
+#### Scenario: Gasto sin categoría con el modelo real
+- **WHEN** con Gemini el usuario escribe «Gaste 20mil en la sex Shop con visa gold»
+- **THEN** la respuesta no pide la categoría: si la cuenta se resuelve, es `CREATE_TRANSACTION` con un gasto pendiente de 20000 en «Otros gastos» o en la categoría de gasto que el modelo juzgue más probable
 
 ### Requirement: Varios movimientos en un mensaje
 La instrucción SHALL pedir al modelo una llamada a `crear_movimiento` por cada movimiento que el
@@ -646,12 +669,13 @@ llamadas trae un `total_recibo` válido (un número mayor que cero con las regla
 la suma de sus `monto` es menor, el asistente SHALL agregar al grupo, después del último movimiento de
 ese recibo, un gasto con la descripción «Otros» por la diferencia, con la cuenta y la fecha de la
 primera llamada de ese recibo y la categoría de su primer `categoria_recibo`, o la de su primera
-llamada si ninguna lo trae. Ese gasto SHALL resolverse y validarse como cualquier otro movimiento del
-mensaje, y el grupo SHALL sumar el total. Si ninguna llamada del recibo trae un total válido, si algún
-`monto` del recibo no es válido, o si la suma es igual o mayor que el total, el asistente SHALL NOT
-agregar nada. Las llamadas sin `recibo` SHALL NOT contar para ningún recibo. La conversación de una
-aclaración SHALL guardar `recibo`, `total_recibo` y `categoria_recibo` de cada movimiento entendido, y
-SHALL NOT guardar el «Otros», que se vuelve a calcular al completarla.
+llamada si ninguna lo trae, o la de respaldo de gasto si tampoco la trae. Ese gasto SHALL resolverse
+y validarse como cualquier otro movimiento del mensaje, y el grupo SHALL sumar el total. Si ninguna
+llamada del recibo trae un total válido, si algún `monto` del recibo no es válido, o si la suma es
+igual o mayor que el total, el asistente SHALL NOT agregar nada. Las llamadas sin `recibo` SHALL NOT
+contar para ningún recibo. La conversación de una aclaración SHALL guardar `recibo`, `total_recibo`
+y `categoria_recibo` de cada movimiento entendido, y SHALL NOT guardar el «Otros», que se vuelve a
+calcular al completarla.
 
 #### Scenario: Los productos suman menos que el total
 - **WHEN** el modelo llama `crear_movimiento` con dos gastos de `recibo` 1 por 28000 y 6000, los dos con `total_recibo` 38500 y `categoria_recibo` Mercado, en la cuenta Efectivo y con fecha 2026-10-13
@@ -680,6 +704,10 @@ SHALL NOT guardar el «Otros», que se vuelve a calcular al completarla.
 #### Scenario: Sin categoría del recibo
 - **WHEN** las llamadas de un recibo al que le falta para el total no traen `categoria_recibo`
 - **THEN** el «Otros» lleva la categoría de la primera llamada del recibo
+
+#### Scenario: Sin ninguna categoría en el recibo
+- **WHEN** a un recibo de dos productos le falta para el total y ninguna de sus llamadas trae `categoria` ni `categoria_recibo`
+- **THEN** la respuesta es 200 con `"intent": "CREATE_TRANSACTION"` y los dos productos y el «Otros» quedan en «Otros gastos»
 
 #### Scenario: La categoría del recibo no existe
 - **WHEN** a un recibo de dos productos le falta para el total y su `categoria_recibo` no es una categoría de gasto del usuario

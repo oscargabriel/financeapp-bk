@@ -1,0 +1,27 @@
+info:
+  name: Descartar el grupo sin categoria
+  type: http
+  seq: 107
+
+http:
+  method: POST
+  url: "{{baseUrl}}/transactions/groups/{{grupoSinCategoria}}/reject"
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "204"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  Descarta lo que registro gasto-sin-categoria.yml, para que la carpeta deje los pendientes como los
+  encontro.

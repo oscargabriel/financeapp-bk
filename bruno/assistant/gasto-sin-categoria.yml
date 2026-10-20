@@ -1,7 +1,7 @@
 info:
   name: Gasto sin categoria
   type: http
-  seq: 19
+  seq: 106
 
 http:
   method: POST
@@ -10,7 +10,7 @@ http:
     type: json
     data: |-
       {
-        "data": "crear_movimiento {\"tipo\": \"EXPENSE\", \"monto\": 8000, \"cuenta\": \"Efectivo\", \"descripcion\": \"Tinto\"}"
+        "data": "crear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":8000,\"cuenta\":\"Efectivo\",\"descripcion\":\"Tinto\"}\ncrear_movimiento {\"tipo\":\"INCOME\",\"monto\":50000,\"cuenta\":\"Efectivo\",\"descripcion\":\"Rifa\"}\ncrear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":4000,\"cuenta\":\"Efectivo\",\"descripcion\":\"Pila\",\"recibo\":1,\"total_recibo\":10000}\ncrear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":5000,\"cuenta\":\"Efectivo\",\"descripcion\":\"Cable\",\"recibo\":1,\"total_recibo\":10000}"
       }
   auth:
     type: bearer
@@ -23,16 +23,25 @@ runtime:
       value: "200"
     - expression: res.body.intent
       operator: eq
-      value: NEEDS_CLARIFICATION
+      value: CREATE_TRANSACTION
   scripts:
     - type: tests
       code: |-
-        test("pide la categoria con las de gasto y no crea nada", function() {
-          expect(res.getBody().message).to.contain("Falta la categoria");
-          expect(res.getBody().message).to.contain("Café");
-          expect(res.getBody().group).to.equal(null);
-          expect(res.getBody().report).to.equal(null);
-          expect(res.getBody().balance).to.equal(null);
+        const grupo = res.getBody().group;
+        bru.setVar("grupoSinCategoria", grupo.id);
+
+        test("el gasto y los productos van a Otros gastos y el ingreso a Otros ingresos", function() {
+          const ts = grupo.transactions;
+          expect(ts.map(t => t.category)).to.deep.equal(
+            ["Otros gastos", "Otros ingresos", "Otros gastos", "Otros gastos", "Otros gastos"]);
+          expect(ts.map(t => t.status)).to.deep.equal(
+            ["PENDING", "PENDING", "PENDING", "PENDING", "PENDING"]);
+        });
+
+        test("el Otros del recibo es la diferencia con el total", function() {
+          const otros = grupo.transactions[4];
+          expect(otros.description).to.equal("Otros");
+          expect(otros.amount).to.equal(1000);
         });
 
 settings:
@@ -42,8 +51,12 @@ settings:
   maxRedirects: 5
 
 docs: |
-  # El modelo no pudo deducir la categoria (FA-101)
+  # Sin categoria, la de respaldo (FIN-145)
 
-  Con Gemini, el modelo deduce la categoria de lo que describe el usuario y la omite si ninguna
-  encaja o caben varias. Este request simula la omision: el back responde con las categorias de
-  gasto del usuario.
+  Con Gemini, el modelo deduce la categoria de lo que describe el usuario, elige la mas probable si
+  caben varias y la omite solo si no encaja ninguna. Este request simula la omision en un gasto, un
+  ingreso y un recibo de dos productos sin categoria ni categoria_recibo: todo queda pendiente en
+  «Otros gastos» u «Otros ingresos», sin pedir aclaracion, y el «Otros» del recibo tambien.
+
+  Va al final de la carpeta y el siguiente request descarta el grupo, para no cambiar los conteos de
+  pendientes de los demas.

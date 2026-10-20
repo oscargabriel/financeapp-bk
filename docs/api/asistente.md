@@ -69,10 +69,11 @@ Con `curl`: `curl -H "Authorization: Bearer $TOKEN" -F "file=@recibo.jpg;type=im
 - **La nota de voz** vale como si el usuario hubiera escrito lo que dice.
 - **De la foto de un recibo o factura con productos sale un gasto por producto** (FIN-137), con su
   monto, su descripción, la fecha del recibo y su categoría, o la del recibo si para el producto no
-  encaja ninguna. Las líneas repetidas van juntas ("Empanada ×2"), los descuentos se restan del
-  producto, y la propina, el domicilio y los impuestos aparte van como gastos propios. **Si los
-  productos suman menos que el total del recibo, el back agrega después del último un gasto "Otros"
-  por la diferencia**, con la cuenta y la fecha del recibo, y el grupo suma el total. Sin total
+  encaja ninguna, o "Otros gastos" si tampoco hay categoría del recibo. Las líneas repetidas van
+  juntas ("Empanada ×2"), los descuentos se restan del producto, y la propina, el domicilio y los
+  impuestos aparte van como gastos propios. **Si los productos suman menos que el total del recibo,
+  el back agrega después del último un gasto "Otros" por la diferencia**, con la cuenta y la fecha
+  del recibo y la categoría del recibo ("Otros gastos" si no la tiene), y el grupo suma el total. Sin total
   visible, o si los productos suman igual o más, van tal como se leyeron.
 - De un comprobante sin productos (un voucher de datáfono, una foto de solo el total), o si el
   usuario pide "solo el total" o "sin separar", sale un solo gasto con el monto total, la fecha y
@@ -280,6 +281,11 @@ cuenta no vienen `id`, `type`, `creditLimit` ni `availableCredit`.
   distinguir mayúsculas ni tildes ("nequi" encuentra "Nequi", pero "tarjeta" no encuentra
   "Tarjeta Débito"). Un nombre que no está, o que coincide con dos, es `NEEDS_CLARIFICATION`, y
   `message` lista los nombres válidos. Una cuenta desactivada no se encuentra.
+- **Sin categoría, la de respaldo** (FIN-145). Si el usuario no nombra la categoría, el modelo la
+  deduce y, si caben varias, elige la más probable. Un gasto o un ingreso al que no le encuentra
+  ninguna queda pendiente en "Otros gastos" u "Otros ingresos" (las categorías de respaldo, ver
+  `isFallback` en [categorías](categorias.md)), sin `NEEDS_CLARIFICATION`; `message` dice en qué
+  categoría quedó. Una categoría nombrada que el usuario no tiene sí es `NEEDS_CLARIFICATION`.
 - **Fechas.** Un movimiento sin fecha, o con la de hoy, queda en el instante de la petición; con otro
   día, a las 12:00 de ese día. Una consulta sin rango usa el mes en curso; con una sola de las dos
   fechas es `NEEDS_CLARIFICATION`.
