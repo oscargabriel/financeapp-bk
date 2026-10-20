@@ -24,7 +24,7 @@ texto, una nota de voz o la foto de un recibo (FIN-57).
 
 | Parte | Obligatoria | Reglas |
 |---|---|---|
-| `file` | no, si viene `data` | Una parte por archivo, en cualquier orden: hasta N imágenes y como mucho un audio (FIN-113). N vale 3 por defecto y lo fija el servicio con `ASISTENTE_MAX_IMAGENES`. Cada archivo va de 1 byte a 5 MB (5 242 880 bytes), y entre todos no pasan de 10 MB (10 485 760 bytes). El `Content-Type` de cada uno tiene que ser uno de los admitidos y coincidir con el contenido |
+| `file` | no, si viene `data` | Una parte por archivo, en cualquier orden: hasta N imágenes y como mucho un audio (FIN-113). N vale 3 por defecto y lo fija el servicio con `ASISTENTE_MAX_IMAGENES`. Cada archivo va de 1 byte a 5 MB (5 242 880 bytes), y entre todos no pasan de 10 MB (10 485 760 bytes). El `Content-Type` de cada uno tiene que ser uno de los admitidos y coincidir con el contenido. Todos estos límites los publica [`GET /api/assistant/limits`](#get-apiassistantlimits) |
 | `data` | no, si viene `file` | El texto que acompaña a los archivos, una sola vez, hasta 1000 caracteres. En blanco cuenta como ausente |
 
 En el navegador: `formData.append("file", archivo)` una vez por archivo.
@@ -305,3 +305,40 @@ cuenta no vienen `id`, `type`, `creditLimit` ni `availableCredit`.
 | 401 | `UNAUTHENTICATED` | `authorization` | Sin token, token inválido o la credencial Basic |
 | 415 | `VALIDATION_ERROR` | `request` | El cuerpo no es `application/json` ni `multipart/form-data` |
 | 502 | `EXTERNAL_SERVICE_ERROR` | `server` | El modelo falló o no respondió a tiempo. No se registró nada: se puede reintentar |
+
+### `GET /api/assistant/limits`
+
+Los límites que `POST /api/assistant/messages` aplica a un mensaje en multipart (FIN-114), para que el
+chat no ofrezca adjuntar lo que el API rechaza. **Bearer.** No llama al modelo. Los valores son los
+mismos con los que valida el mensaje: si el servicio cambia `ASISTENTE_MAX_IMAGENES`, cambian a la vez
+lo publicado y lo que se rechaza.
+
+**Respuesta 200**
+
+```json
+{
+  "maxImages": 3,
+  "maxAudios": 1,
+  "maxFileBytes": 5242880,
+  "maxTotalBytes": 10485760,
+  "maxTextLength": 1000,
+  "imageTypes": ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"],
+  "audioTypes": ["audio/ogg", "audio/mpeg", "audio/wav", "audio/aac", "audio/flac", "audio/webm", "audio/mp4"]
+}
+```
+
+| Campo | Tipo | Qué es |
+|---|---|---|
+| `maxImages` | number | Imágenes por mensaje (N). 3 por defecto; lo fija el servicio con `ASISTENTE_MAX_IMAGENES` |
+| `maxAudios` | number | Audios por mensaje |
+| `maxFileBytes` | number | Tamaño máximo de cada archivo, en bytes: se compara con `File.size` |
+| `maxTotalBytes` | number | Tamaño máximo de todos los archivos juntos, en bytes |
+| `maxTextLength` | number | Caracteres máximos de `data` |
+| `imageTypes` | string[] | `Content-Type` de imagen admitidos |
+| `audioTypes` | string[] | `Content-Type` de audio admitidos. Los parámetros no cuentan: `audio/webm;codecs=opus` es `audio/webm` |
+
+**Errores**
+
+| HTTP | `code` | `field` | Cuándo |
+|---|---|---|---|
+| 401 | `UNAUTHENTICATED` | `authorization` | Sin token, token inválido o la credencial Basic |

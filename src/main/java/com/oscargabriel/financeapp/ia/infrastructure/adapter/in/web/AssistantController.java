@@ -6,6 +6,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.codec.multipart.PartEvent;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -15,6 +16,7 @@ import com.oscargabriel.financeapp.compartido.infrastructure.adapter.in.web.Usua
 import com.oscargabriel.financeapp.ia.domain.model.AssistantChannel;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantMessage;
 import com.oscargabriel.financeapp.ia.domain.port.in.AssistantPort;
+import com.oscargabriel.financeapp.ia.infrastructure.adapter.in.web.dto.AssistantLimitsResponse;
 import com.oscargabriel.financeapp.ia.infrastructure.adapter.in.web.dto.AssistantMessageRequest;
 import com.oscargabriel.financeapp.ia.infrastructure.adapter.in.web.dto.AssistantMessageResponse;
 
@@ -23,7 +25,8 @@ import reactor.core.publisher.Mono;
 
 /**
  * El mismo mensaje en JSON (solo texto) o en multipart (archivos y un texto opcional, FIN-57 y FIN-113). Los dos son
- * el chat de la web (FIN-112). maxImagenes es solo del canal web: Telegram manda un archivo por mensaje.
+ * el chat de la web (FIN-112). maxImagenes es solo del canal web: Telegram manda un archivo por mensaje. Los limites
+ * se publican sin puerto, como los enums de CatalogController: es el mismo maxImagenes que recibe el lector (FIN-114).
  */
 @RestController
 @RequestMapping("/assistant")
@@ -46,6 +49,11 @@ public class AssistantController {
         return Mono.defer(() -> assistant.atender(UsuarioDelToken.de(jwt), AssistantChannel.WEB_CHAT,
                         AssistantMessage.deTexto(mensaje.data())))
                 .map(AssistantMessageResponse::from);
+    }
+
+    @GetMapping("/limits")
+    public Mono<AssistantLimitsResponse> limits() {
+        return Mono.just(AssistantLimitsResponse.con(maxImagenes));
     }
 
     /** Flux de PartEvent y no FilePart: el lector por defecto de FilePart escribe en disco las partes grandes. */
