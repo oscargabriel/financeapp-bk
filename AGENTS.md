@@ -107,14 +107,16 @@ Un solo proyecto de Gradle con un solo `src/main/resources`. Los módulos son pa
 | `ia/` | El asistente: modelo de lenguaje, sus lecturas y su endpoint | `compartido` |
 | `telegram/` | El bot de Telegram: el webhook y el cliente de la Bot API (FIN-89) | `compartido` |
 | `compartido/` | Errores (`ErrorCodes`, `BadRequestException`, `WebExceptionHandler`), las tres cadenas de seguridad, la trazabilidad, el `Clock` y la conexión R2DBC | nada de los otros |
-| `puente/` | Los adaptadores que conectan `ia` y `telegram` con el core, y `telegram` con `ia` (FIN-61) | `core`, `ia` y `telegram` |
+| `puente/` | Los adaptadores que conectan `ia` y `telegram` con el core, `telegram` con `ia` (FIN-61) y el core con `telegram` (FIN-148) | `core`, `ia` y `telegram` |
 
 El `main` (`FinanceappBkApplication`) queda en la raíz del paquete.
 
 Un módulo de negocio **no importa nada de otro**. Lo que `ia` necesita del core lo declara como
 puerto de salida propio, y el adaptador que lo cumple llamando a un puerto de entrada del core vive en
 `puente/`. El bot llega igual a `ia` y al core: `telegram` declara sus puertos (`AsistenteDelBotPort`,
-`GruposDelBotPort`) y los cumplen adapters de `puente/` (FIN-61). **Es una convención: nada la
+`GruposDelBotPort`) y los cumplen adapters de `puente/` (FIN-61). En el otro sentido, el core avisa al
+bot de un chat desvinculado por su propio puerto de salida, `TelegramUnlinkPort`, que un adapter de
+`puente/` cumple con un puerto de entrada de `telegram` (FIN-148). **Es una convención: nada la
 verifica** (decidido en FA-149; FA-148 la hacía cumplir con subproyectos de Gradle). Un import de
 `core` o de `ia` dentro de `telegram`, o entre `core` e `ia`, es un error de revisión. Los puentes solo traducen; si uno empieza a decidir algo, esa regla es de un módulo.
 
