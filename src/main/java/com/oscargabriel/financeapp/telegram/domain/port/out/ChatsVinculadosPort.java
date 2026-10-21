@@ -1,5 +1,7 @@
 package com.oscargabriel.financeapp.telegram.domain.port.out;
 
+import java.util.UUID;
+
 import com.oscargabriel.financeapp.telegram.domain.model.UsuarioDelBot;
 
 import reactor.core.publisher.Mono;
@@ -19,4 +21,10 @@ public interface ChatsVinculadosPort {
      * usuario activo.
      */
     Mono<UsuarioDelBot> vincular(long chatId, String telefono);
+
+    /**
+     * Quita el chat al usuario si todavia es el suyo (FIN-149). No toca su phone ni la lista de admitidos, asi que
+     * compartir el contacto lo vuelve a vincular.
+     */
+    Mono<Void> desvincular(UUID usuario, long chatId);
 }

@@ -1,0 +1,37 @@
+info:
+  name: Perfil tras el celular de otro usuario
+  type: http
+  seq: 9
+
+http:
+  method: GET
+  url: "{{baseUrl}}/users/me"
+  auth:
+    type: bearer
+    token: "{{tokenPerfil}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.firstName
+      operator: eq
+      value: Ana Maria
+  scripts:
+    - type: tests
+      code: |-
+        test("el celular sigue siendo el de Modificar perfil", function() {
+          expect(res.getBody().phone).to.equal(bru.getVar("celularPerfilNuevo"));
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # El 409 de celular no aplica nada del parche (FIN-147)
+
+  El parche rechazado traía también `firstName`: tiene que seguir el de `Modificar perfil`.

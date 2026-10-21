@@ -45,3 +45,6 @@ docs: |
 
   `+573009990001` está en la lista de admitidos, pero solo para vincular un chat del bot. El alta
   mira el correo y su dominio, nunca el `phone`.
+
+  El celular además es el de `telegram@`: el 403 sale antes del 409 de celular repetido, así que a un
+  correo no admitido no se le dice si el celular ya tiene cuenta (FIN-147).

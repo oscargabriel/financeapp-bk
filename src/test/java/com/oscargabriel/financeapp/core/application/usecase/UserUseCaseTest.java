@@ -32,12 +32,14 @@ import com.oscargabriel.financeapp.core.domain.model.ChangePasswordCommand;
 import com.oscargabriel.financeapp.core.domain.model.ExchangeRate;
 import com.oscargabriel.financeapp.core.domain.model.FirstPasswordCommand;
 import com.oscargabriel.financeapp.core.domain.model.GoogleIdentity;
+import com.oscargabriel.financeapp.core.domain.model.SavedProfile;
 import com.oscargabriel.financeapp.core.domain.model.UpdateUserProfileCommand;
 import com.oscargabriel.financeapp.core.domain.model.UserProfile;
 import com.oscargabriel.financeapp.core.domain.port.in.ResolveExchangeRatePort;
 import com.oscargabriel.financeapp.core.domain.port.out.CurrencyQueryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.GoogleIdTokenVerifierPort;
 import com.oscargabriel.financeapp.core.domain.port.out.PasswordHasherPort;
+import com.oscargabriel.financeapp.core.domain.port.out.TelegramUnlinkPort;
 import com.oscargabriel.financeapp.core.domain.port.out.UserRepositoryPort;
 import com.oscargabriel.financeapp.core.support.GoogleMother;
 import com.oscargabriel.financeapp.core.support.UserMother;
@@ -49,6 +51,8 @@ import reactor.test.StepVerifier;
 class UserUseCaseTest {
 
     private static final Clock RELOJ = Clock.fixed(RelojFijo.AHORA, ZoneOffset.UTC);
+
+    private static final long CHAT = 777001L;
 
     @Mock
     private UserRepositoryPort usuarios;
@@ -64,6 +68,9 @@ class UserUseCaseTest {
 
     @Mock
     private ResolveExchangeRatePort tasas;
+
+    @Mock
+    private TelegramUnlinkPort telegram;
 
     @Captor
     private ArgumentCaptor<UserProfile> perfilGuardado;
@@ -115,13 +122,49 @@ class UserUseCaseTest {
         @Test
         void conservaTelegramLinkedDelPerfilActualYEmiteElDeLaBase() {
             when(usuarios.findActiveProfile(UserMother.ID)).thenReturn(Mono.just(UserMother.unPerfilConTelegram()));
-            when(usuarios.updateProfile(any())).thenReturn(Mono.just(UserMother.unPerfil()));
+            when(usuarios.updateProfile(any())).thenReturn(Mono.just(new SavedProfile(UserMother.unPerfil(), null)));
 
             StepVerifier.create(useCase().update(UserMother.ID, parche(null, null, null, "+573109876543", null, null)))
                     .assertNext(perfil -> assertThat(perfil.telegramLinked()).isFalse())
                     .verifyComplete();
 
             assertThat(guardado().telegramLinked()).isTrue();
+        }
+
+        /** El chat que el UPDATE desvinculo recibe el aviso (FIN-148). */
+        @Test
+        void cambiarElCelularAvisaConElChatAnterior() {
+            when(usuarios.findActiveProfile(UserMother.ID)).thenReturn(Mono.just(UserMother.unPerfilConTelegram()));
+            when(usuarios.updateProfile(any())).thenReturn(Mono.just(new SavedProfile(UserMother.unPerfil(), CHAT)));
+            when(telegram.unlinked(UserMother.ID, CHAT)).thenReturn(Mono.empty());
+
+            StepVerifier.create(useCase().update(UserMother.ID, parche(null, null, null, "+573109876543", null, null)))
+                    .expectNext(UserMother.unPerfil())
+                    .verifyComplete();
+
+            verify(telegram).unlinked(UserMother.ID, CHAT);
+        }
+
+        @Test
+        void unParcheSinChatDesvinculadoNoAvisa() {
+            actualizacionPosible();
+
+            StepVerifier.create(useCase().update(UserMother.ID, parche("Luisa", null, null, null, null, null)))
+                    .expectNextCount(1)
+                    .verifyComplete();
+
+            verifyNoInteractions(telegram);
+        }
+
+        @Test
+        void unAvisoFallidoNoCambiaElPerfilDevuelto() {
+            when(usuarios.findActiveProfile(UserMother.ID)).thenReturn(Mono.just(UserMother.unPerfilConTelegram()));
+            when(usuarios.updateProfile(any())).thenReturn(Mono.just(new SavedProfile(UserMother.unPerfil(), CHAT)));
+            when(telegram.unlinked(UserMother.ID, CHAT)).thenReturn(Mono.error(new IllegalStateException("telegram")));
+
+            StepVerifier.create(useCase().update(UserMother.ID, parche(null, null, null, "+573109876543", null, null)))
+                    .expectNext(UserMother.unPerfil())
+                    .verifyComplete();
         }
 
         @Test
@@ -376,7 +419,7 @@ class UserUseCaseTest {
             lenient().when(usuarios.findActiveProfile(UserMother.ID)).thenReturn(Mono.just(UserMother.unPerfil()));
             lenient().when(usuarios.findActiveCredentials(UserMother.ID)).thenReturn(Mono.just(UserMother.credenciales()));
             lenient().when(usuarios.existsByEmailForOtherUser(anyString(), any())).thenReturn(Mono.just(false));
-            lenient().when(usuarios.updateProfile(any())).thenAnswer(invocacion -> Mono.just(invocacion.getArgument(0)));
+            lenient().when(usuarios.updateProfile(any())).thenAnswer(invocacion -> Mono.just(new SavedProfile(invocacion.getArgument(0), null)));
         }
 
         /** Un usuario registrado con Google, sin contrasena (FIN-53). */
@@ -403,6 +446,52 @@ class UserUseCaseTest {
 
         private static UpdateUserProfileCommand moneda(String baseCurrencyCode, String email, String currentPassword) {
             return new UpdateUserProfileCommand(null, null, email, null, null, baseCurrencyCode, currentPassword);
+        }
+    }
+
+    @Nested
+    class DesvincularTelegram {
+
+        @Test
+        void desvincularAvisaConElChatQueSeLimpio() {
+            when(usuarios.unlinkTelegram(UserMother.ID, true)).thenReturn(Mono.just(new SavedProfile(UserMother.unPerfil(), CHAT)));
+            when(telegram.unlinked(UserMother.ID, CHAT)).thenReturn(Mono.empty());
+
+            StepVerifier.create(useCase().unlinkTelegram(UserMother.ID, true))
+                    .expectNext(UserMother.unPerfil())
+                    .verifyComplete();
+
+            verify(telegram).unlinked(UserMother.ID, CHAT);
+        }
+
+        @Test
+        void desvincularSinChatNoAvisa() {
+            when(usuarios.unlinkTelegram(UserMother.ID, false)).thenReturn(Mono.just(new SavedProfile(UserMother.unPerfil(), null)));
+
+            StepVerifier.create(useCase().unlinkTelegram(UserMother.ID, false))
+                    .expectNext(UserMother.unPerfil())
+                    .verifyComplete();
+
+            verifyNoInteractions(telegram);
+        }
+
+        @Test
+        void desvincularConUsuarioInactivoEs401() {
+            when(usuarios.unlinkTelegram(UserMother.ID, false)).thenReturn(Mono.empty());
+
+            StepVerifier.create(useCase().unlinkTelegram(UserMother.ID, false))
+                    .verifyErrorSatisfies(error -> esperaError(error, 401, ErrorCodes.UNAUTHENTICATED, "authorization"));
+            verifyNoInteractions(telegram);
+        }
+
+        @Test
+        void unAvisoFallidoNoCambiaElPerfilDevuelto() {
+            when(usuarios.unlinkTelegram(UserMother.ID, false)).thenReturn(Mono.just(new SavedProfile(UserMother.unPerfil(), CHAT)));
+            when(telegram.unlinked(UserMother.ID, CHAT)).thenReturn(Mono.error(new IllegalStateException("telegram")));
+
+            StepVerifier.create(useCase().unlinkTelegram(UserMother.ID, false))
+                    .expectNext(UserMother.unPerfil())
+                    .verifyComplete();
         }
     }
 
@@ -613,7 +702,7 @@ class UserUseCaseTest {
     }
 
     private UserUseCase useCase() {
-        return new UserUseCase(usuarios, hasher, google, monedas, tasas, RELOJ);
+        return new UserUseCase(usuarios, hasher, google, monedas, tasas, telegram, RELOJ);
     }
 
     private static void esperaError(Throwable error, int status, ErrorCodes codigo, String campo) {

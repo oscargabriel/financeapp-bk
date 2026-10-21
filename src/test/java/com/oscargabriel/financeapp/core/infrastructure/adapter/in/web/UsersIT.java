@@ -59,7 +59,7 @@ class UsersIT {
 
     @ParameterizedTest
     @ValueSource(strings = {"GET /api/users/me", "PATCH /api/users/me", "PUT /api/users/me/password",
-        "POST /api/users/me/password"})
+        "POST /api/users/me/password", "DELETE /api/users/me/telegram"})
     void sinCredencialesEsUn401ConElRetoDelJwt(String ruta) {
         pedir(ruta, cabeceras -> { })
                 .expectStatus().isUnauthorized()
@@ -72,7 +72,7 @@ class UsersIT {
     /** El Basic compartido abre /auth/* y /status, no el perfil. */
     @ParameterizedTest
     @ValueSource(strings = {"GET /api/users/me", "PATCH /api/users/me", "PUT /api/users/me/password",
-        "POST /api/users/me/password"})
+        "POST /api/users/me/password", "DELETE /api/users/me/telegram"})
     void conElBasicCompartidoEsUn401(String ruta) {
         pedir(ruta, BasicMother.cabecera())
                 .expectStatus().isUnauthorized()

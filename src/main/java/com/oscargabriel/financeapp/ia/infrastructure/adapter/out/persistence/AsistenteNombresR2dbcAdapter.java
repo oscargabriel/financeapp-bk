@@ -28,7 +28,7 @@ public class AsistenteNombresR2dbcAdapter implements NamesQueryPort {
             """;
 
     private static final String CATEGORIAS = """
-            SELECT id, name, applies_to
+            SELECT id, name, applies_to, is_fallback
               FROM finance.categories
              WHERE user_id = :userId
                AND deleted_at IS NULL
@@ -51,7 +51,8 @@ public class AsistenteNombresR2dbcAdapter implements NamesQueryPort {
         return databaseClient.sql(CATEGORIAS)
                 .bind("userId", userId)
                 .map((row, metadata) -> new UserCategory(row.get("id", UUID.class), row.get("name", String.class),
-                        CategoryScope.valueOf(row.get("applies_to", String.class))))
+                        CategoryScope.valueOf(row.get("applies_to", String.class)),
+                        Boolean.TRUE.equals(row.get("is_fallback", Boolean.class))))
                 .all();
     }
 }

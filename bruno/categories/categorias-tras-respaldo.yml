@@ -1,0 +1,51 @@
+info:
+  name: Categorias tras respaldo
+  type: http
+  seq: 65
+
+http:
+  method: GET
+  url: "{{baseUrl}}/categories"
+  auth:
+    type: bearer
+    token: "{{tokenCategorias}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        const porId = function (id) {
+          return res.getBody().find(function (c) { return c.id === id; });
+        };
+
+        test("Otros gastos sigue viva, con su nombre, su tipo y el icono nuevo", function() {
+          const c = porId(bru.getVar("idOtrosGastosUsuarioNuevo"));
+          expect(c.name).to.equal("Otros gastos");
+          expect(c.appliesTo).to.equal("EXPENSE");
+          expect(c.icon).to.equal("receipt");
+          expect(c.isFallback).to.equal(true);
+        });
+
+        test("Otros ingresos sigue viva, con su tipo y el color del parche aceptado", function() {
+          const c = porId(bru.getVar("idOtrosIngresosUsuarioNuevo"));
+          expect(c.name).to.equal("Otros ingresos");
+          expect(c.appliesTo).to.equal("INCOME");
+          expect(c.color).to.equal("#607D8B");
+          expect(c.isFallback).to.equal(true);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Lo rechazado no cambio nada
+
+  Despues de los PATCH y DELETE rechazados, las dos de respaldo del usuario nuevo siguen vivas y
+  solo tienen lo que dejaron los dos PATCH aceptados.

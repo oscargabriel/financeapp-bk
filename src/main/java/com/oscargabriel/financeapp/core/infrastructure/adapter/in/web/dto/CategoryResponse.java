@@ -8,7 +8,8 @@ public record CategoryResponse(
         String appliesTo,
         String icon,
         String color,
-        boolean isSystem) {
+        boolean isSystem,
+        boolean isFallback) {
 
     public static CategoryResponse from(Category category) {
         return new CategoryResponse(
@@ -17,6 +18,7 @@ public record CategoryResponse(
                 category.appliesTo().name(),
                 category.icon(),
                 category.color(),
-                category.isSystem());
+                category.isSystem(),
+                category.isFallback());
     }
 }

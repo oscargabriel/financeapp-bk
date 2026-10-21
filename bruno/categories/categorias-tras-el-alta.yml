@@ -32,11 +32,11 @@ runtime:
         test("el listado trae lo mismo que devolvio el alta", function() {
           expect(lista[22]).to.deep.equal({
             id: bru.getVar("idPlantas"), name: "Plantas", appliesTo: "EXPENSE",
-            icon: "sprout", color: "#7CB342", isSystem: false
+            icon: "sprout", color: "#7CB342", isSystem: false, isFallback: false
           });
           expect(lista[23]).to.deep.equal({
             id: bru.getVar("idBonos"), name: "Bonos", appliesTo: "INCOME",
-            icon: "gift", color: "#AD1457", isSystem: false
+            icon: "gift", color: "#AD1457", isSystem: false, isFallback: false
           });
         });
 

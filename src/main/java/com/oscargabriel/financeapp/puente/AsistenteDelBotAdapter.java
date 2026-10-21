@@ -16,6 +16,7 @@ import com.oscargabriel.financeapp.ia.domain.model.AssistantReply;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantReport;
 import com.oscargabriel.financeapp.ia.domain.model.CreatedMovement;
 import com.oscargabriel.financeapp.ia.domain.port.in.AssistantPort;
+import com.oscargabriel.financeapp.ia.domain.port.in.ForgetConversationPort;
 import com.oscargabriel.financeapp.telegram.domain.model.RespuestaDelAsistente;
 import com.oscargabriel.financeapp.telegram.domain.port.out.AsistenteDelBotPort;
 
@@ -30,6 +31,7 @@ import reactor.core.publisher.Mono;
 public class AsistenteDelBotAdapter implements AsistenteDelBotPort {
 
     private final AssistantPort asistente;
+    private final ForgetConversationPort olvido;
 
     @Override
     public Mono<RespuestaDelAsistente> atender(UUID usuario, String texto, String mime, byte[] archivo) {
@@ -46,6 +48,11 @@ public class AsistenteDelBotAdapter implements AsistenteDelBotPort {
             return asistente.atender(usuario, AssistantChannel.TELEGRAM, new AssistantMessage(conTexto, archivos))
                     .map(AsistenteDelBotAdapter::respuesta);
         });
+    }
+
+    @Override
+    public Mono<Void> olvidarConversacion(UUID usuario) {
+        return olvido.forget(usuario, AssistantChannel.TELEGRAM);
     }
 
     /** Vacio si el tipo no se reconoce o AssistantFile rechaza el tamano. */

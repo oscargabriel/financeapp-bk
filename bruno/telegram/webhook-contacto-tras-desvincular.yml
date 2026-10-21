@@ -1,0 +1,41 @@
+info:
+  name: Webhook con el contacto tras desvincular
+  type: http
+  seq: 59
+
+http:
+  method: POST
+  url: "{{baseUrl}}/telegram/webhook"
+  headers:
+    - name: X-Telegram-Bot-Api-Secret-Token
+      value: "{{telegramSecret}}"
+  body:
+    type: json
+    data: |-
+      {
+        "update_id": 10303,
+        "message": {
+          "message_id": 303,
+          "date": 1791590401,
+          "from": {"id": 777001, "is_bot": false, "first_name": "Ana"},
+          "chat": {"id": 777001, "type": "private", "first_name": "Ana"},
+          "contact": {"phone_number": "573009990003", "first_name": "Ana", "user_id": 777001}
+        }
+      }
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Tras solo desvincular, el contacto vuelve a vincular (FIN-148)
+
+  El celular se conservó, así que compartirlo desde el mismo chat lo vincula otra vez.

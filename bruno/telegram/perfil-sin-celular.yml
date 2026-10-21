@@ -1,14 +1,14 @@
 info:
-  name: Perfil de un usuario con el teléfono repetido
+  name: Perfil sin celular
   type: http
-  seq: 48
+  seq: 65
 
 http:
   method: GET
   url: "{{baseUrl}}/users/me"
   auth:
     type: bearer
-    token: "{{tokenTelegramPar1}}"
+    token: "{{tokenTelegram}}"
 
 runtime:
   assertions:
@@ -26,4 +26,4 @@ settings:
   maxRedirects: 5
 
 docs: |
-  # El teléfono repetido no vinculó a telegram-par1@ (FIN-60)
+  # El chat no se vinculó sin el celular (FIN-148)

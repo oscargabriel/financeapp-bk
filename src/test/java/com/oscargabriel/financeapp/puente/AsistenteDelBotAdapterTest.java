@@ -31,6 +31,7 @@ import com.oscargabriel.financeapp.ia.domain.model.CreatedGroup;
 import com.oscargabriel.financeapp.ia.domain.model.CreatedMovement;
 import com.oscargabriel.financeapp.ia.domain.model.TransactionType;
 import com.oscargabriel.financeapp.ia.domain.port.in.AssistantPort;
+import com.oscargabriel.financeapp.ia.domain.port.in.ForgetConversationPort;
 import com.oscargabriel.financeapp.ia.support.AsistenteMother;
 import com.oscargabriel.financeapp.telegram.domain.model.RespuestaDelAsistente;
 
@@ -49,6 +50,9 @@ class AsistenteDelBotAdapterTest {
     @Mock
     private AssistantPort asistente;
 
+    @Mock
+    private ForgetConversationPort olvido;
+
     @Captor
     private ArgumentCaptor<AssistantMessage> mensaje;
 
@@ -56,7 +60,17 @@ class AsistenteDelBotAdapterTest {
 
     @BeforeEach
     void escenario() {
-        puente = new AsistenteDelBotAdapter(asistente);
+        puente = new AsistenteDelBotAdapter(asistente, olvido);
+    }
+
+    @Test
+    void olvidaSoloLaConversacionDeTelegram() {
+        when(olvido.forget(USUARIO, AssistantChannel.TELEGRAM)).thenReturn(Mono.empty());
+
+        StepVerifier.create(puente.olvidarConversacion(USUARIO)).verifyComplete();
+
+        verify(olvido).forget(USUARIO, AssistantChannel.TELEGRAM);
+        verifyNoInteractions(asistente);
     }
 
     private void responde(AssistantReply respuesta) {

@@ -55,8 +55,8 @@ SET search_path TO finance, public;
 \set visa_guardada       '20000000-0000-7000-8000-000000000019'
 \set compra_guardada     '90000000-0000-7000-8000-000000000002'
 \set telegram            '10000000-0000-7000-8000-000000000006'
-\set telegram_par1       '10000000-0000-7000-8000-000000000007'
-\set telegram_par2       '10000000-0000-7000-8000-000000000008'
+\set borrado             '10000000-0000-7000-8000-000000000010'
+\set borrado_perfil      '10000000-0000-7000-8000-000000000011'
 \set billetera_telegram  '20000000-0000-7000-8000-000000000024'
 \set saldo               '10000000-0000-7000-8000-000000000009'
 \set debito_pesos        '20000000-0000-7000-8000-000000000020'
@@ -72,7 +72,7 @@ DELETE FROM finance.users
  WHERE email IN ('prueba@financeapp.local', 'inactivo@financeapp.local', 'pendientes@financeapp.local',
                  'series@financeapp.local', 'cuotas@financeapp.local', 'telegram@financeapp.local',
                  'telegram-par1@financeapp.local', 'telegram-par2@financeapp.local',
-                 'saldo@financeapp.local');
+                 'saldo@financeapp.local', 'borrado@financeapp.local', 'borrado-perfil@financeapp.local');
 
 -- Los requests de alta de bruno/ crean un usuario nuevo en cada corrida: auth/ con el correo
 -- registro-<timestamp>@bruno.local, monthly-spending/ con sin-datos-<timestamp>@bruno.local,
@@ -119,17 +119,34 @@ VALUES
 -- Misma contrasena que el usuario de arriba, y a proposito: lo unico que cambia entre los dos
 -- es is_active, asi que un login que lo dejara entrar solo podria haber fallado en ese filtro.
 -- Sin categorias ni movimientos: no existe para ningun otro request de la coleccion.
+-- Su celular sigue ocupado aunque este desactivado: bruno/auth/ lo pide y recibe 409 (FIN-147).
 INSERT INTO finance.users
-    (id, email, password_hash, first_name, base_currency_code, timezone, is_active)
+    (id, email, password_hash, first_name, phone, base_currency_code, timezone, is_active)
 VALUES
     (:'inactivo'::uuid, 'inactivo@financeapp.local',
      '$2a$10$a1kFiM14Uwu.ShxTcDB0seZDpwZFth4V8tIwytSj8jR46/UK1cAmy',
-     'Cuenta', 'COP', 'America/Bogota', FALSE);
+     'Cuenta', '+573009990005', 'COP', 'America/Bogota', FALSE);
+
+-- Usuarios borrados: su celular queda libre (FIN-147). Uno por carpeta para que ninguna dependa
+-- del orden de la otra: bruno/auth/ registra el de borrado@ y bruno/users/ pone en un perfil el
+-- de borrado-perfil@.
+INSERT INTO finance.users
+    (id, email, password_hash, first_name, phone, base_currency_code, timezone, deleted_at)
+VALUES
+    (:'borrado'::uuid, 'borrado@financeapp.local',
+     '$2a$10$a1kFiM14Uwu.ShxTcDB0seZDpwZFth4V8tIwytSj8jR46/UK1cAmy',
+     'Borrado', '+573009990004', 'COP', 'America/Bogota', now()),
+    (:'borrado_perfil'::uuid, 'borrado-perfil@financeapp.local',
+     '$2a$10$a1kFiM14Uwu.ShxTcDB0seZDpwZFth4V8tIwytSj8jR46/UK1cAmy',
+     'Borrado', '+573009990006', 'COP', 'America/Bogota', now());
 
 
 -- Refresh tokens que bruno/auth/ no puede conseguir con un login (FIN-47): uno vencido del usuario
 -- de pruebas y uno vigente del inactivo. Los valores en claro son los que mandan esos requests; la
 -- tabla guarda solo su SHA-256, como hace la aplicacion. Caen en cascada con sus usuarios.
+-- Los tres -fin51 son del inactivo, que no puede hacer login: lo que se le borre lo borro el login
+-- de otro. check-refresh-tokens.sql comprueba al final que la limpieza se llevo el vencido hace 8
+-- dias y dejo el usado y el revocado de una sesion vigente.
 INSERT INTO finance.refresh_tokens
     (id, user_id, family_id, token_hash, token_version, expires_at, created_at)
 VALUES
@@ -140,13 +157,26 @@ VALUES
      encode(sha256(convert_to('refresh-de-usuario-inactivo-fin47', 'UTF8')), 'hex'),
      0, now() + INTERVAL '23 hours', now() - INTERVAL '1 hour');
 
+INSERT INTO finance.refresh_tokens
+    (id, user_id, family_id, token_hash, token_version, expires_at, created_at, used_at, revoked_at)
+VALUES
+    (gen_random_uuid(), :'inactivo'::uuid, gen_random_uuid(),
+     encode(sha256(convert_to('refresh-vencido-hace-8-dias-fin51', 'UTF8')), 'hex'),
+     0, now() - INTERVAL '8 days', now() - INTERVAL '9 days', NULL, NULL),
+    (gen_random_uuid(), :'inactivo'::uuid, gen_random_uuid(),
+     encode(sha256(convert_to('refresh-usado-vigente-fin51', 'UTF8')), 'hex'),
+     0, now() + INTERVAL '23 hours', now() - INTERVAL '1 hour', now() - INTERVAL '30 minutes', NULL),
+    (gen_random_uuid(), :'inactivo'::uuid, gen_random_uuid(),
+     encode(sha256(convert_to('refresh-revocado-vigente-fin51', 'UTF8')), 'hex'),
+     0, now() + INTERVAL '23 hours', now() - INTERVAL '1 hour', NULL, now() - INTERVAL '10 minutes');
+
 
 -- -----------------------------------------------------------------------------
 -- Categorías: copia de la semilla, igual que hace el registro en la aplicación
 -- -----------------------------------------------------------------------------
 INSERT INTO finance.categories
-    (id, user_id, name, applies_to, icon, color, sort_order, is_system)
-SELECT gen_random_uuid(), :'uid'::uuid, d.name, d.applies_to, d.icon, d.color, d.sort_order, TRUE
+    (id, user_id, name, applies_to, icon, color, sort_order, is_system, is_fallback)
+SELECT gen_random_uuid(), :'uid'::uuid, d.name, d.applies_to, d.icon, d.color, d.sort_order, TRUE, d.is_fallback
   FROM finance.default_categories d
  WHERE d.is_active;
 
@@ -390,8 +420,8 @@ VALUES
      'Pendientes', 'COP', 'America/Bogota');
 
 INSERT INTO finance.categories
-    (id, user_id, name, applies_to, icon, color, sort_order, is_system)
-SELECT gen_random_uuid(), :'pendientes'::uuid, d.name, d.applies_to, d.icon, d.color, d.sort_order, TRUE
+    (id, user_id, name, applies_to, icon, color, sort_order, is_system, is_fallback)
+SELECT gen_random_uuid(), :'pendientes'::uuid, d.name, d.applies_to, d.icon, d.color, d.sort_order, TRUE, d.is_fallback
   FROM finance.default_categories d
  WHERE d.is_active;
 
@@ -455,8 +485,8 @@ VALUES
      'Series', 'COP', 'America/Bogota');
 
 INSERT INTO finance.categories
-    (id, user_id, name, applies_to, icon, color, sort_order, is_system)
-SELECT gen_random_uuid(), :'series'::uuid, d.name, d.applies_to, d.icon, d.color, d.sort_order, TRUE
+    (id, user_id, name, applies_to, icon, color, sort_order, is_system, is_fallback)
+SELECT gen_random_uuid(), :'series'::uuid, d.name, d.applies_to, d.icon, d.color, d.sort_order, TRUE, d.is_fallback
   FROM finance.default_categories d
  WHERE d.is_active;
 
@@ -539,8 +569,8 @@ VALUES
      'Cuotas', 'COP', 'America/Bogota');
 
 INSERT INTO finance.categories
-    (id, user_id, name, applies_to, icon, color, sort_order, is_system)
-SELECT gen_random_uuid(), :'cuotas'::uuid, d.name, d.applies_to, d.icon, d.color, d.sort_order, TRUE
+    (id, user_id, name, applies_to, icon, color, sort_order, is_system, is_fallback)
+SELECT gen_random_uuid(), :'cuotas'::uuid, d.name, d.applies_to, d.icon, d.color, d.sort_order, TRUE, d.is_fallback
   FROM finance.default_categories d
  WHERE d.is_active;
 
@@ -597,34 +627,31 @@ SELECT :'compra_ajena'::uuid, :'uid'::uuid, :'credit'::uuid, c.id, 600000, 'COP'
 -- bruno/telegram/ vincula el chat de telegram@ compartiendo su contacto, registra,
 -- confirma y descarta desde el chat en su cuenta Billetera (500.000 de saldo inicial:
 -- una cuenta CASH no confirma un gasto que la deje en negativo), y después le cambia el
--- celular para desvincularlo: entre dos corridas hay que recargar este script, que
+-- celular para desvincularlo; después lo revincula y lo desvincula desde el perfil, con y
+-- sin borrar el celular (FIN-148): entre dos corridas hay que recargar este script, que
 -- también olvida los update_id ya atendidos para que la corrida siguiente los reuse.
--- Los dos telegram-par* comparten teléfono admitido, así que ninguno vincula.
 -- +573009990003 está admitido y no es de nadie: es el celular nuevo del parche.
 -- prueba@ conserva su chat 123456789 con un phone sin admitir: cuenta como sin vincular.
 -- -----------------------------------------------------------------------------
 INSERT INTO finance.registration_allowlist (entry)
-VALUES ('+573009990001'), ('+573009990002'), ('+573009990003')
+VALUES ('+573009990001'), ('+573009990003')
 ON CONFLICT DO NOTHING;
+
+-- Era el telefono compartido de los telegram-par*, retirados en FIN-147.
+DELETE FROM finance.registration_allowlist WHERE entry = '+573009990002';
 
 INSERT INTO finance.users
     (id, email, password_hash, first_name, phone, base_currency_code, timezone)
 VALUES
     (:'telegram'::uuid, 'telegram@financeapp.local',
      '$2a$10$a1kFiM14Uwu.ShxTcDB0seZDpwZFth4V8tIwytSj8jR46/UK1cAmy',
-     'Ana', '+573009990001', 'COP', 'America/Bogota'),
-    (:'telegram_par1'::uuid, 'telegram-par1@financeapp.local',
-     '$2a$10$a1kFiM14Uwu.ShxTcDB0seZDpwZFth4V8tIwytSj8jR46/UK1cAmy',
-     'Par uno', '+573009990002', 'COP', 'America/Bogota'),
-    (:'telegram_par2'::uuid, 'telegram-par2@financeapp.local',
-     '$2a$10$a1kFiM14Uwu.ShxTcDB0seZDpwZFth4V8tIwytSj8jR46/UK1cAmy',
-     'Par dos', '+573009990002', 'COP', 'America/Bogota');
+     'Ana', '+573009990001', 'COP', 'America/Bogota');
 
 DELETE FROM finance.telegram_updates;
 
 INSERT INTO finance.categories
-    (id, user_id, name, applies_to, icon, color, sort_order, is_system)
-SELECT gen_random_uuid(), :'telegram'::uuid, d.name, d.applies_to, d.icon, d.color, d.sort_order, TRUE
+    (id, user_id, name, applies_to, icon, color, sort_order, is_system, is_fallback)
+SELECT gen_random_uuid(), :'telegram'::uuid, d.name, d.applies_to, d.icon, d.color, d.sort_order, TRUE, d.is_fallback
   FROM finance.default_categories d
  WHERE d.is_active;
 
@@ -656,8 +683,8 @@ VALUES
      'Saldo', 'COP', 'America/Bogota');
 
 INSERT INTO finance.categories
-    (id, user_id, name, applies_to, icon, color, sort_order, is_system)
-SELECT gen_random_uuid(), :'saldo'::uuid, d.name, d.applies_to, d.icon, d.color, d.sort_order, TRUE
+    (id, user_id, name, applies_to, icon, color, sort_order, is_system, is_fallback)
+SELECT gen_random_uuid(), :'saldo'::uuid, d.name, d.applies_to, d.icon, d.color, d.sort_order, TRUE, d.is_fallback
   FROM finance.default_categories d
  WHERE d.is_active;
 

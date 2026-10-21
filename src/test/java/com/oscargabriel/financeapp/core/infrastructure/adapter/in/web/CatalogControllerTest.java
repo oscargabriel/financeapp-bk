@@ -96,17 +96,17 @@ class CatalogControllerTest {
     }
 
     @Test
-    void devuelveLasCategoriasDelUsuarioDelTokenSoloConIdYNombre() {
+    void devuelveLasCategoriasDelUsuarioDelTokenSoloConIdNombreYMarcaDeRespaldo() {
         when(catalogo.listCategories(eq(CategoryMother.USER_ID), any()))
-                .thenReturn(Flux.just(CategoryMother.mercado(), CategoryMother.ajustes()));
+                .thenReturn(Flux.just(CategoryMother.mercado(), CategoryMother.otrosGastos()));
 
         webTestClient.mutateWith(tokenDelUsuario()).get().uri(URI_BASE + "/categories")
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody().json("""
-                        [{"id": "%s", "name": "Mercado"},
-                         {"id": "30000000-0000-7000-8000-000000000003", "name": "Ajustes"}]
-                        """.formatted(CategoryMother.MERCADO_ID), true);
+                        [{"id": "%s", "name": "Mercado", "isFallback": false},
+                         {"id": "%s", "name": "Otros gastos", "isFallback": true}]
+                        """.formatted(CategoryMother.MERCADO_ID, CategoryMother.OTROS_GASTOS_ID), true);
     }
 
     @Test

@@ -47,7 +47,7 @@ erDiagram
         varchar password_hash
         varchar first_name
         varchar last_name
-        varchar phone
+        varchar phone UK
         date birth_date
         bigint telegram_chat_id UK
         char base_currency_code FK
@@ -83,6 +83,7 @@ erDiagram
         varchar icon
         char color
         boolean is_system
+        boolean is_fallback
         timestamptz deleted_at
     }
 
@@ -197,6 +198,7 @@ erDiagram
         varchar icon
         char color
         smallint sort_order
+        boolean is_fallback
     }
 
     registration_allowlist {
@@ -534,6 +536,13 @@ sus filas a `categories` con `is_system = TRUE`. Desde ahí cada quien edita,
 agrega o borra las suyas sin afectar a nadie más, y cambiar la semilla no toca a
 los usuarios existentes.
 
+La excepción son las dos categorías de respaldo, «Otros gastos» y «Otros
+ingresos», marcadas con `is_fallback` en la semilla y en la copia (FIN-144): el
+asistente registra ahí lo que no sabe clasificar, así que cada usuario tiene viva
+una por tipo (`ux_categories_user_fallback`). No se borran (`ck_categories_fallback_viva`)
+ni cambian de nombre o de tipo, aunque sí de icono y color. Lo segundo lo hace
+cumplir el caso de uso, no la base.
+
 `applies_to` (`EXPENSE` / `INCOME` / `BOTH`) evita ofrecer «Salario» al registrar
 un gasto.
 
@@ -592,8 +601,10 @@ usuario, así que subirla invalida en el acto todo lo emitido antes (FIN-47).
 `refresh_tokens` guarda una fila por refresh, agrupadas por sesión
 (`family_id`), con el SHA-256 del valor y nunca el valor. El login abre la
 sesión; cada refresco marca `used_at` en su fila e inserta la siguiente en la
-misma sentencia, con el mismo `expires_at`. Las filas vencidas no se borran
-todavía. El porqué está en el `design.md` del change `fin-47-refresh-token`.
+misma sentencia, con el mismo `expires_at`. El porqué está en el `design.md` del
+change `fin-47-refresh-token`. Cada vez que se abre una sesión se borran las filas
+de todos los usuarios vencidas hace más de 7 días; las de una sesión vigente no se
+tocan, aunque estén usadas o revocadas (`design.md` de `fin-51-limpiar-refresh-tokens`).
 
 ### Cuenta Google
 
@@ -604,6 +615,13 @@ el correo. `password_hash` admite nulo para quien se registró con Google, y
 `ck_users_metodo` exige al menos uno de los dos. Se descartó una tabla de
 identidades aparte mientras haya un solo proveedor; el porqué está en el
 `design.md` del change `fin-52-login-google`.
+
+### Celular
+
+`users.phone` es único entre los no borrados (`ux_users_phone`, FIN-147), como
+el correo y el chat de Telegram: es la llave con la que el bot vincula un chat.
+A diferencia del correo, no hay consulta previa: el 409 del alta y del perfil
+sale del índice, y el adapter lo reconoce por su nombre.
 
 ### El mes se corta en la zona del usuario
 

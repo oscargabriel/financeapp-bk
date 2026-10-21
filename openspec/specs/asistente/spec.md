@@ -228,17 +228,40 @@ arrancar sin ellas, sea cual sea el proveedor. El stub del modelo SHALL NOT exis
 ### Requirement: Categoría que el usuario no nombra
 La instrucción que el asistente envía al modelo SHALL pedirle que, si el usuario no nombra la
 categoría de un gasto o un ingreso, la deduzca de lo que describe, solo entre las categorías del
-usuario que aplican a ese tipo, y la omita si ninguna encaja con claridad o caben varias. SHALL
-pedirle también que no deduzca la cuenta. La categoría que envíe el modelo SHALL resolverse igual
-que una nombrada por el usuario.
+usuario que aplican a ese tipo; que elija la más probable si caben varias, y que la omita solo si no
+encaja ninguna. SHALL pedirle también que no deduzca la cuenta. La categoría que envíe el modelo
+SHALL resolverse igual que una nombrada por el usuario. Un gasto o un ingreso que llegue sin
+categoría SHALL registrarse en la categoría de respaldo del usuario para ese tipo («Otros gastos» u
+«Otros ingresos»), sin pedir aclaración; un producto de recibo sin categoría SHALL tomar antes su
+`categoria_recibo`.
 
 #### Scenario: La instrucción pide deducir la categoría y no la cuenta
 - **WHEN** el asistente consulta al modelo
-- **THEN** la instrucción de sistema y la descripción de `categoria` en `crear_movimiento` piden deducir la categoría de lo que describe el usuario cuando no la nombra, y la instrucción pide enviar la cuenta vacía cuando el usuario no la nombra
+- **THEN** la instrucción de sistema y la descripción de `categoria` en `crear_movimiento` piden deducir la categoría de lo que describe el usuario cuando no la nombra, elegir la más probable si caben varias y omitirla solo si no encaja ninguna, y la instrucción pide enviar la cuenta vacía cuando el usuario no la nombra
 
 #### Scenario: Gasto sin categoría
 - **WHEN** el modelo llama `crear_movimiento` con `tipo` `EXPENSE` y sin `categoria`
-- **THEN** la respuesta es 200 con `"intent": "NEEDS_CLARIFICATION"`, un `message` que nombra las categorías de gasto del usuario, `group` en `null`, y `GET /api/transactions/pending` no cambia
+- **THEN** la respuesta es 200 con `"intent": "CREATE_TRANSACTION"`, un gasto pendiente con `category` «Otros gastos», y el `message` lo nombra
+
+#### Scenario: Ingreso sin categoría
+- **WHEN** el modelo llama `crear_movimiento` con `tipo` `INCOME` y sin `categoria`
+- **THEN** la respuesta es 200 con `"intent": "CREATE_TRANSACTION"` y un ingreso pendiente con `category` «Otros ingresos»
+
+#### Scenario: Categoría que el usuario no tiene
+- **WHEN** el modelo llama `crear_movimiento` con un gasto cuya `categoria` no es ninguna de gasto del usuario
+- **THEN** la respuesta es 200 con `"intent": "NEEDS_CLARIFICATION"`, un `message` que nombra la categoría enviada y las categorías de gasto del usuario, `group` en `null`, y `GET /api/transactions/pending` no cambia
+
+#### Scenario: Producto sin categoría con la del recibo
+- **WHEN** el modelo llama `crear_movimiento` con un producto de `recibo` 1 sin `categoria` y con `categoria_recibo` Mercado
+- **THEN** el producto queda en Mercado
+
+#### Scenario: Producto sin categoría ni la del recibo
+- **WHEN** el modelo llama `crear_movimiento` con un producto de `recibo` 1 sin `categoria` ni `categoria_recibo`
+- **THEN** el producto queda en «Otros gastos»
+
+#### Scenario: Gasto sin categoría con el modelo real
+- **WHEN** con Gemini el usuario escribe «Gaste 20mil en la sex Shop con visa gold»
+- **THEN** la respuesta no pide la categoría: si la cuenta se resuelve, es `CREATE_TRANSACTION` con un gasto pendiente de 20000 en «Otros gastos» o en la categoría de gasto que el modelo juzgue más probable
 
 ### Requirement: Varios movimientos en un mensaje
 La instrucción SHALL pedir al modelo una llamada a `crear_movimiento` por cada movimiento que el
@@ -529,8 +552,10 @@ usuario SHALL NOT llegar al modelo con el mensaje de otro, ni la del bot con la 
 ### Requirement: Cuándo se olvida la conversación
 Un mensaje que no termina en una aclaración de alta SHALL borrar la conversación de ese usuario y
 canal: al registrar, al responder una consulta, con `UNSUPPORTED` o con la aclaración de una consulta.
-Una falla del modelo SHALL dejarla como estaba. El mensaje que sigue a un olvido llega al modelo sin
-conversación.
+Una falla del modelo SHALL dejarla como estaba. Desvincular el chat de Telegram de un usuario, desde
+el perfil, al cambiar o borrar su `phone` o desde el bot con el botón Desvincular, SHALL borrar su
+conversación del canal de Telegram y MUST NOT tocar la del chat web. El mensaje que sigue a un olvido
+llega al modelo sin conversación.
 
 #### Scenario: Al registrar
 - **WHEN** la respuesta a una aclaración registra el gasto
@@ -551,6 +576,18 @@ conversación.
 #### Scenario: El modelo falla
 - **WHEN** tras una aclaración el modelo responde un error
 - **THEN** la respuesta es 502 `EXTERNAL_SERVICE_ERROR` y la conversación sigue disponible para el mensaje siguiente
+
+#### Scenario: Al desvincular el chat de Telegram
+- **WHEN** el usuario tiene una conversación en el bot, pide `DELETE /api/users/me/telegram`, vuelve a vincular el chat y responde la aclaración por el bot
+- **THEN** la respuesta llega al modelo sin conversación y no se registra el movimiento de la aclaración
+
+#### Scenario: Al desvincular desde el bot
+- **WHEN** el usuario tiene una conversación en el bot, manda `/desvincular`, toca Desvincular, vuelve a vincular el chat y responde la aclaración por el bot
+- **THEN** la respuesta llega al modelo sin conversación y no se registra el movimiento de la aclaración
+
+#### Scenario: La del chat web sigue
+- **WHEN** el usuario tiene una conversación en el chat web y desvincula el chat de Telegram
+- **THEN** la conversación del chat web sigue disponible para el mensaje siguiente de ese canal
 
 ### Requirement: Vencimiento de la conversación
 Una conversación SHALL vencer cuando pasa el plazo configurado desde la aclaración que la guardó, con
@@ -646,12 +683,13 @@ llamadas trae un `total_recibo` válido (un número mayor que cero con las regla
 la suma de sus `monto` es menor, el asistente SHALL agregar al grupo, después del último movimiento de
 ese recibo, un gasto con la descripción «Otros» por la diferencia, con la cuenta y la fecha de la
 primera llamada de ese recibo y la categoría de su primer `categoria_recibo`, o la de su primera
-llamada si ninguna lo trae. Ese gasto SHALL resolverse y validarse como cualquier otro movimiento del
-mensaje, y el grupo SHALL sumar el total. Si ninguna llamada del recibo trae un total válido, si algún
-`monto` del recibo no es válido, o si la suma es igual o mayor que el total, el asistente SHALL NOT
-agregar nada. Las llamadas sin `recibo` SHALL NOT contar para ningún recibo. La conversación de una
-aclaración SHALL guardar `recibo`, `total_recibo` y `categoria_recibo` de cada movimiento entendido, y
-SHALL NOT guardar el «Otros», que se vuelve a calcular al completarla.
+llamada si ninguna lo trae, o la de respaldo de gasto si tampoco la trae. Ese gasto SHALL resolverse
+y validarse como cualquier otro movimiento del mensaje, y el grupo SHALL sumar el total. Si ninguna
+llamada del recibo trae un total válido, si algún `monto` del recibo no es válido, o si la suma es
+igual o mayor que el total, el asistente SHALL NOT agregar nada. Las llamadas sin `recibo` SHALL NOT
+contar para ningún recibo. La conversación de una aclaración SHALL guardar `recibo`, `total_recibo`
+y `categoria_recibo` de cada movimiento entendido, y SHALL NOT guardar el «Otros», que se vuelve a
+calcular al completarla.
 
 #### Scenario: Los productos suman menos que el total
 - **WHEN** el modelo llama `crear_movimiento` con dos gastos de `recibo` 1 por 28000 y 6000, los dos con `total_recibo` 38500 y `categoria_recibo` Mercado, en la cuenta Efectivo y con fecha 2026-10-13
@@ -681,6 +719,10 @@ SHALL NOT guardar el «Otros», que se vuelve a calcular al completarla.
 - **WHEN** las llamadas de un recibo al que le falta para el total no traen `categoria_recibo`
 - **THEN** el «Otros» lleva la categoría de la primera llamada del recibo
 
+#### Scenario: Sin ninguna categoría en el recibo
+- **WHEN** a un recibo de dos productos le falta para el total y ninguna de sus llamadas trae `categoria` ni `categoria_recibo`
+- **THEN** la respuesta es 200 con `"intent": "CREATE_TRANSACTION"` y los dos productos y el «Otros» quedan en «Otros gastos»
+
 #### Scenario: La categoría del recibo no existe
 - **WHEN** a un recibo de dos productos le falta para el total y su `categoria_recibo` no es una categoría de gasto del usuario
 - **THEN** la respuesta es 200 con `"intent": "NEEDS_CLARIFICATION"`, un `message` que empieza por «Movimiento 3:» y nombra las categorías de gasto del usuario, y no se registra nada
@@ -692,3 +734,43 @@ SHALL NOT guardar el «Otros», que se vuelve a calcular al completarla.
 #### Scenario: Un recibo que pide aclarar la cuenta
 - **WHEN** el modelo llama `crear_movimiento` con dos productos de `recibo` 1 sin cuenta y con un total que pide 1000 más, y el usuario responde la aclaración con la cuenta
 - **THEN** la primera respuesta es `NEEDS_CLARIFICATION`, la conversación guarda los dos productos con `recibo`, `total_recibo` y `categoria_recibo`, y la segunda es `CREATE_TRANSACTION` con los dos productos y un solo «Otros» de 1000, en la cuenta aclarada
+
+### Requirement: Límites publicados del mensaje
+`GET /api/assistant/limits` SHALL responder 200 con los límites que aplica `POST
+/api/assistant/messages` en multipart: `maxImages` (N), `maxAudios`, `maxFileBytes`,
+`maxTotalBytes`, `maxTextLength`, `imageTypes` y `audioTypes`, los dos últimos con los
+`Content-Type` admitidos. Cada valor SHALL ser el mismo con el que la validación rechaza un mensaje:
+cambiar N en el servicio SHALL cambiar a la vez lo publicado y lo rechazado. El endpoint SHALL NOT
+llamar al modelo.
+
+#### Scenario: Límites por defecto
+- **WHEN** el servicio arranca sin `ASISTENTE_MAX_IMAGENES` y se piden los límites con el JWT de un usuario
+- **THEN** la respuesta es 200 con `maxImages` 3, `maxAudios` 1, `maxFileBytes` 5242880, `maxTotalBytes` 10485760 y `maxTextLength` 1000
+
+#### Scenario: Tipos admitidos
+- **WHEN** se piden los límites con el JWT de un usuario
+- **THEN** `imageTypes` es `image/jpeg`, `image/png`, `image/webp`, `image/heic` e `image/heif`, y `audioTypes` es `audio/ogg`, `audio/mpeg`, `audio/wav`, `audio/aac`, `audio/flac`, `audio/webm` y `audio/mp4`, en ese orden
+
+#### Scenario: Con la variable
+- **WHEN** el servicio arranca con `ASISTENTE_MAX_IMAGENES=5` y se piden los límites
+- **THEN** `maxImages` es 5, y un mensaje con 6 imágenes recibe 400 con un error `VALIDATION_ERROR` en el campo `file`
+
+#### Scenario: Un mensaje en los límites publicados
+- **WHEN** un mensaje multipart lleva `maxImages` imágenes y `maxAudios` audios de los tipos publicados, ninguno por encima de `maxFileBytes` y entre todos no más de `maxTotalBytes`
+- **THEN** el mensaje llega al modelo
+
+#### Scenario: Un audio más de los publicados
+- **WHEN** un mensaje multipart lleva `maxAudios` más un audio
+- **THEN** la respuesta es 400 con un error `VALIDATION_ERROR` en el campo `file` y el modelo no se llama
+
+### Requirement: Límites autenticados con JWT
+`GET /api/assistant/limits` SHALL exigir el JWT de la API. Sin token, o con la credencial Basic
+compartida de `/auth/*` y `/status`, SHALL responder 401.
+
+#### Scenario: Límites sin token
+- **WHEN** se piden los límites sin `Authorization`
+- **THEN** la respuesta es 401 con un error `UNAUTHENTICATED` en el campo `authorization` y `WWW-Authenticate: Bearer`
+
+#### Scenario: Límites con la credencial Basic
+- **WHEN** se piden los límites con la credencial Basic compartida
+- **THEN** la respuesta es 401 con un error `UNAUTHENTICATED` en el campo `authorization`

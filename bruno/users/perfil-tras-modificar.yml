@@ -28,7 +28,7 @@ runtime:
     - type: tests
       code: |-
         test("el celular es el del PATCH", function() {
-          expect(res.getBody().phone).to.equal("+573109876543");
+          expect(res.getBody().phone).to.equal(bru.getVar("celularPerfilNuevo"));
         });
 
 settings:

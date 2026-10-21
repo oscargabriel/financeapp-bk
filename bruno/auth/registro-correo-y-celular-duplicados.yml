@@ -1,0 +1,46 @@
+info:
+  name: Registro con correo y celular repetidos
+  type: http
+  seq: 36
+
+http:
+  method: POST
+  url: "{{baseUrl}}/auth/register"
+  body:
+    type: json
+    data: |-
+      {
+        "email": "{{emailNuevo}}",
+        "password": "unaClaveLarga",
+        "firstName": "Otra",
+        "phone": "+573001234567"
+      }
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "409"
+  scripts:
+    - type: tests
+      code: |-
+        test("un unico error DUPLICATE_RESOURCE, en email", function() {
+          const errores = res.getBody().errors;
+          expect(errores).to.have.lengthOf(1);
+          expect(errores[0].code).to.equal("DUPLICATE_RESOURCE");
+          expect(errores[0].field).to.equal("email");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # El correo repetido va antes que el celular (FIN-147)
+
+  El correo es el que registró `Registro de usuario` (admitido y ya con cuenta) y el celular, el de
+  `prueba@`. El correo se comprueba antes de escribir; el celular, solo al escribir. No se usa el
+  correo de `prueba@`: no está en la lista de admitidos y daría 403.

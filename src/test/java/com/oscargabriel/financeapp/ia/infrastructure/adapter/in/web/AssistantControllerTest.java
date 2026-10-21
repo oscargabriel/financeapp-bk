@@ -456,4 +456,48 @@ class AssistantControllerTest {
                     .doesNotContain(base64.substring(8, 24)));
         }
     }
+
+    /** FIN-114: los limites que el multipart aplica, para que el front no ofrezca lo que se rechaza. */
+    @Nested
+    class Limites {
+
+        private static final String LIMITES = "/assistant/limits";
+
+        @Test
+        void conElTokenPublicaLosLimitesPorDefecto() {
+            webTestClient.mutateWith(tokenDelUsuario()).get().uri(LIMITES).exchange()
+                    .expectStatus().isOk()
+                    .expectBody()
+                    .jsonPath("$.maxImages").isEqualTo(3)
+                    .jsonPath("$.maxAudios").isEqualTo(1)
+                    .jsonPath("$.maxFileBytes").isEqualTo(5242880)
+                    .jsonPath("$.maxTotalBytes").isEqualTo(10485760)
+                    .jsonPath("$.maxTextLength").isEqualTo(1000)
+                    .jsonPath("$.imageTypes").isEqualTo(
+                            List.of("image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"))
+                    .jsonPath("$.audioTypes").isEqualTo(List.of("audio/ogg", "audio/mpeg", "audio/wav", "audio/aac",
+                            "audio/flac", "audio/webm", "audio/mp4"));
+
+            verifyNoInteractions(assistant);
+        }
+
+        @Test
+        void sinTokenEsUn401() {
+            webTestClient.get().uri(LIMITES).exchange()
+                    .expectStatus().isUnauthorized()
+                    .expectHeader().valueEquals("WWW-Authenticate", "Bearer")
+                    .expectBody()
+                    .jsonPath("$.errors[0].code").isEqualTo("UNAUTHENTICATED")
+                    .jsonPath("$.errors[0].field").isEqualTo("authorization");
+        }
+
+        @Test
+        void conLaCredencialBasicEsUn401() {
+            webTestClient.get().uri(LIMITES).headers(BasicMother.cabecera()).exchange()
+                    .expectStatus().isUnauthorized()
+                    .expectBody()
+                    .jsonPath("$.errors[0].code").isEqualTo("UNAUTHENTICATED")
+                    .jsonPath("$.errors[0].field").isEqualTo("authorization");
+        }
+    }
 }

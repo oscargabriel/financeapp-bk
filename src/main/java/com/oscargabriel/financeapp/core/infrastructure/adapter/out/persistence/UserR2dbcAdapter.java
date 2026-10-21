@@ -11,6 +11,7 @@ import org.springframework.transaction.reactive.TransactionalOperator;
 
 import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
+import com.oscargabriel.financeapp.core.domain.model.SavedProfile;
 import com.oscargabriel.financeapp.core.domain.model.User;
 import com.oscargabriel.financeapp.core.domain.model.UserCredentials;
 import com.oscargabriel.financeapp.core.domain.model.UserProfile;
@@ -21,6 +22,9 @@ import reactor.core.publisher.Mono;
 
 @Component
 public class UserR2dbcAdapter implements UserRepositoryPort {
+
+    /** Nombre del unico de phone en docs/database/schema.sql: renombrarlo alli manda el 409 a email. */
+    private static final String INDICE_CELULAR = "ux_users_phone";
 
     private static final String EXISTE_EMAIL = """
             SELECT EXISTS (
@@ -114,8 +118,25 @@ public class UserR2dbcAdapter implements UserRepositoryPort {
             """;
 
     /**
+     * Las columnas del perfil guardado, como PERFIL_ACTIVO, y el chat que la sentencia desvinculo si
+     * estaba vinculado (FIN-148): old. es la fila de antes del UPDATE, desde PostgreSQL 18. Un chat
+     * guardado con un phone sin admitir ya contaba como sin vincular, y no sale.
+     */
+    private static final String PERFIL_GUARDADO = """
+            RETURNING id, email, first_name, last_name, phone, base_currency_code, timezone,
+                      password_hash IS NOT NULL AS has_password, google_sub IS NOT NULL AS google_linked,
+                      telegram_chat_id IS NOT NULL
+                          AND EXISTS (SELECT 1 FROM finance.registration_allowlist a WHERE a.entry = phone)
+                          AS telegram_linked,
+                      CASE WHEN new.telegram_chat_id IS NULL
+                            AND old.telegram_chat_id IS NOT NULL
+                            AND EXISTS (SELECT 1 FROM finance.registration_allowlist a WHERE a.entry = old.phone)
+                           THEN old.telegram_chat_id END AS unlinked_chat_id
+            """;
+
+    /**
      * updated_at lo pone trg_users_updated_at. Un phone distinto desvincula el chat, que se verifico con el
-     * anterior (FIN-60): en el SET, phone es todavia el guardado. telegram_linked, como en PERFIL_ACTIVO.
+     * anterior (FIN-60): en el SET, phone es todavia el guardado.
      */
     private static final String ACTUALIZAR_PERFIL = """
             UPDATE finance.users
@@ -129,12 +150,20 @@ public class UserR2dbcAdapter implements UserRepositoryPort {
              WHERE id = :id
                AND deleted_at IS NULL
                AND is_active
-            RETURNING id, email, first_name, last_name, phone, base_currency_code, timezone,
-                      password_hash IS NOT NULL AS has_password, google_sub IS NOT NULL AS google_linked,
-                      telegram_chat_id IS NOT NULL
-                          AND EXISTS (SELECT 1 FROM finance.registration_allowlist a WHERE a.entry = phone)
-                          AS telegram_linked
-            """;
+            """ + PERFIL_GUARDADO;
+
+    /**
+     * Corre aunque no haya chat que limpiar, y trg_users_updated_at mueve updated_at: se acepta para no
+     * consultar antes (design.md de FIN-148, decision 3). La lista de admitidos no se toca.
+     */
+    private static final String DESVINCULAR_TELEGRAM = """
+            UPDATE finance.users
+               SET telegram_chat_id = NULL,
+                   phone = CASE WHEN :removePhone THEN NULL ELSE phone END
+             WHERE id = :id
+               AND deleted_at IS NULL
+               AND is_active
+            """ + PERFIL_GUARDADO;
 
     /**
      * Sube token_version en la misma sentencia (FIN-47): todo access y todo refresh emitido con la
@@ -179,8 +208,8 @@ public class UserR2dbcAdapter implements UserRepositoryPort {
      */
     private static final String COPIAR_CATEGORIAS = """
             INSERT INTO finance.categories
-                   (id, user_id, name, applies_to, icon, color, sort_order, is_system)
-            SELECT uuidv7(), :userId, d.name, d.applies_to, d.icon, d.color, d.sort_order, TRUE
+                   (id, user_id, name, applies_to, icon, color, sort_order, is_system, is_fallback)
+            SELECT uuidv7(), :userId, d.name, d.applies_to, d.icon, d.color, d.sort_order, TRUE, d.is_fallback
               FROM finance.default_categories d
              WHERE d.is_active
             """;
@@ -274,7 +303,7 @@ public class UserR2dbcAdapter implements UserRepositoryPort {
     }
 
     @Override
-    public Mono<UserProfile> updateProfile(UserProfile profile) {
+    public Mono<SavedProfile> updateProfile(UserProfile profile) {
         DatabaseClient.GenericExecuteSpec sentencia = databaseClient.sql(ACTUALIZAR_PERFIL)
                 .bind("id", profile.id())
                 .bind("email", profile.email())
@@ -284,9 +313,18 @@ public class UserR2dbcAdapter implements UserRepositoryPort {
         sentencia = bindOpcional(sentencia, "lastName", profile.lastName());
         sentencia = bindOpcional(sentencia, "phone", profile.phone());
 
-        return sentencia.map((row, metadata) -> perfil(row))
+        return sentencia.map((row, metadata) -> guardado(row))
                 .one()
                 .onErrorMap(DataIntegrityViolationException.class, this::comoConflicto);
+    }
+
+    @Override
+    public Mono<SavedProfile> unlinkTelegram(UUID id, boolean removePhone) {
+        return databaseClient.sql(DESVINCULAR_TELEGRAM)
+                .bind("id", id)
+                .bind("removePhone", removePhone)
+                .map((row, metadata) -> guardado(row))
+                .one();
     }
 
     @Override
@@ -322,6 +360,10 @@ public class UserR2dbcAdapter implements UserRepositoryPort {
                 row.get("has_password", Boolean.class),
                 row.get("google_linked", Boolean.class),
                 row.get("telegram_linked", Boolean.class));
+    }
+
+    private static SavedProfile guardado(Row row) {
+        return new SavedProfile(perfil(row), row.get("unlinked_chat_id", Long.class));
     }
 
     @Override
@@ -362,11 +404,17 @@ public class UserR2dbcAdapter implements UserRepositoryPort {
     }
 
     /**
-     * El caso de uso ya pregunta si el email esta libre, pero entre esa consulta y el INSERT del alta
-     * o el UPDATE del perfil cabe otro registro con el mismo correo. Cuando pasa, el unico ux_users_email lo corta y aqui se
-     * traduce al mismo 409 en vez de dejar que salga como un 500.
+     * Traduce al 409 la violacion de un unico de users en el INSERT del alta o el UPDATE del perfil.
+     * El celular siempre llega por aqui: nadie pregunta antes si esta libre, y ux_users_phone es el que
+     * responde (FIN-147). El correo solo en la carrera: el caso de uso ya pregunto, pero entre esa
+     * consulta y la escritura cabe otro registro, y ux_users_email lo corta. Se reconoce el indice por
+     * su nombre en el mensaje, nunca por el valor, que va en el detalle de PostgreSQL.
      */
     private BadRequestException comoConflicto(DataIntegrityViolationException e) {
+        if (e.getMessage() != null && e.getMessage().contains(INDICE_CELULAR)) {
+            return new BadRequestException(HttpStatus.CONFLICT, ErrorCodes.DUPLICATE_RESOURCE,
+                    "Ya hay una cuenta registrada con ese celular", "phone", e);
+        }
         return new BadRequestException(HttpStatus.CONFLICT, ErrorCodes.DUPLICATE_RESOURCE,
                 "Ya hay una cuenta registrada con ese correo", "email", e);
     }

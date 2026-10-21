@@ -1,7 +1,7 @@
 info:
   name: Refresco con el refresh de antes del cambio de clave
   type: http
-  seq: 25
+  seq: 31
 
 http:
   method: POST

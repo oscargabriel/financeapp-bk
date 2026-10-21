@@ -1,0 +1,42 @@
+info:
+  name: Webhook con un gasto sin cuenta antes de desvincular
+  type: http
+  seq: 53
+
+http:
+  method: POST
+  url: "{{baseUrl}}/telegram/webhook"
+  headers:
+    - name: X-Telegram-Bot-Api-Secret-Token
+      value: "{{telegramSecret}}"
+  body:
+    type: json
+    data: |-
+      {
+        "update_id": 10302,
+        "message": {
+          "message_id": 302,
+          "date": 1791590401,
+          "from": {"id": 777001, "is_bot": false, "first_name": "Ana"},
+          "chat": {"id": 777001, "type": "private", "first_name": "Ana"},
+          "text": "crear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":15000,\"categoria\":\"Mercado\",\"descripcion\":\"Olvidado al desvincular\"}"
+        }
+      }
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Una aclaración pendiente antes de desvincular (FIN-148)
+
+  Sin cuenta, el asistente guarda la conversación de Ana en el canal `TELEGRAM`. `Desvincular
+  Telegram` la olvida, y `Webhook con la respuesta tras el olvido` lo comprueba.

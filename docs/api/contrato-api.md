@@ -21,6 +21,7 @@ de su recurso en el mismo PR; aquí, solo su fila de la tabla.
 | `GET` | `/api/status` | Basic | Estado del servicio y de la base | [auth.md](auth.md) |
 | `GET` | `/api/users/me` | Bearer | Perfil del usuario del token | [usuarios.md](usuarios.md) |
 | `PATCH` | `/api/users/me` | Bearer | Modificar el perfil | [usuarios.md](usuarios.md) |
+| `DELETE` | `/api/users/me/telegram` | Bearer | Desvincular el chat de Telegram, y opcionalmente borrar el celular | [usuarios.md](usuarios.md) |
 | `PUT` | `/api/users/me/password` | Bearer | Cambiar la contraseña | [usuarios.md](usuarios.md) |
 | `POST` | `/api/users/me/password` | Bearer | Definir la primera contraseña, confirmando con Google | [usuarios.md](usuarios.md) |
 | `GET` | `/api/accounts` | Bearer | Listar las cuentas del usuario | [cuentas.md](cuentas.md) |
@@ -29,8 +30,8 @@ de su recurso en el mismo PR; aquí, solo su fila de la tabla.
 | `DELETE` | `/api/accounts/{id}` | Bearer | Borrar una cuenta | [cuentas.md](cuentas.md) |
 | `GET` | `/api/categories` | Bearer | Listar las categorías del usuario | [categorias.md](categorias.md) |
 | `POST` | `/api/categories` | Bearer | Crear una categoría | [categorias.md](categorias.md) |
-| `PATCH` | `/api/categories/{id}` | Bearer | Modificar una categoría | [categorias.md](categorias.md) |
-| `DELETE` | `/api/categories/{id}` | Bearer | Borrar una categoría | [categorias.md](categorias.md) |
+| `PATCH` | `/api/categories/{id}` | Bearer | Modificar una categoría (de las de respaldo, solo el icono y el color) | [categorias.md](categorias.md) |
+| `DELETE` | `/api/categories/{id}` | Bearer | Borrar una categoría, salvo las de respaldo | [categorias.md](categorias.md) |
 | `GET` | `/api/catalogs/account-types` | Bearer | Tipos de cuenta válidos | [catalogos.md](catalogos.md) |
 | `GET` | `/api/catalogs/transaction-types` | Bearer | Tipos de movimiento válidos | [catalogos.md](catalogos.md) |
 | `GET` | `/api/catalogs/currencies` | Bearer | Monedas activas | [catalogos.md](catalogos.md) |
@@ -60,6 +61,7 @@ de su recurso en el mismo PR; aquí, solo su fila de la tabla.
 | `GET` | `/api/reports/balance` | Bearer | Ingresos menos gastos de un rango y de siempre, el saldo débito total en la moneda base y las cuentas | [reportes.md](reportes.md) |
 | `GET` | `/api/reports/home` | Bearer | Lo que muestra la pantalla de Inicio, ya calculado: serie de 6 meses, variación del gasto, últimos y más costosos, saldo débito y cupo usado | [reportes.md](reportes.md) |
 | `POST` | `/api/assistant/messages` | Bearer | Registrar o consultar con un mensaje en lenguaje natural | [asistente.md](asistente.md) |
+| `GET` | `/api/assistant/limits` | Bearer | Cuántas imágenes y audios, de qué tipos y tamaño, y cuánto texto admite un mensaje al asistente | [asistente.md](asistente.md) |
 | `GET` | `/api/affiliations` | Bearer | Solicitudes de afiliación abiertas y afiliaciones aceptadas | [afiliaciones.md](afiliaciones.md) |
 | `POST` | `/api/affiliations` | Bearer | Enviar una solicitud de afiliación a un correo | [afiliaciones.md](afiliaciones.md) |
 | `POST` | `/api/affiliations/{id}/accept` | Bearer | Aceptar una solicitud recibida | [afiliaciones.md](afiliaciones.md) |
@@ -86,6 +88,6 @@ de su recurso en el mismo PR; aquí, solo su fila de la tabla.
 | [recurrentes.md](recurrentes.md) | Las series recurrentes (`/api/recurrences`) |
 | [cuotas.md](cuotas.md) | Las compras con tarjeta en cuotas (`/api/installment-purchases`) |
 | [reportes.md](reportes.md) | El gasto mensual (`/api/monthly-spending`), los reportes de movimientos y de balance, y el resumen de Inicio (`/api/reports/*`) |
-| [asistente.md](asistente.md) | El asistente en lenguaje natural (`/api/assistant/messages`) |
+| [asistente.md](asistente.md) | El asistente en lenguaje natural (`/api/assistant/messages`) y sus límites (`/api/assistant/limits`) |
 | [afiliaciones.md](afiliaciones.md) | Las afiliaciones entre usuarios y lo que se deben (`/api/affiliations`) |
 | [telegram.md](telegram.md) | El webhook del bot de Telegram (`/api/telegram/webhook`) |

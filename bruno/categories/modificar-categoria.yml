@@ -38,7 +38,7 @@ runtime:
           expect(categoria.id).to.equal(bru.getVar("idPlantas"));
           expect(categoria.appliesTo).to.equal("EXPENSE");
           expect(categoria.isSystem).to.equal(false);
-          expect(categoria).to.have.all.keys("id", "name", "appliesTo", "icon", "color", "isSystem");
+          expect(categoria).to.have.all.keys("id", "name", "appliesTo", "icon", "color", "isSystem", "isFallback");
         });
 
 settings:

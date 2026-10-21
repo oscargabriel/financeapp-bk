@@ -7,6 +7,15 @@ Backend de finanzas personales. Java 25 + Spring Boot 4.1.1 (WebFlux), R2DBC con
 Gradle 9.7.1 con wrapper. Arquitectura hexagonal dentro de cada módulo. Se construye por etapas. La base de producción es
 Neon (PostgreSQL 18 administrado), y la app corre en Cloud Run: ver *Despliegue*.
 
+## Repo público
+
+El repo es público. No se versionan rutas locales de la máquina, URLs o identificadores de
+producción (la URL del servicio, el nombre del bot, el sitio de Jira, páginas de Notion), datos
+personales reales ni nombres de empleadores, clientes u otros proyectos. Los ejemplos y los datos de
+prueba usan valores ficticios (`ana@correo.com`, `+573001234567`, `<servicio>.run.app`); los reales
+viven en los secretos del servicio, en variables de entorno o en archivos ignorados. Vale también
+para los documentos de OpenSpec y los mensajes de commit.
+
 ## Comandos
 
 Shell habitual: PowerShell 7. En Git Bash, `./gradlew` equivalente.
@@ -69,6 +78,14 @@ veces en una misma transacción.
 - Para correrlo a mano, tras un lote o un cambio de datos:
   `psql -U postgres -d financeapp -v ON_ERROR_STOP=1 -f docs/database/check-saldos.sql`.
 
+Con la colección entera (sin `-Objetivo`) y `-RecargarDatos`, corre además `docs/database/check-refresh-tokens.sql`
+(FIN-51): cada login borra las filas de `refresh_tokens` vencidas hace más de 7 días, y eso no se ve
+desde el API. Falla si queda alguna o si se borró una de las que `test-data.sql` siembra para que
+queden, y el script sale con código 6, aunque Bruno haya pasado. Con una sola carpeta no corre: sin
+login no hay limpieza, y la fila vencida sembrada daría un falso rojo. Sin recargar tampoco: sin la
+fila sembrada no habría nada que borrar, y con una carga de hace días las que deben quedar ya
+vencieron de verdad.
+
 Para depurar un request suelto, desde `bruno/` y con una app que hayas levantado tú contra la base
 local:
 
@@ -107,14 +124,16 @@ Un solo proyecto de Gradle con un solo `src/main/resources`. Los módulos son pa
 | `ia/` | El asistente: modelo de lenguaje, sus lecturas y su endpoint | `compartido` |
 | `telegram/` | El bot de Telegram: el webhook y el cliente de la Bot API (FIN-89) | `compartido` |
 | `compartido/` | Errores (`ErrorCodes`, `BadRequestException`, `WebExceptionHandler`), las tres cadenas de seguridad, la trazabilidad, el `Clock` y la conexión R2DBC | nada de los otros |
-| `puente/` | Los adaptadores que conectan `ia` y `telegram` con el core, y `telegram` con `ia` (FIN-61) | `core`, `ia` y `telegram` |
+| `puente/` | Los adaptadores que conectan `ia` y `telegram` con el core, `telegram` con `ia` (FIN-61) y el core con `telegram` (FIN-148) | `core`, `ia` y `telegram` |
 
 El `main` (`FinanceappBkApplication`) queda en la raíz del paquete.
 
 Un módulo de negocio **no importa nada de otro**. Lo que `ia` necesita del core lo declara como
 puerto de salida propio, y el adaptador que lo cumple llamando a un puerto de entrada del core vive en
 `puente/`. El bot llega igual a `ia` y al core: `telegram` declara sus puertos (`AsistenteDelBotPort`,
-`GruposDelBotPort`) y los cumplen adapters de `puente/` (FIN-61). **Es una convención: nada la
+`GruposDelBotPort`) y los cumplen adapters de `puente/` (FIN-61). En el otro sentido, el core avisa al
+bot de un chat desvinculado por su propio puerto de salida, `TelegramUnlinkPort`, que un adapter de
+`puente/` cumple con un puerto de entrada de `telegram` (FIN-148). **Es una convención: nada la
 verifica** (decidido en FA-149; FA-148 la hacía cumplir con subproyectos de Gradle). Un import de
 `core` o de `ia` dentro de `telegram`, o entre `core` e `ia`, es un error de revisión. Los puentes solo traducen; si uno empieza a decidir algo, esa regla es de un módulo.
 
@@ -416,7 +435,7 @@ recrea solo lo suyo:
 
 | Lado | Usuarios | Los recrea o limpia |
 |---|---|---|
-| Back (`bruno/`) | `prueba@`, `inactivo@`, `pendientes@`, `invitado@` y `telegram*@financeapp.local`, `*@bruno.local` | `test-data.sql` |
+| Back (`bruno/`) | `prueba@`, `inactivo@`, `pendientes@`, `invitado@`, `borrado@`, `borrado-perfil@` y `telegram*@financeapp.local`, `*@bruno.local` | `test-data.sql` |
 | Front | `demo@financeapp.local`, sus personas afiliadas `*@demo.financeapp.local`, `*@front.local` | `demo-data.sql` |
 | Desarrollador | `dev@financeapp.local`, sus personas afiliadas `*@dev.financeapp.local` | `demo-data.sql` con `email` y `u = 1` |
 

@@ -37,15 +37,13 @@ public class TelegramChatR2dbcAdapter implements ChatsVinculadosPort {
                AND EXISTS (SELECT 1 FROM finance.registration_allowlist a WHERE a.entry = u.phone)
             """;
 
-    /** LIMIT 2: basta para saber si hay mas de uno, y con mas de uno no se vincula a ninguno. */
-    private static final String USUARIOS_CON_EL_TELEFONO = """
+    private static final String USUARIO_CON_EL_TELEFONO = """
             SELECT u.id, u.first_name, u.timezone
               FROM finance.users u
              WHERE u.phone = :telefono
                AND u.deleted_at IS NULL
                AND u.is_active
                AND EXISTS (SELECT 1 FROM finance.registration_allowlist a WHERE a.entry = :telefono)
-             LIMIT 2
             """;
 
     /**
@@ -65,6 +63,14 @@ public class TelegramChatR2dbcAdapter implements ChatsVinculadosPort {
             UPDATE finance.users
                SET telegram_chat_id = :chatId
              WHERE id = :id
+            """;
+
+    /** Solo si el chat sigue siendo del usuario: no suelta uno que se haya vinculado a otro entretanto. */
+    private static final String DESVINCULAR_CHAT = """
+            UPDATE finance.users
+               SET telegram_chat_id = NULL
+             WHERE id = :id
+               AND telegram_chat_id = :chatId
             """;
 
     private final DatabaseClient databaseClient;
@@ -90,17 +96,25 @@ public class TelegramChatR2dbcAdapter implements ChatsVinculadosPort {
      */
     @Override
     public Mono<UsuarioDelBot> vincular(long chatId, String telefono) {
-        Mono<UsuarioDelBot> vinculacion = databaseClient.sql(USUARIOS_CON_EL_TELEFONO)
+        Mono<UsuarioDelBot> vinculacion = databaseClient.sql(USUARIO_CON_EL_TELEFONO)
                 .bind("telefono", telefono)
                 .map((row, metadata) -> usuario(row))
-                .all()
-                .collectList()
-                .filter(usuarios -> usuarios.size() == 1)
-                .map(usuarios -> usuarios.getFirst())
+                .one()
                 .flatMap(usuario -> liberarYGuardar(chatId, usuario.id()).thenReturn(usuario));
 
         return transaccion.transactional(vinculacion)
                 .doOnError(e -> log.warn("No se pudo vincular el chat {}: {}", chatId, e.getClass().getSimpleName()));
+    }
+
+    @Override
+    public Mono<Void> desvincular(UUID usuario, long chatId) {
+        return databaseClient.sql(DESVINCULAR_CHAT)
+                .bind("id", usuario)
+                .bind("chatId", chatId)
+                .fetch()
+                .rowsUpdated()
+                .doOnError(e -> log.warn("No se pudo desvincular el chat {}: {}", chatId, e.getClass().getSimpleName()))
+                .then();
     }
 
     private Mono<Void> liberarYGuardar(long chatId, UUID id) {

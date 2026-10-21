@@ -33,29 +33,32 @@ ON CONFLICT (code) DO NOTHING;
 -- archivo). Cambiar esta tabla no altera las categorías de usuarios ya creados.
 -- =============================================================================
 
-INSERT INTO finance.default_categories (name, applies_to, icon, color, sort_order) VALUES
-    ('Mercado',          'EXPENSE', 'shopping-cart',  '#2E7D32',  10),
-    ('Restaurantes',     'EXPENSE', 'utensils',       '#EF6C00',  20),
-    ('Transporte',       'EXPENSE', 'car',            '#1565C0',  30),
-    ('Vivienda',         'EXPENSE', 'home',           '#6A1B9A',  40),
-    ('Servicios',        'EXPENSE', 'plug',           '#00838F',  50),
-    ('Salud',            'EXPENSE', 'heart-pulse',    '#C62828',  60),
-    ('Educación',        'EXPENSE', 'graduation-cap', '#283593',  70),
-    ('Entretenimiento',  'EXPENSE', 'film',           '#AD1457',  80),
-    ('Ropa',             'EXPENSE', 'shirt',          '#4E342E',  90),
-    ('Tecnología',       'EXPENSE', 'laptop',         '#37474F', 100),
-    ('Suscripciones',    'EXPENSE', 'repeat',         '#5E35B1', 110),
-    ('Mascotas',         'EXPENSE', 'paw-print',      '#795548', 120),
-    ('Viajes',           'EXPENSE', 'plane',          '#0277BD', 130),
-    ('Regalos',          'EXPENSE', 'gift',           '#D81B60', 140),
-    ('Impuestos',        'EXPENSE', 'landmark',       '#455A64', 150),
-    ('Otros gastos',     'EXPENSE', 'ellipsis',       '#757575', 160),
-    ('Salario',          'INCOME',  'wallet',         '#1B5E20', 200),
-    ('Freelance',        'INCOME',  'briefcase',      '#33691E', 210),
-    ('Ventas',           'INCOME',  'tag',            '#00695C', 220),
-    ('Intereses',        'INCOME',  'trending-up',    '#004D40', 230),
-    ('Reembolsos',       'INCOME',  'undo',           '#558B2F', 240),
-    ('Otros ingresos',   'INCOME',  'ellipsis',       '#757575', 250)
+-- is_fallback marca las categorías de respaldo, una por tipo: no se borran ni
+-- cambian de nombre o tipo, y el asistente registra ahí lo que no sabe
+-- clasificar (FIN-144).
+INSERT INTO finance.default_categories (name, applies_to, icon, color, sort_order, is_fallback) VALUES
+    ('Mercado',          'EXPENSE', 'shopping-cart',  '#2E7D32',  10, FALSE),
+    ('Restaurantes',     'EXPENSE', 'utensils',       '#EF6C00',  20, FALSE),
+    ('Transporte',       'EXPENSE', 'car',            '#1565C0',  30, FALSE),
+    ('Vivienda',         'EXPENSE', 'home',           '#6A1B9A',  40, FALSE),
+    ('Servicios',        'EXPENSE', 'plug',           '#00838F',  50, FALSE),
+    ('Salud',            'EXPENSE', 'heart-pulse',    '#C62828',  60, FALSE),
+    ('Educación',        'EXPENSE', 'graduation-cap', '#283593',  70, FALSE),
+    ('Entretenimiento',  'EXPENSE', 'film',           '#AD1457',  80, FALSE),
+    ('Ropa',             'EXPENSE', 'shirt',          '#4E342E',  90, FALSE),
+    ('Tecnología',       'EXPENSE', 'laptop',         '#37474F', 100, FALSE),
+    ('Suscripciones',    'EXPENSE', 'repeat',         '#5E35B1', 110, FALSE),
+    ('Mascotas',         'EXPENSE', 'paw-print',      '#795548', 120, FALSE),
+    ('Viajes',           'EXPENSE', 'plane',          '#0277BD', 130, FALSE),
+    ('Regalos',          'EXPENSE', 'gift',           '#D81B60', 140, FALSE),
+    ('Impuestos',        'EXPENSE', 'landmark',       '#455A64', 150, FALSE),
+    ('Otros gastos',     'EXPENSE', 'ellipsis',       '#757575', 160, TRUE),
+    ('Salario',          'INCOME',  'wallet',         '#1B5E20', 200, FALSE),
+    ('Freelance',        'INCOME',  'briefcase',      '#33691E', 210, FALSE),
+    ('Ventas',           'INCOME',  'tag',            '#00695C', 220, FALSE),
+    ('Intereses',        'INCOME',  'trending-up',    '#004D40', 230, FALSE),
+    ('Reembolsos',       'INCOME',  'undo',           '#558B2F', 240, FALSE),
+    ('Otros ingresos',   'INCOME',  'ellipsis',       '#757575', 250, TRUE)
 ON CONFLICT (name) DO NOTHING;
 
 
@@ -67,9 +70,9 @@ ON CONFLICT (name) DO NOTHING;
 -- Los UUID los genera la app (v7); en psql se usa gen_random_uuid().
 --
 --   INSERT INTO finance.categories
---       (id, user_id, name, applies_to, icon, color, sort_order, is_system)
+--       (id, user_id, name, applies_to, icon, color, sort_order, is_system, is_fallback)
 --   SELECT gen_random_uuid(), :'user_id', d.name, d.applies_to,
---          d.icon, d.color, d.sort_order, TRUE
+--          d.icon, d.color, d.sort_order, TRUE, d.is_fallback
 --     FROM finance.default_categories d
 --    WHERE d.is_active
 --   ON CONFLICT DO NOTHING;

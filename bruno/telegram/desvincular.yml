@@ -1,0 +1,38 @@
+info:
+  name: Desvincular Telegram
+  type: http
+  seq: 54
+
+http:
+  method: DELETE
+  url: "{{baseUrl}}/users/me/telegram"
+  auth:
+    type: bearer
+    token: "{{tokenTelegram}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.telegramLinked
+      operator: eq
+      value: "false"
+  scripts:
+    - type: tests
+      code: |-
+        test("conserva el celular", function() {
+          expect(res.getBody().phone).to.equal("+573009990003");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Solo desvincular conserva el celular (FIN-148)
+
+  El bot le manda al chat 777001 el aviso de desvinculación y olvida la conversación de Ana en el
+  canal `TELEGRAM`. El aviso no se ve desde aquí: lo fija `ChatDesvinculadoUseCaseTest`.

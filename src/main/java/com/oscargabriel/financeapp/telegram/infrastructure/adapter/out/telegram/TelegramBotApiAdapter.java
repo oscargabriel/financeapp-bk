@@ -140,6 +140,12 @@ public class TelegramBotApiAdapter implements BotDeTelegramPort {
                     "inline_keyboard", List.of(List.of(
                             Map.of("text", "Confirmar", "callback_data", botones.datosDeConfirmar()),
                             Map.of("text", "Descartar", "callback_data", botones.datosDeDescartar())))));
+            case TecladoDelBot.ConfirmarDesvinculacion c -> cuerpo.put("reply_markup", Map.of(
+                    "inline_keyboard", List.of(List.of(
+                            Map.of("text", "Desvincular", "callback_data",
+                                    TecladoDelBot.ConfirmarDesvinculacion.DESVINCULAR),
+                            Map.of("text", "Cancelar", "callback_data",
+                                    TecladoDelBot.ConfirmarDesvinculacion.CANCELAR)))));
         }
         return cuerpo;
     }

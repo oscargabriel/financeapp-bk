@@ -24,7 +24,7 @@ texto, una nota de voz o la foto de un recibo (FIN-57).
 
 | Parte | Obligatoria | Reglas |
 |---|---|---|
-| `file` | no, si viene `data` | Una parte por archivo, en cualquier orden: hasta N imágenes y como mucho un audio (FIN-113). N vale 3 por defecto y lo fija el servicio con `ASISTENTE_MAX_IMAGENES`. Cada archivo va de 1 byte a 5 MB (5 242 880 bytes), y entre todos no pasan de 10 MB (10 485 760 bytes). El `Content-Type` de cada uno tiene que ser uno de los admitidos y coincidir con el contenido |
+| `file` | no, si viene `data` | Una parte por archivo, en cualquier orden: hasta N imágenes y como mucho un audio (FIN-113). N vale 3 por defecto y lo fija el servicio con `ASISTENTE_MAX_IMAGENES`. Cada archivo va de 1 byte a 5 MB (5 242 880 bytes), y entre todos no pasan de 10 MB (10 485 760 bytes). El `Content-Type` de cada uno tiene que ser uno de los admitidos y coincidir con el contenido. Todos estos límites los publica [`GET /api/assistant/limits`](#get-apiassistantlimits) |
 | `data` | no, si viene `file` | El texto que acompaña a los archivos, una sola vez, hasta 1000 caracteres. En blanco cuenta como ausente |
 
 En el navegador: `formData.append("file", archivo)` una vez por archivo.
@@ -69,10 +69,11 @@ Con `curl`: `curl -H "Authorization: Bearer $TOKEN" -F "file=@recibo.jpg;type=im
 - **La nota de voz** vale como si el usuario hubiera escrito lo que dice.
 - **De la foto de un recibo o factura con productos sale un gasto por producto** (FIN-137), con su
   monto, su descripción, la fecha del recibo y su categoría, o la del recibo si para el producto no
-  encaja ninguna. Las líneas repetidas van juntas ("Empanada ×2"), los descuentos se restan del
-  producto, y la propina, el domicilio y los impuestos aparte van como gastos propios. **Si los
-  productos suman menos que el total del recibo, el back agrega después del último un gasto "Otros"
-  por la diferencia**, con la cuenta y la fecha del recibo, y el grupo suma el total. Sin total
+  encaja ninguna, o "Otros gastos" si tampoco hay categoría del recibo. Las líneas repetidas van
+  juntas ("Empanada ×2"), los descuentos se restan del producto, y la propina, el domicilio y los
+  impuestos aparte van como gastos propios. **Si los productos suman menos que el total del recibo,
+  el back agrega después del último un gasto "Otros" por la diferencia**, con la cuenta y la fecha
+  del recibo y la categoría del recibo ("Otros gastos" si no la tiene), y el grupo suma el total. Sin total
   visible, o si los productos suman igual o más, van tal como se leyeron.
 - De un comprobante sin productos (un voucher de datáfono, una foto de solo el total), o si el
   usuario pide "solo el total" o "sin separar", sale un solo gasto con el monto total, la fecha y
@@ -280,6 +281,11 @@ cuenta no vienen `id`, `type`, `creditLimit` ni `availableCredit`.
   distinguir mayúsculas ni tildes ("nequi" encuentra "Nequi", pero "tarjeta" no encuentra
   "Tarjeta Débito"). Un nombre que no está, o que coincide con dos, es `NEEDS_CLARIFICATION`, y
   `message` lista los nombres válidos. Una cuenta desactivada no se encuentra.
+- **Sin categoría, la de respaldo** (FIN-145). Si el usuario no nombra la categoría, el modelo la
+  deduce y, si caben varias, elige la más probable. Un gasto o un ingreso al que no le encuentra
+  ninguna queda pendiente en "Otros gastos" u "Otros ingresos" (las categorías de respaldo, ver
+  `isFallback` en [categorías](categorias.md)), sin `NEEDS_CLARIFICATION`; `message` dice en qué
+  categoría quedó. Una categoría nombrada que el usuario no tiene sí es `NEEDS_CLARIFICATION`.
 - **Fechas.** Un movimiento sin fecha, o con la de hoy, queda en el instante de la petición; con otro
   día, a las 12:00 de ese día. Una consulta sin rango usa el mes en curso; con una sola de las dos
   fechas es `NEEDS_CLARIFICATION`.
@@ -305,3 +311,40 @@ cuenta no vienen `id`, `type`, `creditLimit` ni `availableCredit`.
 | 401 | `UNAUTHENTICATED` | `authorization` | Sin token, token inválido o la credencial Basic |
 | 415 | `VALIDATION_ERROR` | `request` | El cuerpo no es `application/json` ni `multipart/form-data` |
 | 502 | `EXTERNAL_SERVICE_ERROR` | `server` | El modelo falló o no respondió a tiempo. No se registró nada: se puede reintentar |
+
+### `GET /api/assistant/limits`
+
+Los límites que `POST /api/assistant/messages` aplica a un mensaje en multipart (FIN-114), para que el
+chat no ofrezca adjuntar lo que el API rechaza. **Bearer.** No llama al modelo. Los valores son los
+mismos con los que valida el mensaje: si el servicio cambia `ASISTENTE_MAX_IMAGENES`, cambian a la vez
+lo publicado y lo que se rechaza.
+
+**Respuesta 200**
+
+```json
+{
+  "maxImages": 3,
+  "maxAudios": 1,
+  "maxFileBytes": 5242880,
+  "maxTotalBytes": 10485760,
+  "maxTextLength": 1000,
+  "imageTypes": ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"],
+  "audioTypes": ["audio/ogg", "audio/mpeg", "audio/wav", "audio/aac", "audio/flac", "audio/webm", "audio/mp4"]
+}
+```
+
+| Campo | Tipo | Qué es |
+|---|---|---|
+| `maxImages` | number | Imágenes por mensaje (N). 3 por defecto; lo fija el servicio con `ASISTENTE_MAX_IMAGENES` |
+| `maxAudios` | number | Audios por mensaje |
+| `maxFileBytes` | number | Tamaño máximo de cada archivo, en bytes: se compara con `File.size` |
+| `maxTotalBytes` | number | Tamaño máximo de todos los archivos juntos, en bytes |
+| `maxTextLength` | number | Caracteres máximos de `data` |
+| `imageTypes` | string[] | `Content-Type` de imagen admitidos |
+| `audioTypes` | string[] | `Content-Type` de audio admitidos. Los parámetros no cuentan: `audio/webm;codecs=opus` es `audio/webm` |
+
+**Errores**
+
+| HTTP | `code` | `field` | Cuándo |
+|---|---|---|---|
+| 401 | `UNAUTHENTICATED` | `authorization` | Sin token, token inválido o la credencial Basic |

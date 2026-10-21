@@ -150,7 +150,10 @@ class GeminiAssistantAdapterTest {
                 .doesNotContain("recibo", "total_recibo", "categoria_recibo");
     }
 
-    /** FA-101: la categoria se deduce de lo que describe el usuario; la cuenta nunca. */
+    /**
+     * FA-101: la categoria se deduce de lo que describe el usuario; la cuenta nunca. FIN-145: entre varias, la mas
+     * probable; se omite solo si no encaja ninguna, y el sistema pone la de respaldo.
+     */
     @Test
     void pideDeducirLaCategoriaQueElUsuarioNoNombraPeroNoLaCuenta() {
         responde("{\"text\":\"hola\"}");
@@ -160,11 +163,13 @@ class GeminiAssistantAdapterTest {
         JsonNode cuerpo = json.readTree(cuerpoRecibido.get());
         assertThat(cuerpo.path("systemInstruction").path("parts").path(0).path("text").asString())
                 .contains("Si el usuario no nombra la categoría", "deduce la categoría",
-                        "Si ninguna encaja con claridad")
+                        "Si caben varias, elige la más probable", "Si no encaja ninguna, no la envíes",
+                        "categoría de respaldo")
+                .doesNotContain("Si ninguna encaja con claridad")
                 .contains("La cuenta nunca se deduce", "envía la cuenta vacía");
         JsonNode crear = cuerpo.path("tools").path(0).path("functionDeclarations").path(0);
         assertThat(crear.path("parameters").path("properties").path("categoria").path("description").asString())
-                .contains("dedúcela de lo que describe", "omítela");
+                .contains("dedúcela de lo que describe", "elige la más probable", "omítela solo si no encaja ninguna");
     }
 
     /** FIN-136: lo que el modelo entendio antes va en la instruccion, como datos; el turno user no cambia. */

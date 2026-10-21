@@ -1,0 +1,43 @@
+info:
+  name: Webhook con la respuesta tras el olvido desde el bot
+  type: http
+  seq: 79
+
+http:
+  method: POST
+  url: "{{baseUrl}}/telegram/webhook"
+  headers:
+    - name: X-Telegram-Bot-Api-Secret-Token
+      value: "{{telegramSecret}}"
+  body:
+    type: json
+    data: |-
+      {
+        "update_id": 10313,
+        "message": {
+          "message_id": 313,
+          "date": 1791590401,
+          "from": {"id": 777001, "is_bot": false, "first_name": "Ana"},
+          "chat": {"id": 777001, "type": "private", "first_name": "Ana"},
+          "text": "completar {\"cuenta\":\"Billetera\"}"
+        }
+      }
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # La respuesta llega sin conversación (FIN-149)
+
+  El botón Desvincular olvidó la aclaración de `Webhook con un gasto sin cuenta antes del comando`:
+  sin conversación, el stub responde sin función y no se registra nada. Lo comprueba
+  `Pendientes tras el olvido desde el bot`.
