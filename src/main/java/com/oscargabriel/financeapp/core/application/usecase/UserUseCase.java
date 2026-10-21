@@ -7,6 +7,7 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 import lombok.AllArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
@@ -15,6 +16,7 @@ import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.core.domain.model.ChangePasswordCommand;
 import com.oscargabriel.financeapp.core.domain.model.FirstPasswordCommand;
 import com.oscargabriel.financeapp.core.domain.model.GoogleIdentity;
+import com.oscargabriel.financeapp.core.domain.model.SavedProfile;
 import com.oscargabriel.financeapp.core.domain.model.UpdateUserProfileCommand;
 import com.oscargabriel.financeapp.core.domain.model.UsdRate;
 import com.oscargabriel.financeapp.core.domain.model.UserCredentials;
@@ -24,10 +26,12 @@ import com.oscargabriel.financeapp.core.domain.port.in.UserPort;
 import com.oscargabriel.financeapp.core.domain.port.out.CurrencyQueryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.GoogleIdTokenVerifierPort;
 import com.oscargabriel.financeapp.core.domain.port.out.PasswordHasherPort;
+import com.oscargabriel.financeapp.core.domain.port.out.TelegramUnlinkPort;
 import com.oscargabriel.financeapp.core.domain.port.out.UserRepositoryPort;
 
 import reactor.core.publisher.Mono;
 
+@Slf4j
 @Service
 @AllArgsConstructor
 public class UserUseCase implements UserPort {
@@ -40,6 +44,7 @@ public class UserUseCase implements UserPort {
     private final GoogleIdTokenVerifierPort google;
     private final CurrencyQueryPort monedas;
     private final ResolveExchangeRatePort tasas;
+    private final TelegramUnlinkPort telegram;
     private final Clock clock;
 
     @Override
@@ -65,8 +70,32 @@ public class UserUseCase implements UserPort {
                             ? Mono.empty()
                             : Mono.defer(() -> autorizarCorreo(userId, nuevo.email(), command.currentPassword()));
                     Mono<Void> tasa = otraMoneda ? Mono.defer(() -> tasaDeHoy(nuevo.baseCurrencyCode())) : Mono.empty();
-                    return moneda.then(permiso).then(tasa).then(Mono.defer(() -> usuarios.updateProfile(nuevo)));
+                    return moneda.then(permiso).then(tasa).then(Mono.defer(() -> usuarios.updateProfile(nuevo)))
+                            .flatMap(guardado -> avisar(userId, guardado));
                 });
+    }
+
+    @Override
+    public Mono<UserProfile> unlinkTelegram(UUID userId, boolean removePhone) {
+        return Mono.defer(() -> usuarios.unlinkTelegram(userId, removePhone))
+                .switchIfEmpty(Mono.error(UserUseCase::usuarioNoActivo))
+                .flatMap(guardado -> avisar(userId, guardado));
+    }
+
+    /**
+     * Si la sentencia desvinculo un chat, Telegram avisa y olvida antes de responder: en Cloud Run la CPU se
+     * restringe tras la respuesta. Un fallo ahi no cambia la respuesta (design.md de FIN-148, decision 4).
+     */
+    private Mono<UserProfile> avisar(UUID userId, SavedProfile guardado) {
+        if (guardado.unlinkedChatId() == null) {
+            return Mono.just(guardado.profile());
+        }
+        return telegram.unlinked(userId, guardado.unlinkedChatId())
+                .onErrorResume(error -> {
+                    log.warn("No se pudo avisar la desvinculacion de Telegram: {}", error.getClass().getSimpleName());
+                    return Mono.empty();
+                })
+                .thenReturn(guardado.profile());
     }
 
     /** Las reglas de la nueva ya vienen validadas por ChangePasswordRequest. */

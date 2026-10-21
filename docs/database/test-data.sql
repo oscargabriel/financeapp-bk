@@ -611,7 +611,8 @@ SELECT :'compra_ajena'::uuid, :'uid'::uuid, :'credit'::uuid, c.id, 600000, 'COP'
 -- bruno/telegram/ vincula el chat de telegram@ compartiendo su contacto, registra,
 -- confirma y descarta desde el chat en su cuenta Billetera (500.000 de saldo inicial:
 -- una cuenta CASH no confirma un gasto que la deje en negativo), y después le cambia el
--- celular para desvincularlo: entre dos corridas hay que recargar este script, que
+-- celular para desvincularlo; después lo revincula y lo desvincula desde el perfil, con y
+-- sin borrar el celular (FIN-148): entre dos corridas hay que recargar este script, que
 -- también olvida los update_id ya atendidos para que la corrida siguiente los reuse.
 -- +573009990003 está admitido y no es de nadie: es el celular nuevo del parche.
 -- prueba@ conserva su chat 123456789 con un phone sin admitir: cuenta como sin vincular.

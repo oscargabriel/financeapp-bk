@@ -1,0 +1,37 @@
+info:
+  name: Desvincular sin chat vinculado
+  type: http
+  seq: 55
+
+http:
+  method: DELETE
+  url: "{{baseUrl}}/users/me/telegram"
+  auth:
+    type: bearer
+    token: "{{tokenTelegram}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.telegramLinked
+      operator: eq
+      value: "false"
+  scripts:
+    - type: tests
+      code: |-
+        test("conserva el celular", function() {
+          expect(res.getBody().phone).to.equal("+573009990003");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Sin chat vinculado responde lo mismo (FIN-148)
+
+  Es idempotente: sin chat no hay error ni aviso.

@@ -1,0 +1,42 @@
+info:
+  name: Webhook con el contacto tras el parche
+  type: http
+  seq: 51
+
+http:
+  method: POST
+  url: "{{baseUrl}}/telegram/webhook"
+  headers:
+    - name: X-Telegram-Bot-Api-Secret-Token
+      value: "{{telegramSecret}}"
+  body:
+    type: json
+    data: |-
+      {
+        "update_id": 10301,
+        "message": {
+          "message_id": 301,
+          "date": 1791590401,
+          "from": {"id": 777001, "is_bot": false, "first_name": "Ana"},
+          "chat": {"id": 777001, "type": "private", "first_name": "Ana"},
+          "contact": {"phone_number": "573009990003", "first_name": "Ana", "user_id": 777001}
+        }
+      }
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # El contacto con el celular nuevo vuelve a vincular el chat (FIN-148)
+
+  `Cambiar el celular desvincula el chat` dejó el chat 777001 sin vincular. Ana lo vuelve a vincular
+  con `+573009990003` para que los requests siguientes lo desvinculen desde el perfil.

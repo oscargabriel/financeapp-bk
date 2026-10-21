@@ -2,6 +2,7 @@ package com.oscargabriel.financeapp.core.domain.port.out;
 
 import java.util.UUID;
 
+import com.oscargabriel.financeapp.core.domain.model.SavedProfile;
 import com.oscargabriel.financeapp.core.domain.model.User;
 import com.oscargabriel.financeapp.core.domain.model.UserCredentials;
 import com.oscargabriel.financeapp.core.domain.model.UserProfile;
@@ -53,8 +54,15 @@ public interface UserRepositoryPort {
     /**
      * Guarda nombre, apellido, correo, celular y zona del perfil, y emite el perfil guardado. Un
      * correo que otro tome entre la verificacion y el UPDATE sale como el mismo 409, no como un 500.
+     * Trae el chat de Telegram que desvinculo un phone distinto (FIN-148).
      */
-    Mono<UserProfile> updateProfile(UserProfile profile);
+    Mono<SavedProfile> updateProfile(UserProfile profile);
+
+    /**
+     * Limpia el chat de Telegram del usuario activo y, con removePhone, tambien su phone, y emite el perfil
+     * guardado con el chat que desvinculo. Vacio si el usuario no esta activo (FIN-148).
+     */
+    Mono<SavedProfile> unlinkTelegram(UUID id, boolean removePhone);
 
     Mono<Void> updatePassword(UUID id, String passwordHash);
 

@@ -41,5 +41,12 @@ docs: |
   cuenta por el bot, escribe `completar` por el chat web (que no ve la conversación del bot) y lo
   responde por el bot: el gasto queda pendiente en la Billetera con origen `TELEGRAM`.
 
+  **Desvincular desde el perfil (FIN-148).** Del `seq` 51 al 68, Ana vuelve a vincular el chat con
+  `+573009990003`, deja una aclaración pendiente y lo desvincula con `DELETE /users/me/telegram`:
+  conserva el celular, la respuesta a la aclaración ya no registra nada y el contacto vuelve a
+  vincular. Con `removePhone=true` el contacto no vincula hasta que el `PATCH` devuelve el celular,
+  lo que prueba que la lista de admitidos no cambió. El aviso al chat no se ve desde Bruno: lo fija
+  `ChatDesvinculadoUseCaseTest`.
+
   Necesita `auth/login` antes, por el `accessToken` de `Webhook con Bearer` y de
   `Perfil con un chat guardado sin telefono admitido`.
