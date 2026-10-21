@@ -11,7 +11,6 @@ context: fork
 agent: verificador
 background: false
 metadata:
-  origen: skills-catalogo 2026-10-04
   ajustes: Gradle del proyecto, sin checkstyle (el proyecto no tiene linter), con Bruno; corre en el subagente verificador (Haiku) y solo reporta
 ---
 
@@ -61,10 +60,11 @@ escenario ya está recién cargado. `-Objetivo transactions` corre una sola carp
 `nombre=valor` llega a `bru` como `--env-var`.
 
 Código 3: la app no arrancó, arrancó en otro puerto que el validado o no se pudo apagar, y el
-script muestra el final del log o el puerto en que quedó. Los códigos 4 y 5 solo salen con `bru` en
-verde: 4, cuentas con el saldo descuadrado (`check-saldos.sql`); 5, `bru` omitió requests, casi
+script muestra el final del log o el puerto en que quedó. Los códigos 4, 5 y 6 solo salen con `bru`
+en verde: 4, cuentas con el saldo descuadrado (`check-saldos.sql`); 5, `bru` omitió requests, casi
 siempre un archivo de `bruno/` que no pudo leer, y el script los nombra con su error (FIN-85). El 5
-también sale si `bru` no dejó su reporte JSON. Un request omitido es un escenario sin verificar:
+también sale si `bru` no dejó su reporte JSON. 6, la limpieza de refresh tokens no hizo lo esperado
+(`check-refresh-tokens.sql`, FIN-51), que solo corre con `-RecargarDatos` y sin `-Objetivo`. Un request omitido es un escenario sin verificar:
 se corrige el archivo, no se reporta como verde. Cualquier otro código distinto de 0 es el de
 `bru`. Si `bru` no está en el PATH (FA-39) o la app no levanta, es un bloqueo que se reporta, no un
 paso que se omite.
@@ -91,27 +91,15 @@ Igual se reporta en el formato del paso 3, con lo que haya corrido, y además:
 - Los tests fallidos, con su clase, método y aserción o stacktrace resumido (de
   `build/test-results/test/*.xml` si la salida no alcanza).
 - Los requests de Bruno que fallaron, con la aserción.
-- El código de salida de `verificar-bruno.ps1` y, para 3, 4 o 5, lo que el script mostró: el final
-  del log, las cuentas descuadradas o los archivos omitidos con su error.
+- El código de salida de `verificar-bruno.ps1` y, para 3, 4, 5 o 6, lo que el script mostró: el
+  final del log, las cuentas descuadradas, los archivos omitidos con su error o las filas de
+  `refresh_tokens` de más o de menos.
 - Si la cobertura quedó bajo el umbral, el contador (`lines` o `branches`), el ratio real y el
   mínimo.
 
 No arregles ni vuelvas a correr para ver si pasa: quien te invocó arregla y vuelve a invocar
 `verificar`. Mientras siga en rojo la tarea no está terminada; el reporte lo dice así.
 
-## Escaneo de dependencias (opcional — OWASP A06)
+## Escaneo de dependencias
 
-Correr SOLO cuando el usuario lo pida o al agregar dependencias nuevas, no en cada verificación (la
-primera corrida descarga la base NVD y tarda varios minutos). Requiere el plugin
-`org.owasp.dependencycheck` en `build.gradle`:
-
-```
-.\gradlew.bat dependencyCheckAnalyze
-```
-
-(umbral en el build script: `dependencyCheck { failBuildOnCVSS = 7 }`)
-
-- Para corridas frecuentes, configurar una API key de NVD (`nvd.api.key`); sin ella el rate limit
-  hace la actualización muy lenta.
-- Reportar: dependencias con CVEs ≥ 7, versión afectada y versión corregida sugerida.
-- Los falsos positivos se suprimen con un `suppression.xml` referenciado en la config del plugin.
+Opcional, solo si se pide: `references/escaneo-dependencias.md`.

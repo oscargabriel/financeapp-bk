@@ -601,8 +601,10 @@ usuario, así que subirla invalida en el acto todo lo emitido antes (FIN-47).
 `refresh_tokens` guarda una fila por refresh, agrupadas por sesión
 (`family_id`), con el SHA-256 del valor y nunca el valor. El login abre la
 sesión; cada refresco marca `used_at` en su fila e inserta la siguiente en la
-misma sentencia, con el mismo `expires_at`. Las filas vencidas no se borran
-todavía. El porqué está en el `design.md` del change `fin-47-refresh-token`.
+misma sentencia, con el mismo `expires_at`. El porqué está en el `design.md` del
+change `fin-47-refresh-token`. Cada vez que se abre una sesión se borran las filas
+de todos los usuarios vencidas hace más de 7 días; las de una sesión vigente no se
+tocan, aunque estén usadas o revocadas (`design.md` de `fin-51-limpiar-refresh-tokens`).
 
 ### Cuenta Google
 

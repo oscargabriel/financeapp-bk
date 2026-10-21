@@ -26,6 +26,12 @@ import reactor.core.publisher.Mono;
 @Component
 public class AperturaDeSesion {
 
+    /**
+     * No la necesita la autenticacion: es el rastro de por que se cerro una sesion (design.md de
+     * FIN-51, decision 3).
+     */
+    private static final Duration RETENCION_TRAS_VENCER = Duration.ofDays(7);
+
     private final TokenIssuerPort emisor;
     private final RefreshTokenGeneratorPort generador;
     private final SesionRepositoryPort sesiones;
@@ -47,7 +53,8 @@ public class AperturaDeSesion {
 
     /**
      * Abre una familia nueva de refresh tokens que vence a las {@code duracionDeLaSesion} de abrirla.
-     * La base guarda el hash; el valor solo viaja en la respuesta.
+     * La base guarda el hash; el valor solo viaja en la respuesta. Antes borra las sesiones de todos los
+     * usuarios vencidas hace mas de {@link #RETENCION_TRAS_VENCER}; si eso falla, no abre la sesion.
      */
     public Mono<SessionTokens> abrir(UUID userId, long tokenVersion) {
         return Mono.defer(() -> {
@@ -62,7 +69,8 @@ public class AperturaDeSesion {
                     ahora.plus(duracionDeLaSesion),
                     ahora);
 
-            return sesiones.abrir(fila)
+            return sesiones.borrarVencidas(ahora.minus(RETENCION_TRAS_VENCER))
+                    .then(Mono.defer(() -> sesiones.abrir(fila)))
                     .then(Mono.fromSupplier(() -> new SessionTokens(
                             emisor.issueFor(userId, tokenVersion),
                             new RefreshToken(refresh, duracionDeLaSesion))));

@@ -425,6 +425,7 @@ class AuthUseCaseTest {
             lenient().when(emisor.issueFor(any(), anyLong())).thenReturn(TOKEN);
             lenient().when(generador.generar()).thenReturn(REFRESH);
             lenient().when(generador.hash(REFRESH)).thenReturn(HASH_DEL_REFRESH);
+            lenient().when(sesiones.borrarVencidas(any())).thenReturn(Mono.empty());
             lenient().when(sesiones.abrir(any())).thenReturn(Mono.empty());
         }
 

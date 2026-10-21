@@ -63,6 +63,10 @@ public class SesionR2dbcAdapter implements SesionRepositoryPort {
                AND revoked_at IS NULL
             """;
 
+    private static final String BORRAR_VENCIDAS = """
+            DELETE FROM finance.refresh_tokens WHERE expires_at < :antesDe
+            """;
+
     private final DatabaseClient databaseClient;
 
     @Override
@@ -99,6 +103,15 @@ public class SesionR2dbcAdapter implements SesionRepositoryPort {
         return databaseClient.sql(REVOCAR_SESION)
                 .bind("hash", hash)
                 .bind("ahora", enUtc(ahora))
+                .fetch()
+                .rowsUpdated()
+                .then();
+    }
+
+    @Override
+    public Mono<Void> borrarVencidas(Instant antesDe) {
+        return databaseClient.sql(BORRAR_VENCIDAS)
+                .bind("antesDe", enUtc(antesDe))
                 .fetch()
                 .rowsUpdated()
                 .then();

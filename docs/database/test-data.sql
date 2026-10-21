@@ -144,6 +144,9 @@ VALUES
 -- Refresh tokens que bruno/auth/ no puede conseguir con un login (FIN-47): uno vencido del usuario
 -- de pruebas y uno vigente del inactivo. Los valores en claro son los que mandan esos requests; la
 -- tabla guarda solo su SHA-256, como hace la aplicacion. Caen en cascada con sus usuarios.
+-- Los tres -fin51 son del inactivo, que no puede hacer login: lo que se le borre lo borro el login
+-- de otro. check-refresh-tokens.sql comprueba al final que la limpieza se llevo el vencido hace 8
+-- dias y dejo el usado y el revocado de una sesion vigente.
 INSERT INTO finance.refresh_tokens
     (id, user_id, family_id, token_hash, token_version, expires_at, created_at)
 VALUES
@@ -153,6 +156,19 @@ VALUES
     (gen_random_uuid(), :'inactivo'::uuid, gen_random_uuid(),
      encode(sha256(convert_to('refresh-de-usuario-inactivo-fin47', 'UTF8')), 'hex'),
      0, now() + INTERVAL '23 hours', now() - INTERVAL '1 hour');
+
+INSERT INTO finance.refresh_tokens
+    (id, user_id, family_id, token_hash, token_version, expires_at, created_at, used_at, revoked_at)
+VALUES
+    (gen_random_uuid(), :'inactivo'::uuid, gen_random_uuid(),
+     encode(sha256(convert_to('refresh-vencido-hace-8-dias-fin51', 'UTF8')), 'hex'),
+     0, now() - INTERVAL '8 days', now() - INTERVAL '9 days', NULL, NULL),
+    (gen_random_uuid(), :'inactivo'::uuid, gen_random_uuid(),
+     encode(sha256(convert_to('refresh-usado-vigente-fin51', 'UTF8')), 'hex'),
+     0, now() + INTERVAL '23 hours', now() - INTERVAL '1 hour', now() - INTERVAL '30 minutes', NULL),
+    (gen_random_uuid(), :'inactivo'::uuid, gen_random_uuid(),
+     encode(sha256(convert_to('refresh-revocado-vigente-fin51', 'UTF8')), 'hex'),
+     0, now() + INTERVAL '23 hours', now() - INTERVAL '1 hour', NULL, now() - INTERVAL '10 minutes');
 
 
 -- -----------------------------------------------------------------------------
