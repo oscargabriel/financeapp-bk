@@ -65,6 +65,14 @@ public class TelegramChatR2dbcAdapter implements ChatsVinculadosPort {
              WHERE id = :id
             """;
 
+    /** Solo si el chat sigue siendo del usuario: no suelta uno que se haya vinculado a otro entretanto. */
+    private static final String DESVINCULAR_CHAT = """
+            UPDATE finance.users
+               SET telegram_chat_id = NULL
+             WHERE id = :id
+               AND telegram_chat_id = :chatId
+            """;
+
     private final DatabaseClient databaseClient;
     private final TransactionalOperator transaccion;
 
@@ -96,6 +104,17 @@ public class TelegramChatR2dbcAdapter implements ChatsVinculadosPort {
 
         return transaccion.transactional(vinculacion)
                 .doOnError(e -> log.warn("No se pudo vincular el chat {}: {}", chatId, e.getClass().getSimpleName()));
+    }
+
+    @Override
+    public Mono<Void> desvincular(UUID usuario, long chatId) {
+        return databaseClient.sql(DESVINCULAR_CHAT)
+                .bind("id", usuario)
+                .bind("chatId", chatId)
+                .fetch()
+                .rowsUpdated()
+                .doOnError(e -> log.warn("No se pudo desvincular el chat {}: {}", chatId, e.getClass().getSimpleName()))
+                .then();
     }
 
     private Mono<Void> liberarYGuardar(long chatId, UUID id) {

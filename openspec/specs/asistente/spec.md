@@ -553,8 +553,9 @@ usuario SHALL NOT llegar al modelo con el mensaje de otro, ni la del bot con la 
 Un mensaje que no termina en una aclaración de alta SHALL borrar la conversación de ese usuario y
 canal: al registrar, al responder una consulta, con `UNSUPPORTED` o con la aclaración de una consulta.
 Una falla del modelo SHALL dejarla como estaba. Desvincular el chat de Telegram de un usuario, desde
-el perfil o al cambiar o borrar su `phone`, SHALL borrar su conversación del canal de Telegram y
-MUST NOT tocar la del chat web. El mensaje que sigue a un olvido llega al modelo sin conversación.
+el perfil, al cambiar o borrar su `phone` o desde el bot con el botón Desvincular, SHALL borrar su
+conversación del canal de Telegram y MUST NOT tocar la del chat web. El mensaje que sigue a un olvido
+llega al modelo sin conversación.
 
 #### Scenario: Al registrar
 - **WHEN** la respuesta a una aclaración registra el gasto
@@ -578,6 +579,10 @@ MUST NOT tocar la del chat web. El mensaje que sigue a un olvido llega al modelo
 
 #### Scenario: Al desvincular el chat de Telegram
 - **WHEN** el usuario tiene una conversación en el bot, pide `DELETE /api/users/me/telegram`, vuelve a vincular el chat y responde la aclaración por el bot
+- **THEN** la respuesta llega al modelo sin conversación y no se registra el movimiento de la aclaración
+
+#### Scenario: Al desvincular desde el bot
+- **WHEN** el usuario tiene una conversación en el bot, manda `/desvincular`, toca Desvincular, vuelve a vincular el chat y responde la aclaración por el bot
 - **THEN** la respuesta llega al modelo sin conversación y no se registra el movimiento de la aclaración
 
 #### Scenario: La del chat web sigue

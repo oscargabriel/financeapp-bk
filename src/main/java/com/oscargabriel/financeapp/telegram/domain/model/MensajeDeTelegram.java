@@ -13,6 +13,8 @@ public record MensajeDeTelegram(long chatId, boolean privado, Long remitenteId, 
 
     private static final String START = "/start";
 
+    private static final String DESVINCULAR = "/desvincular";
+
     public Optional<Contacto> contactoCompartido() {
         return Optional.ofNullable(contacto);
     }
@@ -24,11 +26,20 @@ public record MensajeDeTelegram(long chatId, boolean privado, Long remitenteId, 
 
     /** Lo primero que manda todo chat nuevo, con o sin el parametro de un enlace profundo. */
     public boolean esStart() {
+        return esComando(START);
+    }
+
+    /** Pide desvincular el chat, con confirmacion (FIN-149). */
+    public boolean esDesvincular() {
+        return esComando(DESVINCULAR);
+    }
+
+    private boolean esComando(String comando) {
         if (texto == null) {
             return false;
         }
         String limpio = texto.strip();
-        return limpio.equals(START) || limpio.startsWith(START + " ");
+        return limpio.equals(comando) || limpio.startsWith(comando + " ");
     }
 
     /** Un video, un documento, un sticker o cualquier tipo nuevo de Telegram: nada que el bot entienda. */

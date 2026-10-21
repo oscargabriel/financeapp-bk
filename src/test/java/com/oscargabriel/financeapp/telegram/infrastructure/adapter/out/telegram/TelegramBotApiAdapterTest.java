@@ -193,6 +193,22 @@ class TelegramBotApiAdapterTest {
         assertThat(filas.path(0).path(1).path("callback_data").asString()).isEqualTo("descartar:" + grupo);
     }
 
+    /** FIN-149: la confirmacion de /desvincular. */
+    @Test
+    void confirmarDesvinculacionMandaDosBotonesInline() {
+        StepVerifier.create(adapter().enviar(TelegramMother.CHAT,
+                        respuesta("desvincular?", TecladoDelBot.CONFIRMAR_DESVINCULACION)))
+                .verifyComplete();
+
+        JsonNode filas = enviado().path("reply_markup").path("inline_keyboard");
+        assertThat(filas).hasSize(1);
+        assertThat(filas.path(0)).hasSize(2);
+        assertThat(filas.path(0).path(0).path("text").asString()).isEqualTo("Desvincular");
+        assertThat(filas.path(0).path(0).path("callback_data").asString()).isEqualTo("desvincular:confirmar");
+        assertThat(filas.path(0).path(1).path("text").asString()).isEqualTo("Cancelar");
+        assertThat(filas.path(0).path(1).path("callback_data").asString()).isEqualTo("desvincular:cancelar");
+    }
+
     @Test
     void descargaElArchivoPorGetFileYLaRutaQueDevuelveTelegram() {
         getFileDevuelve("voice/file_1.oga");

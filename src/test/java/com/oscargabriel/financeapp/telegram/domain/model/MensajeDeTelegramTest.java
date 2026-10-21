@@ -24,6 +24,19 @@ class MensajeDeTelegramTest {
         assertThat(TelegramMother.texto(texto).esStart()).isFalse();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"/desvincular", " /desvincular ", "/desvincular ya"})
+    void esDesvincularConOSinParametro(String texto) {
+        assertThat(TelegramMother.texto(texto).esDesvincular()).isTrue();
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"/desvincularme", "desvincular", "quiero /desvincular", "/start"})
+    void noEsDesvincularOtroTexto(String texto) {
+        assertThat(TelegramMother.texto(texto).esDesvincular()).isFalse();
+    }
+
     @Test
     void unMensajeConTextoTieneContenido() {
         assertThat(TelegramMother.texto("gaste 45000").sinContenido()).isFalse();

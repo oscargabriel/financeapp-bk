@@ -1,0 +1,35 @@
+info:
+  name: Perfil tras desvincular desde el bot
+  type: http
+  seq: 75
+
+http:
+  method: GET
+  url: "{{baseUrl}}/users/me"
+  auth:
+    type: bearer
+    token: "{{tokenTelegram}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.telegramLinked
+      operator: eq
+      value: "false"
+  scripts:
+    - type: tests
+      code: |-
+        test("conserva el celular", function() {
+          expect(res.getBody().phone).to.equal("+573009990003");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # El botón Desvincular quita el chat y conserva el celular (FIN-149)

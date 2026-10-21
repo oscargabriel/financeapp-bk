@@ -32,10 +32,10 @@ Del update solo se leen estos campos; el resto se ignora.
 | `message.photo[].file_id`, `.file_size` | no | La foto. Se toma el último tamaño, el más grande, como `image/jpeg` |
 | `message.voice.file_id`, `.file_size`, `.mime_type` | no | La nota de voz. Sin `mime_type`, `audio/ogg` |
 | `message.audio.file_id`, `.file_size`, `.mime_type` | no | El audio |
-| `callback_query` | no | Objeto: el toque de un botón Confirmar o Descartar (FIN-61) |
+| `callback_query` | no | Objeto: el toque de un botón Confirmar o Descartar (FIN-61), o Desvincular o Cancelar (FIN-149) |
 | `callback_query.id` | sí, si llega `callback_query` | Texto: con él se cierra la espera del botón |
 | `callback_query.message.message_id`, `.chat.id`, `.chat.type` | no | El mensaje del botón y su chat. Sin ellos el botón no hace nada más que cerrar la espera |
-| `callback_query.data` | no | Texto: `confirmar:<groupId>` o `descartar:<groupId>` |
+| `callback_query.data` | no | Texto: `confirmar:<groupId>`, `descartar:<groupId>`, `desvincular:confirmar` o `desvincular:cancelar` |
 
 **200 OK**, sin cuerpo. El bot contesta en el mismo chat con `sendMessage` de la Bot API, no en el
 cuerpo de la respuesta, en texto plano y sin pasar de 4096 caracteres.
@@ -61,8 +61,9 @@ el bot nunca lo vincula ni lo trata como vinculado.
 |---|---|---|
 | De un chat no privado, traiga o no un contacto | `Este bot solo atiende chats privados.` | — |
 | De un chat vinculado, con `/start` (con o sin parámetro) o con un contacto | `Hola, <nombre>. Este chat ya está vinculado a tu cuenta de FinanceApp.` | — |
+| De un chat vinculado, con `/desvincular` (con o sin algo después) | Ver *Desvincular desde el bot* | Botones «Desvincular» y «Cancelar» |
 | De un chat vinculado, con otro contenido | Ver *Hablar con el asistente* | — |
-| Sin contacto, de un chat sin vincular (texto, foto, audio) | `Este chat todavía no está vinculado a una cuenta de FinanceApp. Comparte tu número con el botón de abajo para vincularlo.` | Botón «Compartir mi número» |
+| Sin contacto, de un chat sin vincular (texto, foto, audio, también `/desvincular`) | `Este chat todavía no está vinculado a una cuenta de FinanceApp. Comparte tu número con el botón de abajo para vincularlo.` | Botón «Compartir mi número» |
 | Con un contacto ajeno (sin `user_id`, o distinto del `from.id`) | `Solo puedo vincular este chat con tu propio número. Compártelo con el botón de abajo.` | Botón «Compartir mi número» |
 | Con el contacto propio y un teléfono que no vincula | `No pude vincular este chat con ese número.` | Quita el botón |
 | Con el contacto propio y un teléfono que vincula | `Hola, <nombre>. Este chat quedó vinculado a tu cuenta de FinanceApp.` | Quita el botón |
@@ -110,6 +111,22 @@ movimientos de ese usuario. Todo botón cierra primero la espera del cliente
 | Con datos que no son de Confirmar ni de Descartar, o sin su mensaje | Nada | — |
 
 Quitar los botones usa `editMessageReplyMarkup`; si falla, el mensaje con el resultado sale igual.
+
+**Desvincular desde el bot** (FIN-149). `/desvincular` en un chat vinculado no llega al asistente: el
+bot responde `¿Quieres desvincular este chat de tu cuenta de FinanceApp? Para volver a vincularlo
+tendrás que compartir tu número otra vez.` con dos botones inline, `desvincular:confirmar` y
+`desvincular:cancelar`. Como con Confirmar y Descartar, el usuario sale del chat vinculado, no del
+botón, y todo botón cierra primero la espera.
+
+| Botón | Qué hace | Respuesta del bot | Botones del mensaje |
+|---|---|---|---|
+| Desvincular | Quita el chat al usuario. Conserva su `phone` y no toca la lista de admitidos. Olvida su conversación con el asistente en Telegram | El aviso de desvinculación de [`DELETE /api/users/me/telegram`](usuarios.md): `Este chat se desvinculó de tu cuenta de FinanceApp. Para volver a vincularlo, escríbeme y comparte tu número.` | Los quita |
+| Desvincular, si no se puede quitar el chat | Nada | `No pude procesar tu mensaje. Intenta de nuevo en un momento.` | Los deja |
+| Cancelar | Nada | `Listo, este chat sigue vinculado a tu cuenta de FinanceApp.` | Los quita |
+| Cualquiera de los dos, de un chat sin vincular | Nada | El texto de chat sin vincular | — |
+
+El chat vuelve a vincularse compartiendo el contacto, como la primera vez. El comando no está en el
+menú del bot: se escribe a mano.
 
 - Si Telegram no acepta un mensaje o no responde, el webhook responde 200 igual: Telegram reintenta
   todo update que no recibe 2xx. El fallo queda en el log con su status, sin la URL con el token.

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -23,6 +24,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -35,6 +37,7 @@ import com.oscargabriel.financeapp.telegram.domain.model.MensajeDeTelegram;
 import com.oscargabriel.financeapp.telegram.domain.model.RespuestaDelAsistente;
 import com.oscargabriel.financeapp.telegram.domain.model.RespuestaDelBot;
 import com.oscargabriel.financeapp.telegram.domain.model.TecladoDelBot;
+import com.oscargabriel.financeapp.telegram.domain.port.in.ChatDesvinculadoPort;
 import com.oscargabriel.financeapp.telegram.domain.port.out.AsistenteDelBotPort;
 import com.oscargabriel.financeapp.telegram.domain.port.out.BotDeTelegramPort;
 import com.oscargabriel.financeapp.telegram.domain.port.out.ChatsVinculadosPort;
@@ -92,6 +95,14 @@ class AtenderUpdateUseCaseTest {
     private static final RespuestaDelBot DESCARTADOS = new RespuestaDelBot(
             "Descarté los movimientos. No se guardó nada.", TecladoDelBot.NINGUNO);
 
+    private static final RespuestaDelBot CONFIRMAR_DESVINCULAR = new RespuestaDelBot(
+            "¿Quieres desvincular este chat de tu cuenta de FinanceApp? Para volver a vincularlo tendrás que"
+                    + " compartir tu número otra vez.",
+            TecladoDelBot.CONFIRMAR_DESVINCULACION);
+
+    private static final RespuestaDelBot SIGUE_VINCULADO = new RespuestaDelBot(
+            "Listo, este chat sigue vinculado a tu cuenta de FinanceApp.", TecladoDelBot.NINGUNO);
+
     private static final long UPDATE = 10001L;
     private static final UUID ANA = TelegramMother.ana().id();
     private static final UUID GRUPO = UUID.fromString("71000000-0000-7000-8000-000000000001");
@@ -111,6 +122,9 @@ class AtenderUpdateUseCaseTest {
 
     @Mock
     private GruposDelBotPort grupos;
+
+    @Mock
+    private ChatDesvinculadoPort desvinculado;
 
     @InjectMocks
     private AtenderUpdateUseCase useCase;
@@ -683,6 +697,96 @@ class AtenderUpdateUseCaseTest {
             atiende(TelegramMother.pulsarSinMensaje("confirmar:" + GRUPO));
 
             verify(bot, never()).enviar(anyLong(), any());
+        }
+    }
+
+    @Nested
+    class Desvincular {
+
+        @BeforeEach
+        void esperaCerrable() {
+            lenient().when(bot.cerrarEspera("cb-1")).thenReturn(Mono.empty());
+            lenient().when(bot.quitarBotones(anyLong(), anyLong())).thenReturn(Mono.empty());
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"/desvincular", "/desvincular ya"})
+        void elComandoEnUnChatVinculadoPideConfirmarConLosBotonesSinLlegarAlAsistente(String texto) {
+            envioPosible();
+            vinculado();
+
+            atiende(TelegramMother.texto(texto));
+
+            verify(bot).enviar(TelegramMother.CHAT, CONFIRMAR_DESVINCULAR);
+            verifyNoInteractions(asistente, desvinculado);
+            verify(chats, never()).desvincular(any(), anyLong());
+        }
+
+        @Test
+        void elComandoEnUnChatSinVincularRecibeElTextoFijo() {
+            envioPosible();
+            sinVincular();
+
+            atiende(TelegramMother.texto("/desvincular"));
+
+            verify(bot).enviar(TelegramMother.CHAT, SIN_VINCULAR);
+            verifyNoInteractions(asistente, desvinculado);
+        }
+
+        @Test
+        void desvincularQuitaElChatLosBotonesYDelegaElAviso() {
+            vinculado();
+            when(chats.desvincular(ANA, TelegramMother.CHAT)).thenReturn(Mono.empty());
+            when(desvinculado.atender(ANA, TelegramMother.CHAT)).thenReturn(Mono.empty());
+
+            atiende(TelegramMother.pulsar("desvincular:confirmar"));
+
+            InOrder orden = inOrder(chats, bot, desvinculado);
+            orden.verify(chats).desvincular(ANA, TelegramMother.CHAT);
+            orden.verify(bot).quitarBotones(TelegramMother.CHAT, 55L);
+            orden.verify(desvinculado).atender(ANA, TelegramMother.CHAT);
+            verify(bot, never()).enviar(anyLong(), any());
+            verifyNoInteractions(grupos, asistente);
+        }
+
+        @Test
+        void unFalloAlDesvincularPideReintentarYDejaLosBotones() {
+            envioPosible();
+            vinculado();
+            when(chats.desvincular(ANA, TelegramMother.CHAT))
+                    .thenReturn(Mono.error(new IllegalStateException("base caida")));
+
+            atiende(TelegramMother.pulsar("desvincular:confirmar"));
+
+            verify(bot).enviar(TelegramMother.CHAT, REINTENTAR);
+            verify(bot, never()).quitarBotones(anyLong(), anyLong());
+            verifyNoInteractions(desvinculado);
+        }
+
+        @Test
+        void cancelarQuitaLosBotonesYNoCambiaNada() {
+            envioPosible();
+            vinculado();
+
+            atiende(TelegramMother.pulsar("desvincular:cancelar"));
+
+            verify(bot).quitarBotones(TelegramMother.CHAT, 55L);
+            verify(bot).enviar(TelegramMother.CHAT, SIGUE_VINCULADO);
+            verify(chats, never()).desvincular(any(), anyLong());
+            verifyNoInteractions(desvinculado, asistente, grupos);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"desvincular:confirmar", "desvincular:cancelar"})
+        void unBotonDeDesvincularDeUnChatSinVincularRecibeElTextoFijo(String datos) {
+            envioPosible();
+            sinVincular();
+
+            atiende(TelegramMother.pulsar(datos));
+
+            verify(bot).enviar(TelegramMother.CHAT, SIN_VINCULAR);
+            verify(chats, never()).desvincular(any(), anyLong());
+            verifyNoInteractions(desvinculado);
         }
     }
 }

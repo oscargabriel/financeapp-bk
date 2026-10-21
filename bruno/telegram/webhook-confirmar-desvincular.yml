@@ -1,0 +1,47 @@
+info:
+  name: Webhook con el botón Desvincular
+  type: http
+  seq: 74
+
+http:
+  method: POST
+  url: "{{baseUrl}}/telegram/webhook"
+  headers:
+    - name: X-Telegram-Bot-Api-Secret-Token
+      value: "{{telegramSecret}}"
+  body:
+    type: json
+    data: |-
+      {
+        "update_id": 10310,
+        "callback_query": {
+          "id": "cb-10310",
+          "from": {"id": 777001, "is_bot": false, "first_name": "Ana"},
+          "message": {
+            "message_id": 308,
+            "date": 1791590404,
+            "chat": {"id": 777001, "type": "private", "first_name": "Ana"},
+            "text": "¿Quieres desvincular este chat de tu cuenta de FinanceApp?"
+          },
+          "chat_instance": "777001",
+          "data": "desvincular:confirmar"
+        }
+      }
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Desvincular desde el bot (FIN-149)
+
+  Quita el chat, los botones y envía el aviso de FIN-148. El aviso no se ve desde Bruno: lo fija
+  `AtenderUpdateUseCaseTest`.

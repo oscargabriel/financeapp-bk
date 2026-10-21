@@ -14,6 +14,9 @@ public sealed interface TecladoDelBot {
     /** Quita el boton de compartir el contacto. */
     TecladoDelBot QUITAR = new Quitar();
 
+    /** Los botones Desvincular y Cancelar de /desvincular (FIN-149). */
+    TecladoDelBot CONFIRMAR_DESVINCULACION = new ConfirmarDesvinculacion();
+
     record Ninguno() implements TecladoDelBot {
     }
 
@@ -21,6 +24,13 @@ public sealed interface TecladoDelBot {
     }
 
     record Quitar() implements TecladoDelBot {
+    }
+
+    record ConfirmarDesvinculacion() implements TecladoDelBot {
+
+        public static final String DESVINCULAR = "desvincular:confirmar";
+
+        public static final String CANCELAR = "desvincular:cancelar";
     }
 
     /**
