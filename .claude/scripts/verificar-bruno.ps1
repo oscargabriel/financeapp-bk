@@ -15,7 +15,8 @@ param(
 # y a financeapp, resuelta con las variables de la terminal. Levanta la app sin esas variables, corre
 # bru, comprueba que no haya omitido requests (FIN-85) y que los saldos cuadren (FA-29), y la apaga
 # siempre. Codigos: 0 verde, 2 validacion, 3 arranque, 4 saldos descuadrados con bru en verde,
-# 5 requests omitidos (o sin reporte de bru para saberlo) con bru en verde, otro = el de bru.
+# 5 requests omitidos (o sin reporte de bru para saberlo) con bru en verde, 6 limpieza de refresh
+# tokens fallida con bru en verde (FIN-51, solo con -RecargarDatos y -Objetivo .), otro = el de bru.
 $ErrorActionPreference = 'Stop'
 
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
@@ -223,6 +224,16 @@ try {
     if ((PsqlLocal 'check-saldos.sql') -ne 0) {
         Write-Host 'Hay cuentas con el saldo descuadrado (check-saldos.sql).' -ForegroundColor Red
         if ($codigo -eq 0) { $codigo = 4 }
+    }
+
+    # 6. Limpieza de refresh tokens (FIN-51): solo con la coleccion entera, porque la hacen los logins
+    # y una carpeta sin login dejaria la fila vencida que siembra test-data.sql y daria un falso rojo.
+    # Y solo con los datos recien cargados: sin la fila de 8 dias, un DELETE roto pasaria en verde, y
+    # con una carga de hace dias las filas que deben quedar ya vencieron de verdad.
+    if ($RecargarDatos -and ($Objetivo -replace '[\\/]+$', '') -eq '.' -and
+            (PsqlLocal 'check-refresh-tokens.sql') -ne 0) {
+        Write-Host 'La limpieza de refresh tokens no hizo lo esperado (check-refresh-tokens.sql).' -ForegroundColor Red
+        if ($codigo -eq 0) { $codigo = 6 }
     }
 } catch {
     if ($codigo -eq 0) { $codigo = 3 }

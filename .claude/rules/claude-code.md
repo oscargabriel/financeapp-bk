@@ -17,9 +17,8 @@ Claude Code lee `AGENTS.md` directamente **solo mientras no exista un `CLAUDE.md
 
 ## Skills
 
-Las skills de este proyecto viven en `.claude/skills/`, no en `~/.claude/skills/`. Las del catálogo
-propio se copiaron de `~\skills-catalogo\` y cada una dice su origen en
-`metadata.origen`; si se modifica una, se modifica la copia del repo. **No volver a poner en
+Las skills de este proyecto viven en `.claude/skills/`, no en `~/.claude/skills/`; si se modifica
+una, se modifica la copia del repo. **No volver a poner en
 `~/.claude/skills/` una skill con el mismo nombre**: la personal tiene precedencia sobre la del
 proyecto y taparía la copia.
 
@@ -73,7 +72,7 @@ lo **guarda** como predeterminado y dejaría la siguiente propuesta en medium: s
 
 Se vuelve a high a mano, sin esperar a `java-debugging`, si el mismo test queda rojo dos veces
 seguidas, si un arreglo toca archivos que el grupo de `tasks.md` no nombra, o si
-`verificar-bruno.ps1` sale con 4 o 5.
+`verificar-bruno.ps1` sale con 4, 5 o 6.
 
 `verificar` es la excepción a la regla global de no delegar en subagentes: solo corre comandos y
 devuelve conteos, así que Opus no paga en contexto las salidas de Gradle y Bruno. El resto del tramo
@@ -87,8 +86,9 @@ pasarlo por un change de OpenSpec, entregarlo y cerrarlo— está en el skill `t
 con el `cloudId`, los estados y una tabla de entrada, y cada etapa en `references/` (`proponer.md`,
 `aplicar.md`, `entregar.md`), que se lee al llegar a ella. Una tarea se lleva en dos sesiones: la
 propuesta termina en la aprobación, y la implementación arranca en una sesión nueva con
-`aplica fin-<n>-<slug>` (*Retomar un change aprobado* en `aplicar.md`). Un change largo se aplica en
-tramos de tres grupos, cada uno en su sesión.
+`aplica fin-<n>-<slug>` (*Retomar un change aprobado* en `aplicar.md`); una tarea pequeña, según
+*Tarea pequeña* de `proponer.md`, sigue en la misma sesión. Un change largo se aplica en tramos de
+tres grupos, cada uno en su sesión.
 
 El servidor `notion` sigue declarado en `.mcp.json` solo para leer el histórico de las tareas
 `FA-n`, pero no está en `enabledMcpjsonServers`: se activa desde `/mcp` cuando hace falta, y

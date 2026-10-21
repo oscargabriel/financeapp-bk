@@ -23,4 +23,7 @@ public interface SesionRepositoryPort {
 
     /** Revoca todos los refresh de la sesion de {@code hash}. Completa vacio aunque no exista. */
     Mono<Void> revocarSesionDe(String hash, Instant ahora);
+
+    /** Borra los refresh de todos los usuarios con {@code expires_at} anterior a {@code antesDe}. */
+    Mono<Void> borrarVencidas(Instant antesDe);
 }
