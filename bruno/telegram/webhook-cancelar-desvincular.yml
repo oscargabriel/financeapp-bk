@@ -1,0 +1,46 @@
+info:
+  name: Webhook con el botón Cancelar
+  type: http
+  seq: 72
+
+http:
+  method: POST
+  url: "{{baseUrl}}/telegram/webhook"
+  headers:
+    - name: X-Telegram-Bot-Api-Secret-Token
+      value: "{{telegramSecret}}"
+  body:
+    type: json
+    data: |-
+      {
+        "update_id": 10309,
+        "callback_query": {
+          "id": "cb-10309",
+          "from": {"id": 777001, "is_bot": false, "first_name": "Ana"},
+          "message": {
+            "message_id": 308,
+            "date": 1791590404,
+            "chat": {"id": 777001, "type": "private", "first_name": "Ana"},
+            "text": "¿Quieres desvincular este chat de tu cuenta de FinanceApp?"
+          },
+          "chat_instance": "777001",
+          "data": "desvincular:cancelar"
+        }
+      }
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Cancelar no cambia nada (FIN-149)
+
+  Quita los botones y responde que el chat sigue vinculado: lo fija `AtenderUpdateUseCaseTest`.

@@ -1,0 +1,36 @@
+info:
+  name: Pendientes tras el olvido desde el bot
+  type: http
+  seq: 80
+
+http:
+  method: GET
+  url: "{{baseUrl}}/transactions/pending"
+  auth:
+    type: bearer
+    token: "{{tokenTelegram}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        test("la aclaración olvidada no se registró", function() {
+          const olvidados = res.getBody().filter(t => t.description === "Olvidado al desvincular desde el bot");
+          expect(olvidados).to.have.length(0);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # El botón Desvincular olvida la conversación del bot (FIN-149)
+
+  Si aparece un movimiento `Olvidado al desvincular desde el bot`, la conversación de Telegram
+  sobrevivió a la desvinculación desde el bot.

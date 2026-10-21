@@ -1,0 +1,43 @@
+info:
+  name: Webhook con un gasto sin cuenta antes del comando
+  type: http
+  seq: 69
+
+http:
+  method: POST
+  url: "{{baseUrl}}/telegram/webhook"
+  headers:
+    - name: X-Telegram-Bot-Api-Secret-Token
+      value: "{{telegramSecret}}"
+  body:
+    type: json
+    data: |-
+      {
+        "update_id": 10307,
+        "message": {
+          "message_id": 307,
+          "date": 1791590401,
+          "from": {"id": 777001, "is_bot": false, "first_name": "Ana"},
+          "chat": {"id": 777001, "type": "private", "first_name": "Ana"},
+          "text": "crear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":15000,\"categoria\":\"Mercado\",\"descripcion\":\"Olvidado al desvincular desde el bot\"}"
+        }
+      }
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Una aclaración pendiente antes de `/desvincular` (FIN-149)
+
+  Sin cuenta, el asistente guarda la conversación de Ana en el canal `TELEGRAM`. Ni el comando ni
+  Cancelar llegan al asistente; el botón Desvincular la olvida, y `Webhook con la respuesta tras el
+  olvido desde el bot` lo comprueba.

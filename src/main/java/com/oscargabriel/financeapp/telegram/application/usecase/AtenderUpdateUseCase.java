@@ -18,6 +18,7 @@ import com.oscargabriel.financeapp.telegram.domain.model.RespuestaDelBot;
 import com.oscargabriel.financeapp.telegram.domain.model.TecladoDelBot;
 import com.oscargabriel.financeapp.telegram.domain.model.UsuarioDelBot;
 import com.oscargabriel.financeapp.telegram.domain.port.in.AtenderUpdatePort;
+import com.oscargabriel.financeapp.telegram.domain.port.in.ChatDesvinculadoPort;
 import com.oscargabriel.financeapp.telegram.domain.port.out.AsistenteDelBotPort;
 import com.oscargabriel.financeapp.telegram.domain.port.out.BotDeTelegramPort;
 import com.oscargabriel.financeapp.telegram.domain.port.out.ChatsVinculadosPort;
@@ -30,8 +31,9 @@ import reactor.core.publisher.Mono;
 
 /**
  * Decide que contesta el bot. Solo atiende chats privados y vincula el que comparte el contacto propio (FIN-60). El
- * chat vinculado habla con el asistente, y sus botones confirman o descartan lo que registro (FIN-61). Un update se
- * atiende como mucho una vez. Ni los telefonos ni el texto del usuario van al log.
+ * chat vinculado habla con el asistente, y sus botones confirman o descartan lo que registro (FIN-61). /desvincular
+ * pide confirmacion con botones (FIN-149). Un update se atiende como mucho una vez. Ni los telefonos ni el texto del
+ * usuario van al log.
  */
 @Service
 @AllArgsConstructor
@@ -74,6 +76,14 @@ public class AtenderUpdateUseCase implements AtenderUpdatePort {
     static final RespuestaDelBot DESCARTADOS = new RespuestaDelBot(
             "Descarté los movimientos. No se guardó nada.", TecladoDelBot.NINGUNO);
 
+    static final RespuestaDelBot CONFIRMAR_DESVINCULAR = new RespuestaDelBot(
+            "¿Quieres desvincular este chat de tu cuenta de FinanceApp? Para volver a vincularlo tendrás que"
+                    + " compartir tu número otra vez.",
+            TecladoDelBot.CONFIRMAR_DESVINCULACION);
+
+    static final RespuestaDelBot SIGUE_VINCULADO = new RespuestaDelBot(
+            "Listo, este chat sigue vinculado a tu cuenta de FinanceApp.", TecladoDelBot.NINGUNO);
+
     /** La misma expresion E.164 que el phone del alta (FIN-59): telegram no importa el core. */
     private static final Pattern E164 = Pattern.compile("^\\+[1-9][0-9]{6,14}$");
 
@@ -86,6 +96,7 @@ public class AtenderUpdateUseCase implements AtenderUpdatePort {
     private final UpdatesAtendidosPort updates;
     private final AsistenteDelBotPort asistente;
     private final GruposDelBotPort grupos;
+    private final ChatDesvinculadoPort desvinculado;
 
     /**
      * Termina vacio aun si algo falla, para que el webhook de 200 y Telegram no reintente: el fallo se responde en el
@@ -120,6 +131,9 @@ public class AtenderUpdateUseCase implements AtenderUpdatePort {
     private Mono<RespuestaDelBot> vinculado(UsuarioDelBot usuario, MensajeDeTelegram mensaje) {
         if (mensaje.contactoCompartido().isPresent() || mensaje.esStart()) {
             return Mono.just(yaVinculado(usuario));
+        }
+        if (mensaje.esDesvincular()) {
+            return Mono.just(CONFIRMAR_DESVINCULAR);
         }
         if (mensaje.sinContenido()) {
             return Mono.just(NO_ADMITIDO);
@@ -189,14 +203,40 @@ public class AtenderUpdateUseCase implements AtenderUpdatePort {
             return Mono.just(SOLO_PRIVADOS);
         }
         return chats.usuarioDelChat(boton.chatId())
-                .map(usuario -> resolverGrupo(usuario, boton))
+                .map(usuario -> resolverBoton(usuario, boton))
                 .defaultIfEmpty(Mono.just(SIN_VINCULAR))
                 .flatMap(respuesta -> respuesta);
     }
 
+    private Mono<RespuestaDelBot> resolverBoton(UsuarioDelBot usuario, BotonDeTelegram boton) {
+        String datos = boton.datos() == null ? "" : boton.datos();
+        return switch (datos) {
+            case TecladoDelBot.ConfirmarDesvinculacion.DESVINCULAR -> desvincular(usuario, boton);
+            case TecladoDelBot.ConfirmarDesvinculacion.CANCELAR -> quitarBotones(boton).thenReturn(SIGUE_VINCULADO);
+            default -> resolverGrupo(usuario, datos, boton);
+        };
+    }
+
+    /**
+     * El aviso y el olvido de la conversacion los hace ChatDesvinculadoPort, el mismo de la cuenta: no queda otra
+     * respuesta que enviar. Si no se pudo quitar el chat, los botones quedan para reintentar (design.md de FIN-149).
+     */
+    private Mono<RespuestaDelBot> desvincular(UsuarioDelBot usuario, BotonDeTelegram boton) {
+        return chats.desvincular(usuario.id(), boton.chatId())
+                .doOnSuccess(hecho -> log.info("Chat {} desvinculado del usuario {} desde el bot", boton.chatId(),
+                        usuario.id()))
+                .then(Mono.defer(() -> quitarBotones(boton)))
+                .then(Mono.defer(() -> desvinculado.atender(usuario.id(), boton.chatId())))
+                .then(Mono.<RespuestaDelBot>empty())
+                .onErrorResume(error -> {
+                    log.warn("No se pudo desvincular el chat {}: {}", boton.chatId(), error.getClass().getSimpleName());
+                    return Mono.just(REINTENTAR);
+                });
+    }
+
     /** Datos que no son de ConfirmarODescartar: nada mas que la espera ya cerrada. */
-    private Mono<RespuestaDelBot> resolverGrupo(UsuarioDelBot usuario, BotonDeTelegram boton) {
-        Matcher datos = DATOS_DEL_BOTON.matcher(boton.datos() == null ? "" : boton.datos());
+    private Mono<RespuestaDelBot> resolverGrupo(UsuarioDelBot usuario, String datosDelBoton, BotonDeTelegram boton) {
+        Matcher datos = DATOS_DEL_BOTON.matcher(datosDelBoton);
         if (!datos.matches()) {
             return Mono.empty();
         }
