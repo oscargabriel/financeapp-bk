@@ -1,0 +1,33 @@
+info:
+  name: Desvincular y borrar el celular
+  type: http
+  seq: 63
+
+http:
+  method: DELETE
+  url: "{{baseUrl}}/users/me/telegram?removePhone=true"
+  auth:
+    type: bearer
+    token: "{{tokenTelegram}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.telegramLinked
+      operator: eq
+      value: "false"
+    - expression: res.body.phone
+      operator: isNull
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # removePhone=true deja el celular en nulo (FIN-148)
+
+  `+573009990003` sigue en la lista de admitidos: lo prueban los requests 66 a 68.

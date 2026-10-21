@@ -14,4 +14,7 @@ public interface AsistenteDelBotPort {
      * {@code mime} y {@code archivo} van null sin archivo; {@code texto}, null sin texto.
      */
     Mono<RespuestaDelAsistente> atender(UUID usuario, String texto, String mime, byte[] archivo);
+
+    /** Olvida la conversacion del usuario en el canal de Telegram, y solo esa (FIN-148). */
+    Mono<Void> olvidarConversacion(UUID usuario);
 }

@@ -5,12 +5,14 @@ import lombok.AllArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -52,6 +54,26 @@ public class UserController {
                     return usuarios.update(UsuarioDelToken.de(jwt), parche.toCommand());
                 })
                 .map(UserProfileResponse::from);
+    }
+
+    /** Responde el perfil para que el front no tenga que pedirlo otra vez (design.md de FIN-148, decision 1). */
+    @DeleteMapping("/telegram")
+    public Mono<UserProfileResponse> unlinkTelegram(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestParam(required = false) String removePhone) {
+        return Mono.defer(() -> usuarios.unlinkTelegram(UsuarioDelToken.de(jwt), borrarCelular(removePhone)))
+                .map(UserProfileResponse::from);
+    }
+
+    private static boolean borrarCelular(String removePhone) {
+        if (removePhone == null || removePhone.equalsIgnoreCase("false")) {
+            return false;
+        }
+        if (removePhone.equalsIgnoreCase("true")) {
+            return true;
+        }
+        throw new BadRequestException(HttpStatus.BAD_REQUEST, ErrorCodes.VALIDATION_ERROR,
+                "removePhone debe ser true o false", "removePhone");
     }
 
     /** PUT porque reemplaza el valor entero, y no es parte del recurso que devuelve el GET. */

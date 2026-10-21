@@ -20,6 +20,12 @@ public interface UserPort {
      */
     Mono<UserProfile> update(UUID userId, UpdateUserProfileCommand command);
 
+    /**
+     * Desvincula el chat de Telegram y, con removePhone, borra el celular. Sin chat vinculado responde el
+     * perfil igual, sin aviso (FIN-148).
+     */
+    Mono<UserProfile> unlinkTelegram(UUID userId, boolean removePhone);
+
     Mono<Void> changePassword(UUID userId, ChangePasswordCommand command);
 
     /** Un usuario sin contrasena define la primera, confirmando su identidad con Google (FIN-53). */

@@ -21,6 +21,7 @@ de su recurso en el mismo PR; aquí, solo su fila de la tabla.
 | `GET` | `/api/status` | Basic | Estado del servicio y de la base | [auth.md](auth.md) |
 | `GET` | `/api/users/me` | Bearer | Perfil del usuario del token | [usuarios.md](usuarios.md) |
 | `PATCH` | `/api/users/me` | Bearer | Modificar el perfil | [usuarios.md](usuarios.md) |
+| `DELETE` | `/api/users/me/telegram` | Bearer | Desvincular el chat de Telegram, y opcionalmente borrar el celular | [usuarios.md](usuarios.md) |
 | `PUT` | `/api/users/me/password` | Bearer | Cambiar la contraseña | [usuarios.md](usuarios.md) |
 | `POST` | `/api/users/me/password` | Bearer | Definir la primera contraseña, confirmando con Google | [usuarios.md](usuarios.md) |
 | `GET` | `/api/accounts` | Bearer | Listar las cuentas del usuario | [cuentas.md](cuentas.md) |

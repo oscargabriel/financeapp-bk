@@ -69,7 +69,8 @@ Modifica el perfil del usuario del token. **Bearer.** Se envían solo los campos
 - **Cambiar el `phone` desvincula el chat de Telegram** (FIN-60), porque el chat se verificó con el
   teléfono anterior: la respuesta trae `telegramLinked` en `false`. Borrarlo también desvincula;
   mandar el mismo `phone` no. Para volver a vincular, el usuario comparte otra vez su contacto en el
-  bot.
+  bot. Si el chat estaba vinculado, el bot le avisa que se desvinculó (FIN-148); un fallo de ese
+  aviso no cambia la respuesta.
 
 **Cambiar la moneda base** (FIN-29). Es la moneda en que la persona ve todos sus totales: los
 reportes, el saldo, el gasto mensual con sus metas y el asistente pasan a darla desde la respuesta
@@ -125,6 +126,33 @@ la contraseña mal nunca se sabe si el correo nuevo estaba libre.
 `currentPassword`, mande o no `currentPassword`, distinto del 400 de la contraseña equivocada. Primero
 define una con [`POST /users/me/password`](#post-apiusersmepassword). El resto del perfil lo modifica
 sin contraseña.
+
+### `DELETE /api/users/me/telegram`
+
+Desvincula el chat de Telegram del usuario del token (FIN-148). **Bearer.** Sin cuerpo.
+
+| Query param | Tipo | Reglas |
+|---|---|---|
+| `removePhone` | boolean | Opcional, `false` si falta. `true` o `false` sin distinguir mayúsculas. Con `true` también deja `phone` en `null` |
+
+- Solo desvincular conserva el `phone`: el usuario vuelve a vincular el chat compartiendo su
+  contacto en el bot.
+- Con `removePhone=true` el chat no se puede volver a vincular hasta que el usuario guarde otra vez
+  un celular con `PATCH /api/users/me`.
+- Si el chat estaba vinculado, el bot le avisa en ese chat que se desvinculó y se olvida la
+  aclaración pendiente del asistente en el canal de Telegram; la del chat web sigue. Un fallo del
+  aviso no cambia la respuesta.
+- Sin chat vinculado responde lo mismo, sin error y sin aviso.
+- La lista de admitidos no cambia, ni siquiera al borrar el celular.
+
+**200 OK** — el perfil como quedó, con la forma de `GET /api/users/me`.
+
+**Errores propios**
+
+| HTTP | `code` | `field` | Cuándo |
+|---|---|---|---|
+| 400 | `VALIDATION_ERROR` | `removePhone` | No es `true` ni `false`. No se toca nada |
+| 401 | `UNAUTHENTICATED` | `authorization` | Sin Bearer, con el Basic compartido, o el usuario fue desactivado o borrado |
 
 ### `PUT /api/users/me/password`
 

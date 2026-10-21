@@ -45,6 +45,8 @@ class UserControllerTest {
 
     private static final String URI_CLAVE = "/users/me/password";
 
+    private static final String URI_TELEGRAM = "/users/me/telegram";
+
     @Autowired
     private WebTestClient webTestClient;
 
@@ -338,6 +340,44 @@ class UserControllerTest {
                 .expectBody()
                 .jsonPath("$.errors[0].code").isEqualTo(codigo.getCode())
                 .jsonPath("$.errors[0].field").isEqualTo(campo);
+    }
+
+    @Test
+    void desvincularSinParametroNoBorraElCelular() {
+        when(usuarios.unlinkTelegram(UserMother.ID, false)).thenReturn(Mono.just(UserMother.unPerfil()));
+
+        webTestClient.mutateWith(tokenDelUsuario()).delete().uri(URI_TELEGRAM)
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.telegramLinked").isEqualTo(false)
+                .jsonPath("$.phone").isEqualTo("+573001234567");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"true", "TRUE"})
+    void desvincularConRemovePhoneTrueLoBorra(String valor) {
+        when(usuarios.unlinkTelegram(UserMother.ID, true)).thenReturn(Mono.just(UserMother.unPerfil()));
+
+        webTestClient.mutateWith(tokenDelUsuario()).delete().uri(URI_TELEGRAM + "?removePhone=" + valor)
+                .exchange()
+                .expectStatus().isOk();
+
+        verify(usuarios).unlinkTelegram(UserMother.ID, true);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"si", "1", ""})
+    void unRemovePhoneMalFormadoEsUn400EnSuCampo(String valor) {
+        webTestClient.mutateWith(tokenDelUsuario()).delete().uri(URI_TELEGRAM + "?removePhone=" + valor)
+                .exchange()
+                .expectStatus().isBadRequest()
+                .expectBody()
+                .jsonPath("$.errors.length()").isEqualTo(1)
+                .jsonPath("$.errors[0].code").isEqualTo("VALIDATION_ERROR")
+                .jsonPath("$.errors[0].field").isEqualTo("removePhone");
+
+        verifyNoInteractions(usuarios);
     }
 
     @Test

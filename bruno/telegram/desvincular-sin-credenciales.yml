@@ -1,0 +1,30 @@
+info:
+  name: Desvincular sin credenciales
+  type: http
+  seq: 57
+
+http:
+  method: DELETE
+  url: "{{baseUrl}}/users/me/telegram"
+  auth: none
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "401"
+    - expression: res.body.errors[0].code
+      operator: eq
+      value: UNAUTHENTICATED
+    - expression: res.body.errors[0].field
+      operator: eq
+      value: authorization
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Desvincular exige el Bearer (FIN-148)
