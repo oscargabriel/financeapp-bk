@@ -27,7 +27,7 @@ variables:
     enabled: true
     secret: true
     type: text
-  # Credencial compartida del Basic (auth/ y system/): la de los secretos basic-username y
+  # Credencial compartida del Basic (auth/ y system/): la variable BASIC_USERNAME y el secreto
   # basic-password del servicio.
   - name: basicUser
     value: ""

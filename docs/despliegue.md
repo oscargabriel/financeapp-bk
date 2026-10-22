@@ -25,17 +25,18 @@ de producción se mantiene a mano con psql. Esta sección es el procedimiento.
 | PostgreSQL | 18 (18.6 al 05-10-2026) |
 | Base | `neondb`, esquema `finance` |
 | Rol | `neondb_owner`, el dueño del proyecto. La app usa el mismo rol (FA-69) |
-| Host | El **directo**, sin `-pooler` (FA-44). Es el secreto `db-host` |
+| Host | El **directo**, sin `-pooler` (FA-44). Es la variable `DB_HOST` del servicio |
 
 ### Conectarse
 
-Los valores salen de Secret Manager, los mismos que lee Cloud Run, así que la contraseña no se
-escribe ni se imprime:
+Los valores salen del servicio de Cloud Run y de Secret Manager, los mismos que lee la app, así que
+la contraseña no se escribe ni se imprime:
 
 ```powershell
-$env:PGHOST     = gcloud secrets versions access latest --secret=db-host
-$env:PGDATABASE = gcloud secrets versions access latest --secret=db-name
-$env:PGUSER     = gcloud secrets versions access latest --secret=db-username
+$vars = (gcloud run services describe financeapp-bk-git --region europe-west1 --format=json | ConvertFrom-Json).spec.template.spec.containers[0].env
+$env:PGHOST     = ($vars | Where-Object name -eq 'DB_HOST').value
+$env:PGDATABASE = ($vars | Where-Object name -eq 'DB_NAME').value
+$env:PGUSER     = ($vars | Where-Object name -eq 'DB_USERNAME').value
 $env:PGPASSWORD = gcloud secrets versions access latest --secret=db-password
 $env:PGSSLMODE  = 'require'
 $env:PGOPTIONS  = '-c default_transaction_read_only=on'   # solo lectura: quítalo solo para aplicar un update
@@ -75,8 +76,8 @@ psql -X -v ON_ERROR_STOP=1 -f docs/database/seed.sql
   `design.md` de FIN-134. En FIN-134 la demo se cargó antes del merge, y la app vieja pudo fallar en
   los reportes de `demo@` durante esos minutos.
 - La tasa USD→COP no depende de la app: va con el esquema, antes del merge.
-- Si se creó un proyecto nuevo, actualizar los secretos `db-*` que cambiaron y forzar una revisión
-  (ver *Rotar un secreto*).
+- Si se creó un proyecto nuevo, actualizar las variables `DB_*` y el secreto `db-password` que
+  cambiaron (ver *Variables en texto plano* y *Rotar un secreto*).
 
 Para comprobar que no hay datos de `test-data.sql`, en solo lectura:
 
@@ -374,22 +375,23 @@ Todos en Secret Manager, montados como variables de entorno con la versión `lat
 `application.yaml` los lee **sin default**: si falta uno, la app no arranca (verificado en FA-48 con
 la imagen de `deployment/Dockerfile`, ver abajo).
 
+Solo van aquí los valores que dan acceso por sí mismos. El nivel gratuito de Secret Manager cubre
+6 versiones activas, y son exactamente estos seis: el 21-10-2026 el host, el puerto, la base, el
+rol de Neon y el usuario de la Basic pasaron a texto plano (ver la tabla siguiente), porque sin la
+contraseña no abren nada y cada versión de más costaba 0,06 USD al mes. Un secreto nuevo sale del
+nivel gratuito.
+
 | Secreto | Variable | Propiedad de `application.yaml` | Qué es |
 |---|---|---|---|
-| `db-host` | `DB_HOST` | host de `spring.r2dbc.url` | Host **directo** de Neon, sin `-pooler` (FA-44) |
-| `db-port` | `DB_PORT` | puerto de `spring.r2dbc.url` | `5432` |
-| `db-name` | `DB_NAME` | base de `spring.r2dbc.url` | Base de Neon |
-| `db-username` | `DB_USERNAME` | `spring.r2dbc.username` | Rol de Neon con el que se conecta la app |
-| `db-password` | `DB_PASSWORD` | `spring.r2dbc.password` | Contraseña de ese rol |
+| `db-password` | `DB_PASSWORD` | `spring.r2dbc.password` | Contraseña del rol de Neon con el que se conecta la app |
 | `jwt-secret` | `JWT_SECRET` | `spring.security.jwt.secret` | Clave HS256 de los tokens. 32 bytes o más, o `JwtConfig` aborta el arranque |
-| `basic-username` | `BASIC_USERNAME` | `spring.security.basic.username` | Usuario de la credencial compartida de `/auth/register`, `/auth/login` y `/status` |
-| `basic-password` | `BASIC_PASSWORD` | `spring.security.basic.password` | Su contraseña |
+| `basic-password` | `BASIC_PASSWORD` | `spring.security.basic.password` | Contraseña de la credencial compartida de `/auth/*` y `/status` |
 | `gemini-api-key` | `GEMINI_API_KEY` | `asistente.gemini.api-key` | Key de Google AI Studio para el asistente (FA-77). Hoy es la misma que la de local (decisión del 10-10-2026, FA-100) |
 | `telegram-bot-token` | `TELEGRAM_BOT_TOKEN` | `telegram.bot-token` | Token del bot que entrega @BotFather (FIN-89). Creado el 17-10-2026 (FIN-134) |
 | `telegram-webhook-secret` | `TELEGRAM_WEBHOOK_SECRET` | `telegram.webhook-secret` | Secreto con el que Telegram autentica cada update del webhook: 32 a 256 caracteres de `A-Z`, `a-z`, `0-9`, `_` y `-`, o `SecurityConfig` aborta el arranque (FIN-89). Creado el 17-10-2026 (FIN-134) |
 
 Comparadas el 17-10-2026 (FIN-134) con `application.yaml` de `0ab5e6f`: el servicio tiene las doce
-propiedades sin default (las ocho de esta tabla que lo son, más `SPRING_PROFILES_ACTIVE`,
+propiedades sin default (las ocho de los entonces secretos que lo son, más `SPRING_PROFILES_ACTIVE`,
 `CORS_ALLOWED_ORIGINS`, `GEMINI_MODEL` y `GOOGLE_CLIENT_ID` de la siguiente), y también `DB_HOST`,
 `DB_PORT` y `DB_NAME`, que tienen default pero apuntarían a `localhost`. Ningún `@Value` del código
 pide otra sin default. Una propiedad sin default nueva se agrega al servicio **antes** del merge que
@@ -409,6 +411,11 @@ producción.
 | Variable | Valor | Por qué |
 |---|---|---|
 | `SPRING_PROFILES_ACTIVE` | `prod` | La imagen ya lo trae; el servicio lo repite |
+| `DB_HOST` | Host **directo** de Neon, sin `-pooler` (FA-44) | Host de `spring.r2dbc.url`. Secreto hasta el 21-10-2026 |
+| `DB_PORT` | `5432` | Puerto de `spring.r2dbc.url`. Secreto hasta el 21-10-2026 |
+| `DB_NAME` | Base de Neon | Base de `spring.r2dbc.url`. Secreto hasta el 21-10-2026 |
+| `DB_USERNAME` | Rol de Neon con el que se conecta la app | `spring.r2dbc.username`, sin default. Secreto hasta el 21-10-2026 |
+| `BASIC_USERNAME` | Usuario de la credencial compartida de `/auth/*` y `/status` | `spring.security.basic.username`, sin default. Secreto hasta el 21-10-2026 |
 | `CORS_ALLOWED_ORIGINS` | `*` | Provisional mientras no haya frontend (26-09-2026). Se reemplaza en FA-65 |
 | `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Elegido en FA-100 (10-10-2026): el de la prueba contra Gemini real de FA-101. En local se usa `gemini-3.1-flash-lite`. El asistente solo elige una de tres funciones y extrae sus argumentos; `gemini-3.5-flash` quedó descartado por costo. Cambiarlo no requiere desplegar |
 | `GOOGLE_CLIENT_ID` | El ID del OAuth Client *Aplicación web* de Google Cloud Console, con `https://financeapp-fr.vercel.app` como origen autorizado | El mismo que usa el front (FIN-52). Es público, pero va sin default: con uno ajeno la app aceptaría tokens de otro cliente. El *Client secret* de ese cliente no se usa y no se guarda. Definido el 17-10-2026 (FIN-134) |
@@ -474,14 +481,14 @@ Lo propio de cada uno:
 
 - **`jwt-secret`**: invalida todos los tokens emitidos; cada usuario vuelve a hacer login. Valor
   nuevo al azar de 32 bytes o más, por ejemplo `openssl rand -base64 48`. Nunca el de local.
-- **`basic-username` / `basic-password`**: actualizar después el entorno `prod` de la app de Bruno
-  (`basicUser` / `basicPass`) y cualquier cliente que la use. Sin la Basic nadie puede registrarse
-  ni hacer login.
+- **`basic-password`** (y `BASIC_USERNAME`, si cambia también): actualizar después el entorno
+  `prod` de la app de Bruno (`basicUser` / `basicPass`) y cualquier cliente que la use. Sin la Basic
+  nadie puede registrarse ni hacer login.
 - **`db-password`**: se cambia **primero en Neon** (Roles → reset password), después se agrega la
   versión y se fuerza la revisión enseguida: entre los dos pasos la app no puede abrir conexiones
   nuevas. Actualizar también `application-prod.yaml` en local.
-- **`db-host`, `db-port`, `db-name`, `db-username`**: solo cambian si se mueve la base de proyecto o
-  de rol en Neon.
+- **`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USERNAME`**: no son secretos; solo cambian si se mueve la
+  base de proyecto o de rol en Neon, con `gcloud run services update --update-env-vars`.
 - **`gemini-api-key`**: la key nueva se genera en Google AI Studio. Hoy producción y local comparten
   la misma (FA-100): comparten cuota, el uso no se distingue y revocarla corta las dos, así que al
   rotarla se actualizan también `application-local.yaml` y `application-prod.yaml`. La vieja se borra
