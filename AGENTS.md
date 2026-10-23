@@ -272,7 +272,9 @@ pasen por `boundedElastic`.
   `GEMINI_API_KEY` / `GEMINI_MODEL` / `GOOGLE_CLIENT_ID` / `TELEGRAM_BOT_TOKEN` /
   `TELEGRAM_WEBHOOK_SECRET` falla al arrancar en vez de levantar con valores implícitos.
   `TELEGRAM_WEBHOOK_SECRET` además tiene que tener entre 32 y 256 caracteres de `A-Za-z0-9_-`:
-  `SecurityConfig` lo comprueba al construir la cadena del webhook. `DB_USERNAME` y `DB_PASSWORD` los enlaza el
+  `SecurityConfig` lo comprueba al construir la cadena del webhook. Un placeholder nuevo sin default
+  se agrega también como `-D` al `RUN` de entrenamiento de `deployment/Dockerfile`, o el
+  `docker build` falla (FIN-20). `DB_USERNAME` y `DB_PASSWORD` los enlaza el
   binder de Boot, que deja pasar el placeholder sin resolver como texto literal. Lo que los hace
   fallar en el acto, como a los demás, es `R2dbcCredentialsCheck`, que los vuelve a pedir con
   `@Value` (FA-53): no lo borres por parecer vacío. `JWT_SECRET`
@@ -511,6 +513,11 @@ están en `docs/despliegue.md`.
   corre en `jdk:25-distroless`. Es una decisión, no la opción por defecto: no cambiarla por Temurin
   u otra por tamaño. La distroless **no tiene shell**. El usuario es el `app` que ya trae la imagen,
   y para inspeccionarla se usa `docker export`, no `docker run --entrypoint sh`.
+- La etapa final entrena un **caché AOT** (FIN-20): arranca la app con
+  `spring.context.exit=onRefresh` y secretos de mentira, sin base, y la JVM sale al terminar el
+  refresh. Un bean que se conecte a algo durante el refresh rompe o cuelga el build. El jar se
+  extrae sin `--launcher` porque el caché solo admite jars en el classpath. El detalle y las
+  mediciones, en *La imagen* de `docs/despliegue.md`.
 
 ## Flujo de trabajo: spec-driven con OpenSpec
 
