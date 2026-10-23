@@ -297,11 +297,52 @@ Región, repositorio y servicio son sustituciones con default (`_REGION`, `_REPO
 así que consume minutos de Cloud Build. Al ritmo de merges a `main` de este proyecto no debería
 salirse de la cuota gratuita; si cambia, revisar el consumo en **Facturación → Informes**.
 
+### La imagen
+
+La etapa final de `deployment/Dockerfile` entrena un caché AOT de Java 25 (JEP 483, 514 y 515,
+FIN-20): arranca la app una vez durante el `docker build` y guarda en `/app/app.aot` las clases ya
+cargadas y enlazadas. El `ENTRYPOINT` lo usa con `-XX:AOTCache=app.aot`, y la JVM se salta ese
+trabajo en cada arranque en frío.
+
+- **Cómo se entrena.** Un `RUN` con `-XX:AOTCacheOutput=app.aot` y
+  `-Dspring.context.exit=onRefresh`: el contexto se levanta completo y la JVM sale antes de abrir
+  el puerto. Los secretos van como `-D` de mentira, con `startup.db-check.enabled=false` y la base en
+  `127.0.0.1:1`: Cloud Build no llega a Neon y nada debe intentarlo. Los avisos `[warning][aot]` del
+  log (proxies, clases de jars multi-release, verificaciones fallidas de clases que la app no usa)
+  son normales: esas clases se cargan como siempre.
+- **Por qué en la etapa final.** El caché solo vale con la misma build del JDK que lo usa, y si no
+  coincide la JVM lo ignora sin fallar. `jdk:25-ubuntu` y `jdk:25-distroless` no garantizan la
+  misma build.
+- **Por qué sin `--launcher`.** El caché solo admite jars en el classpath. `extract --layers` sin
+  `--launcher` deja `app.jar` con un `Class-Path` hacia `lib/`, y las capas siguen igual.
+  `app.aot` es una capa más, que cambia en cada commit.
+- **Qué hay que mantener.** Un placeholder nuevo sin default en `application.yaml` va también como
+  `-D` en el `RUN` de entrenamiento, o el build falla. Un bean que se conecte a algo durante el
+  refresh rompe el build o lo cuelga: los clientes de Gemini, Google, Telegram y las tasas son
+  perezosos, y tienen que seguir siéndolo.
+
+Medido el 22-10-2026 en local, con `docker run --cpus 1 --memory 512m` contra la base local; el
+arranque es el `process running for` de la línea `Started FinanceappBkApplication`, tres corridas.
+El tamaño es `docker save <imagen> | gzip -c | wc -c`:
+
+| | Arranque | Tamaño comprimido |
+|---|---|---|
+| Sin caché | 19,4 a 21,2 s | 237,5 MB |
+| Con caché | 10,3 a 10,4 s | 255,9 MB |
+
+Los 18 MB de más se descargan en una fracción de segundo dentro de la región. Las cifras absolutas
+dependen de la máquina y del método: en FA-45 la imagen sin caché arrancó en 9,9 a 12,1 s en otra
+máquina y midió 158,5 MB sin dejar escrito cómo; lo que vale es la comparación con el mismo método.
+
+Para comprobar que el caché se usa, se arranca con `-e JAVA_TOOL_OPTIONS=-XX:AOTMode=on`: con
+`on`, la JVM aborta si no puede usar el caché, en vez de ignorarlo en silencio.
+
 ### Artifact Registry
 
 Repositorio `cloud-run-source-deploy` en `europe-west1`, la misma región del servicio: la descarga
 de la imagen hacia Cloud Run no sale de la región. Tiene una política de limpieza que **conserva
-solo la versión más reciente** (FA-46): unos 227 MB comprimida (medido el 05-10-2026), dentro de los 0,5 GB gratuitos.
+solo la versión más reciente** (FA-46): unos 227 MB comprimida (medido el 05-10-2026), dentro de los 0,5 GB gratuitos. El caché AOT
+(FIN-20) le suma unos 18 MB.
 
 ```powershell
 gcloud artifacts repositories describe cloud-run-source-deploy --location europe-west1   # tamaño y política
@@ -579,4 +620,5 @@ por instancia: 1 × 10 frente a las 901 de `max_connections` de Neon. Si sube el
 instancias, rehacer esa cuenta aquí, en `application.yaml` y en `AGENTS.md`.
 
 Con mínimo 0, el primer request tras unos minutos sin uso paga el arranque en frío de la JVM y,
-si Neon también se suspendió, el de la base.
+si Neon también se suspendió, el de la base. El caché AOT de la imagen acorta el de la JVM: ver
+[La imagen](#la-imagen).
