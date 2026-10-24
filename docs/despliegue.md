@@ -387,6 +387,28 @@ gcloud builds submit --config deployment/cloudbuild.yaml --region europe-west1 `
   --service-account="projects/$p/serviceAccounts/financeapp@$p.iam.gserviceaccount.com"
 ```
 
+#### Verificar tras cada despliegue
+
+También tras un merge a `main`, cuando el build termina. Es un único request, `GET /api/status` con
+la Basic, desde la colección de Bruno (`bruno/system/status.yml`). Desde la raíz del repo, en una
+consola interactiva de PowerShell (`Get-Credential` no funciona con `!`):
+
+```powershell
+$servicio = gcloud run services describe financeapp-bk-git --region europe-west1 --format='value(status.url)'
+$c = Get-Credential -Message "Basic de prod"
+Push-Location bruno
+bru run system/status.yml --env prod --env-var "host=$servicio" --env-var "basicUser=$($c.UserName)" --env-var "basicPass=$($c.GetNetworkCredential().Password)"
+Pop-Location
+Remove-Variable c
+```
+
+La URL la da `gcloud` para la revisión activa y la Basic se pide en el momento, así que ninguna
+queda en el historial. `bru` sale distinto de 0 si el request falla o si no se cumple alguna de las
+tres aserciones: 200, `status: UP` y `services.postgres: UP`. Es solo ese request por decisión del
+epic FIN-13 (18-10-2026): sin login ni requests de `demo@`, para que no falle cuando se quite la demo
+y no gaste peticiones del plan gratuito de Cloud Run. El mismo comando está en la sección
+*Ambientes* de `bruno/opencollection.yml`.
+
 ### Revertir
 
 Como solo se conserva una imagen, **revertir es revertir el commit en `main`** y dejar que el
@@ -508,7 +530,7 @@ Remove-Item $tmp
 # 2. Revisión nueva para que las instancias tomen la versión nueva.
 gcloud run services update financeapp-bk-git --region europe-west1 --update-labels=rotado=<AAAAMMDD>
 
-# 3. Comprobar /api/status con la Basic: 200 y status UP.
+# 3. Verificar como en «Desplegar» > «Verificar tras cada despliegue»: 200 y status UP.
 
 # 4. Deshabilitar la versión anterior (se puede volver a habilitar; destroy no).
 gcloud secrets versions list <secreto>
@@ -525,6 +547,7 @@ Lo propio de cada uno:
 - **`basic-password`** (y `BASIC_USERNAME`, si cambia también): actualizar después el entorno
   `prod` de la app de Bruno (`basicUser` / `basicPass`) y cualquier cliente que la use. Sin la Basic
   nadie puede registrarse ni hacer login.
+  En el paso 3, `Get-Credential` se responde con la Basic nueva.
 - **`db-password`**: se cambia **primero en Neon** (Roles → reset password), después se agrega la
   versión y se fuerza la revisión enseguida: entre los dos pasos la app no puede abrir conexiones
   nuevas. Actualizar también `application-prod.yaml` en local.
