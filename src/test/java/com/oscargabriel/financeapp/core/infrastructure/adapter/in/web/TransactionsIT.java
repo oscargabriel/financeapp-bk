@@ -193,4 +193,15 @@ class TransactionsIT {
                 .expectHeader().value("Access-Control-Allow-Methods",
                         metodos -> assertThat(metodos).contains("PATCH"));
     }
+
+    @Test
+    void elPreflightNoPermiteCredenciales() {
+        webTestClient.options().uri(MOVIMIENTO)
+                .header("Origin", "http://localhost:5173")
+                .header("Access-Control-Request-Method", "PATCH")
+                .exchange()
+                .expectStatus().isOk()
+                .expectHeader().valueEquals("Access-Control-Allow-Origin", "*")
+                .expectHeader().doesNotExist("Access-Control-Allow-Credentials");
+    }
 }

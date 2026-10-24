@@ -198,8 +198,9 @@ edición de una serie (ver [Series recurrentes](recurrentes.md#series-recurrente
 
 El servicio acepta los orígenes que declare su configuración (`CORS_ALLOWED_ORIGINS`). Mientras no
 exista frontend está en `*`, una decisión provisional. Cuando haya frontend, se cambia por su URL.
-Permite los métodos `GET`, `POST`, `PUT`, `PATCH` y `DELETE`, cualquier cabecera y credenciales. Para
-desplegar un frontend en un dominio nuevo, hay que pedir que se agregue a la lista.
+Permite los métodos `GET`, `POST`, `PUT`, `PATCH` y `DELETE`, cualquier cabecera, y no permite
+credenciales: el API autentica con la cabecera `Authorization` y no usa cookies. Para desplegar un
+frontend en un dominio nuevo, hay que pedir que se agregue a la lista.
 
 ## Lo que el API todavía no tiene
 
