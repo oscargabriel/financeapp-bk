@@ -1,0 +1,48 @@
+info:
+  name: Cuenta que el usuario no nombró
+  type: http
+  seq: 108
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "crear_movimiento {\"tipo\": \"EXPENSE\", \"monto\": 20000, \"cuenta\": \"Efectivo\", \"cuenta_dicha\": \"visa gold\", \"categoria\": \"Mercado\", \"descripcion\": \"Sex shop\"}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: NEEDS_CLARIFICATION
+  scripts:
+    - type: tests
+      code: |-
+        test("nombra lo que dijo el usuario y las cuentas, y no crea nada", function() {
+          expect(res.getBody().message).to.contain("visa gold");
+          expect(res.getBody().message).to.contain("Efectivo");
+          expect(res.getBody().message).to.contain("Ahorros");
+          expect(res.getBody().group).to.equal(null);
+          expect(res.getBody().report).to.equal(null);
+          expect(res.getBody().balance).to.equal(null);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  FIN-160. El modelo eligió «Efectivo», una cuenta del usuario, pero el usuario dijo «visa gold»
+  (`cuenta_dicha`). Como lo dicho no nombra la cuenta elegida, el asistente pide aclaración en vez
+  de registrar el gasto en una cuenta que el usuario no nombró.

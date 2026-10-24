@@ -166,10 +166,31 @@ class GeminiAssistantAdapterTest {
                         "Si caben varias, elige la más probable", "Si no encaja ninguna, no la envíes",
                         "categoría de respaldo")
                 .doesNotContain("Si ninguna encaja con claridad")
-                .contains("La cuenta nunca se deduce", "envía la cuenta vacía");
+                .contains("La cuenta nunca se deduce", "envía la cuenta y cuenta_dicha vacías");
         JsonNode crear = cuerpo.path("tools").path(0).path("functionDeclarations").path(0);
         assertThat(crear.path("parameters").path("properties").path("categoria").path("description").asString())
                 .contains("dedúcela de lo que describe", "elige la más probable", "omítela solo si no encaja ninguna");
+    }
+
+    /** FIN-160: la cuenta que el usuario dijo se copia en cuenta_dicha; el back compara con ella la que eligio el modelo. */
+    @Test
+    void pideCopiarLaCuentaQueDijoElUsuarioSinTraducirla() {
+        responde("{\"text\":\"hola\"}");
+
+        StepVerifier.create(adapter().interpretar(MENSAJE, CONTEXTO)).expectNextCount(1).verifyComplete();
+
+        JsonNode cuerpo = json.readTree(cuerpoRecibido.get());
+        assertThat(cuerpo.path("systemInstruction").path("parts").path(0).path("text").asString())
+                .contains("En cuenta_dicha copia las palabras", "sin traducirlas", "solo vale si es la que el usuario nombró");
+        JsonNode crear = cuerpo.path("tools").path(0).path("functionDeclarations").path(0).path("parameters");
+        assertThat(crear.path("properties").path("cuenta_dicha").path("description").asString())
+                .contains("copiadas tal cual", "sin traducirlas ni completarlas");
+        assertThat(crear.path("properties").path("cuenta_destino_dicha").path("description").asString())
+                .contains("Solo en TRANSFER");
+        assertThat(crear.path("properties").path("cuenta").path("description").asString())
+                .contains("no la cambies por una parecida");
+        assertThat(crear.path("required").valueStream().map(JsonNode::asString)).contains("cuenta_dicha")
+                .doesNotContain("cuenta_destino_dicha");
     }
 
     /** FIN-136: lo que el modelo entendio antes va en la instruccion, como datos; el turno user no cambia. */
@@ -198,7 +219,7 @@ class GeminiAssistantAdapterTest {
                         "descripcion":"Almuerzo"}""")
                 .contains("""
                         crear_movimiento {"tipo":"TRANSFER","monto":"50000","cuenta":"Nequi",\
-                        "cuenta_destino":"Ahorros","fecha":"2026-10-07"}""")
+                        "cuenta_destino":"Ahorros","cuenta_dicha":"Nequi","cuenta_destino_dicha":"Ahorros","fecha":"2026-10-07"}""")
                 .contains("""
                         crear_movimiento {"tipo":"EXPENSE","monto":"6000","categoria":"Restaurantes",\
                         "descripcion":"Limonada","recibo":"1","total_recibo":"38500",\
@@ -227,7 +248,7 @@ class GeminiAssistantAdapterTest {
     void traduceLaLlamadaACrearMovimiento() {
         responde("""
                 {"functionCall":{"name":"crear_movimiento","args":{"tipo":"EXPENSE","monto":20000,
-                "cuenta":"Nequi","categoria":"Restaurantes","descripcion":"Almuerzo","fecha":"2026-10-07"}}}""");
+                "cuenta":"Nequi","cuenta_dicha":"Nequi","categoria":"Restaurantes","descripcion":"Almuerzo","fecha":"2026-10-07"}}}""");
 
         StepVerifier.create(adapter().interpretar(MENSAJE, CONTEXTO))
                 .expectNext(new AssistantDecision.CrearMovimientos(List.of(new AssistantDecision.CrearMovimiento(
@@ -240,7 +261,7 @@ class GeminiAssistantAdapterTest {
     void traduceLosDatosDelReciboACrearMovimiento() {
         responde("""
                 {"functionCall":{"name":"crear_movimiento","args":{"tipo":"EXPENSE","monto":28000,
-                "cuenta":"Nequi","categoria":"Restaurantes","descripcion":"Bandeja paisa","recibo":1,
+                "cuenta":"Nequi","cuenta_dicha":"Nequi","categoria":"Restaurantes","descripcion":"Bandeja paisa","recibo":1,
                 "total_recibo":38500,"categoria_recibo":"Restaurantes"}}}""");
 
         StepVerifier.create(adapter().interpretar(MENSAJE, CONTEXTO))
@@ -254,9 +275,9 @@ class GeminiAssistantAdapterTest {
     @Test
     void juntaVariasLlamadasACrearMovimientoEnOrden() {
         responde("""
-                {"functionCall":{"name":"crear_movimiento","args":{"tipo":"EXPENSE","monto":20000,"cuenta":"Nequi",
+                {"functionCall":{"name":"crear_movimiento","args":{"tipo":"EXPENSE","monto":20000,"cuenta":"Nequi","cuenta_dicha":"Nequi",
                 "categoria":"Restaurantes","descripcion":"Almuerzo"}}},
-                {"functionCall":{"name":"crear_movimiento","args":{"tipo":"EXPENSE","monto":15000,"cuenta":"Nequi",
+                {"functionCall":{"name":"crear_movimiento","args":{"tipo":"EXPENSE","monto":15000,"cuenta":"Nequi","cuenta_dicha":"Nequi",
                 "descripcion":"Taxi"}}}""");
 
         StepVerifier.create(adapter().interpretar(MENSAJE, CONTEXTO))
@@ -271,7 +292,7 @@ class GeminiAssistantAdapterTest {
     void conCrearMovimientoSeIgnoranLasDemasFunciones() {
         responde("""
                 {"functionCall":{"name":"consultar_saldo"}},
-                {"functionCall":{"name":"crear_movimiento","args":{"tipo":"EXPENSE","monto":20000,"cuenta":"Nequi",
+                {"functionCall":{"name":"crear_movimiento","args":{"tipo":"EXPENSE","monto":20000,"cuenta":"Nequi","cuenta_dicha":"Nequi",
                 "categoria":"Restaurantes","descripcion":"Almuerzo"}}}""");
 
         StepVerifier.create(adapter().interpretar(MENSAJE, CONTEXTO))

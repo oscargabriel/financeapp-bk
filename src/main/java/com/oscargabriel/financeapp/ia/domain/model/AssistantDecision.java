@@ -17,15 +17,25 @@ public sealed interface AssistantDecision {
      * Una llamada a crear_movimiento. fecha es un dia (YYYY-MM-DD) o null para "ahora". Los tres ultimos solo vienen en
      * los productos de un recibo (FIN-137): recibo es el numero del comprobante dentro del mensaje, totalRecibo el total
      * que muestra si se ve, y categoriaRecibo la categoria del recibo entero. Con ellos el caso de uso agrega el «Otros»
-     * que falta para el total.
+     * que falta para el total. cuentaDicha y cuentaDestinoDicha son las palabras con que el usuario nombro la cuenta y la
+     * cuenta destino, copiadas tal cual (FIN-160): cuenta es el nombre de la lista que eligio el modelo, y el caso de uso
+     * solo la acepta si lo dicho la nombra.
      */
     record CrearMovimiento(String tipo, String monto, String cuenta, String cuentaDestino, String categoria,
-            String descripcion, String fecha, String recibo, String totalRecibo, String categoriaRecibo) {
+            String descripcion, String fecha, String recibo, String totalRecibo, String categoriaRecibo,
+            String cuentaDicha, String cuentaDestinoDicha) {
 
-        /** Un movimiento que no sale de un recibo. */
+        /** Un movimiento que no sale de un recibo: la cuenta se nombro tal como esta en la lista. */
         public CrearMovimiento(String tipo, String monto, String cuenta, String cuentaDestino, String categoria,
                 String descripcion, String fecha) {
             this(tipo, monto, cuenta, cuentaDestino, categoria, descripcion, fecha, null, null, null);
+        }
+
+        /** Un producto de un recibo sin lo dicho: la cuenta se nombro tal como esta en la lista. */
+        public CrearMovimiento(String tipo, String monto, String cuenta, String cuentaDestino, String categoria,
+                String descripcion, String fecha, String recibo, String totalRecibo, String categoriaRecibo) {
+            this(tipo, monto, cuenta, cuentaDestino, categoria, descripcion, fecha, recibo, totalRecibo,
+                    categoriaRecibo, cuenta, cuentaDestino);
         }
     }
 

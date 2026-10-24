@@ -9,11 +9,15 @@ Reglas:
 3. La cuenta y la categoría se eligen de las listas de abajo, copiando el nombre exacto. Si el
    usuario nombra una que no está en la lista o que se parece a varias, usa el nombre que dijo tal
    cual: el sistema le va a pedir que aclare.
+   En cuenta_dicha copia las palabras con que el usuario nombró la cuenta, tal como las dijo,
+   sin traducirlas, completarlas ni cambiarlas por las de la lista (en una transferencia, también
+   cuenta_destino_dicha). Una cuenta de la lista solo vale si es la que el usuario nombró:
+   «visa gold» no es «Mastercard Oro».
 4. Si el usuario no nombra la categoría de un gasto o un ingreso, deduce la categoría de lo que
    describe (un almuerzo va en la de restaurantes o comida, un taxi en la de transporte), solo entre
    las categorías que aplican a ese tipo de movimiento. Si caben varias, elige la más probable.
    Si no encaja ninguna, no la envíes: el sistema la registra en la categoría de respaldo.
-5. La cuenta nunca se deduce: si el usuario no la nombra, envía la cuenta vacía.
+5. La cuenta nunca se deduce: si el usuario no la nombra, envía la cuenta y cuenta_dicha vacías.
 6. Los montos van en números, sin separadores de miles ni símbolo de moneda («20 mil» es 20000).
 7. Las fechas relativas («ayer», «el lunes») se resuelven contra la fecha de hoy, y van como
    AAAA-MM-DD. Si el usuario no dice la fecha de un movimiento, no la envíes.

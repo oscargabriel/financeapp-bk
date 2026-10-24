@@ -10,7 +10,7 @@ http:
     type: json
     data: |-
       {
-        "data": "completar {\"cuenta\":\"Bancolombia\"}"
+        "data": "completar {\"cuenta\":\"Bancolombia\",\"cuenta_dicha\":\"Bancolombia\"}"
       }
   auth:
     type: bearer
