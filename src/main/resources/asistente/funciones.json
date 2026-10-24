@@ -16,11 +16,19 @@
         },
         "cuenta": {
           "type": "string",
-          "description": "Nombre de la cuenta de donde sale el gasto, a donde entra el ingreso, o de donde sale la transferencia. Vacía si el usuario no la nombra: no se deduce."
+          "description": "Nombre de la cuenta de donde sale el gasto, a donde entra el ingreso, o de donde sale la transferencia. Vacía si el usuario no la nombra: no se deduce. Si lo que dijo el usuario no está en la lista, sus palabras tal cual: no la cambies por una parecida."
+        },
+        "cuenta_dicha": {
+          "type": "string",
+          "description": "Las palabras con que el usuario nombró la cuenta, copiadas tal cual del mensaje o del audio, sin traducirlas ni completarlas. Vacía si no la nombra."
         },
         "cuenta_destino": {
           "type": "string",
           "description": "Solo en TRANSFER: nombre de la cuenta a donde entra el dinero."
+        },
+        "cuenta_destino_dicha": {
+          "type": "string",
+          "description": "Solo en TRANSFER: las palabras con que el usuario nombró la cuenta destino, tal cual."
         },
         "categoria": {
           "type": "string",
@@ -47,7 +55,7 @@
           "description": "Nombre exacto de la categoría de gasto que tendría el recibo entero."
         }
       },
-      "required": ["tipo", "monto", "cuenta", "descripcion"]
+      "required": ["tipo", "monto", "cuenta", "cuenta_dicha", "descripcion"]
     }
   },
   {

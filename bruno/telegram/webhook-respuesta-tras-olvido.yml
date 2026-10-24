@@ -19,7 +19,7 @@ http:
           "date": 1791590401,
           "from": {"id": 777001, "is_bot": false, "first_name": "Ana"},
           "chat": {"id": 777001, "type": "private", "first_name": "Ana"},
-          "text": "completar {\"cuenta\":\"Billetera\"}"
+          "text": "completar {\"cuenta\":\"Billetera\",\"cuenta_dicha\":\"Billetera\"}"
         }
       }
 

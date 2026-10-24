@@ -10,7 +10,7 @@ http:
     type: json
     data: |-
       {
-        "data": "crear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":8000,\"cuenta\":\"Efectivo\",\"descripcion\":\"Tinto\"}\ncrear_movimiento {\"tipo\":\"INCOME\",\"monto\":50000,\"cuenta\":\"Efectivo\",\"descripcion\":\"Rifa\"}\ncrear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":4000,\"cuenta\":\"Efectivo\",\"descripcion\":\"Pila\",\"recibo\":1,\"total_recibo\":10000}\ncrear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":5000,\"cuenta\":\"Efectivo\",\"descripcion\":\"Cable\",\"recibo\":1,\"total_recibo\":10000}"
+        "data": "crear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":8000,\"cuenta\":\"Efectivo\",\"cuenta_dicha\":\"Efectivo\",\"descripcion\":\"Tinto\"}\ncrear_movimiento {\"tipo\":\"INCOME\",\"monto\":50000,\"cuenta\":\"Efectivo\",\"cuenta_dicha\":\"Efectivo\",\"descripcion\":\"Rifa\"}\ncrear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":4000,\"cuenta\":\"Efectivo\",\"cuenta_dicha\":\"Efectivo\",\"descripcion\":\"Pila\",\"recibo\":1,\"total_recibo\":10000}\ncrear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":5000,\"cuenta\":\"Efectivo\",\"cuenta_dicha\":\"Efectivo\",\"descripcion\":\"Cable\",\"recibo\":1,\"total_recibo\":10000}"
       }
   auth:
     type: bearer

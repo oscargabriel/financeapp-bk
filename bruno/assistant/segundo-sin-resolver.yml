@@ -10,7 +10,7 @@ http:
     type: json
     data: |-
       {
-        "data": "crear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":7000,\"cuenta\":\"Efectivo\",\"categoria\":\"Mercado\",\"descripcion\":\"Bien resuelto\"}\ncrear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":8000,\"cuenta\":\"Inexistente\",\"categoria\":\"Mercado\",\"descripcion\":\"Mal resuelto\"}"
+        "data": "crear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":7000,\"cuenta\":\"Efectivo\",\"cuenta_dicha\":\"Efectivo\",\"categoria\":\"Mercado\",\"descripcion\":\"Bien resuelto\"}\ncrear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":8000,\"cuenta\":\"Inexistente\",\"cuenta_dicha\":\"Inexistente\",\"categoria\":\"Mercado\",\"descripcion\":\"Mal resuelto\"}"
       }
   auth:
     type: bearer

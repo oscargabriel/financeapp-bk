@@ -228,15 +228,17 @@ public class AssistantUseCase implements AssistantPort {
                 .findFirst()
                 .orElse(primero.categoria());
         return Optional.of(new AssistantDecision.CrearMovimiento(TransactionType.EXPENSE.name(), falta.toPlainString(),
-                primero.cuenta(), null, categoria, "Otros", primero.fecha()));
+                primero.cuenta(), null, categoria, "Otros", primero.fecha(), null, null, null, primero.cuentaDicha(),
+                null));
     }
 
     private Resuelto resolver(AssistantDecision.CrearMovimiento c, DelUsuario suyo) {
         TransactionType tipo = tipo(c.tipo(), true);
         BigDecimal monto = monto(c.monto());
         String descripcion = descripcion(c.descripcion());
-        UserAccount cuenta = suyo.cuenta(c.cuenta(), "la cuenta");
-        UserAccount destino = tipo == TransactionType.TRANSFER ? suyo.cuenta(c.cuentaDestino(), "la cuenta destino") : null;
+        UserAccount cuenta = suyo.cuenta(c.cuenta(), c.cuentaDicha(), "la cuenta");
+        UserAccount destino = tipo == TransactionType.TRANSFER
+                ? suyo.cuenta(c.cuentaDestino(), c.cuentaDestinoDicha(), "la cuenta destino") : null;
         UserCategory categoria = tipo == TransactionType.TRANSFER ? null
                 : suyo.categoriaPara(tipo, c.categoria() == null || c.categoria().isBlank()
                         ? c.categoriaRecibo() : c.categoria());
@@ -427,8 +429,29 @@ public class AssistantUseCase implements AssistantPort {
                     categorias.stream().map(c -> new CategoriaConAmbito(c.name(), c.appliesTo())).toList(), pendiente);
         }
 
+        /** Para filtrar una consulta: sin lo dicho, porque una consulta no escribe nada (FIN-160). */
         UserAccount cuenta(String nombre, String sujeto) {
             return resolver(cuentas, UserAccount::name, nombre, sujeto, "Tus cuentas");
+        }
+
+        /**
+         * La cuenta del movimiento (design.md de FIN-160): sin lo dicho falta la cuenta aunque venga un nombre, y la
+         * elegida por el modelo solo vale si lo dicho la nombra. Con el nombre vacio, la aclaracion nombra lo dicho.
+         */
+        UserAccount cuenta(String nombre, String dicho, String sujeto) {
+            String opciones = " Tus cuentas: " + cuentas.stream().map(UserAccount::name).collect(Collectors.joining(", "))
+                    + ".";
+            if (dicho == null || dicho.isBlank()) {
+                throw new Aclaracion("Falta " + sujeto + "." + opciones);
+            }
+            UserAccount elegida = resolver(cuentas, UserAccount::name, nombre == null || nombre.isBlank() ? dicho : nombre,
+                    sujeto, "Tus cuentas");
+            return switch (new ResolutorDeNombres<>(cuentas, UserAccount::name).nombrado(dicho)) {
+                case ResolutorDeNombres.Unico<UserAccount> unico when unico.valor().equals(elegida) -> elegida;
+                case ResolutorDeNombres.Varios<UserAccount> varios -> throw new Aclaracion("Hay varias opciones para "
+                        + sujeto + " «" + dicho.strip() + "»; usa el nombre completo." + opciones);
+                default -> throw new Aclaracion("No encontre " + sujeto + " «" + dicho.strip() + "»." + opciones);
+            };
         }
 
         UserCategory categoria(String nombre) {

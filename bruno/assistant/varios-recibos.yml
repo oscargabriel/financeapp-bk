@@ -10,7 +10,7 @@ http:
     type: json
     data: |-
       {
-        "data": "crear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":15000,\"cuenta\":\"Efectivo\",\"categoria\":\"Mercado\",\"descripcion\":\"Taxi\"}\ncrear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":10000,\"cuenta\":\"Efectivo\",\"categoria\":\"Mercado\",\"descripcion\":\"Arroz\",\"recibo\":1,\"total_recibo\":16000}\ncrear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":5000,\"cuenta\":\"Efectivo\",\"categoria\":\"Mercado\",\"descripcion\":\"Huevos\",\"recibo\":1,\"total_recibo\":16000}\ncrear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":3000,\"cuenta\":\"Efectivo\",\"categoria\":\"Mercado\",\"descripcion\":\"Pan\",\"recibo\":2}\ncrear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":7000,\"cuenta\":\"Efectivo\",\"categoria\":\"Mercado\",\"descripcion\":\"Carne\",\"recibo\":3,\"total_recibo\":10000}\ncrear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":4000,\"cuenta\":\"Efectivo\",\"categoria\":\"Mercado\",\"descripcion\":\"Pollo\",\"recibo\":3,\"total_recibo\":10000}\ncrear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":2000,\"cuenta\":\"Efectivo\",\"categoria\":\"Mercado\",\"descripcion\":\"Chicle\",\"recibo\":4,\"total_recibo\":2000}"
+        "data": "crear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":15000,\"cuenta\":\"Efectivo\",\"cuenta_dicha\":\"Efectivo\",\"descripcion\":\"Taxi\"}\ncrear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":10000,\"cuenta\":\"Efectivo\",\"cuenta_dicha\":\"Efectivo\",\"descripcion\":\"Arroz\",\"recibo\":1,\"total_recibo\":16000}\ncrear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":5000,\"cuenta\":\"Efectivo\",\"cuenta_dicha\":\"Efectivo\",\"descripcion\":\"Huevos\",\"recibo\":1,\"total_recibo\":16000}\ncrear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":7000,\"cuenta\":\"Efectivo\",\"cuenta_dicha\":\"Efectivo\",\"descripcion\":\"Carne\",\"recibo\":3,\"total_recibo\":10000}\ncrear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":4000,\"cuenta\":\"Efectivo\",\"cuenta_dicha\":\"Efectivo\",\"descripcion\":\"Pollo\",\"recibo\":3,\"total_recibo\":10000}\ncrear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":2000,\"cuenta\":\"Efectivo\",\"cuenta_dicha\":\"Efectivo\",\"descripcion\":\"Chicle\",\"recibo\":4,\"total_recibo\":2000}"
       }
   auth:
     type: bearer
@@ -30,9 +30,9 @@ runtime:
         const lista = res.getBody().group.transactions;
 
         test("solo el recibo que suma menos que su total lleva Otros, justo después de sus productos", function() {
-          expect(lista.map(function (t) { return t.amount; })).to.eql([15000, 10000, 5000, 1000, 3000, 7000, 4000, 2000]);
+          expect(lista.map(function (t) { return t.amount; })).to.eql([15000, 10000, 5000, 1000, 7000, 4000, 2000]);
           expect(lista.map(function (t) { return t.description; })).to.eql(
-            ["Taxi", "Arroz", "Huevos", "Otros", "Pan", "Carne", "Pollo", "Chicle"]);
+            ["Taxi", "Arroz", "Huevos", "Otros", "Carne", "Pollo", "Chicle"]);
         });
 
 settings:
@@ -42,8 +42,10 @@ settings:
   maxRedirects: 5
 
 docs: |
-  # Cuatro recibos y un gasto suelto (FIN-137)
+  # Tres recibos y un gasto suelto (FIN-137)
 
   El taxi no tiene `recibo` y no cuenta para ninguno. El recibo 1 suma 15000 de 16000 y lleva un «Otros»
-  de 1000; el 2 no trae total; el 3 suma más que su total y el 4 lo suma exacto: ninguno de los tres
-  lleva «Otros». El 2 y el 4 tienen un solo producto porque `data` admite hasta 1000 caracteres.
+  de 1000; el 3 suma más que su total y el 4 lo suma exacto: ninguno de los dos lleva «Otros». El 4
+  tiene un solo producto porque `data` admite hasta 1000 caracteres, y por eso el mensaje no trae un
+  recibo sin total (lo cubre el test unitario) ni la categoría de cada gasto (FIN-160 sumó `cuenta_dicha`
+  a cada llamada).

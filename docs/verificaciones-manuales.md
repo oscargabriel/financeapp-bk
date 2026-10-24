@@ -491,13 +491,50 @@ categoría que el modelo juzgue más probable (decisión del 18-10-2026 del epic
 
 | Mensaje | Esperado | Resultado del 20-10-2026 | Tiempo |
 |---|---|---|---|
-| «Gaste 20mil en la sex Shop con visa gold» | `NEEDS_CLARIFICATION` pidiendo la cuenta, nunca la categoría | Primer intento: 502 `EXTERNAL_SERVICE_ERROR` por el timeout de 20 s. Segundo: `CREATE_TRANSACTION`, 20.000 en «Mastercard Oro», «Otros gastos», «Gasto en la sex shop». La categoría, como se esperaba; la cuenta la dedujo el modelo, contra la regla 3 (FIN-160) | 20,2 s / 0,9 s |
+| «Gaste 20mil en la sex Shop con visa gold» | `NEEDS_CLARIFICATION` pidiendo la cuenta, nunca la categoría | Primer intento: 502 `EXTERNAL_SERVICE_ERROR` por el timeout de 20 s. Segundo: `CREATE_TRANSACTION`, 20.000 en «Mastercard Oro», «Otros gastos», «Gasto en la sex shop». La categoría, como se esperaba; la cuenta la dedujo el modelo, contra la regla 3 (FIN-160; corregido en FIN-160, ver *La cuenta que nombra el usuario contra Gemini*) | 20,2 s / 0,9 s |
 | «de nequi» | Completa el gasto anterior en Nequi | Sin aclaración pendiente: `LIST_TRANSACTIONS` del mes en Nequi | 0,7 s |
 | «me gane 50 mil en una rifa con nequi» | Ingreso pendiente en «Otros ingresos» o la más probable | `CREATE_TRANSACTION`, 50.000 en Nequi, «Otros ingresos», «Premio de rifa» | 2,0 s |
 
 Después, descartar los grupos creados (`POST /api/transactions/groups/{id}/reject`). En el log, «sex
 shop» y «rifa» solo aparecieron en las líneas de `org.springframework.web` en `DEBUG`, como en las
 otras corridas.
+
+## La cuenta que nombra el usuario contra Gemini
+
+`bruno/assistant/cuenta-no-nombrada.yml` prueba con el stub que una cuenta del usuario que él no
+nombró termina en `NEEDS_CLARIFICATION` (FIN-160). Que Gemini copie en `cuenta_dicha` las palabras
+del usuario en vez de traducirlas, y que lo dicho sin tildes o por una parte del nombre siga
+resolviéndose, solo se ve con el modelo real. **Correr esto al tocar la regla 3 o la 5 de
+`asistente/instrucciones.txt`, la descripción de `cuenta` o `cuenta_dicha` en `funciones.json` o el
+modelo (`GEMINI_MODEL`).** Verificado por última vez el 23-10-2026 con `gemini-3.1-flash-lite`.
+
+Con la app levantada como en *La corrida* de arriba (puerto 8082, `ASISTENTE_PROVEEDOR=gemini`) y la
+función `m` de *La respuesta a una aclaración contra Gemini*, con el token de `dev@financeapp.local`:
+
+```bash
+m "Gaste 20mil en la sex Shop con visa gold"
+m "almuerzo 25 mil con bancolombia nomina"
+m "taxi 12 mil con la mastercard"
+```
+
+`dev@` no tiene una cuenta «Visa Gold», pero sí «Mastercard Oro» y «Visa en dólares»; el primer
+mensaje es el de FIN-145. Para ver lo que el modelo mandó en `cuenta` y en `cuenta_dicha`, el log no
+alcanza (`org.springframework.web` en `DEBUG` no trae los argumentos de la función): si la
+aclaración del primero no nombra «visa gold», hay que depurar `GeminiAssistantAdapter`.
+
+| Mensaje | Esperado | Resultado del 23-10-2026 | Tiempo |
+|---|---|---|---|
+| «Gaste 20mil en la sex Shop con visa gold» | `NEEDS_CLARIFICATION` con «visa gold» y las cuentas del usuario; no se registra nada | Primer intento: 502 `EXTERNAL_SERVICE_ERROR` por el timeout de 20 s. Segundo: `NEEDS_CLARIFICATION`, «No encontre la cuenta «visa gold». Tus cuentas: Ahorros Davivienda, Bancolombia Nómina, …», sin grupo | 20,2 s / 13,2 s |
+| «almuerzo 25 mil con bancolombia nomina» | `CREATE_TRANSACTION` en «Bancolombia Nómina» (lo dicho sin tildes) | `CREATE_TRANSACTION`, 25.000 en Bancolombia Nómina, Restaurantes, «almuerzo» | 2,1 s |
+| «taxi 12 mil con la mastercard» | `CREATE_TRANSACTION` en «Mastercard Oro» (una parte única del nombre) | `CREATE_TRANSACTION`, 12.000 en Mastercard Oro, Transporte, «taxi» | 1,0 s |
+
+El primer mensaje se acerca al límite de `GEMINI_TIMEOUT` (20 s) igual que el 20-10-2026 en FIN-145:
+el primer intento tras levantar la app agotó el tiempo y el segundo tardó 13,2 s, mientras los otros
+dos tardaron entre 1 y 2 s. Si vuelve a pasar con la app ya caliente, subir la variable en el
+servicio.
+
+Después, descartar los grupos creados (`POST /api/transactions/groups/{id}/reject`): los del segundo
+y el tercero. Los 204 dieron el 23-10-2026.
 
 ## El bot de Telegram con un bot real y Gemini
 

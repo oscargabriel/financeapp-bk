@@ -16,7 +16,7 @@ http:
         contentType: image/png
       - name: data
         type: text
-        value: "crear_movimiento {\"tipo\": \"EXPENSE\", \"monto\": 20000, \"cuenta\": \"efectivo\", \"categoria\": \"MERCADO\", \"descripcion\": \"Almuerzo\"}"
+        value: "crear_movimiento {\"tipo\": \"EXPENSE\", \"monto\": 20000, \"cuenta\": \"efectivo\", \"cuenta_dicha\": \"efectivo\", \"categoria\": \"MERCADO\", \"descripcion\": \"Almuerzo\"}"
   auth:
     type: bearer
     token: "{{tokenAsistente}}"

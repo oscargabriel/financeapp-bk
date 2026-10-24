@@ -34,10 +34,32 @@ class StubAssistantAdapterTest {
     @Test
     void entiendeUnaFuncionConSusArgumentos() {
         StepVerifier.create(stub.interpretar(AssistantMessage.deTexto("""
-                        crear_movimiento {"tipo":"EXPENSE","monto":20000,"cuenta":"nequi","categoria":"mercado",
+                        crear_movimiento {"tipo":"EXPENSE","monto":20000,"cuenta":"nequi","cuenta_dicha":"nequi","categoria":"mercado",
                         "descripcion":"Mercado"}"""), CONTEXTO))
                 .expectNext(new AssistantDecision.CrearMovimientos(List.of(new AssistantDecision.CrearMovimiento(
                         "EXPENSE", "20000", "nequi", null, "mercado", "Mercado", null))))
+                .verifyComplete();
+    }
+
+    /** FIN-160: lo que el usuario dijo viaja aparte de la cuenta de la lista. */
+    @Test
+    void leeLoQueDijoElUsuarioDeLaCuentaYLaCuentaDestino() {
+        StepVerifier.create(stub.interpretar(AssistantMessage.deTexto("""
+                        crear_movimiento {"tipo":"TRANSFER","monto":20000,"cuenta":"Efectivo","cuenta_dicha":"el efectivo",
+                        "cuenta_destino":"Ahorros","cuenta_destino_dicha":"ahorros"}"""), CONTEXTO))
+                .expectNext(new AssistantDecision.CrearMovimientos(List.of(new AssistantDecision.CrearMovimiento(
+                        "TRANSFER", "20000", "Efectivo", "Ahorros", null, null, null, null, null, null,
+                        "el efectivo", "ahorros"))))
+                .verifyComplete();
+    }
+
+    @Test
+    void sinLoQueDijoElUsuarioLlegaNull() {
+        StepVerifier.create(stub.interpretar(AssistantMessage.deTexto("""
+                        crear_movimiento {"tipo":"EXPENSE","monto":20000,"cuenta":"Efectivo","categoria":"mercado"}"""),
+                        CONTEXTO))
+                .expectNext(new AssistantDecision.CrearMovimientos(List.of(new AssistantDecision.CrearMovimiento(
+                        "EXPENSE", "20000", "Efectivo", null, "mercado", null, null, null, null, null, null, null))))
                 .verifyComplete();
     }
 
@@ -45,9 +67,9 @@ class StubAssistantAdapterTest {
     @Test
     void entiendeVariasLlamadasUnaPorLinea() {
         StepVerifier.create(stub.interpretar(AssistantMessage.deTexto("""
-                        crear_movimiento {"tipo":"EXPENSE","monto":20000,"cuenta":"nequi","categoria":"mercado",
+                        crear_movimiento {"tipo":"EXPENSE","monto":20000,"cuenta":"nequi","cuenta_dicha":"nequi","categoria":"mercado",
                         "descripcion":"Almuerzo"}
-                        crear_movimiento {"tipo":"EXPENSE","monto":15000,"cuenta":"nequi","descripcion":"Taxi"}
+                        crear_movimiento {"tipo":"EXPENSE","monto":15000,"cuenta":"nequi","cuenta_dicha":"nequi","descripcion":"Taxi"}
                         consultar_saldo"""), CONTEXTO))
                 .expectNext(new AssistantDecision.CrearMovimientos(List.of(
                         new AssistantDecision.CrearMovimiento("EXPENSE", "20000", "nequi", null, "mercado", "Almuerzo",
@@ -99,7 +121,7 @@ class StubAssistantAdapterTest {
 
     @Test
     void completarLeDaLaCuentaAlMovimientoPendiente() {
-        StepVerifier.create(stub.interpretar(AssistantMessage.deTexto("completar {\"cuenta\":\"Efectivo\"}"),
+        StepVerifier.create(stub.interpretar(AssistantMessage.deTexto("completar {\"cuenta\":\"Efectivo\",\"cuenta_dicha\":\"Efectivo\"}"),
                         conPendiente(new AssistantDecision.CrearMovimiento("EXPENSE", "20000", null, null, "mercado",
                                 "Almuerzo", null))))
                 .expectNext(new AssistantDecision.CrearMovimientos(List.of(new AssistantDecision.CrearMovimiento(
@@ -109,7 +131,7 @@ class StubAssistantAdapterTest {
 
     @Test
     void completarLeDaLaCuentaATodosLosMovimientosPendientes() {
-        StepVerifier.create(stub.interpretar(AssistantMessage.deTexto("completar {\"cuenta\":\"Efectivo\"}"),
+        StepVerifier.create(stub.interpretar(AssistantMessage.deTexto("completar {\"cuenta\":\"Efectivo\",\"cuenta_dicha\":\"Efectivo\"}"),
                         conPendiente(
                                 new AssistantDecision.CrearMovimiento("EXPENSE", "20000", null, null, null, "Almuerzo",
                                         null),
@@ -126,7 +148,7 @@ class StubAssistantAdapterTest {
     @Test
     void completarSobrescribeLosCamposQueYaTenia() {
         StepVerifier.create(stub.interpretar(AssistantMessage.deTexto("""
-                        completar {"cuenta":"Ahorros","cuenta_destino":"Nequi","monto":30000}"""),
+                        completar {"cuenta":"Ahorros","cuenta_dicha":"Ahorros","cuenta_destino":"Nequi","cuenta_destino_dicha":"Nequi","monto":30000}"""),
                         conPendiente(new AssistantDecision.CrearMovimiento("TRANSFER", "20000", "Bancolombia",
                                 "Efectivo", null, null, null))))
                 .expectNext(new AssistantDecision.CrearMovimientos(List.of(new AssistantDecision.CrearMovimiento(
@@ -147,7 +169,7 @@ class StubAssistantAdapterTest {
     /** FIN-137: el «Otros» se recalcula al completar, asi que los datos del recibo tienen que sobrevivir. */
     @Test
     void completarConservaLosDatosDelRecibo() {
-        StepVerifier.create(stub.interpretar(AssistantMessage.deTexto("completar {\"cuenta\":\"Efectivo\"}"),
+        StepVerifier.create(stub.interpretar(AssistantMessage.deTexto("completar {\"cuenta\":\"Efectivo\",\"cuenta_dicha\":\"Efectivo\"}"),
                         conPendiente(new AssistantDecision.CrearMovimiento("EXPENSE", "28000", null, null, "mercado",
                                 "Bandeja paisa", null, "1", "38500", "mercado"))))
                 .expectNext(new AssistantDecision.CrearMovimientos(List.of(new AssistantDecision.CrearMovimiento(
@@ -158,7 +180,7 @@ class StubAssistantAdapterTest {
 
     @Test
     void completarSinAclaracionPendienteEsSinFuncion() {
-        StepVerifier.create(stub.interpretar(AssistantMessage.deTexto("completar {\"cuenta\":\"Efectivo\"}"),
+        StepVerifier.create(stub.interpretar(AssistantMessage.deTexto("completar {\"cuenta\":\"Efectivo\",\"cuenta_dicha\":\"Efectivo\"}"),
                         CONTEXTO))
                 .expectNext(new AssistantDecision.SinFuncion())
                 .verifyComplete();

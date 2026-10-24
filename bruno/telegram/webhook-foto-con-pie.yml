@@ -23,7 +23,7 @@ http:
             {"file_id": "stub-jpeg-chica", "file_unique_id": "f1", "width": 90, "height": 90, "file_size": 1200},
             {"file_id": "stub-jpeg", "file_unique_id": "f2", "width": 1280, "height": 1280, "file_size": 90000}
           ],
-          "caption": "crear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":12000,\"cuenta\":\"Billetera\",\"categoria\":\"Mercado\",\"descripcion\":\"Pan\"}\ncrear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":8000,\"cuenta\":\"Billetera\",\"categoria\":\"Transporte\",\"descripcion\":\"Bus\"}"
+          "caption": "crear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":12000,\"cuenta\":\"Billetera\",\"cuenta_dicha\":\"Billetera\",\"categoria\":\"Mercado\",\"descripcion\":\"Pan\"}\ncrear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":8000,\"cuenta\":\"Billetera\",\"cuenta_dicha\":\"Billetera\",\"categoria\":\"Transporte\",\"descripcion\":\"Bus\"}"
         }
       }
 

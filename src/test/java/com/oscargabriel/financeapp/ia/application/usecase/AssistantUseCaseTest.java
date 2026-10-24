@@ -2,6 +2,7 @@ package com.oscargabriel.financeapp.ia.application.usecase;
 
 import static com.oscargabriel.financeapp.ia.domain.model.AssistantChannel.WEB_CHAT;
 import static com.oscargabriel.financeapp.ia.support.AsistenteMother.AHORROS_ID;
+import static com.oscargabriel.financeapp.ia.support.AsistenteMother.AHORROS_USD_ID;
 import static com.oscargabriel.financeapp.ia.support.AsistenteMother.EFECTIVO_ID;
 import static com.oscargabriel.financeapp.ia.support.AsistenteMother.MERCADO_ID;
 import static com.oscargabriel.financeapp.ia.support.AsistenteMother.OTROS_GASTOS_ID;
@@ -167,6 +168,12 @@ class AssistantUseCaseTest {
         return new AssistantDecision.CrearMovimiento("EXPENSE", monto, cuenta, null, categoria, descripcion, fecha);
     }
 
+    /** FIN-160: un gasto de Mercado con la cuenta que eligio el modelo y las palabras con que el usuario la nombro. */
+    private static AssistantDecision.CrearMovimiento gastoDicho(String cuenta, String cuentaDicha) {
+        return new AssistantDecision.CrearMovimiento("EXPENSE", "20000", cuenta, null, "Mercado", "Almuerzo", null,
+                null, null, null, cuentaDicha, null);
+    }
+
     /** FIN-137: un producto de un recibo, en Efectivo, de Mercado y del 5 de octubre. */
     private static AssistantDecision.CrearMovimiento producto(String monto, String recibo, String total,
             String categoriaRecibo) {
@@ -294,6 +301,67 @@ class AssistantUseCaseTest {
 
             StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT,MENSAJE))
                     .assertNext(r -> esAclaracion(r, "Bancolombia", "Efectivo", "Ahorros"))
+                    .verifyComplete();
+            verifyNoInteractions(pendientes);
+        }
+
+        /** FIN-160: el modelo eligio una cuenta del usuario que el usuario no nombro. */
+        @Test
+        void unaCuentaQueElUsuarioNoNombroPideAclaracionConLoQueDijo() {
+            elModeloDecide(gastoDicho("Efectivo", "visa gold"));
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE))
+                    .assertNext(r -> esAclaracion(r, "visa gold", "Efectivo", "Ahorros"))
+                    .verifyComplete();
+            verifyNoInteractions(pendientes);
+        }
+
+        @Test
+        void sinLoQueDijoElUsuarioFaltaLaCuentaAunqueVengaUna() {
+            elModeloDecide(gastoDicho("Efectivo", null));
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE))
+                    .assertNext(r -> esAclaracion(r, "Falta la cuenta", "Efectivo", "Ahorros"))
+                    .verifyComplete();
+            verifyNoInteractions(pendientes);
+        }
+
+        @Test
+        void conLaCuentaVaciaLaAclaracionNombraLoQueDijo() {
+            elModeloDecide(gastoDicho("", "visa gold"));
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE))
+                    .assertNext(r -> esAclaracion(r, "No encontre la cuenta «visa gold»"))
+                    .verifyComplete();
+            verifyNoInteractions(pendientes);
+        }
+
+        @Test
+        void loDichoQueNombraVariasPideAclaracion() {
+            elModeloDecide(gastoDicho("Ahorros USD", "usd ahorros"));
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE))
+                    .assertNext(r -> esAclaracion(r, "Hay varias opciones", "usd ahorros"))
+                    .verifyComplete();
+            verifyNoInteractions(pendientes);
+        }
+
+        @Test
+        void loDichoComoParteDelNombreRegistra() {
+            elModeloDecide(gastoDicho("Ahorros USD", "la de usd"));
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE)).expectNextCount(1).verifyComplete();
+
+            assertThat(registrados().getFirst().accountId()).isEqualTo(AHORROS_USD_ID);
+        }
+
+        @Test
+        void unaCuentaDestinoQueElUsuarioNoNombroPideAclaracion() {
+            elModeloDecide(new AssistantDecision.CrearMovimiento("TRANSFER", "100000", "Efectivo", "Ahorros", null,
+                    "Ahorro", null, null, null, null, "efectivo", "nequi"));
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE))
+                    .assertNext(r -> esAclaracion(r, "nequi", "Efectivo", "Ahorros"))
                     .verifyComplete();
             verifyNoInteractions(pendientes);
         }
@@ -516,6 +584,17 @@ class AssistantUseCaseTest {
             assertThat(registrados()).hasSize(3).last().isEqualTo(new NewMovement(TransactionType.EXPENSE,
                     EFECTIVO_ID, null, REINTEGROS_ID, new BigDecimal("4500"), "COP", "Otros",
                     "2026-10-05T12:00-05:00"));
+        }
+
+        @Test
+        void elOtrosDelReciboTomaLoQueDijoElUsuarioDelPrimerProducto() {
+            elModeloDecide(new AssistantDecision.CrearMovimiento("EXPENSE", "28000", "Efectivo", null, "Mercado",
+                    "Producto 28000", "2026-10-05", "1", "38500", "Reintegros", "efectivo", null));
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE)).expectNextCount(1).verifyComplete();
+
+            assertThat(registrados()).extracting(NewMovement::description, NewMovement::accountId)
+                    .containsExactly(tuple("Producto 28000", EFECTIVO_ID), tuple("Otros", EFECTIVO_ID));
         }
 
         @ParameterizedTest
