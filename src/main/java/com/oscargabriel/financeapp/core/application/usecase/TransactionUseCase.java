@@ -154,7 +154,8 @@ public class TransactionUseCase implements TransactionPort {
     /**
      * Los saldos los mueve el trigger al ver el paso de PENDING a CONFIRMED (design.md de FA-76). Antes de confirmar
      * se exige lo mismo que al confirmar un grupo (AprobacionDePendientes): cuentas activas, categoria viva y saldo.
-     * Un pendiente que llego sin cuenta se aprueba con la de eleccion (FIN-66).
+     * Un pendiente que llego sin cuenta se aprueba con la de eleccion (FIN-66); la categoria tambien, salvo que ya
+     * traiga la equivalente de quien debe (FIN-155).
      */
     @Override
     public Mono<Transaction> approve(UUID userId, UUID transactionId, ApprovalChoice eleccion) {
@@ -188,7 +189,9 @@ public class TransactionUseCase implements TransactionPort {
     /**
      * Las referencias se validan como en el alta (400) y el saldo como en toda aprobacion (409), sobre el monto ya
      * convertido a la moneda de la cuenta con la tasa de la fecha del pendiente (design.md de FIN-66, decision 6).
-     * Si es la parte de un gasto compartido, aprobarla es pagarla.
+     * Si es la parte de un gasto compartido, aprobarla es pagarla. La categoria es obligatoria solo si el pendiente no
+     * la trae (FIN-155); con la que trae, y sin otra elegida, se valida igual que una elegida: si ya no esta viva es un
+     * error de categoryId.
      */
     private Mono<Transaction> conLaEleccion(UUID userId, Transaction pendiente, ApprovalChoice eleccion) {
         List<ErrorDetail> faltan = new ArrayList<>();
@@ -196,7 +199,7 @@ public class TransactionUseCase implements TransactionPort {
             faltan.add(ReferenciasDelUsuario.detalle("La cuenta es obligatoria para aprobar un pendiente sin cuenta",
                     "accountId"));
         }
-        if (vacio(eleccion.categoryId())) {
+        if (pendiente.categoryId() == null && vacio(eleccion.categoryId())) {
             faltan.add(ReferenciasDelUsuario.detalle(
                     "La categoria es obligatoria para aprobar un pendiente sin categoria", "categoryId"));
         }
@@ -217,11 +220,15 @@ public class TransactionUseCase implements TransactionPort {
                         .thenReturn(confirmado));
     }
 
-    /** El pendiente con la cuenta y la categoria elegidas, todavia en su moneda: el borrador dice si falta convertir. */
+    /**
+     * El pendiente con la cuenta elegida y la categoria elegida o, sin otra, la que trae, todavia en su moneda: el
+     * borrador dice si falta convertir.
+     */
     private static Borrador con(Transaction p, ApprovalChoice eleccion, ReferenciasDelUsuario referencias) {
         List<ErrorDetail> errores = new ArrayList<>();
         UUID cuenta = referencias.cuentaPropia(eleccion.accountId(), "accountId", "La cuenta", errores);
-        UUID categoria = referencias.categoria(eleccion.categoryId(), p.type(), "categoryId", errores);
+        String elegida = vacio(eleccion.categoryId()) ? p.categoryId().toString() : eleccion.categoryId();
+        UUID categoria = referencias.categoria(elegida, p.type(), "categoryId", errores);
         rechazarSiHay(errores);
         String moneda = referencias.moneda(cuenta);
         Transaction conCuenta = new Transaction(p.id(), p.userId(), p.type(), cuenta, null, categoria, p.amount(),

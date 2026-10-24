@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.EnumSet;
 import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -63,7 +64,9 @@ public class CreateTransactionsUseCase implements CreateTransactionsPort {
      * quedo pendiente (FA-133). Ahi mismo los pendientes del lote reciben su grupo (FIN-58).
      *
      * Las partes compartidas se resuelven contra las afiliaciones aceptadas del usuario, leidas solo si alguna
-     * parte llega (FIN-66). Lo que reciben otras personas entra pendiente: no cuenta en el saldo del usuario.
+     * parte llega (FIN-66). Lo que reciben otras personas entra pendiente: no cuenta en el saldo del usuario. Cada
+     * pendiente de una deuda trae la categoria de gasto de la persona que equivale a la del usuario (FIN-155), para lo
+     * que se leen las categorias de cada persona con deuda, una vez por persona.
      */
     @Override
     public Flux<Transaction> create(UUID userId, TransactionOrigin origen, TransactionStatus estado,
@@ -91,13 +94,37 @@ public class CreateTransactionsUseCase implements CreateTransactionsPort {
                                 .map(this::agruparPendientes)
                                 .doOnNext(movimientos -> new SaldoNoNegativo(referencias.getT1())
                                         .exigirLote(movimientos, ahora))
-                                .map(movimientos -> new Alta(movimientos, PartesDelAlta.de(borradores, movimientos,
-                                        () -> UuidV7.from(clock.instant()))));
+                                .flatMap(movimientos -> categoriasDeLasPersonas(borradores)
+                                        .map(deLasPersonas -> new Alta(movimientos, PartesDelAlta.de(borradores,
+                                                movimientos,
+                                                new CategoriaEquivalente(referencias.getT2(), deLasPersonas),
+                                                () -> UuidV7.from(clock.instant())))));
                     })
                     .flatMapMany(alta -> tasasDeHoy(alta.todos())
                             .thenMany(repositorio.saveAll(alta.movimientos(), alta.compartido().partes(),
                                     alta.compartido().deOtros())));
         });
+    }
+
+    /**
+     * Las categorias vivas de gasto de cada persona con deuda, una consulta por persona distinta (FIN-155). Las
+     * transferencias compartidas no cuentan: su ingreso no lleva categoria.
+     */
+    private Mono<Map<UUID, List<Category>>> categoriasDeLasPersonas(List<Borrador> borradores) {
+        Set<UUID> personas = borradores.stream()
+                .filter(b -> !b.sinDeuda())
+                .flatMap(b -> b.partes().stream())
+                .map(Borrador.Destinatario::persona)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        if (personas.isEmpty()) {
+            return Mono.just(Map.of());
+        }
+        return Flux.fromIterable(personas)
+                .concatMap(persona -> categorias
+                        .findActiveByUser(persona, EnumSet.of(CategoryScope.EXPENSE, CategoryScope.BOTH))
+                        .collectList()
+                        .map(vivas -> Map.entry(persona, vivas)))
+                .collectMap(Map.Entry::getKey, Map.Entry::getValue);
     }
 
     /** Lo del usuario y lo que reciben otras personas: las tasas de hoy se piden para todo lo que se inserta. */

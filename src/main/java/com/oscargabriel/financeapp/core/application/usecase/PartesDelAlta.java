@@ -13,13 +13,15 @@ import com.oscargabriel.financeapp.core.domain.model.TransactionType;
 
 /**
  * Lo que un alta deja a otras personas (FIN-66): la parte de cada una en un gasto, y el pendiente que recibe, sin
- * cuenta ni categoria y con un grupo propio. En una transferencia compartida no hay parte: cada persona recibe un
- * ingreso. Todo en la moneda en que llego el monto, con la descripcion y la fecha del movimiento.
+ * cuenta, con la categoria equivalente de quien debe (FIN-155) y con un grupo propio. En una transferencia compartida
+ * no hay parte: cada persona recibe un ingreso, sin categoria. Todo en la moneda en que llego el monto, con la
+ * descripcion y la fecha del movimiento.
  */
 record PartesDelAlta(List<ExpenseShare> partes, List<Transaction> deOtros) {
 
     /** borradores y movimientos van en el mismo orden: el movimiento i es el borrador i ya convertido. */
-    static PartesDelAlta de(List<Borrador> borradores, List<Transaction> movimientos, Supplier<UUID> ids) {
+    static PartesDelAlta de(List<Borrador> borradores, List<Transaction> movimientos, CategoriaEquivalente categorias,
+            Supplier<UUID> ids) {
         List<ExpenseShare> partes = new ArrayList<>();
         List<Transaction> deOtros = new ArrayList<>();
         for (int i = 0; i < borradores.size(); i++) {
@@ -34,7 +36,8 @@ record PartesDelAlta(List<ExpenseShare> partes, List<Transaction> deOtros) {
                     partes.add(parte);
                 }
                 deOtros.add(new Transaction(ids.get(), destinatario.persona(),
-                        borrador.sinDeuda() ? TransactionType.INCOME : TransactionType.EXPENSE, null, null, null,
+                        borrador.sinDeuda() ? TransactionType.INCOME : TransactionType.EXPENSE, null, null,
+                        borrador.sinDeuda() ? null : categorias.para(destinatario.persona(), movimiento.categoryId()),
                         destinatario.monto(), moneda, movimiento.description(), null, movimiento.occurredAt(),
                         TransactionStatus.PENDING, movimiento.origin(), null, null, null, null, ids.get(),
                         movimiento.userId(), parte == null ? null : parte.id()));

@@ -39,11 +39,22 @@ indicando en el alta `shares`, una entrada por persona (FIN-66, epic FIN-9):
 
 Quien paga registra el total en su cuenta y su categoría: su saldo baja como en cualquier gasto, y el
 gasto sale en su respuesta con `shares`. Cada persona recibe un **gasto pendiente** por su parte,
-sin cuenta ni categoría, con la descripción y la fecha del gasto y `sharedBy` con quien pagó.
-**Mientras esa parte esté pendiente, es deuda** de esa persona con quien pagó.
+sin cuenta y con su categoría equivalente si la tiene (abajo), con la descripción y la fecha del
+gasto y `sharedBy` con quien pagó. **Mientras esa parte esté pendiente, es deuda** de esa persona con
+quien pagó.
 
-- **Pagar la parte** es aprobar ese pendiente con su cuenta y su categoría de gasto
-  ([`POST /api/transactions/{id}/approve`](transacciones.md#movimientos-pendientes) con cuerpo). Su gasto queda
+**La categoría del pendiente** (FIN-155) es la categoría viva de gasto (`EXPENSE` o `BOTH`) de esa
+persona cuyo nombre es igual al de la categoría de quien pagó, sin distinguir mayúsculas ni tildes:
+«Café» de quien paga encuentra «CAFE» de quien debe. Si tiene varias así («Café» y «Cafe»), gana la
+que coincide también en las tildes; si ninguna coincide así, o no tiene ninguna, `categoryId` llega
+en `null`. Se resuelve una vez, al compartir: si después la persona crea, renombra o borra categorías,
+el pendiente no cambia. La cuenta siempre llega en `null`. El ingreso de una transferencia compartida
+y el que recibe quien pagó no traen categoría.
+
+- **Pagar la parte** es aprobar ese pendiente con su cuenta, y con una categoría de gasto si no trae
+  una o si quiere cambiarla
+  ([`POST /api/transactions/{id}/approve`](transacciones.md#movimientos-pendientes) con cuerpo): si el
+  pendiente trae categoría basta `{"accountId": "..."}`. Su gasto queda
   confirmado y mueve su saldo, la parte queda `PAID`, y a quien pagó le llega un **ingreso pendiente**
   por el monto de la parte, sin cuenta ni categoría, con la fecha de la aprobación y `sharedBy` con
   quien le pagó. Quien pagó lo aprueba igual, con una cuenta y una categoría de ingreso, o lo
@@ -87,7 +98,7 @@ descripción.
   "id": "0199b2d0-...",
   "type": "EXPENSE",
   "accountId": null,
-  "categoryId": null,
+  "categoryId": "0199a1c0-...",
   "amount": 30000,
   "currencyCode": "COP",
   "description": "Cena",

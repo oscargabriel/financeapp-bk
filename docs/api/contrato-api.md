@@ -41,7 +41,7 @@ de su recurso en el mismo PR; aquí, solo su fila de la tabla.
 | `PATCH` | `/api/transactions/{id}` | Bearer | Modificar un movimiento | [transacciones.md](transacciones.md) |
 | `DELETE` | `/api/transactions/{id}` | Bearer | Eliminar un movimiento | [transacciones.md](transacciones.md) |
 | `GET` | `/api/transactions/pending` | Bearer | Movimientos pendientes de aprobación, o solo los que compartió una persona | [transacciones.md](transacciones.md) |
-| `POST` | `/api/transactions/{id}/approve` | Bearer | Aprobar un pendiente; con cuenta y categoría si llegó compartido | [transacciones.md](transacciones.md) |
+| `POST` | `/api/transactions/{id}/approve` | Bearer | Aprobar un pendiente; con cuenta, y categoría si no la trae, si llegó compartido | [transacciones.md](transacciones.md) |
 | `POST` | `/api/transactions/{id}/reject` | Bearer | Rechazar un pendiente | [transacciones.md](transacciones.md) |
 | `POST` | `/api/transactions/pending/reject` | Bearer | Rechazar varios pendientes, de cualquier grupo, en una petición | [transacciones.md](transacciones.md) |
 | `POST` | `/api/transactions/pending/approve` | Bearer | Aprobar varios pendientes, de cualquier grupo, en una petición; los que no se pueden siguen pendientes con su error | [transacciones.md](transacciones.md) |

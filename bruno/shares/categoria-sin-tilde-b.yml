@@ -1,0 +1,42 @@
+info:
+  name: B crea Tecnologia sin tilde
+  type: http
+  seq: 90
+
+http:
+  method: POST
+  url: "{{baseUrl}}/categories"
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Tecnologia",
+        "appliesTo": "EXPENSE",
+        "icon": "laptop",
+        "color": "#37474F"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenCompB}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+  scripts:
+    - type: tests
+      code: |-
+        bru.setVar("idTecnologiaSinTildeB", res.getBody().id);
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Dos candidatas para el pendiente de B
+
+  B ya tiene "Tecnología" de la semilla. Con "Tecnologia" tiene dos de gasto que solo difieren en
+  la tilde: el pendiente de "Tecnología" de A tiene que traer la que coincide también en las tildes.

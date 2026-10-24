@@ -46,6 +46,7 @@ import org.springframework.http.HttpStatus;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.responses.ErrorDetail;
+import com.oscargabriel.financeapp.core.domain.model.Category;
 import com.oscargabriel.financeapp.core.domain.model.CategoryScope;
 import com.oscargabriel.financeapp.core.domain.model.CreateTransactionCommand;
 import com.oscargabriel.financeapp.core.domain.model.ExchangeRate;
@@ -75,6 +76,10 @@ class CreateTransactionsUseCaseTest {
 
     private static final Clock RELOJ = Clock.fixed(
             Instant.parse("2026-09-26T15:00:00Z"), ZoneId.of("America/Bogota"));
+
+    private static final UUID MERCADO_DE_B = UUID.fromString("40000000-0000-7000-8000-0000000000b1");
+
+    private static final Set<CategoryScope> ALCANCES_DE_GASTO = EnumSet.of(CategoryScope.EXPENSE, CategoryScope.BOTH);
 
     @Mock
     private AccountQueryPort cuentas;
@@ -116,6 +121,10 @@ class CreateTransactionsUseCaseTest {
         when(afiliaciones.findAcceptedByUser(TransactionMother.USER_ID)).thenReturn(Mono.just(Map.of(
                 UUID.fromString(TransactionMother.AFILIACION_B), TransactionMother.USUARIO_B,
                 UUID.fromString(TransactionMother.AFILIACION_C), TransactionMother.USUARIO_C)));
+        when(categorias.findActiveByUser(eq(TransactionMother.USUARIO_B), any()))
+                .thenReturn(Flux.just(
+                        new Category(MERCADO_DE_B, "MERCADO", CategoryScope.EXPENSE, null, null, false, false)));
+        when(categorias.findActiveByUser(eq(TransactionMother.USUARIO_C), any())).thenReturn(Flux.empty());
     }
 
     @Test
@@ -152,7 +161,7 @@ class CreateTransactionsUseCaseTest {
                         Transaction::amount, Transaction::currencyCode, Transaction::status,
                         Transaction::sharedByUserId, Transaction::shareId)
                 .containsExactly(
-                        Tuple.tuple(TransactionMother.USUARIO_B, TransactionType.EXPENSE, null, null,
+                        Tuple.tuple(TransactionMother.USUARIO_B, TransactionType.EXPENSE, null, MERCADO_DE_B,
                                 new BigDecimal("30000"), "COP", TransactionStatus.PENDING, TransactionMother.USER_ID,
                                 partes.getValue().get(0).id()),
                         Tuple.tuple(TransactionMother.USUARIO_C, TransactionType.EXPENSE, null, null,
@@ -165,6 +174,42 @@ class CreateTransactionsUseCaseTest {
             assertThat(p.origin()).isEqualTo(TransactionOrigin.WEB);
         });
         assertThat(deOtros.getValue()).extracting(Transaction::groupId).doesNotContainNull().doesNotHaveDuplicates();
+    }
+
+    @Test
+    void sePideUnaVezPorPersonaLaCategoriaDeGastoAunqueElLoteLaRepita() {
+        CreateTransactionCommand primero = TransactionMother.unGasto()
+                .shares(TransactionMother.parte(TransactionMother.AFILIACION_B, "1000")).build();
+        CreateTransactionCommand segundo = TransactionMother.unGasto()
+                .shares(TransactionMother.parte(TransactionMother.AFILIACION_B, "2000"),
+                        TransactionMother.parte(TransactionMother.AFILIACION_C, "3000"))
+                .build();
+
+        StepVerifier.create(useCase().create(TransactionMother.USER_ID, TransactionOrigin.WEB,
+                        TransactionStatus.CONFIRMED, List.of(primero, segundo)))
+                .expectNextCount(2)
+                .verifyComplete();
+
+        verify(categorias, times(1)).findActiveByUser(TransactionMother.USUARIO_B, ALCANCES_DE_GASTO);
+        verify(categorias, times(1)).findActiveByUser(TransactionMother.USUARIO_C, ALCANCES_DE_GASTO);
+        verify(repositorio).saveAll(anyList(), anyList(), deOtros.capture());
+        assertThat(deOtros.getValue())
+                .extracting(Transaction::userId, Transaction::categoryId)
+                .containsExactly(
+                        Tuple.tuple(TransactionMother.USUARIO_B, MERCADO_DE_B),
+                        Tuple.tuple(TransactionMother.USUARIO_B, MERCADO_DE_B),
+                        Tuple.tuple(TransactionMother.USUARIO_C, null));
+    }
+
+    @Test
+    void unLoteSinPartesNoConsultaLasCategoriasDeNadieMas() {
+        StepVerifier.create(useCase().create(TransactionMother.USER_ID, TransactionOrigin.WEB,
+                        TransactionStatus.CONFIRMED, List.of(TransactionMother.unGasto().shares().build())))
+                .expectNextCount(1)
+                .verifyComplete();
+
+        verify(categorias, never()).findActiveByUser(eq(TransactionMother.USUARIO_B), any());
+        verify(categorias, never()).findActiveByUser(eq(TransactionMother.USUARIO_C), any());
     }
 
     @Test
@@ -226,6 +271,8 @@ class CreateTransactionsUseCaseTest {
                                 null, TransactionMother.USER_ID, null),
                         Tuple.tuple(TransactionMother.USUARIO_C, TransactionType.INCOME, new BigDecimal("40000"), null,
                                 null, TransactionMother.USER_ID, null));
+        verify(categorias, never()).findActiveByUser(eq(TransactionMother.USUARIO_B), any());
+        verify(categorias, never()).findActiveByUser(eq(TransactionMother.USUARIO_C), any());
     }
 
     @Test

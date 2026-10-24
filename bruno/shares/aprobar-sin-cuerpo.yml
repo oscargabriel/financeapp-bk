@@ -17,13 +17,13 @@ runtime:
       value: "400"
     - expression: res.body.errors
       operator: length
-      value: "2"
+      value: "1"
   scripts:
     - type: tests
       code: |-
-        test("faltan la cuenta y la categoria", function() {
+        test("falta solo la cuenta: el pendiente ya trae la categoria", function() {
           const e = res.getBody().errors;
-          expect(e.map(function (x) { return x.field; }).sort()).to.eql(["accountId", "categoryId"]);
+          expect(e.map(function (x) { return x.field; }).sort()).to.eql(["accountId"]);
           e.forEach(function (x) { expect(x.code).to.equal("VALIDATION_ERROR"); });
         });
 

@@ -3,6 +3,7 @@ package com.oscargabriel.financeapp.core.application.usecase;
 import static com.oscargabriel.financeapp.core.support.AccountMother.BOLSILLO_ID;
 import static com.oscargabriel.financeapp.core.support.AccountMother.NOMINA_ID;
 import static com.oscargabriel.financeapp.core.support.TransactionMother.AJENA_ID;
+import static com.oscargabriel.financeapp.core.support.TransactionMother.AMBAS_ID;
 import static com.oscargabriel.financeapp.core.support.TransactionMother.DESTINO_ID;
 import static com.oscargabriel.financeapp.core.support.TransactionMother.GASTO_GUARDADO_ID;
 import static com.oscargabriel.financeapp.core.support.TransactionMother.INACTIVA_ID;
@@ -963,6 +964,82 @@ class TransactionUseCaseTest {
             verify(repositorio, never()).payShare(any(), any());
         }
 
+        /** La parte de USER_ID tal como llega cuando tiene una categoria equivalente (FIN-155): sin cuenta, con categoria. */
+        private static Transaction parteConCategoria(UUID categoria) {
+            return TransactionMother.conCategoria(parte("30000", "COP"), categoria);
+        }
+
+        private static void unSoloError(Throwable error, String campo) {
+            BadRequestException bre = (BadRequestException) error;
+            assertThat(bre.getHttpStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+            assertThat(bre.getErrorResponse().getErrors())
+                    .extracting(ErrorDetail::getField, ErrorDetail::getCode)
+                    .containsExactly(tuple(campo, ErrorCodes.VALIDATION_ERROR.getCode()));
+        }
+
+        @Test
+        void unPendienteConCategoriaYSinCuerpoFaltaSoloLaCuenta() {
+            conParte(parteConCategoria(MERCADO_ID));
+
+            StepVerifier.create(useCase().approve(USER_ID, PARTE_PENDIENTE_ID, ApprovalChoice.NONE))
+                    .expectErrorSatisfies(error -> unSoloError(error, "accountId"))
+                    .verify();
+            verify(repositorio, never()).payShare(any(), any());
+        }
+
+        @Test
+        void unPendienteSinCategoriaYSoloConCuentaFaltaSoloLaCategoria() {
+            conParte(parte("30000", "COP"));
+
+            StepVerifier.create(useCase().approve(USER_ID, PARTE_PENDIENTE_ID, con(ORIGEN_ID, null)))
+                    .expectErrorSatisfies(error -> unSoloError(error, "categoryId"))
+                    .verify();
+            verify(repositorio, never()).payShare(any(), any());
+        }
+
+        @Test
+        void unPendienteConCategoriaYSoloConCuentaSePagaConLaCategoriaQueTrae() {
+            conParte(parteConCategoria(MERCADO_ID));
+            when(repositorio.payShare(any(), any())).thenReturn(Mono.just(true));
+
+            StepVerifier.create(useCase().approve(USER_ID, PARTE_PENDIENTE_ID, con(ORIGEN_ID, null)))
+                    .assertNext(t -> {
+                        assertThat(t.status()).isEqualTo(TransactionStatus.CONFIRMED);
+                        assertThat(t.accountId()).isEqualTo(ORIGEN_ID);
+                        assertThat(t.categoryId()).isEqualTo(MERCADO_ID);
+                    })
+                    .verifyComplete();
+
+            ArgumentCaptor<Transaction> confirmado = ArgumentCaptor.forClass(Transaction.class);
+            verify(repositorio).payShare(confirmado.capture(), any());
+            assertThat(confirmado.getValue().categoryId()).isEqualTo(MERCADO_ID);
+        }
+
+        @Test
+        void unPendienteConCategoriaYOtroCategoryIdSePagaConLaElegida() {
+            conParte(parteConCategoria(MERCADO_ID));
+            when(repositorio.payShare(any(), any())).thenReturn(Mono.just(true));
+
+            StepVerifier.create(useCase().approve(USER_ID, PARTE_PENDIENTE_ID, con(ORIGEN_ID, AMBAS_ID)))
+                    .assertNext(t -> assertThat(t.categoryId()).isEqualTo(AMBAS_ID))
+                    .verifyComplete();
+
+            ArgumentCaptor<Transaction> confirmado = ArgumentCaptor.forClass(Transaction.class);
+            verify(repositorio).payShare(confirmado.capture(), any());
+            assertThat(confirmado.getValue().categoryId()).isEqualTo(AMBAS_ID);
+        }
+
+        @Test
+        void siLaCategoriaQueTraeYaNoEstaVivaEsUnErrorDeLaCategoriaYNoEscribe() {
+            conParte(parteConCategoria(UUID.randomUUID()));
+
+            StepVerifier.create(useCase().approve(USER_ID, PARTE_PENDIENTE_ID, con(ORIGEN_ID, null)))
+                    .expectErrorSatisfies(error -> unSoloError(error, "categoryId"))
+                    .verify();
+            verify(repositorio, never()).payShare(any(), any());
+            verify(repositorio, never()).confirmWith(any());
+        }
+
         @Test
         void unPendienteConCuentaNoAceptaCuerpo() {
             when(repositorio.findByIdAndUser(GASTO_GUARDADO_ID, USER_ID))
@@ -1294,6 +1371,26 @@ class TransactionUseCaseTest {
                                 tuple(compartido.id(), ErrorCodes.INVALID_STATE.getCode(), "accountId"),
                                 tuple(AJENO_ID, ErrorCodes.NOT_FOUND.getCode(), "id"),
                                 tuple(INGRESO_GUARDADO_ID, ErrorCodes.INVALID_STATE.getCode(), "status"));
+                    })
+                    .verifyComplete();
+        }
+
+        /** Aunque trae la categoria equivalente (FIN-155), le falta la cuenta: el lote no la elige. */
+        @Test
+        void unCompartidoConCategoriaPeroSinCuentaSigueFallandoPorLaCuentaYLosDemasSeAprueban() {
+            Transaction compartido = TransactionMother.conCategoria(compartido(), MERCADO_ID);
+            List<UUID> ids = List.of(compartido.id(), GASTO_GUARDADO_ID);
+            when(repositorio.findByIdsAndUser(ids, USER_ID))
+                    .thenReturn(Flux.just(TransactionMother.unGastoPendiente(), compartido));
+            when(repositorio.confirmPendingIn(List.of(GASTO_GUARDADO_ID), USER_ID))
+                    .thenReturn(Flux.just(GASTO_GUARDADO_ID));
+
+            StepVerifier.create(useCase().approveBatch(USER_ID, ids))
+                    .assertNext(resultado -> {
+                        assertThat(resultado.approved()).extracting(Transaction::id)
+                                .containsExactly(GASTO_GUARDADO_ID);
+                        assertThat(fallidos(resultado)).containsExactly(
+                                tuple(compartido.id(), ErrorCodes.INVALID_STATE.getCode(), "accountId"));
                     })
                     .verifyComplete();
         }
