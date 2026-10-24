@@ -1,0 +1,43 @@
+info:
+  name: B aprueba sin categoria un pendiente que no la trae
+  type: http
+  seq: 94
+
+http:
+  method: POST
+  url: "{{baseUrl}}/transactions/{{idParteClubB}}/approve"
+  body:
+    type: json
+    data: |-
+      {
+        "accountId": "{{idCuentaB}}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenCompB}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "400"
+    - expression: res.body.errors
+      operator: length
+      value: "1"
+    - expression: res.body.errors[0].code
+      operator: eq
+      value: VALIDATION_ERROR
+    - expression: res.body.errors[0].field
+      operator: eq
+      value: categoryId
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Un pendiente sin categoria sigue exigiendo categoryId
+
+  El gasto del club llego sin categoria porque B no tiene una con ese nombre.

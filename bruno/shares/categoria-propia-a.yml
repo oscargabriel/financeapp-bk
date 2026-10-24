@@ -1,0 +1,39 @@
+info:
+  name: A crea Club de lectura
+  type: http
+  seq: 91
+
+http:
+  method: POST
+  url: "{{baseUrl}}/categories"
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Club de lectura",
+        "appliesTo": "EXPENSE",
+        "icon": "book",
+        "color": "#6D4C41"
+      }
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+  scripts:
+    - type: tests
+      code: |-
+        bru.setVar("idClubA", res.getBody().id);
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Una categoria que B no tiene
+
+  El pendiente de B por un gasto de esta categoria llega sin categoria.

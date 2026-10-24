@@ -23,6 +23,7 @@ runtime:
         };
         bru.setVar("idMercadoA", id("Mercado"));
         bru.setVar("idSalarioA", id("Salario"));
+        bru.setVar("idTecnologiaA", id("Tecnología"));
 
 settings:
   encodeUrl: true

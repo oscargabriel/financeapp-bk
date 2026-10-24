@@ -273,8 +273,9 @@ sea cual sea su origen (FIN-58). Mientras tanto no mueve saldos ni cuenta en `mo
   `"origin": "WEB"`;
 - lo que otra persona comparte con el usuario: su parte de un gasto, el ingreso de una transferencia o
   el pago de una parte (ver [Movimientos compartidos](compartidos.md#movimientos-compartidos)), con
-  `"origin": "WEB"`, `sharedBy` con quien lo compartió, y **sin cuenta ni categoría**
-  (`accountId` y `categoryId` en `null`).
+  `"origin": "WEB"`, `sharedBy` con quien lo compartió, y **sin cuenta**
+  (`accountId` en `null`; `categoryId` también, salvo en la parte de un gasto, que puede traer la
+  [categoría equivalente](compartidos.md#gasto-compartido)).
 
 **Todo pendiente tiene un `groupId`**: los que una misma petición dejó pendientes (los movimientos de
 un mensaje al asistente, los convertidos de un lote) comparten grupo, y se confirman o se descartan
@@ -296,7 +297,7 @@ caracteres o no tiene formato de correo: **400** `VALIDATION_ERROR` en `sharedBy
 **`POST /api/transactions/{id}/approve`** — **200 OK** con el movimiento completo y
 `"status": "CONFIRMED"`. Desde ese momento mueve los saldos como en el alta y cuenta en los reportes.
 Un pendiente con cuenta se aprueba **sin cuerpo**. Uno sin cuenta (un pendiente compartido) exige la
-cuenta y la categoría con que se registra:
+cuenta con que se registra, y la categoría solo si el pendiente no la trae:
 
 ```json
 { "accountId": "0199a1b3-...", "categoryId": "0199a1c0-..." }
@@ -305,7 +306,12 @@ cuenta y la categoría con que se registra:
 | Campo | Tipo | Reglas |
 |---|---|---|
 | `accountId` | string (UUID) | Obligatorio si el pendiente no tiene cuenta, prohibido si la tiene. Cuenta del usuario y activa, en cualquier moneda |
-| `categoryId` | string (UUID) | Obligatorio si el pendiente no tiene cuenta, prohibido si la tiene. Categoría activa del usuario y del tipo del pendiente: de gasto para un gasto, de ingreso para un ingreso |
+| `categoryId` | string (UUID) | Si el pendiente no tiene cuenta: obligatorio cuando el pendiente no trae categoría; opcional cuando la trae (FIN-155), y si llega reemplaza a la que trae. Prohibido si el pendiente tiene cuenta. Categoría activa del usuario y del tipo del pendiente: de gasto para un gasto, de ingreso para un ingreso |
+
+Un pendiente compartido que trae categoría se aprueba con `{"accountId": "..."}` y queda con la que trae
+([cuál es y cuándo llega](compartidos.md#gasto-compartido)). Si esa categoría se borró desde entonces,
+responde 400 `VALIDATION_ERROR` en `categoryId`, como una elegida que no existe, y el pendiente sigue
+pendiente: se aprueba mandando otra.
 
 Si la cuenta está en otra moneda que el pendiente, el monto se convierte a la moneda de la cuenta con
 la tasa de la fecha del pendiente, redondeado a los decimales de esa moneda, y la respuesta trae
@@ -323,7 +329,7 @@ deja rastro.
 | 409 | `INVALID_STATE` | `accountId` / `destinationAccountId` | Solo al aprobar: la cuenta de ese campo está desactivada, un error por cuenta. Sigue pendiente y ningún saldo cambia; se aprueba después de reactivarla |
 | 409 | `INVALID_STATE` | `categoryId` | Solo al aprobar un gasto o un ingreso: su categoría se borró. Sale junto con los de las cuentas. Sigue pendiente; se aprueba después de cambiarle la categoría con `PATCH` |
 | 409 | `INSUFFICIENT_FUNDS` | `amount` | Solo al aprobar, sin errores `INVALID_STATE`: aprobarlo dejaría por debajo de cero una cuenta que no es de crédito. Sigue pendiente y ningún saldo cambia. Un pendiente con fecha futura se aprueba sin este chequeo |
-| 400 | `VALIDATION_ERROR` | `accountId` / `categoryId` | Solo al aprobar con cuerpo: falta en un pendiente sin cuenta, sobra en uno con cuenta, la cuenta no existe, es ajena o está desactivada, o la categoría no existe o no es del tipo. Un error por campo. Nada cambia |
+| 400 | `VALIDATION_ERROR` | `accountId` / `categoryId` | Solo al aprobar con cuerpo: falta en un pendiente sin cuenta (`categoryId` falta solo si el pendiente no trae categoría), sobra en uno con cuenta, la cuenta no existe, es ajena o está desactivada, o la categoría, elegida o la que trae el pendiente, no existe (se borró) o no es del tipo. Un error por campo. Nada cambia |
 | 400 | `JSON_PARSING_ERROR` | `body` | Solo al aprobar: el cuerpo no es JSON válido |
 | 502 | `EXTERNAL_SERVICE_ERROR` | `server` | Solo al aprobar con una cuenta en otra moneda: no hay ninguna tasa del par y el proveedor no responde. Nada cambia |
 
@@ -344,7 +350,7 @@ siga pendiente del grupo; lo ya aprobado no cambia.
 | 409 | `INVALID_STATE` | `status` | El grupo ya no tiene pendientes porque se confirmó |
 | 409 | `INVALID_STATE` | `[i].accountId` / `[i].destinationAccountId` / `[i].categoryId` | Solo al confirmar: los mismos de aprobar uno a uno, con `i`, la posición del pendiente entre los que siguen pendientes del grupo, en el orden en que entraron. No se confirma ninguno |
 | 409 | `INSUFFICIENT_FUNDS` | `[i].amount` | Solo al confirmar, sin errores `INVALID_STATE`: el grupo entero dejaría en negativo una cuenta que no es de crédito; `i` es el primer pendiente que la cruza. No se confirma ninguno |
-| 409 | `INVALID_STATE` | `[i].accountId` | Solo al confirmar: el pendiente no tiene cuenta (es compartido). Se aprueba uno a uno, con cuenta y categoría. No se confirma ninguno |
+| 409 | `INVALID_STATE` | `[i].accountId` | Solo al confirmar: el pendiente no tiene cuenta (es compartido). Se aprueba uno a uno, con cuenta (y categoría si no la trae). No se confirma ninguno |
 
 **`POST /api/transactions/pending/reject`** — rechaza en una petición varios pendientes elegidos,
 de cualquier grupo (FIN-68). **204 No Content.** Cada uno se rechaza como con
@@ -418,7 +424,7 @@ Errores de un id, dentro de `failed`:
 |---|---|---|
 | `NOT_FOUND` | `id` | No existe, ya se rechazó, es de otro usuario, u otra petición lo aprobó o rechazó en medio: la respuesta es la misma. Sale solo |
 | `INVALID_STATE` | `status` | Es del usuario pero ya está confirmado. Sale solo |
-| `INVALID_STATE` | `accountId` | No tiene cuenta (es compartido): se aprueba uno a uno, con cuenta y categoría |
+| `INVALID_STATE` | `accountId` | No tiene cuenta (es compartido): se aprueba uno a uno, con cuenta (y categoría si no la trae) |
 | `INVALID_STATE` | `accountId` / `destinationAccountId` | La cuenta de ese campo está desactivada, un error por cuenta |
 | `INVALID_STATE` | `categoryId` | Un gasto o un ingreso cuya categoría se borró. Sale junto con los de las cuentas |
 | `INSUFFICIENT_FUNDS` | `amount` | Sin errores `INVALID_STATE`: aprobarlo, después de los aprobados antes que él, dejaría en negativo una cuenta que no es de crédito. Un pendiente con fecha futura se aprueba sin este chequeo |

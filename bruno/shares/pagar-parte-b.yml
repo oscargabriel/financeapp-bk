@@ -10,8 +10,7 @@ http:
     type: json
     data: |-
       {
-        "accountId": "{{idCuentaB}}",
-        "categoryId": "{{idMercadoB}}"
+        "accountId": "{{idCuentaB}}"
       }
   auth:
     type: bearer
@@ -27,7 +26,7 @@ runtime:
       code: |-
         const t = res.getBody();
 
-        test("queda confirmado con la cuenta y la categoria elegidas", function() {
+        test("queda confirmado con la cuenta elegida y la categoria que traia", function() {
           expect(t.status).to.equal("CONFIRMED");
           expect(t.accountId).to.equal(bru.getVar("idCuentaB"));
           expect(t.categoryId).to.equal(bru.getVar("idMercadoB"));

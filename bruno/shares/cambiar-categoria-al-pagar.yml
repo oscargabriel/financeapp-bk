@@ -1,0 +1,36 @@
+info:
+  name: B cambia la categoria que trae el pendiente
+  type: http
+  seq: 95
+
+http:
+  method: POST
+  url: "{{baseUrl}}/transactions/{{idParteTecnoB}}/approve"
+  body:
+    type: json
+    data: |-
+      {
+        "accountId": "{{idCuentaB}}",
+        "categoryId": "{{idRestaurantesB}}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenCompB}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.status
+      operator: eq
+      value: CONFIRMED
+    - expression: res.body.categoryId
+      operator: eq
+      value: "{{idRestaurantesB}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

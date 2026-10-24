@@ -20,13 +20,13 @@ runtime:
       code: |-
         const p = res.getBody().find(function (t) { return t.description === bru.getVar("descCena"); });
 
-        test("es un gasto pendiente por su parte, sin cuenta ni categoria", function() {
+        test("es un gasto pendiente por su parte, con la categoria equivalente y sin cuenta", function() {
           expect(p.type).to.equal("EXPENSE");
           expect(p.status).to.equal("PENDING");
           expect(p.amount).to.equal(30000);
           expect(p.currencyCode).to.equal("COP");
           expect(p.accountId).to.equal(null);
-          expect(p.categoryId).to.equal(null);
+          expect(p.categoryId).to.equal(bru.getVar("idMercadoB"));
           expect(p.groupId).to.not.equal(null);
           expect(p.shares).to.equal(null);
         });
