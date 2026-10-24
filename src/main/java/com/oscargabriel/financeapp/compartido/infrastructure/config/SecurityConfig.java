@@ -163,16 +163,13 @@ public class SecurityConfig {
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
 
-        if ("*".equals(allowedOrigins)) {
-            configuration.addAllowedOriginPattern("*");
-        } else {
-            Arrays.stream(allowedOrigins.split(","))
-                    .map(String::trim)
-                    .forEach(configuration::addAllowedOrigin);
-        }
+        Arrays.stream(allowedOrigins.split(","))
+                .map(String::trim)
+                .forEach(configuration::addAllowedOrigin);
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE"));
         configuration.setAllowedHeaders(List.of("*"));
-        configuration.setAllowCredentials(true);
+        // El API autentica por cabecera Authorization y no usa cookies: no hay credenciales que permitir.
+        configuration.setAllowCredentials(false);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", configuration);
