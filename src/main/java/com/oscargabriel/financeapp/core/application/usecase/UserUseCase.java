@@ -16,12 +16,14 @@ import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.core.domain.model.ChangePasswordCommand;
 import com.oscargabriel.financeapp.core.domain.model.FirstPasswordCommand;
 import com.oscargabriel.financeapp.core.domain.model.GoogleIdentity;
+import com.oscargabriel.financeapp.core.domain.model.ProfileWithPlan;
 import com.oscargabriel.financeapp.core.domain.model.SavedProfile;
 import com.oscargabriel.financeapp.core.domain.model.UpdateUserProfileCommand;
 import com.oscargabriel.financeapp.core.domain.model.UsdRate;
 import com.oscargabriel.financeapp.core.domain.model.UserCredentials;
 import com.oscargabriel.financeapp.core.domain.model.UserProfile;
 import com.oscargabriel.financeapp.core.domain.port.in.ResolveExchangeRatePort;
+import com.oscargabriel.financeapp.core.domain.port.in.ResolvePlanPort;
 import com.oscargabriel.financeapp.core.domain.port.in.UserPort;
 import com.oscargabriel.financeapp.core.domain.port.out.CurrencyQueryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.GoogleIdTokenVerifierPort;
@@ -45,12 +47,14 @@ public class UserUseCase implements UserPort {
     private final CurrencyQueryPort monedas;
     private final ResolveExchangeRatePort tasas;
     private final TelegramUnlinkPort telegram;
+    private final ResolvePlanPort planes;
     private final Clock clock;
 
     @Override
-    public Mono<UserProfile> get(UUID userId) {
+    public Mono<ProfileWithPlan> get(UUID userId) {
         return usuarios.findActiveProfile(userId)
-                .switchIfEmpty(Mono.error(UserUseCase::usuarioNoActivo));
+                .switchIfEmpty(Mono.error(UserUseCase::usuarioNoActivo))
+                .flatMap(perfil -> conPlan(userId, perfil));
     }
 
     /**
@@ -59,7 +63,7 @@ public class UserUseCase implements UserPort {
      * proveedor.
      */
     @Override
-    public Mono<UserProfile> update(UUID userId, UpdateUserProfileCommand command) {
+    public Mono<ProfileWithPlan> update(UUID userId, UpdateUserProfileCommand command) {
         return Mono.defer(() -> usuarios.findActiveProfile(userId))
                 .switchIfEmpty(Mono.error(UserUseCase::usuarioNoActivo))
                 .flatMap(actual -> {
@@ -71,15 +75,22 @@ public class UserUseCase implements UserPort {
                             : Mono.defer(() -> autorizarCorreo(userId, nuevo.email(), command.currentPassword()));
                     Mono<Void> tasa = otraMoneda ? Mono.defer(() -> tasaDeHoy(nuevo.baseCurrencyCode())) : Mono.empty();
                     return moneda.then(permiso).then(tasa).then(Mono.defer(() -> usuarios.updateProfile(nuevo)))
-                            .flatMap(guardado -> avisar(userId, guardado));
+                            .flatMap(guardado -> avisar(userId, guardado))
+                            .flatMap(perfil -> conPlan(userId, perfil));
                 });
     }
 
     @Override
-    public Mono<UserProfile> unlinkTelegram(UUID userId, boolean removePhone) {
+    public Mono<ProfileWithPlan> unlinkTelegram(UUID userId, boolean removePhone) {
         return Mono.defer(() -> usuarios.unlinkTelegram(userId, removePhone))
                 .switchIfEmpty(Mono.error(UserUseCase::usuarioNoActivo))
-                .flatMap(guardado -> avisar(userId, guardado));
+                .flatMap(guardado -> avisar(userId, guardado))
+                .flatMap(perfil -> conPlan(userId, perfil));
+    }
+
+    /** El plan se resuelve con el puerto del core despues de leer o guardar el perfil (FIN-31, decision 5). */
+    private Mono<ProfileWithPlan> conPlan(UUID userId, UserProfile perfil) {
+        return planes.effective(userId).map(plan -> new ProfileWithPlan(perfil, plan));
     }
 
     /**

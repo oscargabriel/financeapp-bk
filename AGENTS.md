@@ -137,6 +137,13 @@ bot de un chat desvinculado por su propio puerto de salida, `TelegramUnlinkPort`
 verifica** (decidido en FA-149; FA-148 la hacía cumplir con subproyectos de Gradle). Un import de
 `core` o de `ia` dentro de `telegram`, o entre `core` e `ia`, es un error de revisión. Los puentes solo traducen; si uno empieza a decidir algo, esa regla es de un módulo.
 
+**El plan efectivo de un usuario (`FREE` o `PAID`) lo resuelve solo `ResolvePlanPort` del core** (FIN-31):
+ahí se suma cada fuente de acceso total (hoy la cortesía de `finance.courtesies`; la suscripción en la
+etapa 2). Ningún módulo copia la regla en SQL ni la calcula por su cuenta, como sí pasa a propósito con
+las lecturas de `ia`. Hoy solo lo consume el perfil; cuando `telegram` o `ia` necesiten el plan
+(FIN-171), lo piden con un puerto de salida propio que cumple un adaptador de `puente/` llamando a
+`ResolvePlanPort`.
+
 `ia` lee con consultas propias (`Asistente*R2dbcAdapter`) que **copian reglas del core**: solo
 movimientos confirmados, el corte de días en la zona del usuario, lo programado fuera, y la
 conversión con `finance.in_currency` (la de `MontoDeLaPersona`). Al cambiar una de esas reglas en el
@@ -441,7 +448,7 @@ recrea solo lo suyo:
 
 | Lado | Usuarios | Los recrea o limpia |
 |---|---|---|
-| Back (`bruno/`) | `prueba@`, `inactivo@`, `pendientes@`, `invitado@`, `borrado@`, `borrado-perfil@` y `telegram*@financeapp.local`, `*@bruno.local` | `test-data.sql` |
+| Back (`bruno/`) | `prueba@`, `inactivo@`, `pendientes@`, `invitado@`, `borrado@`, `borrado-perfil@`, `gratis@`, `cortesia-vencida@` y `telegram*@financeapp.local`, `*@bruno.local` | `test-data.sql` |
 | Front | `demo@financeapp.local`, sus personas afiliadas `*@demo.financeapp.local`, `*@front.local` | `demo-data.sql` |
 | Desarrollador | `dev@financeapp.local`, sus personas afiliadas `*@dev.financeapp.local` | `demo-data.sql` con `email` y `u = 1` |
 

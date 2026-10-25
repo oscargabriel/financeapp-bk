@@ -262,6 +262,30 @@ Una entrada sin nada antes de la `@` (`@correo.com`) admite **cualquier** cuenta
 En producción solo van correos exactos: una fila `@gmail.com` abriría el registro a todo Gmail. La
 única excepción es `@front.local`, que deja la demo (ver *La demo en Neon*).
 
+### Cortesías
+
+Un usuario nuevo entra en el plan gratis (FIN-31). El acceso total (`PAID`) se asigna a mano con una
+fila en `finance.courtesies`, igual que la lista de admitidos: no hay pantalla ni endpoint. La app
+consulta la tabla en cada petición, así que un cambio aplica en la siguiente sin renovar el token.
+`ends_at` es un instante exclusivo; escríbelo con su zona. Conectado como arriba y sin la solo lectura.
+
+```powershell
+# Cortesía sin fin
+psql -X -c "INSERT INTO finance.courtesies (user_id) SELECT id FROM finance.users WHERE lower(email) = 'ana@correo.com' AND deleted_at IS NULL"
+
+# Con fin: vale hasta ese instante, sin incluirlo. Si ya tenía una, se renueva.
+psql -X -c "INSERT INTO finance.courtesies (user_id, ends_at) SELECT id, '2026-12-01 00:00-05' FROM finance.users WHERE lower(email) = 'ana@correo.com' AND deleted_at IS NULL ON CONFLICT (user_id) DO UPDATE SET ends_at = EXCLUDED.ends_at"
+
+# Vencerla ya (queda la fila, el plan pasa a FREE)
+psql -X -c "UPDATE finance.courtesies SET ends_at = now() WHERE user_id = (SELECT id FROM finance.users WHERE lower(email) = 'ana@correo.com' AND deleted_at IS NULL)"
+
+# Quitarla
+psql -X -c "DELETE FROM finance.courtesies WHERE user_id = (SELECT id FROM finance.users WHERE lower(email) = 'ana@correo.com' AND deleted_at IS NULL)"
+
+# Ver las cortesías, con el correo del usuario
+psql -X -c "SELECT u.email, c.ends_at, c.created_at FROM finance.courtesies c JOIN finance.users u ON u.id = c.user_id ORDER BY u.email"
+```
+
 ### Respaldo
 
 Lo que da el plan gratuito, según la documentación de Neon consultada el 05-10-2026

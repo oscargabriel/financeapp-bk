@@ -21,7 +21,11 @@ runtime:
         test("trae exactamente las claves del contrato", function() {
           expect(Object.keys(res.getBody()).sort()).to.deep.equal(
             ["baseCurrencyCode", "email", "firstName", "googleLinked", "hasPassword", "id", "lastName",
-             "phone", "telegramLinked", "timezone"]);
+             "phone", "plan", "telegramLinked", "timezone"]);
+        });
+
+        test("recien registrado por correo, sin cortesia, esta en el plan gratis (FIN-31)", function() {
+          expect(res.getBody().plan).to.equal("FREE");
         });
 
         test("se registro con contrasena y nunca entro con Google (FIN-53)", function() {
