@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -18,6 +19,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.WebClientRequestException;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
@@ -31,13 +33,15 @@ import com.oscargabriel.financeapp.ia.domain.port.out.AssistantModelPort;
 
 import lombok.extern.slf4j.Slf4j;
 import reactor.core.publisher.Mono;
+import reactor.util.retry.Retry;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
  * generateContent de Gemini con function calling, una llamada por mensaje (design.md de FA-77). La
  * clave va en el header, nunca en la URL. El log de una falla dice el status y el tipo, nunca la
- * clave, el prompt, el texto o el archivo del usuario ni el cuerpo que devolvio Google.
+ * clave, el prompt, el texto o el archivo del usuario ni el cuerpo que devolvio Google. Reintenta una vez un 5xx, un
+ * fallo de conexion o un intento lento, dentro del tope total (design.md de FIN-164).
  *
  * WebClient.builder() y no el bean: en Boot 4 el builder autoconfigurado vive en
  * spring-boot-starter-webclient, y para mandar un Map y leer un String no hace falta.
@@ -47,11 +51,13 @@ import tools.jackson.databind.ObjectMapper;
 @Slf4j
 public class GeminiAssistantAdapter implements AssistantModelPort {
 
+    private static final Duration ESPERA_REINTENTO = Duration.ofMillis(500);
     private static final String NO_DISPONIBLE = "El asistente no esta disponible en este momento; intenta de nuevo";
 
     private final WebClient webClient;
     private final String model;
     private final Duration timeout;
+    private final Duration intento;
     private final ObjectMapper json;
     private final String instrucciones;
     private final String aclaracionPendiente;
@@ -62,6 +68,7 @@ public class GeminiAssistantAdapter implements AssistantModelPort {
             @Value("${asistente.gemini.model}") String model,
             @Value("${asistente.gemini.base-url}") String baseUrl,
             @Value("${asistente.gemini.timeout}") Duration timeout,
+            @Value("${asistente.gemini.timeout-intento}") Duration intento,
             ObjectMapper json) {
         this.webClient = WebClient.builder()
                 .baseUrl(baseUrl)
@@ -69,23 +76,51 @@ public class GeminiAssistantAdapter implements AssistantModelPort {
                 .build();
         this.model = model;
         this.timeout = timeout;
+        this.intento = intento;
         this.json = json;
         this.instrucciones = leer("asistente/instrucciones.txt");
         this.aclaracionPendiente = leer("asistente/aclaracion-pendiente.txt");
         this.funciones = json.readTree(leer("asistente/funciones.json"));
     }
 
+    /**
+     * Un reintento si Gemini responde 5xx, la conexion falla o un intento pasa de su tope; el tope total cubre los dos
+     * intentos (design.md de FIN-164). El cuerpo se arma una vez: la llamada no tiene efectos y es segura de repetir.
+     */
     @Override
     public Mono<AssistantDecision> interpretar(AssistantMessage mensaje, AssistantContext contexto) {
+        return Mono.defer(() -> {
+            Map<String, Object> cuerpo = cuerpo(mensaje, contexto);
+            return llamada(cuerpo)
+                    .timeout(intento)
+                    .retryWhen(Retry.fixedDelay(1, ESPERA_REINTENTO)
+                            .filter(GeminiAssistantAdapter::reintentable)
+                            .doBeforeRetry(senal -> log.warn("{}, se reintenta", motivo(senal.failure())))
+                            .onRetryExhaustedThrow((spec, senal) -> senal.failure()))
+                    .timeout(timeout)
+                    .map(this::decision);
+        }).onErrorMap(e -> !(e instanceof BadRequestException), GeminiAssistantAdapter::noDisponible);
+    }
+
+    private Mono<String> llamada(Map<String, Object> cuerpo) {
         return Mono.defer(() -> webClient.post()
-                        .uri("/v1beta/models/{model}:generateContent", model)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .bodyValue(cuerpo(mensaje, contexto))
-                        .retrieve()
-                        .bodyToMono(String.class)
-                        .timeout(timeout)
-                        .map(this::decision))
-                .onErrorMap(e -> !(e instanceof BadRequestException), GeminiAssistantAdapter::noDisponible);
+                .uri("/v1beta/models/{model}:generateContent", model)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(cuerpo)
+                .retrieve()
+                .bodyToMono(String.class));
+    }
+
+    private static boolean reintentable(Throwable e) {
+        return e instanceof TimeoutException
+                || e instanceof WebClientRequestException
+                || (e instanceof WebClientResponseException respuesta && respuesta.getStatusCode().is5xxServerError());
+    }
+
+    private static String motivo(Throwable e) {
+        return e instanceof WebClientResponseException respuesta
+                ? "Gemini respondio status=" + respuesta.getStatusCode().value()
+                : "Gemini fallo: " + e.getClass().getSimpleName();
     }
 
     private Map<String, Object> cuerpo(AssistantMessage mensaje, AssistantContext contexto) {
@@ -154,11 +189,7 @@ public class GeminiAssistantAdapter implements AssistantModelPort {
     }
 
     private static BadRequestException noDisponible(Throwable e) {
-        if (e instanceof WebClientResponseException respuesta) {
-            log.warn("Gemini respondio status={}", respuesta.getStatusCode().value());
-        } else {
-            log.warn("Gemini fallo: {}", e.getClass().getSimpleName());
-        }
+        log.warn("{}", motivo(e));
         return new BadRequestException(HttpStatus.BAD_GATEWAY, ErrorCodes.EXTERNAL_SERVICE_ERROR, NO_DISPONIBLE,
                 "server", e);
     }

@@ -201,7 +201,8 @@ class StubAssistantAdapterTest {
             .withUserConfiguration(StubAssistantAdapter.class, GeminiAssistantAdapter.class)
             .withBean(ObjectMapper.class, () -> JsonMapper.builder().build())
             .withPropertyValues("asistente.gemini.api-key=clave", "asistente.gemini.model=modelo",
-                    "asistente.gemini.base-url=http://localhost:65535", "asistente.gemini.timeout=1s");
+                    "asistente.gemini.base-url=http://localhost:65535", "asistente.gemini.timeout=1s",
+                    "asistente.gemini.timeout-intento=1s");
 
     @Test
     void fueraDeProdElProveedorStubUsaElStub() {

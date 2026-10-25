@@ -480,9 +480,9 @@ producción.
 | `DB_USERNAME` | Rol de Neon con el que se conecta la app | `spring.r2dbc.username`, sin default. Secreto hasta el 21-10-2026 |
 | `BASIC_USERNAME` | Usuario de la credencial compartida de `/auth/*` y `/status` | `spring.security.basic.username`, sin default. Secreto hasta el 21-10-2026 |
 | `CORS_ALLOWED_ORIGINS` | `*` | Provisional mientras no haya frontend (26-09-2026). Se reemplaza en FA-65 |
-| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Elegido en FA-100 (10-10-2026): el de la prueba contra Gemini real de FA-101. En local se usa `gemini-3.1-flash-lite`. El asistente solo elige una de tres funciones y extrae sus argumentos; `gemini-3.5-flash` quedó descartado por costo. Cambiarlo no requiere desplegar |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Elegido en FA-100 (10-10-2026): el de la prueba contra Gemini real de FA-101. Desde FIN-164 (24-10-2026) el local usa el mismo: 3.1 daba 503 y colas de hasta 39 s. El asistente solo elige una de tres funciones y extrae sus argumentos; `gemini-3.5-flash` quedó descartado por costo. Cambiarlo no requiere desplegar |
 | `GOOGLE_CLIENT_ID` | El ID del OAuth Client *Aplicación web* de Google Cloud Console, con `https://financeapp-fr.vercel.app` como origen autorizado | El mismo que usa el front (FIN-52). Es público, pero va sin default: con uno ajeno la app aceptaría tokens de otro cliente. El *Client secret* de ese cliente no se usa y no se guarda. Definido el 17-10-2026 (FIN-134) |
-| `GEMINI_TIMEOUT` | `30s` | FIN-113: con varios archivos en un mensaje, el default de 20 s de `application.yaml` se queda corto. Definido el 17-10-2026 (FIN-134). Medido el 17-10-2026 con `gemini-3.1-flash-lite`: casi todos responden entre 2 y 16 s, pero dos recibos con una nota de voz llegaron una vez a los 20 s (502), y una nota WebM sola tardó 25 s en el peor de tres intentos (`docs/verificaciones-manuales.md`). Cambiarlo no requiere desplegar |
+| `GEMINI_TIMEOUT` | `30s` | Tope de toda la llamada a Gemini, con el reintento incluido (FIN-164); el default de `application.yaml` también es 30 s desde entonces. FIN-113: con varios archivos en un mensaje, el default de 20 s que tenía antes se quedaba corto. Definido el 17-10-2026 (FIN-134). Medido el 17-10-2026 con `gemini-3.1-flash-lite`: casi todos responden entre 2 y 16 s, pero dos recibos con una nota de voz llegaron una vez a los 20 s (502), y una nota WebM sola tardó 25 s en el peor de tres intentos (`docs/verificaciones-manuales.md`). Cambiarlo no requiere desplegar |
 
 `GOOGLE_PROVEEDOR` no se define: vale `google` por defecto, y el stub de `bruno/auth-google/` no
 existe con el perfil `prod` aunque se pida (FIN-52).
@@ -500,6 +500,10 @@ restringido a la lista de *Correos admitidos* (FA-103). Para abrirlo a cualquier
 `ASISTENTE_MAX_IMAGENES` tampoco se define: vale `3` por defecto, y es cuántas imágenes admite un
 mensaje del chat web, además de un audio (FIN-113). Se ajusta en el servicio tras probar con el
 usuario, sin desplegar. Un valor menor que 1 impide que la revisión arranque.
+
+`GEMINI_TIMEOUT_INTENTO` tampoco se define: vale `15s` por defecto, y es el tope de cada uno de los
+dos intentos a Gemini (FIN-164). Se ajusta en el servicio, sin desplegar, si las corridas con varios
+archivos se cortan seguido.
 
 `ASISTENTE_CONVERSACION_VENCE` tampoco se define: vale `10m` por defecto, y es cuánto espera el
 asistente la respuesta a una aclaración de alta antes de olvidarla (FIN-136). Se ajusta en el

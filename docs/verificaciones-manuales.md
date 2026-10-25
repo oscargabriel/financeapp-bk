@@ -156,9 +156,10 @@ Después, descartar los grupos creados (`POST /api/transactions/groups/{id}/reje
 el log de la app no tiene el contenido de los archivos: buscar el texto del recibo y el comienzo de
 su base64 (`iVBORw0`, y `UklGR` del WAV) no debe dar ninguna línea.
 
-Los tiempos son lo que más hay que vigilar: el límite es `GEMINI_TIMEOUT` (20 s por defecto; 30 s
-en el servicio desde FIN-113, ver `docs/despliegue.md`). Si una corrida se acerca al límite, subir
-la variable en el servicio.
+Los tiempos son lo que más hay que vigilar: `GEMINI_TIMEOUT` es el tope de toda la llamada (30 s) y
+`GEMINI_TIMEOUT_INTENTO` el de cada uno de los dos intentos (15 s) desde FIN-164, ver
+`docs/despliegue.md`. Si los envíos con archivos pasan seguido de 15 s, subir
+`GEMINI_TIMEOUT_INTENTO` en el servicio.
 
 ### Varios archivos y el audio del navegador
 
@@ -528,13 +529,54 @@ aclaración del primero no nombra «visa gold», hay que depurar `GeminiAssistan
 | «almuerzo 25 mil con bancolombia nomina» | `CREATE_TRANSACTION` en «Bancolombia Nómina» (lo dicho sin tildes) | `CREATE_TRANSACTION`, 25.000 en Bancolombia Nómina, Restaurantes, «almuerzo» | 2,1 s |
 | «taxi 12 mil con la mastercard» | `CREATE_TRANSACTION` en «Mastercard Oro» (una parte única del nombre) | `CREATE_TRANSACTION`, 12.000 en Mastercard Oro, Transporte, «taxi» | 1,0 s |
 
-El primer mensaje se acerca al límite de `GEMINI_TIMEOUT` (20 s) igual que el 20-10-2026 en FIN-145:
+El primer mensaje se acercó al límite de `GEMINI_TIMEOUT` (20 s) igual que el 20-10-2026 en FIN-145:
 el primer intento tras levantar la app agotó el tiempo y el segundo tardó 13,2 s, mientras los otros
-dos tardaron entre 1 y 2 s. Si vuelve a pasar con la app ya caliente, subir la variable en el
-servicio.
+dos tardaron entre 1 y 2 s. No era el primer llamado sino la capacidad de `gemini-3.1-flash-lite`:
+ver *El primer mensaje contra Gemini*.
 
 Después, descartar los grupos creados (`POST /api/transactions/groups/{id}/reject`): los del segundo
 y el tercero. Los 204 dieron el 23-10-2026.
+
+## El primer mensaje contra Gemini
+
+`GeminiAssistantAdapterTest` prueba contra un Gemini falso que un 5xx, una conexión caída o un
+intento de más de `GEMINI_TIMEOUT_INTENTO` se reintentan una vez dentro de `GEMINI_TIMEOUT`
+(FIN-164). Cuánto tarda el modelo de verdad, y si el reintento salva los envíos que fallan, solo se
+ve contra Gemini. **Correr esto al tocar los tiempos o el reintento de `GeminiAssistantAdapter`, o
+al cambiar el modelo (`GEMINI_MODEL`).** Verificado por última vez el 24-10-2026 con
+`gemini-3.5-flash-lite`.
+
+El jar empaqueta el `application-local.yaml` que haya en disco: al cambiarlo, volver a correr
+`.\gradlew.bat bootJar` antes de la corrida. Con el jar de la rama, el perfil `local`, el puerto 8082,
+`ASISTENTE_PROVEEDOR=gemini` y el token de `dev@financeapp.local` en `$T`, tres ciclos de:
+
+1. Levantar la app con `java -jar build/libs/financeapp-bk-0.0.1-SNAPSHOT.jar`, para que el primer
+   envío vaya en frío.
+2. Mandar tres veces, con la función `m` de *La respuesta a una aclaración contra Gemini*,
+   `m "Gaste 20mil en la sex Shop con visa gold"`.
+3. Apagarla matando el proceso que escucha en 8082 (`netstat -ano | grep ':8082 '` y
+   `taskkill //PID <pid> //F`), no el `java` lanzado: el de `javapath` es un lanzador.
+
+Después, un ciclo igual con `GEMINI_MODEL=gemini-3.1-flash-lite`, para ver en el log
+`se reintenta`. Lo esperado es que ningún primer envío dé 502, y que cada respuesta sea
+`NEEDS_CLARIFICATION` con «visa gold» y sin grupo: `dev@` no tiene esa cuenta, así que no hay nada
+que descartar. Fuera de `org.springframework.web` en `DEBUG`, el log no nombra el mensaje.
+
+Antes del reintento, con `GEMINI_TIMEOUT=120s` para ver la latencia real (mediciones del `design.md`
+de FIN-164), y después, con 30 s totales y 15 s por intento:
+
+| Corrida del 24-10-2026 | Envíos | Resultado | Tiempos de los 200 |
+|---|---|---|---|
+| Antes, `gemini-3.1-flash-lite` | 41 en 7 ciclos | 14 dieron 503 y 4 tardaron más de 20 s (33–39 s) | 0,8–39,4 s |
+| Antes, `gemini-3.5-flash-lite`, texto | 18 en 3 ciclos | 18 de 18 en 200 | 0,76–4,8 s |
+| Antes, `gemini-3.5-flash-lite`, una imagen | 12 en 2 ciclos | 12 de 12 en 200 | 3,2–10,5 s |
+| Después, `gemini-3.5-flash-lite` | 9 en 3 ciclos | 9 de 9 en 200, sin reintentos | Primer envío 2,9–3,6 s; el resto 0,77–0,95 s |
+| Después, `gemini-3.1-flash-lite`, con el tope total del local todavía en 20 s | 15 en 5 ciclos | 3 intentos cortados a los 15 s y reintentados. Uno se salvó (200 a los 17,8 s); dos dieron 502 a los 20,1 s, porque al reintento le quedaban 4,5 s | 0,9–17,8 s |
+| Después, `gemini-3.1-flash-lite`, con 30 y 15 s | 6 en 2 ciclos | 6 de 6 en 200, sin reintentos | 0,86–3,4 s |
+
+Ningún primer envío dio 502, y esa noche Gemini no respondió ningún 503. Los dos 502 con 3.1
+destaparon que `application-local.yaml` y `application-prod.yaml` fijaban su propio
+`GEMINI_TIMEOUT` (20 s y 50 s) y pisaban el de `application.yaml`: se borró esa línea de los dos.
 
 ## El bot de Telegram con un bot real y Gemini
 

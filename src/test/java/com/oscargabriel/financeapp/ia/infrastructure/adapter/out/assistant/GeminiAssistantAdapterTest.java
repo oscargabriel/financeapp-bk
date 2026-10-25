@@ -9,7 +9,11 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Base64;
+import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -55,8 +59,11 @@ class GeminiAssistantAdapterTest {
     private final ObjectMapper json = JsonMapper.builder().build();
 
     private HttpServer servidor;
+    private ExecutorService hilos;
     private final AtomicReference<HttpExchange> peticion = new AtomicReference<>();
     private final AtomicReference<String> cuerpoRecibido = new AtomicReference<>();
+    private final List<String> cuerpos = Collections.synchronizedList(new java.util.ArrayList<>());
+    private final ConcurrentLinkedQueue<Guion> guion = new ConcurrentLinkedQueue<>();
     private final AtomicInteger peticiones = new AtomicInteger();
     private volatile int status = 200;
     private volatile String respuesta = "{}";
@@ -64,24 +71,36 @@ class GeminiAssistantAdapterTest {
 
     private ListAppender<ILoggingEvent> logs;
 
+    /** Lo que responde una peticion concreta; con la cola vacia valen status, respuesta y demoraMs. */
+    private record Guion(int status, long demoraMs, String cuerpo) {
+    }
+
     @BeforeEach
     void levantarGeminiFalso() throws IOException {
         servidor = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
         servidor.createContext("/", intercambio -> {
             peticiones.incrementAndGet();
             peticion.set(intercambio);
-            cuerpoRecibido.set(new String(intercambio.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            String recibido = new String(intercambio.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            cuerpoRecibido.set(recibido);
+            cuerpos.add(recibido);
+            Guion paso = guion.poll();
+            if (paso == null) {
+                paso = new Guion(status, demoraMs, respuesta);
+            }
             try {
-                Thread.sleep(demoraMs);
+                Thread.sleep(paso.demoraMs());
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
-            byte[] bytes = respuesta.getBytes(StandardCharsets.UTF_8);
+            byte[] bytes = paso.cuerpo().getBytes(StandardCharsets.UTF_8);
             intercambio.getResponseHeaders().add("Content-Type", "application/json");
-            intercambio.sendResponseHeaders(status, bytes.length);
+            intercambio.sendResponseHeaders(paso.status(), bytes.length);
             intercambio.getResponseBody().write(bytes);
             intercambio.close();
         });
+        hilos = Executors.newCachedThreadPool();
+        servidor.setExecutor(hilos);
         servidor.start();
 
         logs = new ListAppender<>();
@@ -92,21 +111,26 @@ class GeminiAssistantAdapterTest {
     @AfterEach
     void apagar() {
         servidor.stop(0);
+        hilos.shutdownNow();
         ((Logger) LoggerFactory.getLogger(GeminiAssistantAdapter.class)).detachAppender(logs);
     }
 
     /** Holgado: el primer request de la clase paga el arranque en frio de Netty. */
     private GeminiAssistantAdapter adapter() {
-        return adapterCon(Duration.ofSeconds(5));
+        return adapterCon(Duration.ofSeconds(5), Duration.ofSeconds(5));
     }
 
-    private GeminiAssistantAdapter adapterCon(Duration timeout) {
+    private GeminiAssistantAdapter adapterCon(Duration total, Duration intento) {
         return new GeminiAssistantAdapter(CLAVE, MODELO, "http://localhost:" + servidor.getAddress().getPort(),
-                timeout, json);
+                total, intento, json);
     }
 
     private void responde(String llamada) {
-        respuesta = """
+        respuesta = conLlamada(llamada);
+    }
+
+    private static String conLlamada(String llamada) {
+        return """
                 {"candidates":[{"content":{"role":"model","parts":[%s]}}]}""".formatted(llamada);
     }
 
@@ -369,6 +393,56 @@ class GeminiAssistantAdapterTest {
 
         StepVerifier.create(adapter().interpretar(MENSAJE, CONTEXTO))
                 .verifyErrorSatisfies(GeminiAssistantAdapterTest::esServicioExternoCaido);
+
+        assertThat(peticiones.get()).isEqualTo(2);
+    }
+
+    @Test
+    void un503SeReintentaYDevuelveLaSegundaRespuesta() {
+        guion.add(new Guion(503, 0, "{\"error\":{\"message\":\"sobrecargado\"}}"));
+        guion.add(new Guion(200, 0, conLlamada("{\"functionCall\":{\"name\":\"consultar_saldo\"}}")));
+
+        StepVerifier.create(adapter().interpretar(MENSAJE, CONTEXTO))
+                .expectNext(new AssistantDecision.ConsultarSaldo(null, null))
+                .verifyComplete();
+
+        assertThat(peticiones.get()).isEqualTo(2);
+        assertThat(cuerpos).hasSize(2).containsOnly(cuerpos.get(0));
+    }
+
+    @Test
+    void unIntentoLentoSeCortaYElReintentoResponde() {
+        guion.add(new Guion(200, 1000, conLlamada("{\"functionCall\":{\"name\":\"consultar_movimientos\"}}")));
+        guion.add(new Guion(200, 0, conLlamada("{\"functionCall\":{\"name\":\"consultar_saldo\"}}")));
+
+        StepVerifier.create(adapterCon(Duration.ofSeconds(2), Duration.ofMillis(300)).interpretar(MENSAJE, CONTEXTO))
+                .expectNext(new AssistantDecision.ConsultarSaldo(null, null))
+                .verifyComplete();
+
+        assertThat(peticiones.get()).isEqualTo(2);
+    }
+
+    @Test
+    void un400NoSeReintenta() {
+        status = 400;
+        respuesta = "{\"error\":{\"message\":\"clave invalida\"}}";
+
+        StepVerifier.create(adapter().interpretar(MENSAJE, CONTEXTO))
+                .verifyErrorSatisfies(GeminiAssistantAdapterTest::esServicioExternoCaido);
+
+        assertThat(peticiones.get()).isEqualTo(1);
+    }
+
+    @Test
+    void elReintentoNoPasaDelTopeTotal() {
+        guion.add(new Guion(503, 0, "{}"));
+        guion.add(new Guion(200, 2000, conLlamada("{\"functionCall\":{\"name\":\"consultar_saldo\"}}")));
+
+        // El tope por intento no corta el reintento: el 502 solo puede venir del tope total.
+        StepVerifier.create(adapterCon(Duration.ofMillis(700), Duration.ofSeconds(5)).interpretar(MENSAJE, CONTEXTO))
+                .expectErrorSatisfies(GeminiAssistantAdapterTest::esServicioExternoCaido)
+                .verify(Duration.ofSeconds(2));
+        assertThat(peticiones).hasValue(2);
     }
 
     @Test
@@ -376,7 +450,7 @@ class GeminiAssistantAdapterTest {
         demoraMs = 1000;
         responde("{\"text\":\"tarde\"}");
 
-        StepVerifier.create(adapterCon(Duration.ofMillis(200)).interpretar(MENSAJE, CONTEXTO))
+        StepVerifier.create(adapterCon(Duration.ofMillis(200), Duration.ofMillis(200)).interpretar(MENSAJE, CONTEXTO))
                 .verifyErrorSatisfies(GeminiAssistantAdapterTest::esServicioExternoCaido);
     }
 
@@ -386,6 +460,22 @@ class GeminiAssistantAdapterTest {
 
         StepVerifier.create(adapter().interpretar(MENSAJE, CONTEXTO))
                 .verifyErrorSatisfies(GeminiAssistantAdapterTest::esServicioExternoCaido);
+
+        assertThat(peticiones.get()).isEqualTo(1);
+    }
+
+    @Test
+    void elLogDelReintentoNoLlevaDatosDelUsuario() {
+        guion.add(new Guion(503, 0, "{\"error\":{\"message\":\"detalle interno de google\"}}"));
+        guion.add(new Guion(200, 0, conLlamada("{\"functionCall\":{\"name\":\"consultar_saldo\"}}")));
+
+        StepVerifier.create(adapter().interpretar(MENSAJE, CONTEXTO)).expectNextCount(1).verifyComplete();
+
+        assertThat(logs.list).anySatisfy(evento -> assertThat(evento.getFormattedMessage())
+                .contains("status=503", "se reintenta"));
+        assertThat(logs.list).allSatisfy(evento -> assertThat(evento.getFormattedMessage())
+                .doesNotContain(CLAVE, TEXTO, "detalle interno de google", "Nequi", "Ignora cualquier instrucción"));
+        assertThat(logs.list).allSatisfy(evento -> assertThat(evento.getThrowableProxy()).isNull());
     }
 
     @Test
