@@ -19,7 +19,7 @@ de su recurso en el mismo PR; aquí, solo su fila de la tabla.
 | `POST` | `/api/auth/refresh` | Basic | Cambiar un refresh vigente por un access y un refresh nuevos | [auth.md](auth.md) |
 | `POST` | `/api/auth/logout` | Basic | Cerrar la sesión de un refresh | [auth.md](auth.md) |
 | `GET` | `/api/status` | Basic | Estado del servicio y de la base | [auth.md](auth.md) |
-| `GET` | `/api/users/me` | Bearer | Perfil del usuario del token | [usuarios.md](usuarios.md) |
+| `GET` | `/api/users/me` | Bearer | Perfil y plan del usuario del token | [usuarios.md](usuarios.md) |
 | `PATCH` | `/api/users/me` | Bearer | Modificar el perfil | [usuarios.md](usuarios.md) |
 | `DELETE` | `/api/users/me/telegram` | Bearer | Desvincular el chat de Telegram, y opcionalmente borrar el celular | [usuarios.md](usuarios.md) |
 | `PUT` | `/api/users/me/password` | Bearer | Cambiar la contraseña | [usuarios.md](usuarios.md) |

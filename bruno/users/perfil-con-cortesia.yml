@@ -1,0 +1,31 @@
+info:
+  name: Perfil con cortesia
+  type: http
+  seq: 43
+
+http:
+  method: GET
+  url: "{{baseUrl}}/users/me"
+  auth:
+    type: bearer
+    token: "{{tokenCortesia}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.plan
+      operator: eq
+      value: PAID
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Una cortesia sin fin da PAID (FIN-31)
+
+  El plan se calcula en cada peticion con la cortesia de la base; el token no lo trae.

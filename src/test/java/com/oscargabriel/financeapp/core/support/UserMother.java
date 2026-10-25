@@ -2,6 +2,8 @@ package com.oscargabriel.financeapp.core.support;
 
 import java.util.UUID;
 
+import com.oscargabriel.financeapp.core.domain.model.Plan;
+import com.oscargabriel.financeapp.core.domain.model.ProfileWithPlan;
 import com.oscargabriel.financeapp.core.domain.model.RegistrationCommand;
 import com.oscargabriel.financeapp.core.domain.model.UserCredentials;
 import com.oscargabriel.financeapp.core.domain.model.UserProfile;
@@ -25,6 +27,11 @@ public final class UserMother {
     public static UserProfile unPerfil() {
         return new UserProfile(ID, EMAIL, "Ana", null, "+573001234567", "COP", "America/Bogota", true, false,
                 false);
+    }
+
+    /** El perfil con el plan PAID, como lo devuelve UserPort (FIN-31). */
+    public static ProfileWithPlan conPlan(UserProfile perfil) {
+        return new ProfileWithPlan(perfil, Plan.PAID);
     }
 
     /** Registrado con Google, sin contrasena (FIN-52). */

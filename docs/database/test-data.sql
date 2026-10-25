@@ -59,6 +59,8 @@ SET search_path TO finance, public;
 \set borrado_perfil      '10000000-0000-7000-8000-000000000011'
 \set billetera_telegram  '20000000-0000-7000-8000-000000000024'
 \set saldo               '10000000-0000-7000-8000-000000000009'
+\set gratis              '10000000-0000-7000-8000-000000000012'
+\set cortesia_vencida    '10000000-0000-7000-8000-000000000013'
 \set debito_pesos        '20000000-0000-7000-8000-000000000020'
 \set debito_dolares      '20000000-0000-7000-8000-000000000021'
 \set debito_apagada      '20000000-0000-7000-8000-000000000022'
@@ -72,7 +74,8 @@ DELETE FROM finance.users
  WHERE email IN ('prueba@financeapp.local', 'inactivo@financeapp.local', 'pendientes@financeapp.local',
                  'series@financeapp.local', 'cuotas@financeapp.local', 'telegram@financeapp.local',
                  'telegram-par1@financeapp.local', 'telegram-par2@financeapp.local',
-                 'saldo@financeapp.local', 'borrado@financeapp.local', 'borrado-perfil@financeapp.local');
+                 'saldo@financeapp.local', 'borrado@financeapp.local', 'borrado-perfil@financeapp.local',
+                 'gratis@financeapp.local', 'cortesia-vencida@financeapp.local');
 
 -- Los requests de alta de bruno/ crean un usuario nuevo en cada corrida: auth/ con el correo
 -- registro-<timestamp>@bruno.local, monthly-spending/ con sin-datos-<timestamp>@bruno.local,
@@ -126,6 +129,19 @@ VALUES
     (:'inactivo'::uuid, 'inactivo@financeapp.local',
      '$2a$10$a1kFiM14Uwu.ShxTcDB0seZDpwZFth4V8tIwytSj8jR46/UK1cAmy',
      'Cuenta', '+573009990005', 'COP', 'America/Bogota', FALSE);
+
+-- Planes (FIN-31). Misma contrasena que prueba@. gratis@ no tiene cortesia: es el usuario del plan
+-- gratis. cortesia-vencida@ tiene una vencida, que ejercita el mapeo de un ends_at no nulo. Sin
+-- celular ni categorias: solo bruno/users/ los usa, para leer su perfil.
+INSERT INTO finance.users
+    (id, email, password_hash, first_name, base_currency_code, timezone)
+VALUES
+    (:'gratis'::uuid, 'gratis@financeapp.local',
+     '$2a$10$a1kFiM14Uwu.ShxTcDB0seZDpwZFth4V8tIwytSj8jR46/UK1cAmy',
+     'Gratis', 'COP', 'America/Bogota'),
+    (:'cortesia_vencida'::uuid, 'cortesia-vencida@financeapp.local',
+     '$2a$10$a1kFiM14Uwu.ShxTcDB0seZDpwZFth4V8tIwytSj8jR46/UK1cAmy',
+     'Vencida', 'COP', 'America/Bogota');
 
 -- Usuarios borrados: su celular queda libre (FIN-147). Uno por carpeta para que ninguna dependa
 -- del orden de la otra: bruno/auth/ registra el de borrado@ y bruno/users/ pone en un perfil el
@@ -714,6 +730,26 @@ SELECT gen_random_uuid(), :'saldo'::uuid, m.cuenta, m.destino,
         (:'debito_pesos'::uuid,   NULL::uuid,                'Mercado', 'EXPENSE',   50000::numeric, NULL::numeric, 'COP', 'Gasto por aprobar',  INTERVAL '1 hour',    'PENDING'),
         (:'debito_pesos'::uuid,   NULL::uuid,                'Mercado', 'EXPENSE',   70000::numeric, NULL::numeric, 'COP', 'Gasto programado',   INTERVAL '-1 month',  'CONFIRMED')
        ) AS m(cuenta, destino, category_name, type, amount, destination_amount, moneda, description, antes, status);
+
+
+-- -----------------------------------------------------------------------------
+-- Cortesias (FIN-31)
+-- -----------------------------------------------------------------------------
+-- Acceso total sin fin para todos los usuarios del escenario salvo los dos de plan y los que ya
+-- estan borrados (deleted_at): borrado-perfil@ la recibe porque sigue activo hasta que bruno/ lo
+-- borra. Asi las carpetas que se restrinjan por plan siguen pasando con ellos. Solo los de este
+-- script: los de la demo y los del front tienen las suyas. Los usuarios que registran los
+-- requests de bruno/ no tienen cortesia: entran en gratis, como los de produccion.
+INSERT INTO finance.courtesies (user_id)
+SELECT id FROM finance.users
+ WHERE deleted_at IS NULL
+   AND email IN ('prueba@financeapp.local', 'inactivo@financeapp.local', 'pendientes@financeapp.local',
+                 'series@financeapp.local', 'cuotas@financeapp.local', 'telegram@financeapp.local',
+                 'telegram-par1@financeapp.local', 'telegram-par2@financeapp.local',
+                 'saldo@financeapp.local', 'borrado@financeapp.local', 'borrado-perfil@financeapp.local');
+
+INSERT INTO finance.courtesies (user_id, ends_at)
+VALUES (:'cortesia_vencida'::uuid, now() - INTERVAL '1 day');
 
 COMMIT;
 

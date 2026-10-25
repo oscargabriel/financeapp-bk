@@ -1,0 +1,31 @@
+info:
+  name: Perfil con cortesia vencida
+  type: http
+  seq: 47
+
+http:
+  method: GET
+  url: "{{baseUrl}}/users/me"
+  auth:
+    type: bearer
+    token: "{{tokenCortesiaVencida}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.plan
+      operator: eq
+      value: FREE
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Una cortesia vencida da FREE sin ningun job (FIN-31)
+
+  Ejercita el mapeo de un `ends_at` no nulo y la comparacion contra el reloj.

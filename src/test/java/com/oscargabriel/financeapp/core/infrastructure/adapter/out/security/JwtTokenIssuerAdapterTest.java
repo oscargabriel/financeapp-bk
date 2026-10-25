@@ -85,6 +85,14 @@ class JwtTokenIssuerAdapterTest {
         assertThat(claims.getLongClaim(JwtConfig.CLAIM_VERSION_DE_SESION)).isEqualTo(VERSION);
     }
 
+    /** El plan se consulta en cada peticion: un cambio aplica sin renovar el token (FIN-31). */
+    @Test
+    void elTokenNoTraeElPlan() throws ParseException {
+        var claims = SignedJWT.parse(emitir().value()).getJWTClaimsSet();
+
+        assertThat(claims.getClaims()).doesNotContainKey("plan");
+    }
+
     /**
      * Con el mismo usuario, la misma version y el mismo segundo, sin jti los dos tokens saldrian
      * identicos: un refresco inmediato devolveria el mismo access que ya tenia el cliente.

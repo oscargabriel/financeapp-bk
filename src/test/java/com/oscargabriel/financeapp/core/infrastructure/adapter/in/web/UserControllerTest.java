@@ -68,7 +68,7 @@ class UserControllerTest {
 
     @Test
     void devuelveElPerfilDelUsuarioDelTokenConElFormatoDelContrato() {
-        when(usuarios.get(UserMother.ID)).thenReturn(Mono.just(UserMother.unPerfil()));
+        when(usuarios.get(UserMother.ID)).thenReturn(Mono.just(UserMother.conPlan(UserMother.unPerfil())));
 
         webTestClient.mutateWith(tokenDelUsuario()).get().uri(URI_PERFIL)
                 .exchange()
@@ -83,13 +83,14 @@ class UserControllerTest {
                 .jsonPath("$.timezone").isEqualTo("America/Bogota")
                 .jsonPath("$.hasPassword").isEqualTo(true)
                 .jsonPath("$.googleLinked").isEqualTo(false)
-                .jsonPath("$.telegramLinked").isEqualTo(false);
+                .jsonPath("$.telegramLinked").isEqualTo(false)
+                .jsonPath("$.plan").isEqualTo("PAID");
     }
 
     /** FIN-60: telegramLinked es un booleano; el id del chat no sale. */
     @Test
     void elPerfilTraeExactamenteLasClavesDelContrato() {
-        when(usuarios.get(UserMother.ID)).thenReturn(Mono.just(UserMother.unPerfilConTelegram()));
+        when(usuarios.get(UserMother.ID)).thenReturn(Mono.just(UserMother.conPlan(UserMother.unPerfilConTelegram())));
 
         webTestClient.mutateWith(tokenDelUsuario()).get().uri(URI_PERFIL)
                 .exchange()
@@ -98,14 +99,14 @@ class UserControllerTest {
                 })
                 .value(cuerpo -> assertThat(cuerpo)
                         .containsOnlyKeys("id", "email", "firstName", "lastName", "phone", "baseCurrencyCode",
-                                "timezone", "hasPassword", "googleLinked", "telegramLinked")
+                                "timezone", "hasPassword", "googleLinked", "telegramLinked", "plan")
                         .containsEntry("telegramLinked", true));
     }
 
     /** FIN-53: el front decide con estos dos campos si ofrece definir la primera contrasena. */
     @Test
     void elPerfilDeUnUsuarioDeGoogleDiceQueNoTieneContrasena() {
-        when(usuarios.get(UserMother.ID)).thenReturn(Mono.just(UserMother.unPerfilDeGoogle()));
+        when(usuarios.get(UserMother.ID)).thenReturn(Mono.just(UserMother.conPlan(UserMother.unPerfilDeGoogle())));
 
         webTestClient.mutateWith(tokenDelUsuario()).get().uri(URI_PERFIL)
                 .exchange()
@@ -118,7 +119,7 @@ class UserControllerTest {
     /** OWASP A02: el perfil nunca lleva la contrasena ni su hash, ni bajo otro nombre. */
     @Test
     void nuncaDevuelveLaContrasenaNiSuHash() {
-        when(usuarios.get(UserMother.ID)).thenReturn(Mono.just(UserMother.unPerfil()));
+        when(usuarios.get(UserMother.ID)).thenReturn(Mono.just(UserMother.conPlan(UserMother.unPerfil())));
 
         byte[] cuerpo = webTestClient.mutateWith(tokenDelUsuario()).get().uri(URI_PERFIL)
                 .exchange()
@@ -130,7 +131,7 @@ class UserControllerTest {
 
     @Test
     void elPatchDevuelveElPerfilYTrasladaElParcheTalCual() {
-        when(usuarios.update(any(), any())).thenReturn(Mono.just(UserMother.unPerfil()));
+        when(usuarios.update(any(), any())).thenReturn(Mono.just(UserMother.conPlan(UserMother.unPerfil())));
 
         webTestClient.mutateWith(tokenDelUsuario()).patch().uri(URI_PERFIL)
                 .contentType(MediaType.APPLICATION_JSON)
@@ -144,7 +145,8 @@ class UserControllerTest {
                 .jsonPath("$.id").isEqualTo(UserMother.ID.toString())
                 .jsonPath("$.firstName").isEqualTo("Ana")
                 .jsonPath("$.hasPassword").isEqualTo(true)
-                .jsonPath("$.googleLinked").isEqualTo(false);
+                .jsonPath("$.googleLinked").isEqualTo(false)
+                .jsonPath("$.plan").isEqualTo("PAID");
 
         verify(usuarios).update(UserMother.ID, new UpdateUserProfileCommand(
                 " Ana ", "", "Ana@Ejemplo.com", "+573001234567", "America/Bogota", " usd ", "unaClaveLarga"));
@@ -168,7 +170,7 @@ class UserControllerTest {
     /** La moneda cuenta como campo modificable (FIN-29): sola no es un parche vacio. */
     @Test
     void laMonedaBaseSolaLlegaAlCasoDeUso() {
-        when(usuarios.update(any(), any())).thenReturn(Mono.just(UserMother.unPerfil()));
+        when(usuarios.update(any(), any())).thenReturn(Mono.just(UserMother.conPlan(UserMother.unPerfil())));
 
         webTestClient.mutateWith(tokenDelUsuario()).patch().uri(URI_PERFIL)
                 .contentType(MediaType.APPLICATION_JSON)
@@ -344,20 +346,21 @@ class UserControllerTest {
 
     @Test
     void desvincularSinParametroNoBorraElCelular() {
-        when(usuarios.unlinkTelegram(UserMother.ID, false)).thenReturn(Mono.just(UserMother.unPerfil()));
+        when(usuarios.unlinkTelegram(UserMother.ID, false)).thenReturn(Mono.just(UserMother.conPlan(UserMother.unPerfil())));
 
         webTestClient.mutateWith(tokenDelUsuario()).delete().uri(URI_TELEGRAM)
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
                 .jsonPath("$.telegramLinked").isEqualTo(false)
-                .jsonPath("$.phone").isEqualTo("+573001234567");
+                .jsonPath("$.phone").isEqualTo("+573001234567")
+                .jsonPath("$.plan").isEqualTo("PAID");
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"true", "TRUE"})
     void desvincularConRemovePhoneTrueLoBorra(String valor) {
-        when(usuarios.unlinkTelegram(UserMother.ID, true)).thenReturn(Mono.just(UserMother.unPerfil()));
+        when(usuarios.unlinkTelegram(UserMother.ID, true)).thenReturn(Mono.just(UserMother.conPlan(UserMother.unPerfil())));
 
         webTestClient.mutateWith(tokenDelUsuario()).delete().uri(URI_TELEGRAM + "?removePhone=" + valor)
                 .exchange()

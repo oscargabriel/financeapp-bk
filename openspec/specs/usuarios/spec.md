@@ -42,11 +42,12 @@ incluir `phone`, en `null` si no vino.
 
 ### Requirement: Forma del perfil
 `GET /api/users/me` y `PATCH /api/users/me` SHALL presentar el perfil como `{id, email, firstName,
-lastName, phone, baseCurrencyCode, timezone, hasPassword, googleLinked, telegramLinked}`.
+lastName, phone, baseCurrencyCode, timezone, hasPassword, googleLinked, telegramLinked, plan}`.
 `hasPassword` SHALL ser verdadero si el usuario tiene contraseña, `googleLinked` si tiene una cuenta
 Google vinculada, y `telegramLinked` si tiene un chat de Telegram vinculado y su `phone` sigue en la
-lista de admitidos. La respuesta MUST NOT incluir la contraseña, su hash, el identificador de Google
-ni el del chat.
+lista de admitidos. `plan` SHALL ser el plan efectivo del usuario, `FREE` o `PAID`. La respuesta MUST
+NOT incluir la contraseña, su hash, el identificador de Google, el del chat ni la fecha de fin de su
+cortesía.
 
 #### Scenario: Leer el perfil
 - **WHEN** un usuario registrado con `phone` `+573001234567` y sin apellido pide `GET /api/users/me` con su token
@@ -79,6 +80,14 @@ ni el del chat.
 #### Scenario: Chat guardado con un teléfono que ya no está admitido
 - **WHEN** un usuario con un chat de Telegram guardado, cuyo `phone` no está en la lista de admitidos, pide `GET /api/users/me`
 - **THEN** la respuesta trae `telegramLinked` `false`
+
+#### Scenario: Plan en el perfil
+- **WHEN** un usuario con una cortesía con fecha de fin futura pide `GET /api/users/me`
+- **THEN** la respuesta trae `plan` `PAID` y no trae la fecha de fin de la cortesía
+
+#### Scenario: El PATCH y la desvinculación traen el plan
+- **WHEN** un usuario sin cortesía modifica su nombre con `PATCH /api/users/me`, o desvincula su chat con `DELETE /api/users/me/telegram`
+- **THEN** la respuesta es 200 con `plan` `FREE`
 
 ### Requirement: El perfil es el del usuario del token
 Las rutas de `/api/users/me` SHALL operar sobre el usuario del `sub` del token y SHALL exigir Bearer.
