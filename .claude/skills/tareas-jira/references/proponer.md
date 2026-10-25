@@ -1,6 +1,7 @@
 # Consumir, tomar, proponer y aprobar (pasos 1 a 4)
 
-Esta sesión termina en la aprobación del paso 4. La implementación va en otra.
+Con el aprobado del paso 4 la sesión corta: la implementación sigue en una sesión nueva, con
+`aplicar.md`.
 
 ## 1. Consumir
 
@@ -118,8 +119,8 @@ El change se llama igual que la rama sin el prefijo: `fin-<n>-<slug>`.
 3. **Lo que se aclare en el chat se escribe en los artefactos.** Un alcance que solo se dijo
    conversando —como el de FA-55, que no estaba en la tarea— no existe para el siguiente que lea.
 4. **`tasks.md` lleva el mapa de archivos**: cada tarea nombra los archivos y los métodos que crea o
-   toca, con lo que esta sesión ya exploró. La sesión de implementación no vuelve a explorar: parte
-   de ese mapa.
+   toca, con lo que esta sesión ya exploró. Ni la sesión que coordina la implementación ni el
+   `aplicador` vuelven a explorar: parten de ese mapa.
 5. `openspec validate fin-<n>-<slug>` en verde.
 
 Las reglas de cada artefacto están en `openspec/config.yaml`; no se repiten aquí.
@@ -151,8 +152,10 @@ ignorar `java-architect`, que pedía `@AllArgsConstructor` desde antes del prime
 | `ErrorCodes`, `BadRequestException`, `WebExceptionHandler` o errores en la cadena reactiva | `java-exceptions` |
 | `SecurityConfig`, JWT, Basic, CORS o rutas protegidas | `java-security` |
 | `LoggingFilter`, `ReactorMdcHook`, MDC o niveles de log | `java-logging` |
-| Un bug, un test que falla sin causa evidente o un pipeline `Mono`/`Flux` que no se comporta | `java-debugging` |
 | Cualquier archivo de `bruno/` | `bruno-cli` |
+
+Si el issue es un bug, su causa raíz se busca al proponer, con `java-debugging`, y queda en
+`design.md`; el grupo arranca con el test que lo reproduce.
 
 `java-testing` no se nombra: la carga siempre la guía de `apply`. Una fila cuenta cuando el grupo
 cambia algo de lo que la skill decide, no cuando solo mueve, renombra o junta lo que ya existe
@@ -169,18 +172,16 @@ lleva `por-refinar`, decirlo aquí. Los ajustes que pida se hacen con `/opsx:upd
 `openspec-update-change`) y se vuelve a mostrar lo que cambió.
 
 Única excepción: que el usuario haya aprobado de antemano en el mismo pedido ("propón e implementa
-sin parar"). Aun así el resumen se muestra, y se sigue en la misma sesión con `aplicar.md`: el
-usuario pidió no parar.
+sin parar"). Aun así el resumen se muestra.
 
 Esta es la única espera del ciclo. La entrega del paso 8 sigue sin esperar revisión.
 
-**Con el "aprobado", la sesión termina.** Antes, comprobar que lo aclarado en el chat esté escrito
-en los artefactos (paso 3.3): es lo único que se pierde. Después, decir en chat:
+**Con el «aprobado», se corta.** Antes, comprobar que lo aclarado en el chat esté escrito en los
+artefactos (paso 3.3): la sesión que sigue y el `aplicador` solo leen el change. Después, en chat:
 
-> Aprobado. En `/effort` elige medium y pulsa `s` (solo esta sesión), abre una sesión nueva
-> (`/clear`) y escribe `aplica fin-<n>-<slug>`.
+> Aprobado. Abre una sesión nueva (`/clear`) y escribe `aplica fin-<n>-<slug>`.
 
-El change ya guarda todo lo que la implementación necesita. Lo que entró al contexto para proponer
-—issue, epic, specs, código explorado, plantillas de `openspec instructions`— no hace falta en el
-apply y se pagaría en cada uno de sus turnos: con la sesión cortada aquí, las tareas medianas y
-grandes procesan un 30-45 % menos.
+Se corta siempre, también con una tarea pequeña: la sesión que coordina la implementación arranca
+con el change (unos 60-80k) en vez de con todo lo explorado al proponer (unos 180k), y esa
+diferencia se paga en cada uno de sus turnos. Con la excepción de arriba («propón e implementa sin
+parar») se sigue con el paso 5 de `aplicar.md` en la misma sesión.

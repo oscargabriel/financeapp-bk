@@ -23,3 +23,12 @@ git checkout dev
 git pull --ff-only
 if ($sucio) { git stash pop }
 git log --oneline -1
+
+# Las feature/* que ya llegaron a main estan entregadas: se borran en el remoto y en local.
+git fetch --prune origin
+git branch -r --merged origin/main --format='%(refname:short)' |
+    Where-Object { $_ -like 'origin/feature/*' } |
+    ForEach-Object { git push origin --delete ($_ -replace '^origin/', '') }
+git branch --merged origin/main --format='%(refname:short)' |
+    Where-Object { $_ -like 'feature/*' } |
+    ForEach-Object { git branch -d $_ }

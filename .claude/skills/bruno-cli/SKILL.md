@@ -6,8 +6,6 @@ description: >
   (meta, method, headers, query, body, auth, vars, assert, tests, scripts) — or when using the
   `bru` CLI (`bru run` with env, reporters, tags, tests, data-driven runs). Skip for
   Postman/Insomnia collections or other API clients.
-metadata:
-  origen: skills-catalogo 2026-10-04
 ---
 
 # Bruno CLI Skill
@@ -29,27 +27,9 @@ Claude los lee/edita directamente. El CLI `bru` corre los requests.
 - **financeapp-bk**: `proyectos\1-finanzas\financeapp-bk\bruno\` — YAML, con
   `environments/local.yml` y `prod.yml`.
 
-## El MCP oficial (todavía no se usa)
+## El MCP oficial
 
-Existe `usebruno/bruno-mcp` en la organización oficial: paquete `@usebruno/mcp` 0.1.0, MIT.
-Verificado el 21-09-2026 — **no está publicado en npm**, 0 releases, 2 commits, sin tests. Se
-instala clonando y compilando (`npm run build`, apuntar al `dist/index.js`). Empaqueta
-`@usebruno/cli` 4.0.0, una minor por detrás del CLI instalado.
-
-Expone cuatro herramientas, todas de lectura o ejecución: `list_collections`, `list_requests`,
-`get_request`, `execute_request`. Reconoce `opencollection.yml`, así que el formato YAML lo entiende.
-
-No sustituye a esta skill, por dos razones:
-
-- **No escribe.** Ninguna herramienta crea ni edita requests. La sintaxis y las convenciones de las
-  secciones siguientes siguen siendo trabajo de archivo.
-- **`execute_request` corre un request por llamada**, cada una en su propio proceso `bru run`. Las
-  variables de runtime no sobreviven entre llamadas: una colección que encadena con `bru.setVar`
-  —financeapp-bk saca `accessToken` de `auth/login` y lo hereda en la raíz— responde 401 salvo que
-  se le pase el token a mano por el parámetro `variables`. Tampoco hay equivalente de `bru run . -r`,
-  ni `--bail`, ni reporters, ni tags.
-
-Revisitar cuando publiquen `@usebruno/mcp` en npm o corten el primer tag.
+Todavía no se usa en este proyecto. Qué ofrece y cuándo valdría la pena: `references/mcp.md`.
 
 ## Dos formatos
 
@@ -128,56 +108,10 @@ variables:
 Todas las claves, operadores de `assertions`, `runtime.scripts`, `http.body` y tipos de `auth`:
 `references/opencollection-yml.md`.
 
-## Sintaxis `.bru` (esencial)
+## Sintaxis `.bru`
 
-Bloques `keyword { ... }`. Interpolación `{{var}}` desde el environment o runtime (`bru.setVar`).
-
-| Bloque | Uso |
-|---|---|
-| `meta { name, type, seq }` | Nombre, tipo (`http`), orden. |
-| `get/post/put/delete { url, body, auth }` | Método + URL; declara tipo de body y modo de auth. |
-| `headers { }` / `query { }` | Headers y query params, `clave: valor` por línea. |
-| `body:json { }` / `body:form-urlencoded { }` / `body:text { }` | Cuerpo del request. |
-| `auth:basic { username / password }` / `auth:bearer { token }` | Credenciales del request. |
-| `vars:pre-request { }` / `vars:post-response { }` | Variables declarativas. |
-| `script:pre-request { }` / `script:post-response { }` | JS con la API `bru`, `req`, `res`. |
-| `assert { }` | Aserciones: `res.status: eq 201`, `res.body.id: isDefined`. |
-| `tests { }` | Tests JS estilo `test("…", () => expect(res.getStatus()).to.equal(200))`. |
-| `docs { }` | Documentación markdown. |
-
-```
-meta {
-  name: crear-recibo 201
-  type: http
-  seq: 1
-}
-
-post {
-  url: {{baseUrl}}/recibos
-  body: json
-  auth: basic
-}
-
-auth:basic {
-  username: {{user}}
-  password: {{pass}}
-}
-
-body:json {
-  {
-    "folio": "PD-20260622000123"
-  }
-}
-
-assert {
-  res.status: eq 201
-}
-```
-
-El environment `.bru` es un único bloque `vars { clave: valor }`.
-
-Detalle completo de cada bloque, operadores de `assert`, `body:*`, `auth:*` y la API de scripts:
-`references/bru-lang.md`.
+Este proyecto usa el formato YAML. Para el formato `.bru`: `references/bru-esencial.md` y, en
+detalle, `references/bru-lang.md`.
 
 ## Secretos
 

@@ -5,8 +5,6 @@ description: >
   SecurityWebFilterChain, ServerHttpSecurity, HTTP Basic Auth, JWT migration, CORS setup,
   or route authorization with pathMatchers.
   Skip for servlet-based (non-WebFlux) Spring Security configurations.
-metadata:
-  origen: skills-catalogo 2026-10-04
 ---
 
 # Spring Security — WebFlux reactivo
