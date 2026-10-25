@@ -162,6 +162,9 @@ cubre 401 sin credenciales, y 403 con credenciales válidas pero rol insuficient
 
 ## Adaptador de salida persistencia — integración
 
+Aplica solo si el proyecto prueba la persistencia dentro de la suite: si su `AGENTS.md` la
+verifica fuera (por ejemplo, con una colección de API contra la base real), esta sección no se usa.
+
 Base real del mismo motor que producción vía Testcontainers. Aquí no se mockea la base: el valor
 del test es probar el SQL/mapeo de verdad. Un contenedor `static` por clase — uno por test cuesta
 30-60 s cada vez.

@@ -5,8 +5,6 @@ description: >
   layers (domain/application/infrastructure/ports/adapters), or applying SOLID/DRY/KISS/YAGNI
   in Java 25 + Spring Boot 4 with WebFlux or virtual threads.
   Skip for non-Java projects or architectures other than hexagonal/ports-and-adapters.
-metadata:
-  origen: skills-catalogo 2026-10-04
 ---
 
 # Java Architect
@@ -40,43 +38,8 @@ Boot 4. Si la intención no es clara, hacer una pregunta concisa antes de contin
 
 ## Paso 2 — Scaffolding
 
-Layout exacto en `references/hexagonal-structure.md`. Las tres zonas:
-
-```
-src/main/java/com/empresa/nombreapp/
-├── domain/          ← núcleo puro; sin dependencias de frameworks
-│   ├── model/
-│   ├── port/
-│   │   ├── in/
-│   │   └── out/
-│   ├── service/
-│   └── event/
-├── application/     ← orquesta el dominio; depende solo de domain/
-│   ├── usecase/
-│   └── dto/
-└── infrastructure/  ← implementaciones concretas; el único lugar con Spring
-    ├── adapter/
-    │   ├── in/          ← driving: web, messaging consumers
-    │   │   └── web/
-    │   │       └── dto/ ← request/response DTOs (no sueltos junto a los controllers)
-    │   └── out/         ← driven: persistence, clients, publishers
-    │       ├── persistence/
-    │       └── messaging/
-    └── config/          ← wiring Spring (cablea, no adapta → fuera de adapter/)
-```
-
-Los adaptadores se agrupan por dirección: `adapter/in/` cumple los puertos de `domain/port/in`,
-`adapter/out/` los de `domain/port/out`. `config/` queda fuera de `adapter/` porque cablea, no
-adapta.
-
-Orden de creación:
-
-1. Interfaces de puertos en `domain/port/out/` — son el contrato que la infraestructura cumplirá.
-2. Entidades y value objects en `domain/model/` (ver `references/domain-modeling.md`).
-3. Casos de uso en `application/usecase/`, con un único método público `ejecutar(Command)` o
-   `consultar(Query)`.
-4. Adaptadores en `infrastructure/adapter/in|out/`, sin lógica de negocio.
-5. Wiring en `infrastructure/config/` con `@Configuration` + `@Bean`.
+Solo al crear un proyecto o un módulo nuevo: leer `references/scaffolding.md`. En un módulo
+existente se sigue el layout que ya tiene y la regla de `AGENTS.md`.
 
 ## Paso 3 — Puertos y adaptadores
 
@@ -174,32 +137,7 @@ envolverlo en `Mono.fromCallable()` ni usar `.block()` dentro de pipelines react
 
 ## Paso 6 — Revisión de código
 
-**DRY** sobre bloques repetidos de 3+ líneas, pero no cuando las similitudes son superficiales y
-los conceptos distintos. **KISS**: cuestionar interfaces con una sola implementación y sin plan
-concreto de una segunda. **YAGNI**: borrar parámetros no usados, configuración sin consumidor y
-generics excesivamente amplios; el control de versiones los devuelve si el caso aparece.
-
-Estructurar el feedback en tres niveles: **bloqueante** (viola arquitectura o introduce un bug),
-**mejora** (code smell que reduce mantenibilidad), **sugerencia** (estilo o idiom preferible).
-
-Violaciones de arquitectura a detectar:
-- Use case con `switchIfEmpty(Mono.error(...))` repetido para validar existencia → mover al adapter.
-- `default` method con lógica de negocio en un port interface → pertenece a la implementación.
-- Dominio que importa `org.springframework` o `jakarta.*`.
-- Controller que accede al repositorio sin pasar por el use case.
-- Entidad R2DBC y entidad de dominio en la misma clase.
-- `record` de sub-estructura JSON en archivo suelto que solo usa un contenedor → anidarlo.
-- Record/clase de datos construido con constructor posicional en vez de builder (incluidos tests).
-- Controller con `Map`/constante de reglas de negocio o validación de formato.
-
-Violaciones de seguridad en la misma revisión (OWASP):
-- SQL construido por concatenación de input en un adapter R2DBC → `.bind()`/`Criteria`.
-- Request DTO mapeado directo a entidad de dominio/persistencia → mapper explícito con solo los
-  campos controlables por el cliente.
-- `WebClient` cuya URI completa viene de input o de datos externos sin allowlist.
-- VO/record de entrada sin validación en el constructor compacto.
-- Chequeos de autorización con `if` dentro de controllers → `SecurityWebFilterChain` (skill
-  `java-security`).
+Al revisar código existente contra estas reglas: leer `references/revision.md`.
 
 ## Reglas de dependencia
 
