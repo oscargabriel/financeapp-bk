@@ -140,9 +140,12 @@ verifica** (decidido en FA-149; FA-148 la hacía cumplir con subproyectos de Gra
 **El plan efectivo de un usuario (`FREE` o `PAID`) lo resuelve solo `ResolvePlanPort` del core** (FIN-31):
 ahí se suma cada fuente de acceso total (hoy la cortesía de `finance.courtesies`; la suscripción en la
 etapa 2). Ningún módulo copia la regla en SQL ni la calcula por su cuenta, como sí pasa a propósito con
-las lecturas de `ia`. Hoy lo consumen el perfil, las afiliaciones, el alta con partes y los pendientes compartidos (FIN-170), y el 403 de esos tres sale de `AccesoTotal`, en `core/application/usecase`; cuando `telegram` o `ia` necesiten el plan
-(FIN-171), lo piden con un puerto de salida propio que cumple un adaptador de `puente/` llamando a
-`ResolvePlanPort`.
+las lecturas de `ia`. Hoy lo consumen el perfil, las afiliaciones, el alta con partes y los pendientes
+compartidos (FIN-170), y el 403 de esos tres sale de `AccesoTotal`, en `core/application/usecase`. El
+bot de Telegram lo consume con `PlanDelBotPort`, que cumple `PlanDelBotAdapter` en `puente/` llamando a
+`ResolvePlanPort` (FIN-171): un chat vinculado a un usuario gratis no recibe respuesta y un gratis no
+vincula el chat. Cuando `ia` necesite el plan, lo pide igual, con un puerto de salida propio que cumple
+un adaptador de `puente/`.
 
 `ia` lee con consultas propias (`Asistente*R2dbcAdapter`) que **copian reglas del core**: solo
 movimientos confirmados, el corte de días en la zona del usuario, lo programado fuera, y la

@@ -30,6 +30,7 @@ import com.oscargabriel.financeapp.telegram.domain.model.RespuestaDelBot;
 import com.oscargabriel.financeapp.telegram.domain.model.TecladoDelBot;
 import com.oscargabriel.financeapp.telegram.domain.port.out.BotDeTelegramPort;
 import com.oscargabriel.financeapp.telegram.domain.port.out.ChatsVinculadosPort;
+import com.oscargabriel.financeapp.telegram.domain.port.out.PlanDelBotPort;
 import com.oscargabriel.financeapp.telegram.domain.port.out.UpdatesAtendidosPort;
 import com.oscargabriel.financeapp.telegram.support.TelegramMother;
 
@@ -59,6 +60,10 @@ class TelegramWebhookIT {
     @MockitoBean
     private UpdatesAtendidosPort updates;
 
+    /** Sin el mock, ResolvePlanUseCase intentaria leer la base. */
+    @MockitoBean
+    private PlanDelBotPort planes;
+
     private WebTestClient webTestClient;
 
     @BeforeEach
@@ -69,6 +74,7 @@ class TelegramWebhookIT {
                 .build();
         when(chats.usuarioDelChat(anyLong())).thenReturn(Mono.empty());
         when(updates.primeraVez(anyLong())).thenReturn(Mono.just(true));
+        when(planes.accesoTotal(any())).thenReturn(Mono.just(true));
     }
 
     private WebTestClient.ResponseSpec update(Consumer<HttpHeaders> credencial, String cuerpo) {
@@ -150,6 +156,7 @@ class TelegramWebhookIT {
     @Test
     void unContactoPropioLlegaConSusCamposYVinculaElChat() {
         when(bot.enviar(anyLong(), any())).thenReturn(Mono.empty());
+        when(chats.usuarioConElTelefono(TelegramMother.TELEFONO)).thenReturn(Mono.just(TelegramMother.ana()));
         when(chats.vincular(anyLong(), anyString())).thenReturn(Mono.just(TelegramMother.ana()));
 
         update(TelegramMother.cabecera(), TelegramMother.mensajeConContactoPropio())

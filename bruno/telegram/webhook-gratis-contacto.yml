@@ -1,0 +1,43 @@
+info:
+  name: Webhook con el contacto propio de un usuario gratis
+  type: http
+  seq: 86
+
+http:
+  method: POST
+  url: "{{baseUrl}}/telegram/webhook"
+  headers:
+    - name: X-Telegram-Bot-Api-Secret-Token
+      value: "{{telegramSecret}}"
+  body:
+    type: json
+    data: |-
+      {
+        "update_id": 10402,
+        "message": {
+          "message_id": 402,
+          "date": 1791590401,
+          "from": {"id": 777020, "is_bot": false, "first_name": "Bea"},
+          "chat": {"id": 777020, "type": "private", "first_name": "Bea"},
+          "contact": {"phone_number": "573009990007", "first_name": "Bea", "user_id": 777020}
+        }
+      }
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Un usuario gratis no vincula el chat (FIN-171)
+
+  Tras `Desvincular Telegram siendo gratis`, Bea comparte su contacto propio desde el chat 777020, con
+  un teléfono admitido. El bot responde «Telegram requiere acceso total.» (lo fija
+  `AtenderUpdateUseCaseTest`) y no vincula: `Perfil de un usuario gratis sin vincular` lo comprueba.

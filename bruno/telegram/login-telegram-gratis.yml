@@ -1,0 +1,41 @@
+info:
+  name: Login del usuario gratis con el chat vinculado
+  type: http
+  seq: 81
+
+http:
+  method: POST
+  url: "{{baseUrl}}/auth/login"
+  body:
+    type: json
+    data: |-
+      {
+        "email": "telegram-gratis@financeapp.local",
+        "password": "{{testUserPassword}}"
+      }
+  auth:
+    type: basic
+    username: "{{basicUser}}"
+    password: "{{basicPass}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        bru.setVar("tokenTelegramGratis", res.getBody().accessToken);
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Login de telegram-gratis@financeapp.local (FIN-171)
+
+  Bea es gratis (sin cortesía), con `phone` `+573009990007` admitido y el chat 777020 ya guardado. El
+  token va a `tokenTelegramGratis`.

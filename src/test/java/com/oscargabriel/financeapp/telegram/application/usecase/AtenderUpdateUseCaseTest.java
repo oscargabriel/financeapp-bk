@@ -42,6 +42,7 @@ import com.oscargabriel.financeapp.telegram.domain.port.out.AsistenteDelBotPort;
 import com.oscargabriel.financeapp.telegram.domain.port.out.BotDeTelegramPort;
 import com.oscargabriel.financeapp.telegram.domain.port.out.ChatsVinculadosPort;
 import com.oscargabriel.financeapp.telegram.domain.port.out.GruposDelBotPort;
+import com.oscargabriel.financeapp.telegram.domain.port.out.PlanDelBotPort;
 import com.oscargabriel.financeapp.telegram.domain.port.out.UpdatesAtendidosPort;
 import com.oscargabriel.financeapp.telegram.support.TelegramMother;
 
@@ -69,6 +70,9 @@ class AtenderUpdateUseCaseTest {
 
     private static final RespuestaDelBot NO_VINCULADO = new RespuestaDelBot(
             "No pude vincular este chat con ese número.", TecladoDelBot.QUITAR);
+
+    private static final RespuestaDelBot SIN_ACCESO_TOTAL = new RespuestaDelBot(
+            "Telegram requiere acceso total.", TecladoDelBot.QUITAR);
 
     private static final RespuestaDelBot RECIEN_VINCULADO = new RespuestaDelBot(
             "Hola, Ana. Este chat quedó vinculado a tu cuenta de FinanceApp.", TecladoDelBot.QUITAR);
@@ -126,6 +130,9 @@ class AtenderUpdateUseCaseTest {
     @Mock
     private ChatDesvinculadoPort desvinculado;
 
+    @Mock
+    private PlanDelBotPort planes;
+
     @InjectMocks
     private AtenderUpdateUseCase useCase;
 
@@ -137,6 +144,7 @@ class AtenderUpdateUseCaseTest {
         logs.start();
         raiz().addAppender(logs);
         lenient().when(updates.primeraVez(anyLong())).thenReturn(Mono.just(true));
+        lenient().when(planes.accesoTotal(any())).thenReturn(Mono.just(true));
     }
 
     @AfterEach
@@ -160,6 +168,10 @@ class AtenderUpdateUseCaseTest {
 
     private void vinculado() {
         when(chats.usuarioDelChat(TelegramMother.CHAT)).thenReturn(Mono.just(TelegramMother.ana()));
+    }
+
+    private void gratis() {
+        lenient().when(planes.accesoTotal(ANA)).thenReturn(Mono.just(false));
     }
 
     private void atiende(EventoDeTelegram evento) {
@@ -278,6 +290,7 @@ class AtenderUpdateUseCaseTest {
         void unaVinculacionRechazadaRecibeElGenerico() {
             envioPosible();
             sinVincular();
+            when(chats.usuarioConElTelefono(TelegramMother.TELEFONO)).thenReturn(Mono.just(TelegramMother.ana()));
             when(chats.vincular(TelegramMother.CHAT, TelegramMother.TELEFONO)).thenReturn(Mono.empty());
 
             atiende(TelegramMother.privado(TelegramMother.contactoPropio(TelegramMother.TELEFONO)));
@@ -292,6 +305,7 @@ class AtenderUpdateUseCaseTest {
         void elContactoPropioConTelefonoAdmitidoVinculaSaludaYQuitaElBoton() {
             envioPosible();
             sinVincular();
+            when(chats.usuarioConElTelefono(TelegramMother.TELEFONO)).thenReturn(Mono.just(TelegramMother.ana()));
             when(chats.vincular(TelegramMother.CHAT, TelegramMother.TELEFONO))
                     .thenReturn(Mono.just(TelegramMother.ana()));
 
@@ -314,10 +328,68 @@ class AtenderUpdateUseCaseTest {
             verify(bot).enviar(TelegramMother.CHAT, REINTENTAR);
         }
 
+        /** Telegram es del acceso total (FIN-171): un gratis no vincula, y el texto no quita nada al vinculo ajeno. */
+        @Test
+        void elContactoPropioDeUnUsuarioGratisNoVinculaYDiceQueRequiereAccesoTotal() {
+            envioPosible();
+            sinVincular();
+            gratis();
+            when(chats.usuarioConElTelefono(TelegramMother.TELEFONO)).thenReturn(Mono.just(TelegramMother.ana()));
+
+            atiende(TelegramMother.privado(TelegramMother.contactoPropio(TelegramMother.TELEFONO)));
+
+            verify(bot).enviar(TelegramMother.CHAT, SIN_ACCESO_TOTAL);
+            verify(chats, never()).vincular(anyLong(), anyString());
+            assertThat(logs.list).allSatisfy(evento ->
+                    assertThat(evento.getFormattedMessage()).doesNotContain("9990001"));
+        }
+
+        @Test
+        void unTelefonoSinUsuarioRecibeElGenericoSinConsultarElPlan() {
+            envioPosible();
+            sinVincular();
+            when(chats.usuarioConElTelefono(TelegramMother.TELEFONO)).thenReturn(Mono.empty());
+
+            atiende(TelegramMother.privado(TelegramMother.contactoPropio(TelegramMother.TELEFONO)));
+
+            verify(bot).enviar(TelegramMother.CHAT, NO_VINCULADO);
+            verify(chats, never()).vincular(anyLong(), anyString());
+            verifyNoInteractions(planes);
+        }
+
+        @Test
+        void unFalloAlLeerElUsuarioDelTelefonoPideReintentar() {
+            envioPosible();
+            sinVincular();
+            when(chats.usuarioConElTelefono(TelegramMother.TELEFONO))
+                    .thenReturn(Mono.error(new IllegalStateException("base caida")));
+
+            atiende(TelegramMother.privado(TelegramMother.contactoPropio(TelegramMother.TELEFONO)));
+
+            verify(bot).enviar(TelegramMother.CHAT, REINTENTAR);
+            verify(chats, never()).vincular(anyLong(), anyString());
+        }
+
+        /** Sin saber el plan no se vincula: el fallo cierra, no abre. */
+        @Test
+        void unFalloAlConsultarElPlanAlVincularPideReintentarYNoVincula() {
+            envioPosible();
+            sinVincular();
+            when(chats.usuarioConElTelefono(TelegramMother.TELEFONO)).thenReturn(Mono.just(TelegramMother.ana()));
+            when(planes.accesoTotal(TelegramMother.ana().id()))
+                    .thenReturn(Mono.error(new IllegalStateException("base caida")));
+
+            atiende(TelegramMother.privado(TelegramMother.contactoPropio(TelegramMother.TELEFONO)));
+
+            verify(bot).enviar(TelegramMother.CHAT, REINTENTAR);
+            verify(chats, never()).vincular(anyLong(), anyString());
+        }
+
         @Test
         void unFalloAlVincularPideReintentarSinElTelefonoEnElLog() {
             envioPosible();
             sinVincular();
+            when(chats.usuarioConElTelefono(TelegramMother.TELEFONO)).thenReturn(Mono.just(TelegramMother.ana()));
             when(chats.vincular(anyLong(), anyString()))
                     .thenReturn(Mono.error(new IllegalStateException("base caida")));
 
@@ -499,6 +571,130 @@ class AtenderUpdateUseCaseTest {
 
             verify(bot).enviar(TelegramMother.CHAT, REINTENTAR);
             verifyNoInteractions(asistente);
+        }
+    }
+
+    @Nested
+    class UsuarioGratis {
+
+        private PublisherProbe<Void> cerrar;
+
+        @BeforeEach
+        void gratisYVinculado() {
+            cerrar = PublisherProbe.empty();
+            lenient().when(bot.cerrarEspera("cb-1")).thenReturn(cerrar.mono());
+            vinculado();
+            gratis();
+        }
+
+        private void nadaSeEnvia() {
+            verify(bot, never()).enviar(anyLong(), any());
+            verifyNoInteractions(asistente, grupos, desvinculado);
+            verify(chats, never()).vincular(anyLong(), anyString());
+            verify(chats, never()).desvincular(any(), anyLong());
+        }
+
+        @Test
+        void unTextoNoLlegaAlAsistenteNiRecibeRespuesta() {
+            atiende(TelegramMother.texto("gaste 20 mil"));
+
+            nadaSeEnvia();
+        }
+
+        @Test
+        void unaFotoNoSeDescargaNiRecibeRespuesta() {
+            atiende(TelegramMother.conArchivo("el mercado", TelegramMother.foto()));
+
+            verify(bot, never()).descargar(anyString());
+            nadaSeEnvia();
+        }
+
+        @Test
+        void unStartNoRecibeSaludo() {
+            atiende(TelegramMother.texto("/start"));
+
+            nadaSeEnvia();
+        }
+
+        @Test
+        void desvincularNoPideConfirmacion() {
+            atiende(TelegramMother.texto("/desvincular"));
+
+            nadaSeEnvia();
+        }
+
+        @Test
+        void unContactoCompartidoNoRecibeRespuestaNiCambiaElVinculo() {
+            atiende(TelegramMother.privado(TelegramMother.contactoPropio(TelegramMother.TELEFONO)));
+
+            nadaSeEnvia();
+        }
+
+        @Test
+        void elLogDiceQueNoSeRespondeSinElTelefonoNiElTexto() {
+            atiende(TelegramMother.texto("gaste 20 mil"));
+
+            assertThat(logs.list).anySatisfy(evento ->
+                    assertThat(evento.getFormattedMessage()).contains("sin acceso total")
+                            .contains(String.valueOf(TelegramMother.CHAT)));
+            assertThat(logs.list).allSatisfy(evento ->
+                    assertThat(evento.getFormattedMessage()).doesNotContain("gaste 20 mil").doesNotContain("9990001"));
+        }
+
+        @Test
+        void unChatSinVincularSigueRecibiendoElTextoFijoSinConsultarElPlan() {
+            envioPosible();
+            when(chats.usuarioDelChat(TelegramMother.CHAT)).thenReturn(Mono.empty());
+
+            atiende(TelegramMother.texto("gaste 20 mil"));
+
+            verify(bot).enviar(TelegramMother.CHAT, SIN_VINCULAR);
+            verifyNoInteractions(planes);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"confirmar:71000000-0000-7000-8000-000000000001",
+                "descartar:71000000-0000-7000-8000-000000000001", "desvincular:confirmar", "desvincular:cancelar"})
+        void unBotonSoloCierraLaEspera(String datos) {
+            atiende(TelegramMother.pulsar(datos));
+
+            cerrar.assertWasSubscribed();
+            verify(bot, never()).quitarBotones(anyLong(), anyLong());
+            nadaSeEnvia();
+        }
+
+        @Test
+        void alVolverAPagoElSiguienteUpdateSeAtiendeSinVolverAVincular() {
+            envioPosible();
+            when(planes.accesoTotal(ANA)).thenReturn(Mono.just(false), Mono.just(true));
+
+            atiende(TelegramMother.texto("/start"));
+            atiende(TelegramMother.texto("/start"));
+
+            verify(bot).enviar(TelegramMother.CHAT, YA_VINCULADO);
+            verify(chats, never()).vincular(anyLong(), anyString());
+        }
+
+        @Test
+        void unFalloAlConsultarElPlanDeUnTextoPideReintentar() {
+            envioPosible();
+            when(planes.accesoTotal(ANA)).thenReturn(Mono.error(new IllegalStateException("base caida")));
+
+            atiende(TelegramMother.texto("gaste 20 mil"));
+
+            verify(bot).enviar(TelegramMother.CHAT, REINTENTAR);
+            verifyNoInteractions(asistente);
+        }
+
+        @Test
+        void unFalloAlConsultarElPlanDeUnBotonDiceQueNoPudoGuardar() {
+            envioPosible();
+            when(planes.accesoTotal(ANA)).thenReturn(Mono.error(new IllegalStateException("base caida")));
+
+            atiende(TelegramMother.pulsar("confirmar:" + GRUPO));
+
+            verify(bot).enviar(TelegramMother.CHAT, NO_GUARDADO);
+            verifyNoInteractions(grupos);
         }
     }
 

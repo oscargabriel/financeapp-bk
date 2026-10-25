@@ -52,7 +52,9 @@ usuario activo. La lista se mantiene a mano, como la del alta, y un teléfono de
 el alta. Desde ahí, en cada mensaje, el chat cuenta como vinculado solo si su usuario sigue activo y
 su `phone` sigue admitido: quitar el teléfono de la lista corta el acceso desde el siguiente
 mensaje, y cambiar el `phone` desde el perfil desvincula el chat. Un usuario tiene un solo chat: el
-último que vinculó. El resultado se ve en `telegramLinked` de [`GET /api/users/me`](usuarios.md).
+último que vinculó. Vincular exige acceso total (FIN-171): el usuario del teléfono tiene que tener
+plan `PAID`, y si es gratis no se vincula. El resultado se ve en `telegramLinked` de
+[`GET /api/users/me`](usuarios.md).
 
 **Solo chats privados.** En un grupo, supergrupo o canal el chat es de todos sus miembros, así que
 el bot nunca lo vincula ni lo trata como vinculado.
@@ -66,6 +68,7 @@ el bot nunca lo vincula ni lo trata como vinculado.
 | Sin contacto, de un chat sin vincular (texto, foto, audio, también `/desvincular`) | `Este chat todavía no está vinculado a una cuenta de FinanceApp. Comparte tu número con el botón de abajo para vincularlo.` | Botón «Compartir mi número» |
 | Con un contacto ajeno (sin `user_id`, o distinto del `from.id`) | `Solo puedo vincular este chat con tu propio número. Compártelo con el botón de abajo.` | Botón «Compartir mi número» |
 | Con el contacto propio y un teléfono que no vincula | `No pude vincular este chat con ese número.` | Quita el botón |
+| Con el contacto propio y un teléfono que vincularía, de un usuario gratis | `Telegram requiere acceso total.` | Quita el botón |
 | Con el contacto propio y un teléfono que vincula | `Hola, <nombre>. Este chat quedó vinculado a tu cuenta de FinanceApp.` | Quita el botón |
 
 «Un teléfono que no vincula» es cualquiera de estos casos, con el mismo texto para no revelar cuál:
@@ -127,6 +130,15 @@ botón, y todo botón cierra primero la espera.
 
 El chat vuelve a vincularse compartiendo el contacto, como la primera vez. El comando no está en el
 menú del bot: se escribe a mano.
+
+**Plan gratis** (FIN-171). Un chat vinculado a un usuario gratis no recibe respuesta a nada: texto,
+foto, nota de voz, audio, contacto, `/start`, `/desvincular` ni botones. El mensaje no llega al
+asistente y el archivo no se descarga. Un botón solo cierra la espera del cliente
+(`answerCallbackQuery`): no confirma, no descarta ni desvincula, y no quita los botones del mensaje.
+El webhook responde 200 y el update queda anotado como atendido. El plan se consulta en cada update:
+el vínculo y `telegramLinked` se conservan, y con acceso total otra vez el siguiente mensaje se
+atiende sin volver a vincular. Desvincular desde el perfil, con
+[`DELETE /api/users/me/telegram`](usuarios.md), sigue disponible para un usuario gratis.
 
 - Si Telegram no acepta un mensaje o no responde, el webhook responde 200 igual: Telegram reintenta
   todo update que no recibe 2xx. El fallo queda en el log con su status, sin la URL con el token.

@@ -3,6 +3,7 @@ package com.oscargabriel.financeapp.telegram.application.usecase;
 import java.time.ZoneId;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -23,6 +24,7 @@ import com.oscargabriel.financeapp.telegram.domain.port.out.AsistenteDelBotPort;
 import com.oscargabriel.financeapp.telegram.domain.port.out.BotDeTelegramPort;
 import com.oscargabriel.financeapp.telegram.domain.port.out.ChatsVinculadosPort;
 import com.oscargabriel.financeapp.telegram.domain.port.out.GruposDelBotPort;
+import com.oscargabriel.financeapp.telegram.domain.port.out.PlanDelBotPort;
 import com.oscargabriel.financeapp.telegram.domain.port.out.UpdatesAtendidosPort;
 
 import lombok.AllArgsConstructor;
@@ -33,7 +35,8 @@ import reactor.core.publisher.Mono;
  * Decide que contesta el bot. Solo atiende chats privados y vincula el que comparte el contacto propio (FIN-60). El
  * chat vinculado habla con el asistente, y sus botones confirman o descartan lo que registro (FIN-61). /desvincular
  * pide confirmacion con botones (FIN-149). Un update se atiende como mucho una vez. Ni los telefonos ni el texto del
- * usuario van al log.
+ * usuario van al log. Un chat vinculado a un usuario sin acceso total no recibe respuesta a nada (FIN-171): el plan
+ * se consulta en cada update y el vinculo no se toca.
  */
 @Service
 @AllArgsConstructor
@@ -55,6 +58,10 @@ public class AtenderUpdateUseCase implements AtenderUpdatePort {
     /** El mismo texto para todo motivo: no dice si el telefono esta admitido ni si es de alguien. */
     static final RespuestaDelBot NO_VINCULADO = new RespuestaDelBot(
             "No pude vincular este chat con ese número.", TecladoDelBot.QUITAR);
+
+    /** Quita el boton como NO_VINCULADO: tocarlo otra vez no cambiaria nada (FIN-171). */
+    static final RespuestaDelBot SIN_ACCESO_TOTAL = new RespuestaDelBot(
+            "Telegram requiere acceso total.", TecladoDelBot.QUITAR);
 
     static final RespuestaDelBot REINTENTAR = new RespuestaDelBot(
             "No pude procesar tu mensaje. Intenta de nuevo en un momento.", TecladoDelBot.NINGUNO);
@@ -97,6 +104,7 @@ public class AtenderUpdateUseCase implements AtenderUpdatePort {
     private final AsistenteDelBotPort asistente;
     private final GruposDelBotPort grupos;
     private final ChatDesvinculadoPort desvinculado;
+    private final PlanDelBotPort planes;
 
     /**
      * Termina vacio aun si algo falla, para que el webhook de 200 y Telegram no reintente: el fallo se responde en el
@@ -123,9 +131,26 @@ public class AtenderUpdateUseCase implements AtenderUpdatePort {
             return Mono.just(SOLO_PRIVADOS);
         }
         return chats.usuarioDelChat(mensaje.chatId())
-                .map(usuario -> vinculado(usuario, mensaje))
+                .map(usuario -> soloConAccesoTotal(usuario, mensaje.chatId(), () -> vinculado(usuario, mensaje)))
                 .defaultIfEmpty(Mono.defer(() -> sinVincular(mensaje)))
                 .flatMap(respuesta -> respuesta);
+    }
+
+    /**
+     * Sin acceso total no hay respuesta: ni asistente, ni descarga, ni comandos. Va dentro del {@code map} de
+     * {@code usuarioDelChat}, no despues: un usuario sin acceso total no debe caer en el texto de chat sin vincular.
+     */
+    private Mono<RespuestaDelBot> soloConAccesoTotal(UsuarioDelBot usuario, long chatId,
+            Supplier<Mono<RespuestaDelBot>> respuesta) {
+        return planes.accesoTotal(usuario.id())
+                .flatMap(acceso -> {
+                    if (acceso) {
+                        return Mono.defer(respuesta);
+                    }
+                    log.info("Chat {} de un usuario sin acceso total: no se responde (usuario {})", chatId,
+                            usuario.id());
+                    return Mono.empty();
+                });
     }
 
     private Mono<RespuestaDelBot> vinculado(UsuarioDelBot usuario, MensajeDeTelegram mensaje) {
@@ -173,14 +198,26 @@ public class AtenderUpdateUseCase implements AtenderUpdatePort {
             return Mono.just(CONTACTO_AJENO);
         }
         return telefonoE164(mensaje.contacto().telefono())
-                .map(telefono -> chats.vincular(mensaje.chatId(), telefono)
-                        .doOnNext(usuario -> log.info("Chat {} vinculado al usuario {}", mensaje.chatId(), usuario.id()))
-                        .map(AtenderUpdateUseCase::recienVinculado))
+                .map(telefono -> chats.usuarioConElTelefono(telefono)
+                        .flatMap(candidato -> planes.accesoTotal(candidato.id())
+                                .flatMap(acceso -> acceso ? vincular(mensaje.chatId(), telefono)
+                                        : sinAccesoTotal(mensaje.chatId(), candidato))))
                 .orElseGet(Mono::empty)
                 .switchIfEmpty(Mono.fromSupplier(() -> {
                     log.info("No se pudo vincular el chat {}", mensaje.chatId());
                     return NO_VINCULADO;
                 }));
+    }
+
+    private Mono<RespuestaDelBot> vincular(long chatId, String telefono) {
+        return chats.vincular(chatId, telefono)
+                .doOnNext(usuario -> log.info("Chat {} vinculado al usuario {}", chatId, usuario.id()))
+                .map(AtenderUpdateUseCase::recienVinculado);
+    }
+
+    private static Mono<RespuestaDelBot> sinAccesoTotal(long chatId, UsuarioDelBot usuario) {
+        log.info("Chat {} no se vincula: el usuario {} no tiene acceso total", chatId, usuario.id());
+        return Mono.just(SIN_ACCESO_TOTAL);
     }
 
     /**
@@ -203,7 +240,7 @@ public class AtenderUpdateUseCase implements AtenderUpdatePort {
             return Mono.just(SOLO_PRIVADOS);
         }
         return chats.usuarioDelChat(boton.chatId())
-                .map(usuario -> resolverBoton(usuario, boton))
+                .map(usuario -> soloConAccesoTotal(usuario, boton.chatId(), () -> resolverBoton(usuario, boton)))
                 .defaultIfEmpty(Mono.just(SIN_VINCULAR))
                 .flatMap(respuesta -> respuesta);
     }

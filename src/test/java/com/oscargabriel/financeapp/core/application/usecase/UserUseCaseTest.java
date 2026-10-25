@@ -507,6 +507,20 @@ class UserUseCaseTest {
                     .verifyComplete();
         }
 
+        /** FIN-171: liberar el numero no exige acceso total, aunque el chat siga vinculado a un usuario gratis. */
+        @Test
+        void unUsuarioGratisConChatVinculadoDesvinculaYAvisaSinError() {
+            when(usuarios.unlinkTelegram(UserMother.ID, true)).thenReturn(Mono.just(new SavedProfile(UserMother.unPerfil(), CHAT)));
+            when(telegram.unlinked(UserMother.ID, CHAT)).thenReturn(Mono.empty());
+            when(planes.effective(UserMother.ID)).thenReturn(Mono.just(Plan.FREE));
+
+            StepVerifier.create(useCase().unlinkTelegram(UserMother.ID, true))
+                    .expectNext(new ProfileWithPlan(UserMother.unPerfil(), Plan.FREE))
+                    .verifyComplete();
+
+            verify(telegram).unlinked(UserMother.ID, CHAT);
+        }
+
         @Test
         void desvincularSinChatNoAvisa() {
             when(usuarios.unlinkTelegram(UserMother.ID, false)).thenReturn(Mono.just(new SavedProfile(UserMother.unPerfil(), null)));

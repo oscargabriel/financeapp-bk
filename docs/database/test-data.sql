@@ -58,6 +58,8 @@ SET search_path TO finance, public;
 \set borrado             '10000000-0000-7000-8000-000000000010'
 \set borrado_perfil      '10000000-0000-7000-8000-000000000011'
 \set billetera_telegram  '20000000-0000-7000-8000-000000000024'
+\set telegram_gratis     '10000000-0000-7000-8000-000000000016'
+\set billetera_gratis    '20000000-0000-7000-8000-000000000027'
 \set saldo               '10000000-0000-7000-8000-000000000009'
 \set gratis              '10000000-0000-7000-8000-000000000012'
 \set cortesia_vencida    '10000000-0000-7000-8000-000000000013'
@@ -87,6 +89,7 @@ DELETE FROM finance.users
  WHERE email IN ('prueba@financeapp.local', 'inactivo@financeapp.local', 'pendientes@financeapp.local',
                  'series@financeapp.local', 'cuotas@financeapp.local', 'telegram@financeapp.local',
                  'telegram-par1@financeapp.local', 'telegram-par2@financeapp.local',
+                 'telegram-gratis@financeapp.local',
                  'saldo@financeapp.local', 'borrado@financeapp.local', 'borrado-perfil@financeapp.local',
                  'gratis@financeapp.local', 'cortesia-vencida@financeapp.local',
                  'afiliados-a@financeapp.local', 'afiliados-b@financeapp.local', 'afiliados-c@financeapp.local',
@@ -665,9 +668,12 @@ SELECT :'compra_ajena'::uuid, :'uid'::uuid, :'credit'::uuid, c.id, 600000, 'COP'
 -- también olvida los update_id ya atendidos para que la corrida siguiente los reuse.
 -- +573009990003 está admitido y no es de nadie: es el celular nuevo del parche.
 -- prueba@ conserva su chat 123456789 con un phone sin admitir: cuenta como sin vincular.
+-- telegram-gratis@ (Bea, FIN-171) es gratis, sin cortesia, y llega con su chat 777020 ya guardado
+-- y su phone +573009990007 admitido: bruno/telegram/ comprueba que el bot no le responde, que su
+-- vinculo se conserva, que puede desvincularlo y que despues el contacto propio no la vincula.
 -- -----------------------------------------------------------------------------
 INSERT INTO finance.registration_allowlist (entry)
-VALUES ('+573009990001'), ('+573009990003')
+VALUES ('+573009990001'), ('+573009990003'), ('+573009990007')
 ON CONFLICT DO NOTHING;
 
 -- Era el telefono compartido de los telegram-par*, retirados en FIN-147.
@@ -690,6 +696,22 @@ SELECT gen_random_uuid(), :'telegram'::uuid, d.name, d.applies_to, d.icon, d.col
 
 INSERT INTO finance.accounts (id, user_id, name, type, currency_code, initial_balance)
 VALUES (:'billetera_telegram'::uuid, :'telegram'::uuid, 'Billetera', 'CASH', 'COP', 500000);
+
+INSERT INTO finance.users
+    (id, email, password_hash, first_name, phone, telegram_chat_id, base_currency_code, timezone)
+VALUES
+    (:'telegram_gratis'::uuid, 'telegram-gratis@financeapp.local',
+     '$2a$10$a1kFiM14Uwu.ShxTcDB0seZDpwZFth4V8tIwytSj8jR46/UK1cAmy',
+     'Bea', '+573009990007', 777020, 'COP', 'America/Bogota');
+
+INSERT INTO finance.categories
+    (id, user_id, name, applies_to, icon, color, sort_order, is_system, is_fallback)
+SELECT gen_random_uuid(), :'telegram_gratis'::uuid, d.name, d.applies_to, d.icon, d.color, d.sort_order, TRUE, d.is_fallback
+  FROM finance.default_categories d
+ WHERE d.is_active;
+
+INSERT INTO finance.accounts (id, user_id, name, type, currency_code, initial_balance)
+VALUES (:'billetera_gratis'::uuid, :'telegram_gratis'::uuid, 'Billetera', 'CASH', 'COP', 500000);
 
 
 -- -----------------------------------------------------------------------------

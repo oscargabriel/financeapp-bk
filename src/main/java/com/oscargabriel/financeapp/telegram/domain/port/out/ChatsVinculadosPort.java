@@ -16,6 +16,12 @@ public interface ChatsVinculadosPort {
     Mono<UsuarioDelBot> usuarioDelChat(long chatId);
 
     /**
+     * El mismo usuario que vincularia {@link #vincular}, sin escribir nada (FIN-171). Vacio si el telefono no esta
+     * admitido o no es de exactamente un usuario activo.
+     */
+    Mono<UsuarioDelBot> usuarioConElTelefono(String telefono);
+
+    /**
      * Vincula el chat al unico usuario activo cuyo phone es {@code telefono}, admitido, y lo quita de
      * cualquier otro. Vacio, sin tocar nada, si el telefono no esta admitido o no es de exactamente un
      * usuario activo.
