@@ -297,6 +297,37 @@ Región, repositorio y servicio son sustituciones con default (`_REGION`, `_REPO
 así que consume minutos de Cloud Build. Al ritmo de merges a `main` de este proyecto no debería
 salirse de la cuota gratuita; si cambia, revisar el consumo en **Facturación → Informes**.
 
+### Un test rojo en Cloud Build
+
+Un test que falla en el paso **imagen** deja en el log del build, bajo `> Task :test`, la línea
+`<Clase> > <método>() FAILED` y debajo la excepción completa con su cadena `Caused by`. Desde FIN-143
+esa excepción es siempre un `AssertionError` que envuelve la original (que queda como causa) y cuya
+primera línea es el diagnóstico:
+
+```
+[diagnostico FIN-143] duracion=451 ms jvm=7357 ms gc=0 pausas, 0 ms vigia=0 ms
+```
+
+- `duracion`: lo que tardó el método. Un timeout de 10 s con una duración de unos 10 s es el request
+  que no respondió; con una duración mucho menor, otra cosa falló antes.
+- `jvm`: la edad del proceso de tests. Un valor bajo apunta al primer request frío de la suite.
+- `gc`: pausas de GC y milisegundos que sumaron durante el test.
+- `vigia`: el mayor retraso de un hilo que duerme 100 ms en bucle. Si el proceso entero se detiene,
+  también se atrasa.
+
+Si la causa es una `TimeoutException`, debajo de la línea va además un `Volcado de hilos:` con lo que
+hacía cada hilo al fallar.
+
+| Lo que dice | Qué pasó | Qué hacer |
+|---|---|---|
+| `vigia` cerca de la duración del test y `gc` bajo | El proceso o la VM se detuvieron fuera de la JVM | Reintentar el build. Si se repite, decidir con el usuario una máquina fija en `options.machineType` de `deployment/cloudbuild.yaml`, que tiene su propio costo |
+| `gc` cerca de la duración | El GC detuvo la JVM | Revisar el heap del worker de tests y qué test acumuló memoria |
+| `vigia` bajo y `duracion` larga, con timeout | Un request colgado dentro de la app | El volcado ubica los hilos: abrir un issue con el volcado |
+
+La investigación que llevó a esto y lo que descartó están en el `design.md` del change
+`fin-143-timeout-jwtsecurityit-cloud-build`, archivado en `openspec/changes/archive/`. La causa del
+fallo de FIN-142 sigue abierta hasta que vuelva a ocurrir con este diagnóstico.
+
 ### La imagen
 
 La etapa final de `deployment/Dockerfile` entrena un caché AOT de Java 25 (JEP 483, 514 y 515,

@@ -374,6 +374,10 @@ corre todos, y ninguno necesita base ni Docker.
   `RelojFijo`, `Violaciones`) está en `compartido/support/`.
 - Cada test va en el paquete de la clase que prueba; un `*IT`, en el paquete web del módulo cuyo
   endpoint ejercita.
+- `DiagnosticoDeFallos` (`compartido/support/`) se aplica sola a toda la suite por autodetección de
+  JUnit: la excepción de cada test que falla sale envuelta en un `AssertionError` con los tiempos del
+  test (y un volcado de hilos si hubo un timeout), y la original queda como causa. No es un error del
+  test: léelo hasta el `Caused by` (FIN-143).
 
 `src/test/resources/application.yaml` **reemplaza por completo** al de `main` en el classpath de
 test. Toda propiedad nueva que un bean exija con `@Value` hay que replicarla ahí o el contexto
