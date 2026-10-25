@@ -137,6 +137,16 @@ bot de un chat desvinculado por su propio puerto de salida, `TelegramUnlinkPort`
 verifica** (decidido en FA-149; FA-148 la hacía cumplir con subproyectos de Gradle). Un import de
 `core` o de `ia` dentro de `telegram`, o entre `core` e `ia`, es un error de revisión. Los puentes solo traducen; si uno empieza a decidir algo, esa regla es de un módulo.
 
+**El plan efectivo de un usuario (`FREE` o `PAID`) lo resuelve solo `ResolvePlanPort` del core** (FIN-31):
+ahí se suma cada fuente de acceso total (hoy la cortesía de `finance.courtesies`; la suscripción en la
+etapa 2). Ningún módulo copia la regla en SQL ni la calcula por su cuenta, como sí pasa a propósito con
+las lecturas de `ia`. Hoy lo consumen el perfil, las afiliaciones, el alta con partes y los pendientes
+compartidos (FIN-170), y el 403 de esos tres sale de `AccesoTotal`, en `core/application/usecase`. El
+bot de Telegram lo consume con `PlanDelBotPort`, que cumple `PlanDelBotAdapter` en `puente/` llamando a
+`ResolvePlanPort` (FIN-171): un chat vinculado a un usuario gratis no recibe respuesta y un gratis no
+vincula el chat. Cuando `ia` necesite el plan, lo pide igual, con un puerto de salida propio que cumple
+un adaptador de `puente/`.
+
 `ia` lee con consultas propias (`Asistente*R2dbcAdapter`) que **copian reglas del core**: solo
 movimientos confirmados, el corte de días en la zona del usuario, lo programado fuera, y la
 conversión con `finance.in_currency` (la de `MontoDeLaPersona`). Al cambiar una de esas reglas en el
@@ -272,7 +282,9 @@ pasen por `boundedElastic`.
   `GEMINI_API_KEY` / `GEMINI_MODEL` / `GOOGLE_CLIENT_ID` / `TELEGRAM_BOT_TOKEN` /
   `TELEGRAM_WEBHOOK_SECRET` falla al arrancar en vez de levantar con valores implícitos.
   `TELEGRAM_WEBHOOK_SECRET` además tiene que tener entre 32 y 256 caracteres de `A-Za-z0-9_-`:
-  `SecurityConfig` lo comprueba al construir la cadena del webhook. `DB_USERNAME` y `DB_PASSWORD` los enlaza el
+  `SecurityConfig` lo comprueba al construir la cadena del webhook. Un placeholder nuevo sin default
+  se agrega también como `-D` al `RUN` de entrenamiento de `deployment/Dockerfile`, o el
+  `docker build` falla (FIN-20). `DB_USERNAME` y `DB_PASSWORD` los enlaza el
   binder de Boot, que deja pasar el placeholder sin resolver como texto literal. Lo que los hace
   fallar en el acto, como a los demás, es `R2dbcCredentialsCheck`, que los vuelve a pedir con
   `@Value` (FA-53): no lo borres por parecer vacío. `JWT_SECRET`
@@ -349,7 +361,7 @@ cors:
 asistente:
   gemini:
     api-key: ...         # sin default; con el stub de verificar-bruno.ps1 vale cualquier texto
-    model: ...           # sin default; local usa gemini-3.1-flash-lite y el servicio gemini-3.5-flash-lite (FA-100)
+    model: ...           # sin default; local y el servicio usan gemini-3.5-flash-lite (FA-100, FIN-164)
 google:
   client-id: ...         # sin default (FIN-52); con el stub de verificar-bruno.ps1 vale cualquier texto,
                          # con Google real, el client ID del OAuth Client de Google Cloud Console
@@ -372,6 +384,10 @@ corre todos, y ninguno necesita base ni Docker.
   `RelojFijo`, `Violaciones`) está en `compartido/support/`.
 - Cada test va en el paquete de la clase que prueba; un `*IT`, en el paquete web del módulo cuyo
   endpoint ejercita.
+- `DiagnosticoDeFallos` (`compartido/support/`) se aplica sola a toda la suite por autodetección de
+  JUnit: la excepción de cada test que falla sale envuelta en un `AssertionError` con los tiempos del
+  test (y un volcado de hilos si hubo un timeout), y la original queda como causa. No es un error del
+  test: léelo hasta el `Caused by` (FIN-143).
 
 `src/test/resources/application.yaml` **reemplaza por completo** al de `main` en el classpath de
 test. Toda propiedad nueva que un bean exija con `@Value` hay que replicarla ahí o el contexto
@@ -435,7 +451,7 @@ recrea solo lo suyo:
 
 | Lado | Usuarios | Los recrea o limpia |
 |---|---|---|
-| Back (`bruno/`) | `prueba@`, `inactivo@`, `pendientes@`, `invitado@`, `borrado@`, `borrado-perfil@` y `telegram*@financeapp.local`, `*@bruno.local` | `test-data.sql` |
+| Back (`bruno/`) | `prueba@`, `inactivo@`, `pendientes@`, `invitado@`, `borrado@`, `borrado-perfil@`, `gratis@`, `cortesia-vencida@`, `pausa@`, `pausa-par@`, `afiliados-{a,b,c}@`, `compartidos-{a,b,c}@`, `saldos-{a,b,c}@`, `lote-{a,b,c}@`, `aprobar-{a,b}@` y `telegram*@financeapp.local`, `*@bruno.local` | `test-data.sql` |
 | Front | `demo@financeapp.local`, sus personas afiliadas `*@demo.financeapp.local`, `*@front.local` | `demo-data.sql` |
 | Desarrollador | `dev@financeapp.local`, sus personas afiliadas `*@dev.financeapp.local` | `demo-data.sql` con `email` y `u = 1` |
 
@@ -447,6 +463,13 @@ Para eso está `dev@`.
 `test-data.sql` recién cargado**: una segunda corrida sin recargar falla. `verificar-bruno.ps1
 -RecargarDatos` ya recarga los datos antes de cada corrida. Los usuarios que el front registre desde la interfaz van con correo
 `@front.local`, que la recarga de la demo borra.
+
+Compartir exige acceso total (FIN-170) y un usuario que se registra entra en gratis, así que las
+carpetas que afilian o comparten no registran a los suyos: `bruno/affiliations/`, `shares/`,
+`affiliate-balances/`, `pending-batch/` y `pending-approve-batch/` entran con los usuarios sembrados
+de arriba, que tienen cortesía sin fin, y `shared-plan/` con `pausa@` (gratis) y `pausa-par@`
+(con cortesía). Las seis **solo pasan con `test-data.sql` recién cargado**, como `bruno/pending/`:
+`verificar-bruno.ps1 -RecargarDatos` lo hace antes de cada corrida.
 
 El alta solo acepta los correos de `finance.registration_allowlist` (FA-103). `test-data.sql`
 admite `@bruno.local` y el correo exacto `invitado@financeapp.local`, y `demo-data.sql` admite
@@ -511,6 +534,11 @@ están en `docs/despliegue.md`.
   corre en `jdk:25-distroless`. Es una decisión, no la opción por defecto: no cambiarla por Temurin
   u otra por tamaño. La distroless **no tiene shell**. El usuario es el `app` que ya trae la imagen,
   y para inspeccionarla se usa `docker export`, no `docker run --entrypoint sh`.
+- La etapa final entrena un **caché AOT** (FIN-20): arranca la app con
+  `spring.context.exit=onRefresh` y secretos de mentira, sin base, y la JVM sale al terminar el
+  refresh. Un bean que se conecte a algo durante el refresh rompe o cuelga el build. El jar se
+  extrae sin `--launcher` porque el caché solo admite jars en el classpath. El detalle y las
+  mediciones, en *La imagen* de `docs/despliegue.md`.
 
 ## Flujo de trabajo: spec-driven con OpenSpec
 

@@ -1,7 +1,7 @@
 info:
   name: C intenta confirmar el grupo de su parte
   type: http
-  seq: 54
+  seq: 51
 
 http:
   method: POST

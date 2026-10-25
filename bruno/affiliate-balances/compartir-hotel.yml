@@ -1,7 +1,7 @@
 info:
   name: A comparte el hotel en dolares con B
   type: http
-  seq: 22
+  seq: 19
 
 http:
   method: POST

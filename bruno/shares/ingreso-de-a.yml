@@ -1,7 +1,7 @@
 info:
   name: A recibe el ingreso de B
   type: http
-  seq: 49
+  seq: 46
 
 http:
   method: GET

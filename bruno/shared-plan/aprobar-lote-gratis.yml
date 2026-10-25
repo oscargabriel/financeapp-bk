@@ -1,0 +1,49 @@
+info:
+  name: Gratis aprueba en lote un propio y un compartido
+  type: http
+  seq: 31
+
+http:
+  method: POST
+  url: "{{baseUrl}}/transactions/pending/approve"
+  body:
+    type: json
+    data: |-
+      { "ids": ["{{idPendientePropio1}}", "{{idPendienteCompartido}}"] }
+  auth:
+    type: bearer
+    token: "{{tokenPausa}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.approved
+      operator: length
+      value: "1"
+    - expression: res.body.failed
+      operator: length
+      value: "1"
+  scripts:
+    - type: tests
+      code: |-
+        const body = res.getBody();
+
+        test("se aprueba el propio", function() {
+          expect(body.approved[0].id).to.equal(bru.getVar("idPendientePropio1"));
+          expect(body.approved[0].status).to.equal("CONFIRMED");
+        });
+
+        test("el compartido falla por el plan, sin cambiar", function() {
+          expect(body.failed[0].id).to.equal(bru.getVar("idPendienteCompartido"));
+          expect(body.failed[0].errors).to.have.lengthOf(1);
+          expect(body.failed[0].errors[0].code).to.equal("FULL_ACCESS_REQUIRED");
+          expect(body.failed[0].errors[0].field).to.equal("plan");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

@@ -1,7 +1,7 @@
 info:
   name: Compartir con la afiliacion desvinculada
   type: http
-  seq: 89
+  seq: 86
 
 http:
   method: POST

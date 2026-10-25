@@ -11,8 +11,7 @@ request:
 docs: |
   # Pendientes por persona y rechazo en lote (FIN-68)
 
-  Corre con tres usuarios que registra en cada corrida: `lote-a-`, `-b-` y
-  `-c-<timestamp>@bruno.local`, con sus tokens en `tokenLoteA`, `tokenLoteB` y `tokenLoteC`, y un
+  Corre con tres usuarios sembrados, lote-a@, -b@ y\r\n  -c@financeapp.local, con sus tokens en `tokenLoteA`, `tokenLoteB` y `tokenLoteC`, y un
   correo sin cuenta (`lote-nadie-`). La carpeta autentica con A; los requests de B y C declaran su
   token. A se afilia con B y con C.
 
@@ -25,4 +24,4 @@ docs: |
   su mercado se sigue filtrando por su correo. Termina con los 401.
 
   Necesita `TASAS_PROVEEDOR=stub`, como `shares/`: el gasto en dolares se convierte con la tasa fija.
-  Se repite sin recargar datos: cada corrida usa usuarios nuevos.
+  Solo pasa con `test-data.sql` recien cargado (`verificar-bruno.ps1 -RecargarDatos` lo hace): sus usuarios son sembrados, con cortesia, porque compartir exige acceso total (FIN-170).

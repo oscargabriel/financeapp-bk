@@ -1,0 +1,45 @@
+info:
+  name: B recibe los pendientes con su categoria
+  type: http
+  seq: 90
+
+http:
+  method: GET
+  url: "{{baseUrl}}/transactions/pending"
+  auth:
+    type: bearer
+    token: "{{tokenCompB}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        const de = function (d) {
+          return res.getBody().find(function (t) { return t.description === bru.getVar(d); });
+        };
+        const tecno = de("descTecnologia");
+        const club = de("descClub");
+
+        test("con dos candidatas gana la que coincide tambien en las tildes", function() {
+          expect(tecno.categoryId).to.equal(bru.getVar("idTecnologiaB"));
+          expect(tecno.categoryId).to.not.equal(bru.getVar("idTecnologiaSinTildeB"));
+          expect(tecno.accountId).to.equal(null);
+        });
+
+        test("sin una categoria con ese nombre llega sin categoria ni cuenta", function() {
+          expect(club.categoryId).to.equal(null);
+          expect(club.accountId).to.equal(null);
+        });
+
+        bru.setVar("idParteTecnoB", tecno.id);
+        bru.setVar("idParteClubB", club.id);
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

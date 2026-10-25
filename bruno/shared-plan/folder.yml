@@ -1,0 +1,29 @@
+info:
+  name: Shared plan
+  type: folder
+  seq: 24
+
+request:
+  auth: inherit
+
+docs: |
+  # Compartir exige acceso total (FIN-170)
+
+  Corre con dos usuarios que siembra `docs/database/test-data.sql`, con sus tokens en `tokenPausa` y
+  `tokenPausaPar`: `pausa@financeapp.local`, **sin cortesia** (plan gratis), y
+  `pausa-par@financeapp.local`, con cortesia sin fin. Estan afiliados (`ACCEPTED`), y `pausa-par@`
+  pago una cena de 60.000 compartida con `pausa@`, cuya parte de 30.000 sigue `PENDING`: `pausa@` la
+  tiene como pendiente compartido, sin cuenta ni categoria, y ademas dos pendientes propios con
+  cuenta. Un tercer usuario, `cortesia-vencida@`, con la cortesia terminada ayer, prueba que una
+  cortesia vencida tambien rechaza.
+
+  **Solo pasa con `test-data.sql` recien cargado** (`verificar-bruno.ps1 -RecargarDatos` lo hace):
+  la carpeta aprueba y rechaza pendientes sembrados. Cada request declara su token; la carpeta no
+  hereda ninguno.
+
+  Todo rechazo por plan es 403 `FULL_ACCESS_REQUIRED` sobre `plan` (en un lote, sobre `ids[i]`) y no
+  cambia ningun dato. El formato del id y del cuerpo se valida antes que el plan.
+
+  Los ids sembrados que usan los requests los fija `login-pausa`: `idAfiliacionPausa`,
+  `idPendienteCompartido`, `idPendientePropio1`, `idPendientePropio2`, `idGrupoCompartido` e
+  `idGrupoPropio1`.

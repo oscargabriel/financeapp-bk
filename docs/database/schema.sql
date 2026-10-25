@@ -224,6 +224,24 @@ COMMENT ON TABLE  finance.registration_allowlist IS 'Correos que pueden registra
 COMMENT ON COLUMN finance.registration_allowlist.entry IS 'Un correo exacto (ana@correo.com) o un dominio completo (@correo.com), en minúsculas, o un teléfono E.164 con el + (+573001234567). Un teléfono solo sirve para el bot: el alta no lo tiene en cuenta. Una fila de dominio admite a CUALQUIER cuenta de ese dominio: no usarla con dominios públicos como @gmail.com.';
 
 -- =============================================================================
+-- COURTESIES
+-- =============================================================================
+
+CREATE TABLE finance.courtesies (
+    user_id     UUID        PRIMARY KEY REFERENCES finance.users (id) ON DELETE CASCADE,
+    ends_at     TIMESTAMPTZ,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TRIGGER trg_courtesies_updated_at
+    BEFORE UPDATE ON finance.courtesies
+    FOR EACH ROW EXECUTE FUNCTION finance.set_updated_at();
+
+COMMENT ON TABLE  finance.courtesies IS 'Acceso total asignado a mano a un usuario (FIN-31), una fila por usuario. Se da, se renueva y se quita con SQL. El plan efectivo (FREE o PAID) lo calcula la app, no la base.';
+COMMENT ON COLUMN finance.courtesies.ends_at IS 'Instante exclusivo en que la cortesía deja de valer: vigente mientras ends_at sea nulo o posterior al momento de la consulta. Nulo = sin fin. Una vencida no se borra: la app la ignora.';
+
+-- =============================================================================
 -- TELEGRAM_UPDATES
 -- =============================================================================
 

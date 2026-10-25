@@ -1,7 +1,7 @@
 info:
   name: Usuario A — login
   type: http
-  seq: 2
+  seq: 1
 
 http:
   method: POST
@@ -11,7 +11,7 @@ http:
     data: |-
       {
         "email": "{{emailLoteA}}",
-        "password": "unaClaveLarga"
+        "password": "{{testUserPassword}}"
       }
   auth:
     type: basic
@@ -24,6 +24,21 @@ runtime:
       operator: eq
       value: "200"
   scripts:
+    - type: before-request
+      code: |-
+        const ts = Date.now();
+        bru.setVar("emailLoteA", "lote-a@financeapp.local");
+        bru.setVar("emailLoteB", "lote-b@financeapp.local");
+        bru.setVar("emailLoteC", "lote-c@financeapp.local");
+        bru.setVar("emailLoteNadie", "lote-nadie-" + ts + "@bruno.local");
+        bru.setVar("descCena", "Cena " + ts);
+        bru.setVar("descTaxi", "Taxi " + ts);
+        bru.setVar("descMercado", "Mercado " + ts);
+        bru.setVar("descAlmuerzo", "Almuerzo " + ts);
+        bru.setVar("descUsd", "Libro " + ts);
+        bru.setVar("descConfirmado", "Cafe " + ts);
+        bru.setVar("fechaAyer", new Date(Date.now() - 86400000).toISOString());
+        bru.setVar("fechaAntier", new Date(Date.now() - 2 * 86400000).toISOString());
     - type: tests
       code: |-
         bru.setVar("tokenLoteA", res.getBody().accessToken);

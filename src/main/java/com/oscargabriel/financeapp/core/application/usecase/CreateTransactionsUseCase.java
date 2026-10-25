@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.EnumSet;
 import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -20,12 +21,15 @@ import com.oscargabriel.financeapp.core.domain.model.Category;
 import com.oscargabriel.financeapp.core.domain.model.CategoryScope;
 import com.oscargabriel.financeapp.core.domain.model.CreateTransactionCommand;
 import com.oscargabriel.financeapp.core.domain.model.Currency;
+import com.oscargabriel.financeapp.core.domain.model.Plan;
+import com.oscargabriel.financeapp.core.domain.model.ShareCommand;
 import com.oscargabriel.financeapp.core.domain.model.Transaction;
 import com.oscargabriel.financeapp.core.domain.model.TransactionOrigin;
 import com.oscargabriel.financeapp.core.domain.model.TransactionStatus;
 import com.oscargabriel.financeapp.core.domain.model.UuidV7;
 import com.oscargabriel.financeapp.core.domain.port.in.CreateTransactionsPort;
 import com.oscargabriel.financeapp.core.domain.port.in.ResolveExchangeRatePort;
+import com.oscargabriel.financeapp.core.domain.port.in.ResolvePlanPort;
 import com.oscargabriel.financeapp.core.domain.port.out.AccountQueryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.AffiliationRepositoryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.CategoryQueryPort;
@@ -45,6 +49,7 @@ public class CreateTransactionsUseCase implements CreateTransactionsPort {
     private final TransactionRepositoryPort repositorio;
     private final ResolveExchangeRatePort tasas;
     private final AffiliationRepositoryPort afiliaciones;
+    private final ResolvePlanPort planes;
     private final Clock clock;
 
     /**
@@ -63,12 +68,21 @@ public class CreateTransactionsUseCase implements CreateTransactionsPort {
      * quedo pendiente (FA-133). Ahi mismo los pendientes del lote reciben su grupo (FIN-58).
      *
      * Las partes compartidas se resuelven contra las afiliaciones aceptadas del usuario, leidas solo si alguna
-     * parte llega (FIN-66). Lo que reciben otras personas entra pendiente: no cuenta en el saldo del usuario.
+     * parte llega (FIN-66). Lo que reciben otras personas entra pendiente: no cuenta en el saldo del usuario. Cada
+     * pendiente de una deuda trae la categoria de gasto de la persona que equivale a la del usuario (FIN-155), para lo
+     * que se leen las categorias de cada persona con deuda, una vez por persona.
+     *
+     * Compartir es del acceso total (FIN-170): si algun elemento trae partes, quien registra tiene que tenerlo (403
+     * antes de leer nada), y cada persona de las partes tambien, una consulta por persona distinta; la que no, es un
+     * error de su parte dentro del 400 del lote. Sin partes no se consulta ningun plan.
      */
     @Override
     public Flux<Transaction> create(UUID userId, TransactionOrigin origen, TransactionStatus estado,
             List<CreateTransactionCommand> lote) {
-        return Flux.defer(() -> {
+        Mono<Void> acceso = lote.stream().allMatch(e -> e.shares().isEmpty())
+                ? Mono.empty()
+                : AccesoTotal.exigir(planes, userId);
+        return acceso.thenMany(Flux.defer(() -> {
             Mono<Map<UUID, Account>> suyas = cuentas.findByUser(userId, true)
                     .collectMap(Account::id);
             Mono<Map<UUID, Category>> vivas = categorias
@@ -76,28 +90,78 @@ public class CreateTransactionsUseCase implements CreateTransactionsPort {
                     .collectMap(Category::id);
             Mono<Map<String, Currency>> activas = monedas.findActive().collectMap(Currency::code);
 
-            Mono<Map<UUID, UUID>> afiliadas = lote.stream().allMatch(e -> e.shares().isEmpty())
-                    ? Mono.just(Map.of())
-                    : afiliaciones.findAcceptedByUser(userId);
+            Mono<Afiliadas> afiliadas = lote.stream().allMatch(e -> e.shares().isEmpty())
+                    ? Mono.just(new Afiliadas(Map.of(), Set.of()))
+                    : afiliaciones.findAcceptedByUser(userId)
+                            .flatMap(aceptadas -> sinAccesoTotal(lote, aceptadas)
+                                    .map(gratis -> new Afiliadas(aceptadas, gratis)));
 
             Instant ahora = clock.instant();
             Iterator<UUID> ids = idsCrecientes(lote.size());
             return Mono.zip(suyas, vivas, activas, afiliadas)
                     .flatMap(referencias -> {
                         List<Borrador> borradores = new TransactionBatchValidator(userId, referencias.getT1(),
-                                referencias.getT2(), referencias.getT3(), referencias.getT4(), ids::next, ahora,
-                                origen, estado).aBorradores(lote);
+                                referencias.getT2(), referencias.getT3(), referencias.getT4().aceptadas(),
+                                referencias.getT4().gratis(), ids::next, ahora, origen, estado).aBorradores(lote);
                         return convertir(borradores, referencias.getT3())
                                 .map(this::agruparPendientes)
                                 .doOnNext(movimientos -> new SaldoNoNegativo(referencias.getT1())
                                         .exigirLote(movimientos, ahora))
-                                .map(movimientos -> new Alta(movimientos, PartesDelAlta.de(borradores, movimientos,
-                                        () -> UuidV7.from(clock.instant()))));
+                                .flatMap(movimientos -> categoriasDeLasPersonas(borradores)
+                                        .map(deLasPersonas -> new Alta(movimientos, PartesDelAlta.de(borradores,
+                                                movimientos,
+                                                new CategoriaEquivalente(referencias.getT2(), deLasPersonas),
+                                                () -> UuidV7.from(clock.instant())))));
                     })
                     .flatMapMany(alta -> tasasDeHoy(alta.todos())
                             .thenMany(repositorio.saveAll(alta.movimientos(), alta.compartido().partes(),
                                     alta.compartido().deOtros())));
-        });
+        }));
+    }
+
+    /** Las afiliaciones aceptadas del usuario, y las personas de ellas que estan en FREE. */
+    private record Afiliadas(Map<UUID, UUID> aceptadas, Set<UUID> gratis) {
+    }
+
+    /**
+     * Las personas de las partes del lote que no tienen acceso total, con una consulta de plan por persona distinta.
+     * Una afiliacion que no resuelve a nadie no consulta: su error ya lo da el validador.
+     */
+    private Mono<Set<UUID>> sinAccesoTotal(List<CreateTransactionCommand> lote, Map<UUID, UUID> aceptadas) {
+        Set<UUID> personas = lote.stream()
+                .flatMap(e -> e.shares().stream())
+                .map(ShareCommand::affiliationId)
+                .map(TransactionBatchValidator::uuid)
+                .filter(afiliacion -> afiliacion != null)
+                .map(aceptadas::get)
+                .filter(persona -> persona != null)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        return Flux.fromIterable(personas)
+                .concatMap(persona -> planes.effective(persona)
+                        .filter(plan -> plan == Plan.FREE)
+                        .map(plan -> persona))
+                .collect(Collectors.toSet());
+    }
+
+    /**
+     * Las categorias vivas de gasto de cada persona con deuda, una consulta por persona distinta (FIN-155). Las
+     * transferencias compartidas no cuentan: su ingreso no lleva categoria.
+     */
+    private Mono<Map<UUID, List<Category>>> categoriasDeLasPersonas(List<Borrador> borradores) {
+        Set<UUID> personas = borradores.stream()
+                .filter(b -> !b.sinDeuda())
+                .flatMap(b -> b.partes().stream())
+                .map(Borrador.Destinatario::persona)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        if (personas.isEmpty()) {
+            return Mono.just(Map.of());
+        }
+        return Flux.fromIterable(personas)
+                .concatMap(persona -> categorias
+                        .findActiveByUser(persona, EnumSet.of(CategoryScope.EXPENSE, CategoryScope.BOTH))
+                        .collectList()
+                        .map(vivas -> Map.entry(persona, vivas)))
+                .collectMap(Map.Entry::getKey, Map.Entry::getValue);
     }
 
     /** Lo del usuario y lo que reciben otras personas: las tasas de hoy se piden para todo lo que se inserta. */

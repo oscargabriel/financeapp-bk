@@ -281,6 +281,17 @@ cuenta no vienen `id`, `type`, `creditLimit` ni `availableCredit`.
   distinguir mayúsculas ni tildes ("nequi" encuentra "Nequi", pero "tarjeta" no encuentra
   "Tarjeta Débito"). Un nombre que no está, o que coincide con dos, es `NEEDS_CLARIFICATION`, y
   `message` lista los nombres válidos. Una cuenta desactivada no se encuentra.
+- **La cuenta tiene que ser la que nombró el usuario** (FIN-160). Que su nombre exista no basta: el
+  modelo copia aparte las palabras con que el usuario la nombró (`cuenta_dicha`, y en una
+  transferencia `cuenta_destino_dicha`), y el asistente solo acepta la cuenta si esas palabras la
+  nombran. Sin tildes ni mayúsculas, valen el nombre completo o una parte única de él ("la mastercard"
+  nombra "Mastercard Oro"; "la de usd", "Ahorros USD"), sin contar artículos, posesivos ni
+  preposiciones. Si el usuario dice "visa gold" y el modelo elige otra cuenta suya, sale
+  `NEEDS_CLARIFICATION` con «No encontre la cuenta «visa gold».» y la lista de cuentas, y no se crea
+  nada. Una referencia genérica ("la tarjeta") sin palabras del nombre de la cuenta también pide
+  aclarar, y la respuesta del usuario completa el movimiento. Si lo dicho nombra a varias cuentas, la
+  aclaración es la de ambigüedad; si falta, "Falta la cuenta". El filtro `cuenta` de una consulta no
+  pasa por este control.
 - **Sin categoría, la de respaldo** (FIN-145). Si el usuario no nombra la categoría, el modelo la
   deduce y, si caben varias, elige la más probable. Un gasto o un ingreso al que no le encuentra
   ninguna queda pendiente en "Otros gastos" u "Otros ingresos" (las categorías de respaldo, ver
@@ -310,7 +321,7 @@ cuenta no vienen `id`, `type`, `creditLimit` ni `availableCredit`.
 | 400 | `VALIDATION_ERROR` | el nombre de la parte | Una parte que no es `data` ni `file` |
 | 401 | `UNAUTHENTICATED` | `authorization` | Sin token, token inválido o la credencial Basic |
 | 415 | `VALIDATION_ERROR` | `request` | El cuerpo no es `application/json` ni `multipart/form-data` |
-| 502 | `EXTERNAL_SERVICE_ERROR` | `server` | El modelo falló o no respondió a tiempo. No se registró nada: se puede reintentar |
+| 502 | `EXTERNAL_SERVICE_ERROR` | `server` | El modelo falló o no respondió a tiempo aun después de un reintento que hace el back; la respuesta llega como mucho a los 30 s. No se registró nada: se puede reintentar |
 
 ### `GET /api/assistant/limits`
 

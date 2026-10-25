@@ -11,7 +11,7 @@ request:
 docs: |
   # Aprobacion de pendientes en lote (FIN-139)
 
-  Corre con dos usuarios que registra en cada corrida: `aprobar-a-` y `-b-<timestamp>@bruno.local`,
+  Corre con dos usuarios sembrados, `aprobar-a@` y `aprobar-b@financeapp.local`,
   con sus tokens en `tokenAprobarA` y `tokenAprobarB`. La carpeta autentica con A; los requests de B
   declaran su token. A se afilia con B.
 
@@ -29,4 +29,4 @@ docs: |
 
   Necesita `TASAS_PROVEEDOR=stub`, como `pending-batch/`. Los montos en pesos dependen de la tasa
   sembrada (`test-data.sql`), asi que el saldo se compara con lo que devolvio el alta.
-  Se repite sin recargar datos: cada corrida usa usuarios nuevos.
+  Solo pasa con `test-data.sql` recien cargado (`verificar-bruno.ps1 -RecargarDatos` lo hace): sus usuarios son sembrados, con cortesia, porque compartir exige acceso total (FIN-170).

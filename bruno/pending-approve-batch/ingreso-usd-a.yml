@@ -1,7 +1,7 @@
 info:
   name: A deja pendiente un ingreso de 25 USD en los ahorros
   type: http
-  seq: 13
+  seq: 11
 
 http:
   method: POST

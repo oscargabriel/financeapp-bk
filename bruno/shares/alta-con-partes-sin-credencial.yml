@@ -1,7 +1,7 @@
 info:
   name: Alta con partes sin credencial
   type: http
-  seq: 39
+  seq: 36
 
 http:
   method: POST

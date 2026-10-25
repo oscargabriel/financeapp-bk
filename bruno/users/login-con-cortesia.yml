@@ -1,0 +1,40 @@
+info:
+  name: Login con cortesia
+  type: http
+  seq: 42
+
+http:
+  method: POST
+  url: "{{baseUrl}}/auth/login"
+  body:
+    type: json
+    data: |-
+      {
+        "email": "{{testUserEmail}}",
+        "password": "{{testUserPassword}}"
+      }
+  auth:
+    type: basic
+    username: "{{basicUser}}"
+    password: "{{basicPass}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        bru.setVar("tokenCortesia", res.getBody().accessToken);
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Usuario con cortesia sin fin (FIN-31)
+
+  `prueba@financeapp.local` tiene acceso total desde `test-data.sql`. Guarda el token en `tokenCortesia`.

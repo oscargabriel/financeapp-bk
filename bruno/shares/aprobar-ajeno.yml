@@ -1,7 +1,7 @@
 info:
   name: A intenta aprobar la parte de B
   type: http
-  seq: 45
+  seq: 42
 
 http:
   method: POST

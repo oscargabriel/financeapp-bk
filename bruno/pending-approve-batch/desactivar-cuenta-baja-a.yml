@@ -1,7 +1,7 @@
 info:
   name: A desactiva la segunda cuenta
   type: http
-  seq: 23
+  seq: 21
 
 http:
   method: PATCH

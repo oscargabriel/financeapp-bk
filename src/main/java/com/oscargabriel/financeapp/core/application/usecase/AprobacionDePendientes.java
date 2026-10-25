@@ -114,9 +114,9 @@ final class AprobacionDePendientes {
 
     private List<ErrorDetail> deEstado(Transaction t, String prefijo) {
         List<ErrorDetail> errores = new ArrayList<>();
-        // Un pendiente compartido llega sin cuenta ni categoria: se aprueba uno a uno, eligiendolas (FIN-66).
+        // Un pendiente compartido llega sin cuenta: se aprueba uno a uno, eligiendola (FIN-66, FIN-155).
         if (t.accountId() == null) {
-            errores.add(invalido("El pendiente no tiene cuenta: se aprueba uno a uno, con la cuenta y la categoria",
+            errores.add(invalido("El pendiente no tiene cuenta: se aprueba uno a uno, eligiendo la cuenta",
                     prefijo + "accountId"));
             return errores;
         }

@@ -1,7 +1,7 @@
 info:
   name: El gasto pagado de B sigue
   type: http
-  seq: 67
+  seq: 64
 
 http:
   method: GET

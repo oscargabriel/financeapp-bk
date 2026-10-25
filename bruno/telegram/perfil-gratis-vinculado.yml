@@ -1,0 +1,34 @@
+info:
+  name: Perfil de un usuario gratis con el chat vinculado
+  type: http
+  seq: 84
+
+http:
+  method: GET
+  url: "{{baseUrl}}/users/me"
+  auth:
+    type: bearer
+    token: "{{tokenTelegramGratis}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.telegramLinked
+      operator: eq
+      value: "true"
+    - expression: res.body.plan
+      operator: eq
+      value: FREE
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # El vínculo se conserva (FIN-171)
+
+  Que Bea sea gratis no desvincula el chat: `telegramLinked` sigue en `true`.

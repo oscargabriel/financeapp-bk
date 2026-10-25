@@ -54,9 +54,16 @@ public final class AffiliationMother {
 
         private AffiliationStatus status = AffiliationStatus.REQUESTED;
         private AffiliationDirection direction = AffiliationDirection.RECEIVED;
+        private UUID personId;
 
         public Vista conEstado(AffiliationStatus status) {
             this.status = status;
+            return this;
+        }
+
+        public Vista aceptadaCon(UUID persona) {
+            this.status = AffiliationStatus.ACCEPTED;
+            this.personId = persona;
             return this;
         }
 
@@ -66,7 +73,7 @@ public final class AffiliationMother {
         }
 
         public AffiliationView build() {
-            return new AffiliationView(AFILIACION_ID, status, direction, UserMother.EMAIL, "Ana", "Gomez", ENVIADA, ENVIADA);
+            return new AffiliationView(AFILIACION_ID, status, direction, UserMother.EMAIL, "Ana", "Gomez", personId, ENVIADA, ENVIADA);
         }
     }
 }

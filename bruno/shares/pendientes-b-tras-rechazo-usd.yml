@@ -1,7 +1,7 @@
 info:
   name: La parte de B se anulo con el gasto
   type: http
-  seq: 75
+  seq: 72
 
 http:
   method: GET

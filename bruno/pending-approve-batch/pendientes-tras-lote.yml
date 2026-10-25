@@ -1,7 +1,7 @@
 info:
   name: Siguen pendientes los que fallaron
   type: http
-  seq: 32
+  seq: 30
 
 http:
   method: GET

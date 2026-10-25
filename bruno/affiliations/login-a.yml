@@ -1,7 +1,7 @@
 info:
   name: Usuario A — login
   type: http
-  seq: 2
+  seq: 1
 
 http:
   method: POST
@@ -11,7 +11,7 @@ http:
     data: |-
       {
         "email": "{{emailAfiliadoA}}",
-        "password": "unaClaveLarga"
+        "password": "{{testUserPassword}}"
       }
   auth:
     type: basic
@@ -24,6 +24,15 @@ runtime:
       operator: eq
       value: "200"
   scripts:
+    - type: before-request
+      code: |-
+        const ts = Date.now();
+        bru.setVar("emailAfiliadoA", "afiliados-a@financeapp.local");
+        bru.setVar("emailAfiliadoB", "afiliados-b@financeapp.local");
+        bru.setVar("emailAfiliadoC", "afiliados-c@financeapp.local");
+        bru.setVar("emailAfiliadoNadie", "afiliados-nadie-" + ts + "@bruno.local");
+        bru.setVar("emailAfiliadoAMayusculas", bru.getVar("emailAfiliadoA").toUpperCase());
+        bru.setVar("emailAfiliadoBMayusculas", bru.getVar("emailAfiliadoB").toUpperCase());
     - type: tests
       code: |-
         bru.setVar("tokenAfiliadoA", res.getBody().accessToken);

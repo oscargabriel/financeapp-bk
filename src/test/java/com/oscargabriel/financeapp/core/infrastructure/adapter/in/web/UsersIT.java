@@ -83,7 +83,7 @@ class UsersIT {
 
     @Test
     void laMonedaSolaLlegaAlCasoDeUsoTalComoVino() {
-        when(usuarios.update(any(), any())).thenReturn(Mono.just(UserMother.unPerfil()));
+        when(usuarios.update(any(), any())).thenReturn(Mono.just(UserMother.conPlan(UserMother.unPerfil())));
 
         parcheDeMoneda()
                 .expectStatus().isOk()

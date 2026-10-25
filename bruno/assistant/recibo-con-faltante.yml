@@ -10,7 +10,7 @@ http:
     type: json
     data: |-
       {
-        "data": "crear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":28000,\"cuenta\":\"Efectivo\",\"categoria\":\"Mercado\",\"descripcion\":\"Bandeja paisa\",\"fecha\":\"2026-10-13\",\"recibo\":1,\"total_recibo\":38500,\"categoria_recibo\":\"Mercado\"}\ncrear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":6000,\"cuenta\":\"Efectivo\",\"categoria\":\"Mercado\",\"descripcion\":\"Limonada\",\"fecha\":\"2026-10-13\",\"recibo\":1,\"total_recibo\":38500,\"categoria_recibo\":\"Mercado\"}"
+        "data": "crear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":28000,\"cuenta\":\"Efectivo\",\"cuenta_dicha\":\"Efectivo\",\"categoria\":\"Mercado\",\"descripcion\":\"Bandeja paisa\",\"fecha\":\"2026-10-13\",\"recibo\":1,\"total_recibo\":38500,\"categoria_recibo\":\"Mercado\"}\ncrear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":6000,\"cuenta\":\"Efectivo\",\"cuenta_dicha\":\"Efectivo\",\"categoria\":\"Mercado\",\"descripcion\":\"Limonada\",\"fecha\":\"2026-10-13\",\"recibo\":1,\"total_recibo\":38500,\"categoria_recibo\":\"Mercado\"}"
       }
   auth:
     type: bearer

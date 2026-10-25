@@ -1,7 +1,7 @@
 info:
   name: A transfiere a B y a C
   type: http
-  seq: 76
+  seq: 73
 
 http:
   method: POST

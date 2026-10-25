@@ -90,16 +90,22 @@ public class TelegramChatR2dbcAdapter implements ChatsVinculadosPort {
                 .doOnError(e -> log.warn("No se pudo resolver el chat {}: {}", chatId, e.getClass().getSimpleName()));
     }
 
+    @Override
+    public Mono<UsuarioDelBot> usuarioConElTelefono(String telefono) {
+        return databaseClient.sql(USUARIO_CON_EL_TELEFONO)
+                .bind("telefono", telefono)
+                .map((row, metadata) -> usuario(row))
+                .one()
+                .doOnError(e -> log.warn("No se pudo resolver el usuario del telefono: {}", e.getClass().getSimpleName()));
+    }
+
     /**
      * Dos sentencias y no CTEs que modifican datos: esos UPDATE ven la misma instantanea y su orden no esta
      * garantizado, asi que el indice unico podria saltar al guardar antes de liberar (decision 3).
      */
     @Override
     public Mono<UsuarioDelBot> vincular(long chatId, String telefono) {
-        Mono<UsuarioDelBot> vinculacion = databaseClient.sql(USUARIO_CON_EL_TELEFONO)
-                .bind("telefono", telefono)
-                .map((row, metadata) -> usuario(row))
-                .one()
+        Mono<UsuarioDelBot> vinculacion = usuarioConElTelefono(telefono)
                 .flatMap(usuario -> liberarYGuardar(chatId, usuario.id()).thenReturn(usuario));
 
         return transaccion.transactional(vinculacion)

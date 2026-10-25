@@ -1,7 +1,7 @@
 info:
   name: C rechaza su parte de la cena
   type: http
-  seq: 28
+  seq: 25
 
 http:
   method: POST

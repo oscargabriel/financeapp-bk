@@ -58,12 +58,29 @@ SET search_path TO finance, public;
 \set borrado             '10000000-0000-7000-8000-000000000010'
 \set borrado_perfil      '10000000-0000-7000-8000-000000000011'
 \set billetera_telegram  '20000000-0000-7000-8000-000000000024'
+\set telegram_gratis     '10000000-0000-7000-8000-000000000016'
+\set billetera_gratis    '20000000-0000-7000-8000-000000000027'
 \set saldo               '10000000-0000-7000-8000-000000000009'
+\set gratis              '10000000-0000-7000-8000-000000000012'
+\set cortesia_vencida    '10000000-0000-7000-8000-000000000013'
 \set debito_pesos        '20000000-0000-7000-8000-000000000020'
 \set debito_dolares      '20000000-0000-7000-8000-000000000021'
 \set debito_apagada      '20000000-0000-7000-8000-000000000022'
 \set efectivo_saldo      '20000000-0000-7000-8000-000000000023'
 \set grupo_saldo         '71000000-0000-7000-8000-000000000004'
+\set pausa               '10000000-0000-7000-8000-000000000014'
+\set pausa_par           '10000000-0000-7000-8000-000000000015'
+\set cuenta_pausa        '20000000-0000-7000-8000-000000000025'
+\set cuenta_pausa_par    '20000000-0000-7000-8000-000000000026'
+\set afiliacion_pausa    '40000000-0000-7000-8000-000000000001'
+\set gasto_pausa_par     '73000000-0000-7000-8000-000000000001'
+\set parte_pausa         '72000000-0000-7000-8000-000000000001'
+\set pendiente_compartido '70000000-0000-7000-8000-000000000005'
+\set pendiente_propio_1  '70000000-0000-7000-8000-000000000006'
+\set pendiente_propio_2  '70000000-0000-7000-8000-000000000007'
+\set grupo_compartido    '71000000-0000-7000-8000-000000000005'
+\set grupo_propio_1      '71000000-0000-7000-8000-000000000006'
+\set grupo_propio_2      '71000000-0000-7000-8000-000000000007'
 
 BEGIN;
 
@@ -72,17 +89,23 @@ DELETE FROM finance.users
  WHERE email IN ('prueba@financeapp.local', 'inactivo@financeapp.local', 'pendientes@financeapp.local',
                  'series@financeapp.local', 'cuotas@financeapp.local', 'telegram@financeapp.local',
                  'telegram-par1@financeapp.local', 'telegram-par2@financeapp.local',
-                 'saldo@financeapp.local', 'borrado@financeapp.local', 'borrado-perfil@financeapp.local');
+                 'telegram-gratis@financeapp.local',
+                 'saldo@financeapp.local', 'borrado@financeapp.local', 'borrado-perfil@financeapp.local',
+                 'gratis@financeapp.local', 'cortesia-vencida@financeapp.local',
+                 'afiliados-a@financeapp.local', 'afiliados-b@financeapp.local', 'afiliados-c@financeapp.local',
+                 'compartidos-a@financeapp.local', 'compartidos-b@financeapp.local', 'compartidos-c@financeapp.local',
+                 'saldos-a@financeapp.local', 'saldos-b@financeapp.local', 'saldos-c@financeapp.local',
+                 'lote-a@financeapp.local', 'lote-b@financeapp.local', 'lote-c@financeapp.local',
+                 'aprobar-a@financeapp.local', 'aprobar-b@financeapp.local',
+                 'pausa@financeapp.local', 'pausa-par@financeapp.local');
 
 -- Los requests de alta de bruno/ crean un usuario nuevo en cada corrida: auth/ con el correo
 -- registro-<timestamp>@bruno.local, monthly-spending/ con sin-datos-<timestamp>@bruno.local,
 -- categories/ con categorias-<timestamp>@bruno.local, accounts/ con cuentas-<timestamp>@bruno.local,
 -- transactions/ con transacciones-<timestamp>@bruno.local, reports/ con reportes-<timestamp>@bruno.local
--- y usd-<timestamp>@bruno.local, affiliations/ con afiliados-a-, afiliados-b- y
--- afiliados-c-<timestamp>@bruno.local, shares/ con compartidos-a-, -b-, -c- y
--- -nadie-<timestamp>@bruno.local, affiliate-balances/ con saldos-a-, -b-, -c- y
--- -nadie-<timestamp>@bruno.local, y pending-batch/ con lote-a-, -b-, -c- y
--- -nadie-<timestamp>@bruno.local.
+-- y usd-<timestamp>@bruno.local. Las carpetas que afilian o comparten (affiliations/, shares/,
+-- affiliate-balances/, pending-batch/ y pending-approve-batch/) ya no registran a nadie desde
+-- FIN-170: entran con usuarios sembrados mas abajo.
 -- Sus cuentas, movimientos y afiliaciones caen en cascada.
 -- Recargar este escenario es lo que los limpia.
 DELETE FROM finance.users WHERE email LIKE '%@bruno.local';
@@ -126,6 +149,19 @@ VALUES
     (:'inactivo'::uuid, 'inactivo@financeapp.local',
      '$2a$10$a1kFiM14Uwu.ShxTcDB0seZDpwZFth4V8tIwytSj8jR46/UK1cAmy',
      'Cuenta', '+573009990005', 'COP', 'America/Bogota', FALSE);
+
+-- Planes (FIN-31). Misma contrasena que prueba@. gratis@ no tiene cortesia: es el usuario del plan
+-- gratis. cortesia-vencida@ tiene una vencida, que ejercita el mapeo de un ends_at no nulo. Sin
+-- celular ni categorias: solo bruno/users/ los usa, para leer su perfil.
+INSERT INTO finance.users
+    (id, email, password_hash, first_name, base_currency_code, timezone)
+VALUES
+    (:'gratis'::uuid, 'gratis@financeapp.local',
+     '$2a$10$a1kFiM14Uwu.ShxTcDB0seZDpwZFth4V8tIwytSj8jR46/UK1cAmy',
+     'Gratis', 'COP', 'America/Bogota'),
+    (:'cortesia_vencida'::uuid, 'cortesia-vencida@financeapp.local',
+     '$2a$10$a1kFiM14Uwu.ShxTcDB0seZDpwZFth4V8tIwytSj8jR46/UK1cAmy',
+     'Vencida', 'COP', 'America/Bogota');
 
 -- Usuarios borrados: su celular queda libre (FIN-147). Uno por carpeta para que ninguna dependa
 -- del orden de la otra: bruno/auth/ registra el de borrado@ y bruno/users/ pone en un perfil el
@@ -632,9 +668,12 @@ SELECT :'compra_ajena'::uuid, :'uid'::uuid, :'credit'::uuid, c.id, 600000, 'COP'
 -- también olvida los update_id ya atendidos para que la corrida siguiente los reuse.
 -- +573009990003 está admitido y no es de nadie: es el celular nuevo del parche.
 -- prueba@ conserva su chat 123456789 con un phone sin admitir: cuenta como sin vincular.
+-- telegram-gratis@ (Bea, FIN-171) es gratis, sin cortesia, y llega con su chat 777020 ya guardado
+-- y su phone +573009990007 admitido: bruno/telegram/ comprueba que el bot no le responde, que su
+-- vinculo se conserva, que puede desvincularlo y que despues el contacto propio no la vincula.
 -- -----------------------------------------------------------------------------
 INSERT INTO finance.registration_allowlist (entry)
-VALUES ('+573009990001'), ('+573009990003')
+VALUES ('+573009990001'), ('+573009990003'), ('+573009990007')
 ON CONFLICT DO NOTHING;
 
 -- Era el telefono compartido de los telegram-par*, retirados en FIN-147.
@@ -657,6 +696,22 @@ SELECT gen_random_uuid(), :'telegram'::uuid, d.name, d.applies_to, d.icon, d.col
 
 INSERT INTO finance.accounts (id, user_id, name, type, currency_code, initial_balance)
 VALUES (:'billetera_telegram'::uuid, :'telegram'::uuid, 'Billetera', 'CASH', 'COP', 500000);
+
+INSERT INTO finance.users
+    (id, email, password_hash, first_name, phone, telegram_chat_id, base_currency_code, timezone)
+VALUES
+    (:'telegram_gratis'::uuid, 'telegram-gratis@financeapp.local',
+     '$2a$10$a1kFiM14Uwu.ShxTcDB0seZDpwZFth4V8tIwytSj8jR46/UK1cAmy',
+     'Bea', '+573009990007', 777020, 'COP', 'America/Bogota');
+
+INSERT INTO finance.categories
+    (id, user_id, name, applies_to, icon, color, sort_order, is_system, is_fallback)
+SELECT gen_random_uuid(), :'telegram_gratis'::uuid, d.name, d.applies_to, d.icon, d.color, d.sort_order, TRUE, d.is_fallback
+  FROM finance.default_categories d
+ WHERE d.is_active;
+
+INSERT INTO finance.accounts (id, user_id, name, type, currency_code, initial_balance)
+VALUES (:'billetera_gratis'::uuid, :'telegram_gratis'::uuid, 'Billetera', 'CASH', 'COP', 500000);
 
 
 -- -----------------------------------------------------------------------------
@@ -714,6 +769,141 @@ SELECT gen_random_uuid(), :'saldo'::uuid, m.cuenta, m.destino,
         (:'debito_pesos'::uuid,   NULL::uuid,                'Mercado', 'EXPENSE',   50000::numeric, NULL::numeric, 'COP', 'Gasto por aprobar',  INTERVAL '1 hour',    'PENDING'),
         (:'debito_pesos'::uuid,   NULL::uuid,                'Mercado', 'EXPENSE',   70000::numeric, NULL::numeric, 'COP', 'Gasto programado',   INTERVAL '-1 month',  'CONFIRMED')
        ) AS m(cuenta, destino, category_name, type, amount, destination_amount, moneda, description, antes, status);
+
+
+-- -----------------------------------------------------------------------------
+-- Usuarios de las carpetas que afilian o comparten (FIN-170)
+--
+-- Compartir exige acceso total y un usuario registrado entra en gratis, asi que affiliations/,
+-- shares/, affiliate-balances/, pending-batch/ y pending-approve-batch/ ya no registran a sus
+-- usuarios: entran con estos, con cortesia sin fin (mas abajo) y las categorias por defecto que
+-- les daria el registro. Esas carpetas solo pasan con este script recien cargado.
+-- -----------------------------------------------------------------------------
+INSERT INTO finance.users
+    (id, email, password_hash, first_name, last_name, base_currency_code, timezone)
+SELECT gen_random_uuid(), u.email,
+       '$2a$10$a1kFiM14Uwu.ShxTcDB0seZDpwZFth4V8tIwytSj8jR46/UK1cAmy',
+       u.first_name, u.last_name, 'COP', 'America/Bogota'
+  FROM (VALUES
+        ('afiliados-a@financeapp.local',   'Ana',  'Afiliada'),
+        ('afiliados-b@financeapp.local',   'Beto', 'Afiliado'),
+        ('afiliados-c@financeapp.local',   'Carla', 'Ajena'),
+        ('compartidos-a@financeapp.local', 'Ana',  'Paga'),
+        ('compartidos-b@financeapp.local', 'Beto', 'Debe'),
+        ('compartidos-c@financeapp.local', 'Carla', 'Debe'),
+        ('saldos-a@financeapp.local',      'Ana',  'Saldo'),
+        ('saldos-b@financeapp.local',      'Beto', 'Saldo'),
+        ('saldos-c@financeapp.local',      'Caro', 'Saldo'),
+        ('lote-a@financeapp.local',        'Ana',  'Lote'),
+        ('lote-b@financeapp.local',        'Beto', 'Lote'),
+        ('lote-c@financeapp.local',        'Carla', 'Lote'),
+        ('aprobar-a@financeapp.local',     'Ana',  'Aprobar'),
+        ('aprobar-b@financeapp.local',     'Beto', 'Aprobar')
+       ) AS u(email, first_name, last_name);
+
+INSERT INTO finance.categories
+    (id, user_id, name, applies_to, icon, color, sort_order, is_system, is_fallback)
+SELECT gen_random_uuid(), u.id, d.name, d.applies_to, d.icon, d.color, d.sort_order, TRUE, d.is_fallback
+  FROM finance.users u
+ CROSS JOIN finance.default_categories d
+ WHERE d.is_active
+   AND u.email IN ('afiliados-a@financeapp.local', 'afiliados-b@financeapp.local', 'afiliados-c@financeapp.local',
+                   'compartidos-a@financeapp.local', 'compartidos-b@financeapp.local', 'compartidos-c@financeapp.local',
+                   'saldos-a@financeapp.local', 'saldos-b@financeapp.local', 'saldos-c@financeapp.local',
+                   'lote-a@financeapp.local', 'lote-b@financeapp.local', 'lote-c@financeapp.local',
+                   'aprobar-a@financeapp.local', 'aprobar-b@financeapp.local');
+
+
+-- -----------------------------------------------------------------------------
+-- Escenario de bruno/shared-plan/ (FIN-170)
+--
+-- pausa@ no tiene cortesia (gratis) y pausa-par@ si. Estan afiliados (ACCEPTED), y pausa-par@
+-- pago una cena de 60.000 compartida con pausa@, cuya parte de 30.000 sigue PENDING: pausa@ la
+-- tiene como pendiente compartido, sin cuenta ni categoria. Ademas tiene dos pendientes propios
+-- con cuenta, cada uno en su grupo. Bajar a gratis no cambia nada de esto: el plan solo decide que
+-- se ve y que se puede hacer.
+-- -----------------------------------------------------------------------------
+INSERT INTO finance.users
+    (id, email, password_hash, first_name, last_name, base_currency_code, timezone)
+VALUES
+    (:'pausa'::uuid,     'pausa@financeapp.local',
+     '$2a$10$a1kFiM14Uwu.ShxTcDB0seZDpwZFth4V8tIwytSj8jR46/UK1cAmy', 'Pausa', 'Gratis', 'COP', 'America/Bogota'),
+    (:'pausa_par'::uuid, 'pausa-par@financeapp.local',
+     '$2a$10$a1kFiM14Uwu.ShxTcDB0seZDpwZFth4V8tIwytSj8jR46/UK1cAmy', 'Pausa', 'Par', 'COP', 'America/Bogota');
+
+INSERT INTO finance.categories
+    (id, user_id, name, applies_to, icon, color, sort_order, is_system, is_fallback)
+SELECT gen_random_uuid(), u.id, d.name, d.applies_to, d.icon, d.color, d.sort_order, TRUE, d.is_fallback
+  FROM finance.users u
+ CROSS JOIN finance.default_categories d
+ WHERE d.is_active
+   AND u.id IN (:'pausa'::uuid, :'pausa_par'::uuid);
+
+INSERT INTO finance.accounts (id, user_id, name, type, currency_code, initial_balance)
+VALUES
+    (:'cuenta_pausa'::uuid,     :'pausa'::uuid,     'Cuenta pausa',     'DEBIT', 'COP', 1000000),
+    (:'cuenta_pausa_par'::uuid, :'pausa_par'::uuid, 'Cuenta pausa par', 'DEBIT', 'COP', 1000000);
+
+INSERT INTO finance.affiliations (id, requester_id, addressee_email, addressee_id, status)
+VALUES (:'afiliacion_pausa'::uuid, :'pausa_par'::uuid, 'pausa@financeapp.local', :'pausa'::uuid, 'ACCEPTED');
+
+INSERT INTO finance.transactions
+    (id, user_id, account_id, category_id, type, amount, currency_code, exchange_rate, amount_base,
+     description, occurred_at, status, origin)
+SELECT :'gasto_pausa_par'::uuid, :'pausa_par'::uuid, :'cuenta_pausa_par'::uuid, c.id, 'EXPENSE', 60000, 'COP', 1, 60000,
+       'Cena de la pausa', now() - INTERVAL '2 days', 'CONFIRMED', 'WEB'
+  FROM finance.categories c
+ WHERE c.user_id = :'pausa_par'::uuid AND c.name = 'Restaurantes';
+
+INSERT INTO finance.expense_shares
+    (id, source_transaction_id, payer_id, debtor_id, amount, currency_code, description, occurred_at, status)
+VALUES
+    (:'parte_pausa'::uuid, :'gasto_pausa_par'::uuid, :'pausa_par'::uuid, :'pausa'::uuid, 30000, 'COP',
+     'Cena de la pausa', now() - INTERVAL '2 days', 'PENDING');
+
+INSERT INTO finance.transactions
+    (id, user_id, account_id, category_id, type, amount, currency_code, exchange_rate, amount_base,
+     description, occurred_at, status, origin, group_id, shared_by_user_id, share_id)
+VALUES
+    (:'pendiente_compartido'::uuid, :'pausa'::uuid, NULL, NULL, 'EXPENSE', 30000, 'COP', 1, 30000,
+     'Cena de la pausa', now() - INTERVAL '2 days', 'PENDING', 'WEB', :'grupo_compartido'::uuid,
+     :'pausa_par'::uuid, :'parte_pausa'::uuid);
+
+INSERT INTO finance.transactions
+    (id, user_id, account_id, category_id, type, amount, currency_code, exchange_rate, amount_base,
+     description, occurred_at, status, origin, group_id)
+SELECT m.id, :'pausa'::uuid, :'cuenta_pausa'::uuid, c.id, 'EXPENSE', m.amount, 'COP', 1, m.amount,
+       m.description, now() - INTERVAL '1 day', 'PENDING', 'WEB', m.grupo
+  FROM (VALUES
+        (:'pendiente_propio_1'::uuid, 12000::numeric, 'Pendiente propio 1', :'grupo_propio_1'::uuid),
+        (:'pendiente_propio_2'::uuid, 15000::numeric, 'Pendiente propio 2', :'grupo_propio_2'::uuid)
+       ) AS m(id, amount, description, grupo)
+  JOIN finance.categories c ON c.user_id = :'pausa'::uuid AND c.name = 'Mercado';
+
+-- -----------------------------------------------------------------------------
+-- Cortesias (FIN-31)
+-- -----------------------------------------------------------------------------
+-- Acceso total sin fin para todos los usuarios del escenario salvo los dos de plan y los que ya
+-- estan borrados (deleted_at): borrado-perfil@ la recibe porque sigue activo hasta que bruno/ lo
+-- borra. Asi las carpetas que se restrinjan por plan siguen pasando con ellos. Solo los de este
+-- script: los de la demo y los del front tienen las suyas. Los usuarios que registran los
+-- requests de bruno/ no tienen cortesia: entran en gratis, como los de produccion. Las carpetas
+-- que comparten (FIN-170) no registran a los suyos: los siembra el bloque anterior.
+INSERT INTO finance.courtesies (user_id)
+SELECT id FROM finance.users
+ WHERE deleted_at IS NULL
+   AND email IN ('prueba@financeapp.local', 'inactivo@financeapp.local', 'pendientes@financeapp.local',
+                 'series@financeapp.local', 'cuotas@financeapp.local', 'telegram@financeapp.local',
+                 'telegram-par1@financeapp.local', 'telegram-par2@financeapp.local',
+                 'saldo@financeapp.local', 'borrado@financeapp.local', 'borrado-perfil@financeapp.local',
+                 'afiliados-a@financeapp.local', 'afiliados-b@financeapp.local', 'afiliados-c@financeapp.local',
+                 'compartidos-a@financeapp.local', 'compartidos-b@financeapp.local', 'compartidos-c@financeapp.local',
+                 'saldos-a@financeapp.local', 'saldos-b@financeapp.local', 'saldos-c@financeapp.local',
+                 'lote-a@financeapp.local', 'lote-b@financeapp.local', 'lote-c@financeapp.local',
+                 'aprobar-a@financeapp.local', 'aprobar-b@financeapp.local', 'pausa-par@financeapp.local');
+
+INSERT INTO finance.courtesies (user_id, ends_at)
+VALUES (:'cortesia_vencida'::uuid, now() - INTERVAL '1 day');
 
 COMMIT;
 

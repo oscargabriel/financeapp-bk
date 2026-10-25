@@ -1,7 +1,7 @@
 info:
   name: Saldo de A sin deudas
   type: http
-  seq: 20
+  seq: 17
 
 http:
   method: GET

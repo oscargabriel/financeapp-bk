@@ -1,7 +1,7 @@
 info:
   name: B lista la recibida
   type: http
-  seq: 11
+  seq: 8
 
 http:
   method: GET
@@ -30,6 +30,7 @@ runtime:
           expect(a.person.email).to.equal(bru.getVar("emailAfiliadoA"));
           expect(a.person.firstName).to.equal("Ana");
           expect(a.person.lastName).to.equal("Afiliada");
+          expect(a.person.fullAccess).to.equal(null);
         });
 
 settings:

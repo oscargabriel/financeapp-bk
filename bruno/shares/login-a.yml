@@ -1,7 +1,7 @@
 info:
   name: Usuario A — login
   type: http
-  seq: 2
+  seq: 1
 
 http:
   method: POST
@@ -11,7 +11,7 @@ http:
     data: |-
       {
         "email": "{{emailCompA}}",
-        "password": "unaClaveLarga"
+        "password": "{{testUserPassword}}"
       }
   auth:
     type: basic
@@ -24,6 +24,19 @@ runtime:
       operator: eq
       value: "200"
   scripts:
+    - type: before-request
+      code: |-
+        const ts = Date.now();
+        bru.setVar("emailCompA", "compartidos-a@financeapp.local");
+        bru.setVar("emailCompB", "compartidos-b@financeapp.local");
+        bru.setVar("emailCompC", "compartidos-c@financeapp.local");
+        bru.setVar("emailCompNadie", "compartidos-nadie-" + ts + "@bruno.local");
+        bru.setVar("descCena", "Cena compartida " + ts);
+        bru.setVar("descBorrar", "Almuerzo para borrar " + ts);
+        bru.setVar("descUsd", "Hotel en dolares " + ts);
+        bru.setVar("descUsdRechazo", "Taxi en dolares " + ts);
+        bru.setVar("descTransferencia", "Regalo a B y C " + ts);
+        bru.setVar("descDesvincular", "Mercado con C " + ts);
     - type: tests
       code: |-
         bru.setVar("tokenCompA", res.getBody().accessToken);

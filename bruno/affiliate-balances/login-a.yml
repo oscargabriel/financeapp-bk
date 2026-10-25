@@ -1,7 +1,7 @@
 info:
   name: Usuario A — login
   type: http
-  seq: 2
+  seq: 1
 
 http:
   method: POST
@@ -11,7 +11,7 @@ http:
     data: |-
       {
         "email": "{{emailSaldoA}}",
-        "password": "unaClaveLarga"
+        "password": "{{testUserPassword}}"
       }
   auth:
     type: basic
@@ -24,6 +24,19 @@ runtime:
       operator: eq
       value: "200"
   scripts:
+    - type: before-request
+      code: |-
+        const ts = Date.now();
+        bru.setVar("emailSaldoA", "saldos-a@financeapp.local");
+        bru.setVar("emailSaldoB", "saldos-b@financeapp.local");
+        bru.setVar("emailSaldoC", "saldos-c@financeapp.local");
+        bru.setVar("emailSaldoNadie", "saldos-nadie-" + ts + "@bruno.local");
+        bru.setVar("descCena", "Cena " + ts);
+        bru.setVar("descHotel", "Hotel " + ts);
+        bru.setVar("descTaxi", "Taxi " + ts);
+        bru.setVar("descRegalo", "Regalo " + ts);
+        bru.setVar("descAlmuerzo", "Almuerzo " + ts);
+        bru.setVar("descMercado", "Mercado " + ts);
     - type: tests
       code: |-
         bru.setVar("tokenSaldoA", res.getBody().accessToken);

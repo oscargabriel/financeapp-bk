@@ -10,7 +10,7 @@ http:
     type: json
     data: |-
       {
-        "data": "crear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":4000,\"cuenta\":\"Efectivo\",\"categoria\":\"Mercado\",\"descripcion\":\"Pila\",\"recibo\":1,\"total_recibo\":10000,\"categoria_recibo\":\"Joyeria\"}\ncrear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":5000,\"cuenta\":\"Efectivo\",\"categoria\":\"Mercado\",\"descripcion\":\"Correa\",\"recibo\":1,\"total_recibo\":10000,\"categoria_recibo\":\"Joyeria\"}"
+        "data": "crear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":4000,\"cuenta\":\"Efectivo\",\"cuenta_dicha\":\"Efectivo\",\"categoria\":\"Mercado\",\"descripcion\":\"Pila\",\"recibo\":1,\"total_recibo\":10000,\"categoria_recibo\":\"Joyeria\"}\ncrear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":5000,\"cuenta\":\"Efectivo\",\"cuenta_dicha\":\"Efectivo\",\"categoria\":\"Mercado\",\"descripcion\":\"Correa\",\"recibo\":1,\"total_recibo\":10000,\"categoria_recibo\":\"Joyeria\"}"
       }
   auth:
     type: bearer

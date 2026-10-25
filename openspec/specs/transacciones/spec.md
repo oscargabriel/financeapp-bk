@@ -305,7 +305,7 @@ respuesta del alta. No SHALL incluir movimientos confirmados ni pendientes de ot
 `POST /api/transactions/{id}/approve` sobre un pendiente del usuario SHALL confirmarlo y responder
 200 con el movimiento completo y `"status": "CONFIRMED"`. Desde ese momento SHALL mover los saldos y
 contar en los reportes. Un pendiente que ya tiene cuenta SHALL aprobarse sin cuerpo; uno sin cuenta
-SHALL aprobarse con `{accountId, categoryId}` (ver `compartidos`).
+SHALL aprobarse con `{accountId}`, más `categoryId` si no trae categoría (ver `compartidos`).
 
 #### Scenario: Aprobar un gasto
 - **WHEN** el usuario aprueba un gasto pendiente de 45000
@@ -318,6 +318,10 @@ SHALL aprobarse con `{accountId, categoryId}` (ver `compartidos`).
 #### Scenario: Aprobar con cuenta y categoría un pendiente sin cuenta
 - **WHEN** el usuario aprueba un pendiente compartido con `{"accountId": ..., "categoryId": ...}` propios
 - **THEN** la respuesta es 200 con `"status": "CONFIRMED"` y esa cuenta y esa categoría
+
+#### Scenario: Aprobar con solo la cuenta un pendiente sin cuenta que trae categoría
+- **WHEN** el usuario aprueba con `{"accountId": ...}` propio un pendiente compartido que trae categoría
+- **THEN** la respuesta es 200 con `"status": "CONFIRMED"`, esa cuenta y la categoría que traía
 
 ### Requirement: Rechazo de un pendiente
 `POST /api/transactions/{id}/reject` sobre un pendiente del usuario SHALL borrarlo y responder 204

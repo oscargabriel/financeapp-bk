@@ -1,7 +1,7 @@
 info:
   name: A ve el estado de cada parte
   type: http
-  seq: 59
+  seq: 56
 
 http:
   method: GET

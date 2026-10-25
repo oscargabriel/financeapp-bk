@@ -1,7 +1,7 @@
 info:
   name: Categorias de A
   type: http
-  seq: 10
+  seq: 7
 
 http:
   method: GET

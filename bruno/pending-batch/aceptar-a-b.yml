@@ -1,7 +1,7 @@
 info:
   name: B acepta a A
   type: http
-  seq: 14
+  seq: 11
 
 http:
   method: POST

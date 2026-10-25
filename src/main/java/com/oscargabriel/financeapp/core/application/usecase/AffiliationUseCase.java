@@ -17,10 +17,13 @@ import com.oscargabriel.financeapp.core.domain.model.Affiliation;
 import com.oscargabriel.financeapp.core.domain.model.AffiliationAction;
 import com.oscargabriel.financeapp.core.domain.model.AffiliationStatus;
 import com.oscargabriel.financeapp.core.domain.model.AffiliationView;
+import com.oscargabriel.financeapp.core.domain.model.AffiliationWithAccess;
+import com.oscargabriel.financeapp.core.domain.model.Plan;
 import com.oscargabriel.financeapp.core.domain.model.ShareWithAffiliate;
 import com.oscargabriel.financeapp.core.domain.model.UserCredentials;
 import com.oscargabriel.financeapp.core.domain.model.UuidV7;
 import com.oscargabriel.financeapp.core.domain.port.in.AffiliationPort;
+import com.oscargabriel.financeapp.core.domain.port.in.ResolvePlanPort;
 import com.oscargabriel.financeapp.core.domain.port.out.AffiliateBalanceQueryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.AffiliationRepositoryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.UserRepositoryPort;
@@ -38,22 +41,26 @@ public class AffiliationUseCase implements AffiliationPort {
     private final AffiliationRepositoryPort afiliaciones;
     private final UserRepositoryPort usuarios;
     private final AffiliateBalanceQueryPort saldos;
+    private final ResolvePlanPort planes;
     private final Clock clock;
 
     @Override
-    public Flux<AffiliationView> list(UUID userId) {
-        return Flux.defer(() -> afiliaciones.findOpenByUser(userId));
+    public Flux<AffiliationWithAccess> list(UUID userId) {
+        return AccesoTotal.exigir(planes, userId)
+                .thenMany(Flux.defer(() -> afiliaciones.findOpenByUser(userId)))
+                .concatMap(this::conAcceso);
     }
 
     @Override
     public Flux<AffiliateBalance> balances(UUID userId) {
-        return Flux.defer(() -> saldos.findBalances(userId));
+        return AccesoTotal.exigir(planes, userId).thenMany(Flux.defer(() -> saldos.findBalances(userId)));
     }
 
     /** Las partes no guardan la afiliacion: salen todas las de los dos usuarios, sin importar con cual se crearon. */
     @Override
     public Flux<ShareWithAffiliate> shares(UUID userId, UUID affiliationId) {
-        return Mono.defer(() -> afiliaciones.findForParticipant(affiliationId, userId))
+        return AccesoTotal.exigir(planes, userId)
+                .then(Mono.defer(() -> afiliaciones.findForParticipant(affiliationId, userId)))
                 .switchIfEmpty(Mono.error(AffiliationUseCase::afiliacionNoEncontrada))
                 .flatMapMany(relacion -> CON_PARTES.contains(relacion.status())
                         ? saldos.findSharesBetween(userId, otraPersona(relacion, userId))
@@ -65,20 +72,20 @@ public class AffiliationUseCase implements AffiliationPort {
      * respuesta es la misma en los dos casos: solo cambia si se guarda el destinatario.
      */
     @Override
-    public Mono<AffiliationView> send(UUID userId, String email) {
-        return Mono.defer(() -> {
+    public Mono<AffiliationWithAccess> send(UUID userId, String email) {
+        return AccesoTotal.exigir(planes, userId).then(Mono.defer(() -> {
             String correo = email.trim().toLowerCase();
             return usuarios.findActiveByEmail(correo)
                     .map(UserCredentials::id)
                     .map(Optional::of)
                     .defaultIfEmpty(Optional.empty())
                     .flatMap(destinatario -> enviar(userId, correo, destinatario.orElse(null)));
-        });
+        })).flatMap(this::conAcceso);
     }
 
     @Override
-    public Mono<AffiliationView> accept(UUID userId, UUID affiliationId) {
-        return cambiar(userId, affiliationId, AffiliationAction.ACCEPT);
+    public Mono<AffiliationWithAccess> accept(UUID userId, UUID affiliationId) {
+        return cambiar(userId, affiliationId, AffiliationAction.ACCEPT).flatMap(this::conAcceso);
     }
 
     @Override
@@ -101,7 +108,8 @@ public class AffiliationUseCase implements AffiliationPort {
      * escritura va condicionada al estado leido: si otra peticion la cambio en medio, tambien es 409.
      */
     private Mono<AffiliationView> cambiar(UUID userId, UUID affiliationId, AffiliationAction action) {
-        return Mono.defer(() -> afiliaciones.findForParticipant(affiliationId, userId))
+        return AccesoTotal.exigir(planes, userId)
+                .then(Mono.defer(() -> afiliaciones.findForParticipant(affiliationId, userId)))
                 .switchIfEmpty(Mono.error(AffiliationUseCase::solicitudNoEncontrada))
                 .flatMap(relacion -> action.appliesTo(relacion, userId)
                         ? afiliaciones.changeStatus(affiliationId, action.from(), action.to())
@@ -109,6 +117,14 @@ public class AffiliationUseCase implements AffiliationPort {
                 .flatMap(cambiada -> cambiada
                         ? afiliaciones.findViewForParticipant(affiliationId, userId)
                         : Mono.error(accionInvalida(action)));
+    }
+
+    /** Solo una relacion aceptada trae la otra persona: pedir su plan en una solicitud abierta delataria su cuenta. */
+    private Mono<AffiliationWithAccess> conAcceso(AffiliationView vista) {
+        if (vista.personId() == null) {
+            return Mono.just(new AffiliationWithAccess(vista, null));
+        }
+        return planes.effective(vista.personId()).map(plan -> new AffiliationWithAccess(vista, plan == Plan.PAID));
     }
 
     private Mono<AffiliationView> enviar(UUID userId, String correo, UUID destinatario) {

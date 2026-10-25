@@ -1,7 +1,7 @@
 info:
   name: Lote con un id que no existe
   type: http
-  seq: 38
+  seq: 35
 
 http:
   method: POST

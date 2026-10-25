@@ -1,0 +1,41 @@
+info:
+  name: Gratis registra un gasto sin partes
+  type: http
+  seq: 18
+
+http:
+  method: POST
+  url: "{{baseUrl}}/transactions"
+  body:
+    type: json
+    data: |-
+      [
+        {
+          "type": "EXPENSE",
+          "accountId": "{{idCuentaPausa}}",
+          "categoryId": "{{idMercadoPausa}}",
+          "amount": 8000,
+          "description": "Gasto propio de gratis"
+        }
+      ]
+  auth:
+    type: bearer
+    token: "{{tokenPausa}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+    - expression: res.body
+      operator: length
+      value: "1"
+    - expression: res.body[0].status
+      operator: eq
+      value: CONFIRMED
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

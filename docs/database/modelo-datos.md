@@ -32,6 +32,7 @@ erDiagram
     default_categories ..|| categories    : "se copia al registrarse"
     users           ||--o{ refresh_tokens : "sesiones de"
     users           ||--o{ assistant_conversations : "aclaración pendiente"
+    users           ||--o| courtesies     : "acceso total de"
     users           ||--o{ affiliations   : solicita
     users           |o--o{ affiliations   : recibe
     users           ||--o{ expense_shares : "paga"
@@ -204,6 +205,13 @@ erDiagram
     registration_allowlist {
         varchar entry PK
         timestamptz created_at
+    }
+
+    courtesies {
+        uuid user_id PK, FK
+        timestamptz ends_at
+        timestamptz created_at
+        timestamptz updated_at
     }
 
     telegram_updates {
@@ -561,6 +569,28 @@ modifican, por eso no lleva `updated_at`. Se mantiene a mano: las sentencias
 están en `docs/despliegue.md`. El porqué del diseño está en el `design.md` de
 `openspec/changes/archive/2026-10-09-fa-103-registro-admitidos/`.
 
+### Cortesías
+
+`courtesies` guarda el acceso total que el dueño asigna a mano a un usuario
+(FIN-31): una fila por usuario (`user_id` es la PK) y un `ends_at` opcional. Es
+una tabla aparte y no columnas de `users` porque «sin cortesía» y «cortesía sin
+fin» tienen que distinguirse: con una columna haría falta otra booleana o el
+valor `'infinity'`, que el driver R2DBC no convierte a `Instant` de forma
+fiable. Además, la suscripción de la etapa 2 traerá su propia tabla, y así las
+dos fuentes del plan quedan en paralelo.
+
+`ends_at` es un **instante exclusivo**, no una fecha: la cortesía vale mientras
+`ends_at` sea nulo o posterior al momento de la consulta, y el dueño lo escribe
+con su zona. Una cortesía vencida no se borra ni hay job que la procese: la app
+la ignora al calcular el plan. Renovar es un `UPDATE` de `ends_at`, por eso
+lleva `updated_at` y su trigger.
+
+La base no calcula el plan. Lo resuelve la app en un solo lugar, `ResolvePlanPort`
+del core, y es ahí donde la etapa 2 sumará la suscripción sin cambiar a quienes
+lo consultan; copiar la regla en SQL la partiría en dos. Se mantiene a mano: las
+sentencias están en `docs/despliegue.md`. El porqué está en el `design.md` del
+change `fin-31-plan-efectivo-cortesia`.
+
 ### Updates de Telegram atendidos
 
 `telegram_updates` guarda el `update_id` de cada update que el webhook del bot
@@ -804,7 +834,7 @@ corre **después de emitir cada update**, que es cuando puede aparecer la
 divergencia.
 
 ```powershell
-$base = '00c3b63'   # commit de la línea base; no cambia
+$base = '69d92e1'   # commit de la línea base (FA-5); no cambia
 $tmp = New-Item -ItemType Directory -Path (Join-Path $env:TEMP "equiv-$(Get-Random)")
 
 psql -d postgres -q -c 'CREATE DATABASE fa_cero' -c 'CREATE DATABASE fa_mig'

@@ -1,7 +1,7 @@
 info:
   name: Filtro por el correo de A
   type: http
-  seq: 27
+  seq: 24
 
 http:
   method: GET

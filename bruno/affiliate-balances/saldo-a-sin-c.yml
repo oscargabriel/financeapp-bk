@@ -1,7 +1,7 @@
 info:
   name: Saldo de A sin deudas con C
   type: http
-  seq: 50
+  seq: 47
 
 http:
   method: GET

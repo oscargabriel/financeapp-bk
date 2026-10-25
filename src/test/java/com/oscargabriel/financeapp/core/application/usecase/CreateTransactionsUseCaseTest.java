@@ -46,17 +46,20 @@ import org.springframework.http.HttpStatus;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.responses.ErrorDetail;
+import com.oscargabriel.financeapp.core.domain.model.Category;
 import com.oscargabriel.financeapp.core.domain.model.CategoryScope;
 import com.oscargabriel.financeapp.core.domain.model.CreateTransactionCommand;
 import com.oscargabriel.financeapp.core.domain.model.ExchangeRate;
 import com.oscargabriel.financeapp.core.domain.model.ExpenseShare;
 import com.oscargabriel.financeapp.core.domain.model.ShareStatus;
 import com.oscargabriel.financeapp.core.domain.model.OriginalAmount;
+import com.oscargabriel.financeapp.core.domain.model.Plan;
 import com.oscargabriel.financeapp.core.domain.model.Transaction;
 import com.oscargabriel.financeapp.core.domain.model.TransactionOrigin;
 import com.oscargabriel.financeapp.core.domain.model.TransactionStatus;
 import com.oscargabriel.financeapp.core.domain.model.TransactionType;
 import com.oscargabriel.financeapp.core.domain.port.in.ResolveExchangeRatePort;
+import com.oscargabriel.financeapp.core.domain.port.in.ResolvePlanPort;
 import com.oscargabriel.financeapp.core.domain.port.out.AccountQueryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.AffiliationRepositoryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.CategoryQueryPort;
@@ -76,6 +79,10 @@ class CreateTransactionsUseCaseTest {
     private static final Clock RELOJ = Clock.fixed(
             Instant.parse("2026-09-26T15:00:00Z"), ZoneId.of("America/Bogota"));
 
+    private static final UUID MERCADO_DE_B = UUID.fromString("40000000-0000-7000-8000-0000000000b1");
+
+    private static final Set<CategoryScope> ALCANCES_DE_GASTO = EnumSet.of(CategoryScope.EXPENSE, CategoryScope.BOTH);
+
     @Mock
     private AccountQueryPort cuentas;
 
@@ -93,6 +100,9 @@ class CreateTransactionsUseCaseTest {
 
     @Mock
     private AffiliationRepositoryPort afiliaciones;
+
+    @Mock
+    private ResolvePlanPort planes;
 
     @Captor
     private ArgumentCaptor<List<Transaction>> guardadas;
@@ -112,10 +122,15 @@ class CreateTransactionsUseCaseTest {
         when(repositorio.saveAll(anyList(), anyList(), anyList()))
                 .thenAnswer(invocacion -> Flux.fromIterable(invocacion.<List<Transaction>>getArgument(0)));
         when(tasas.refreshToday(any())).thenReturn(Mono.empty());
+        when(planes.effective(any())).thenReturn(Mono.just(Plan.PAID));
         when(monedas.findActive()).thenReturn(Flux.just(CurrencyMother.cop(), CurrencyMother.usd()));
         when(afiliaciones.findAcceptedByUser(TransactionMother.USER_ID)).thenReturn(Mono.just(Map.of(
                 UUID.fromString(TransactionMother.AFILIACION_B), TransactionMother.USUARIO_B,
                 UUID.fromString(TransactionMother.AFILIACION_C), TransactionMother.USUARIO_C)));
+        when(categorias.findActiveByUser(eq(TransactionMother.USUARIO_B), any()))
+                .thenReturn(Flux.just(
+                        new Category(MERCADO_DE_B, "MERCADO", CategoryScope.EXPENSE, null, null, false, false)));
+        when(categorias.findActiveByUser(eq(TransactionMother.USUARIO_C), any())).thenReturn(Flux.empty());
     }
 
     @Test
@@ -152,7 +167,7 @@ class CreateTransactionsUseCaseTest {
                         Transaction::amount, Transaction::currencyCode, Transaction::status,
                         Transaction::sharedByUserId, Transaction::shareId)
                 .containsExactly(
-                        Tuple.tuple(TransactionMother.USUARIO_B, TransactionType.EXPENSE, null, null,
+                        Tuple.tuple(TransactionMother.USUARIO_B, TransactionType.EXPENSE, null, MERCADO_DE_B,
                                 new BigDecimal("30000"), "COP", TransactionStatus.PENDING, TransactionMother.USER_ID,
                                 partes.getValue().get(0).id()),
                         Tuple.tuple(TransactionMother.USUARIO_C, TransactionType.EXPENSE, null, null,
@@ -165,6 +180,42 @@ class CreateTransactionsUseCaseTest {
             assertThat(p.origin()).isEqualTo(TransactionOrigin.WEB);
         });
         assertThat(deOtros.getValue()).extracting(Transaction::groupId).doesNotContainNull().doesNotHaveDuplicates();
+    }
+
+    @Test
+    void sePideUnaVezPorPersonaLaCategoriaDeGastoAunqueElLoteLaRepita() {
+        CreateTransactionCommand primero = TransactionMother.unGasto()
+                .shares(TransactionMother.parte(TransactionMother.AFILIACION_B, "1000")).build();
+        CreateTransactionCommand segundo = TransactionMother.unGasto()
+                .shares(TransactionMother.parte(TransactionMother.AFILIACION_B, "2000"),
+                        TransactionMother.parte(TransactionMother.AFILIACION_C, "3000"))
+                .build();
+
+        StepVerifier.create(useCase().create(TransactionMother.USER_ID, TransactionOrigin.WEB,
+                        TransactionStatus.CONFIRMED, List.of(primero, segundo)))
+                .expectNextCount(2)
+                .verifyComplete();
+
+        verify(categorias, times(1)).findActiveByUser(TransactionMother.USUARIO_B, ALCANCES_DE_GASTO);
+        verify(categorias, times(1)).findActiveByUser(TransactionMother.USUARIO_C, ALCANCES_DE_GASTO);
+        verify(repositorio).saveAll(anyList(), anyList(), deOtros.capture());
+        assertThat(deOtros.getValue())
+                .extracting(Transaction::userId, Transaction::categoryId)
+                .containsExactly(
+                        Tuple.tuple(TransactionMother.USUARIO_B, MERCADO_DE_B),
+                        Tuple.tuple(TransactionMother.USUARIO_B, MERCADO_DE_B),
+                        Tuple.tuple(TransactionMother.USUARIO_C, null));
+    }
+
+    @Test
+    void unLoteSinPartesNoConsultaLasCategoriasDeNadieMas() {
+        StepVerifier.create(useCase().create(TransactionMother.USER_ID, TransactionOrigin.WEB,
+                        TransactionStatus.CONFIRMED, List.of(TransactionMother.unGasto().shares().build())))
+                .expectNextCount(1)
+                .verifyComplete();
+
+        verify(categorias, never()).findActiveByUser(eq(TransactionMother.USUARIO_B), any());
+        verify(categorias, never()).findActiveByUser(eq(TransactionMother.USUARIO_C), any());
     }
 
     @Test
@@ -226,6 +277,8 @@ class CreateTransactionsUseCaseTest {
                                 null, TransactionMother.USER_ID, null),
                         Tuple.tuple(TransactionMother.USUARIO_C, TransactionType.INCOME, new BigDecimal("40000"), null,
                                 null, TransactionMother.USER_ID, null));
+        verify(categorias, never()).findActiveByUser(eq(TransactionMother.USUARIO_B), any());
+        verify(categorias, never()).findActiveByUser(eq(TransactionMother.USUARIO_C), any());
     }
 
     @Test
@@ -262,6 +315,113 @@ class CreateTransactionsUseCaseTest {
                         .containsExactly(Tuple.tuple("VALIDATION_ERROR", "[1].shares[1].affiliationId")))
                 .verify();
         verify(repositorio, never()).saveAll(any(), any(), any());
+    }
+
+    @Test
+    void unUsuarioGratisQueComparteRecibe403SinLeerNiGuardarNada() {
+        when(planes.effective(TransactionMother.USER_ID)).thenReturn(Mono.just(Plan.FREE));
+        CreateTransactionCommand gasto = TransactionMother.unGasto()
+                .shares(TransactionMother.parte(TransactionMother.AFILIACION_B, "100")).build();
+
+        StepVerifier.create(useCase().create(TransactionMother.USER_ID, TransactionOrigin.WEB,
+                        TransactionStatus.CONFIRMED, List.of(gasto)))
+                .expectErrorSatisfies(this::esElRechazoPorPlan)
+                .verify();
+
+        verify(repositorio, never()).saveAll(any(), any(), any());
+        verify(cuentas, never()).findByUser(any(), eq(true));
+        verifyNoInteractions(afiliaciones);
+    }
+
+    @Test
+    void conPartesSoloEnUnElementoDelLoteTambienRecibe403() {
+        when(planes.effective(TransactionMother.USER_ID)).thenReturn(Mono.just(Plan.FREE));
+        List<CreateTransactionCommand> lote = List.of(
+                TransactionMother.unGasto().build(),
+                TransactionMother.unGasto().shares(TransactionMother.parte(TransactionMother.AFILIACION_B, "100")).build());
+
+        StepVerifier.create(useCase().create(TransactionMother.USER_ID, TransactionOrigin.WEB,
+                        TransactionStatus.CONFIRMED, lote))
+                .expectErrorSatisfies(this::esElRechazoPorPlan)
+                .verify();
+
+        verify(repositorio, never()).saveAll(any(), any(), any());
+    }
+
+    @Test
+    void unUsuarioGratisSinPartesRegistraYNoPideElPlan() {
+        when(planes.effective(TransactionMother.USER_ID)).thenReturn(Mono.just(Plan.FREE));
+
+        StepVerifier.create(useCase().create(TransactionMother.USER_ID, TransactionOrigin.WEB,
+                        TransactionStatus.CONFIRMED, List.of(TransactionMother.unGasto().shares().build())))
+                .expectNextCount(1)
+                .verifyComplete();
+
+        verifyNoInteractions(planes);
+        verify(repositorio).saveAll(anyList(), anyList(), anyList());
+    }
+
+    @Test
+    void unaPersonaGratisEnUnaParteEsUnErrorDeEsaParteYNoSeGuardaNada() {
+        when(planes.effective(TransactionMother.USUARIO_C)).thenReturn(Mono.just(Plan.FREE));
+        CreateTransactionCommand gasto = TransactionMother.unGasto()
+                .shares(TransactionMother.parte(TransactionMother.AFILIACION_B, "100"),
+                        TransactionMother.parte(TransactionMother.AFILIACION_C, "100")).build();
+
+        StepVerifier.create(useCase().create(TransactionMother.USER_ID, TransactionOrigin.WEB,
+                        TransactionStatus.CONFIRMED, List.of(gasto)))
+                .expectErrorSatisfies(e -> {
+                    BadRequestException rechazo = (BadRequestException) e;
+                    assertThat(rechazo.getHttpStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(rechazo.getErrorResponse().getErrors())
+                            .extracting(ErrorDetail::getCode, ErrorDetail::getField)
+                            .containsExactly(Tuple.tuple(ErrorCodes.FULL_ACCESS_REQUIRED.getCode(),
+                                    "[0].shares[1].affiliationId"));
+                })
+                .verify();
+
+        verify(repositorio, never()).saveAll(any(), any(), any());
+    }
+
+    @Test
+    void laPersonaGratisYUnaCuentaAjenaSalenJuntasEnElMismoError() {
+        when(planes.effective(TransactionMother.USUARIO_B)).thenReturn(Mono.just(Plan.FREE));
+        List<CreateTransactionCommand> lote = List.of(
+                TransactionMother.unGasto().shares(TransactionMother.parte(TransactionMother.AFILIACION_B, "100")).build(),
+                TransactionMother.unGasto().accountId(TransactionMother.AJENA_ID.toString()).build());
+
+        StepVerifier.create(useCase().create(TransactionMother.USER_ID, TransactionOrigin.WEB,
+                        TransactionStatus.CONFIRMED, lote))
+                .expectErrorSatisfies(e -> assertThat(((BadRequestException) e).getErrorResponse().getErrors())
+                        .extracting(ErrorDetail::getCode, ErrorDetail::getField)
+                        .containsExactlyInAnyOrder(
+                                Tuple.tuple(ErrorCodes.FULL_ACCESS_REQUIRED.getCode(), "[0].shares[0].affiliationId"),
+                                Tuple.tuple(ErrorCodes.VALIDATION_ERROR.getCode(), "[1].accountId")))
+                .verify();
+    }
+
+    @Test
+    void laMismaPersonaEnDosElementosPideSuPlanUnaSolaVez() {
+        List<CreateTransactionCommand> lote = List.of(
+                TransactionMother.unGasto().shares(TransactionMother.parte(TransactionMother.AFILIACION_B, "100")).build(),
+                TransactionMother.unGasto().shares(TransactionMother.parte(TransactionMother.AFILIACION_B, "200")).build());
+
+        StepVerifier.create(useCase().create(TransactionMother.USER_ID, TransactionOrigin.WEB,
+                        TransactionStatus.CONFIRMED, lote))
+                .expectNextCount(2)
+                .verifyComplete();
+
+        verify(planes, times(1)).effective(TransactionMother.USUARIO_B);
+        verify(planes, times(1)).effective(TransactionMother.USER_ID);
+    }
+
+    private void esElRechazoPorPlan(Throwable e) {
+        BadRequestException rechazo = (BadRequestException) e;
+        assertThat(rechazo.getHttpStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(rechazo.getErrorResponse().getErrors()).singleElement().satisfies(d -> {
+            assertThat(d.getCode()).isEqualTo(ErrorCodes.FULL_ACCESS_REQUIRED.getCode());
+            assertThat(d.getField()).isEqualTo("plan");
+        });
     }
 
     @Test
@@ -436,7 +596,7 @@ class CreateTransactionsUseCaseTest {
                 TransactionMother.unIngreso().occurredAt(null).build(),
                 TransactionMother.unGasto().occurredAt(null).build());
 
-        StepVerifier.create(new CreateTransactionsUseCase(cuentas, categorias, monedas, repositorio, tasas, afiliaciones, queAvanza)
+        StepVerifier.create(new CreateTransactionsUseCase(cuentas, categorias, monedas, repositorio, tasas, afiliaciones, planes, queAvanza)
                         .create(TransactionMother.USER_ID, TransactionOrigin.WEB, TransactionStatus.CONFIRMED, lote).map(Transaction::occurredAt).distinct())
                 .expectNextCount(1)
                 .verifyComplete();
@@ -824,7 +984,7 @@ class CreateTransactionsUseCaseTest {
     }
 
     private CreateTransactionsUseCase useCase() {
-        return new CreateTransactionsUseCase(cuentas, categorias, monedas, repositorio, tasas, afiliaciones, RELOJ);
+        return new CreateTransactionsUseCase(cuentas, categorias, monedas, repositorio, tasas, afiliaciones, planes, RELOJ);
     }
 
     /** Avanza un milisegundo en cada lectura. */

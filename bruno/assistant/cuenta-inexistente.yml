@@ -10,7 +10,7 @@ http:
     type: json
     data: |-
       {
-        "data": "crear_movimiento {\"tipo\": \"EXPENSE\", \"monto\": 20000, \"cuenta\": \"Bancolombia\", \"categoria\": \"Mercado\", \"descripcion\": \"Almuerzo\"}"
+        "data": "crear_movimiento {\"tipo\": \"EXPENSE\", \"monto\": 20000, \"cuenta\": \"Bancolombia\", \"cuenta_dicha\": \"Bancolombia\", \"categoria\": \"Mercado\", \"descripcion\": \"Almuerzo\"}"
       }
   auth:
     type: bearer

@@ -19,7 +19,7 @@ de su recurso en el mismo PR; aquí, solo su fila de la tabla.
 | `POST` | `/api/auth/refresh` | Basic | Cambiar un refresh vigente por un access y un refresh nuevos | [auth.md](auth.md) |
 | `POST` | `/api/auth/logout` | Basic | Cerrar la sesión de un refresh | [auth.md](auth.md) |
 | `GET` | `/api/status` | Basic | Estado del servicio y de la base | [auth.md](auth.md) |
-| `GET` | `/api/users/me` | Bearer | Perfil del usuario del token | [usuarios.md](usuarios.md) |
+| `GET` | `/api/users/me` | Bearer | Perfil y plan del usuario del token | [usuarios.md](usuarios.md) |
 | `PATCH` | `/api/users/me` | Bearer | Modificar el perfil | [usuarios.md](usuarios.md) |
 | `DELETE` | `/api/users/me/telegram` | Bearer | Desvincular el chat de Telegram, y opcionalmente borrar el celular | [usuarios.md](usuarios.md) |
 | `PUT` | `/api/users/me/password` | Bearer | Cambiar la contraseña | [usuarios.md](usuarios.md) |
@@ -37,16 +37,16 @@ de su recurso en el mismo PR; aquí, solo su fila de la tabla.
 | `GET` | `/api/catalogs/currencies` | Bearer | Monedas activas | [catalogos.md](catalogos.md) |
 | `GET` | `/api/catalogs/categories` | Bearer | Categorías del usuario para elegir `categoryId` | [catalogos.md](catalogos.md) |
 | `GET` | `/api/exchange-rates` | Bearer | Tasa de cambio de un par de monedas en una fecha | [tasas-de-cambio.md](tasas-de-cambio.md) |
-| `POST` | `/api/transactions` | Bearer | Registrar un lote de movimientos, compartidos o no con afiliados | [transacciones.md](transacciones.md) |
+| `POST` | `/api/transactions` | Bearer | Registrar un lote de movimientos, compartidos o no con afiliados; compartir exige acceso total de las dos personas | [transacciones.md](transacciones.md) |
 | `PATCH` | `/api/transactions/{id}` | Bearer | Modificar un movimiento | [transacciones.md](transacciones.md) |
 | `DELETE` | `/api/transactions/{id}` | Bearer | Eliminar un movimiento | [transacciones.md](transacciones.md) |
-| `GET` | `/api/transactions/pending` | Bearer | Movimientos pendientes de aprobación, o solo los que compartió una persona | [transacciones.md](transacciones.md) |
-| `POST` | `/api/transactions/{id}/approve` | Bearer | Aprobar un pendiente; con cuenta y categoría si llegó compartido | [transacciones.md](transacciones.md) |
-| `POST` | `/api/transactions/{id}/reject` | Bearer | Rechazar un pendiente | [transacciones.md](transacciones.md) |
-| `POST` | `/api/transactions/pending/reject` | Bearer | Rechazar varios pendientes, de cualquier grupo, en una petición | [transacciones.md](transacciones.md) |
-| `POST` | `/api/transactions/pending/approve` | Bearer | Aprobar varios pendientes, de cualquier grupo, en una petición; los que no se pueden siguen pendientes con su error | [transacciones.md](transacciones.md) |
-| `POST` | `/api/transactions/groups/{groupId}/approve` | Bearer | Confirmar juntos los pendientes de un grupo | [transacciones.md](transacciones.md) |
-| `POST` | `/api/transactions/groups/{groupId}/reject` | Bearer | Descartar juntos los pendientes de un grupo | [transacciones.md](transacciones.md) |
+| `GET` | `/api/transactions/pending` | Bearer | Movimientos pendientes de aprobación, o solo los que compartió una persona; sin acceso total no trae los compartidos | [transacciones.md](transacciones.md) |
+| `POST` | `/api/transactions/{id}/approve` | Bearer | Aprobar un pendiente; con cuenta, y categoría si no la trae, si llegó compartido (un compartido exige acceso total) | [transacciones.md](transacciones.md) |
+| `POST` | `/api/transactions/{id}/reject` | Bearer | Rechazar un pendiente (un compartido exige acceso total) | [transacciones.md](transacciones.md) |
+| `POST` | `/api/transactions/pending/reject` | Bearer | Rechazar varios pendientes, de cualquier grupo, en una petición (con un compartido exige acceso total) | [transacciones.md](transacciones.md) |
+| `POST` | `/api/transactions/pending/approve` | Bearer | Aprobar varios pendientes, de cualquier grupo, en una petición; los que no se pueden siguen pendientes con su error; un compartido sin acceso total falla por el plan | [transacciones.md](transacciones.md) |
+| `POST` | `/api/transactions/groups/{groupId}/approve` | Bearer | Confirmar juntos los pendientes de un grupo (uno compartido exige acceso total) | [transacciones.md](transacciones.md) |
+| `POST` | `/api/transactions/groups/{groupId}/reject` | Bearer | Descartar juntos los pendientes de un grupo (uno compartido exige acceso total) | [transacciones.md](transacciones.md) |
 | `POST` | `/api/recurrences` | Bearer | Crear una serie de gastos o ingresos que se repiten | [recurrentes.md](recurrentes.md) |
 | `GET` | `/api/recurrences` | Bearer | Series activas, con su próxima ocurrencia | [recurrentes.md](recurrentes.md) |
 | `PATCH` | `/api/recurrences/{id}` | Bearer | Modificar una serie, en sus futuras o en todas | [recurrentes.md](recurrentes.md) |
@@ -62,14 +62,14 @@ de su recurso en el mismo PR; aquí, solo su fila de la tabla.
 | `GET` | `/api/reports/home` | Bearer | Lo que muestra la pantalla de Inicio, ya calculado: serie de 6 meses, variación del gasto, últimos y más costosos, saldo débito y cupo usado | [reportes.md](reportes.md) |
 | `POST` | `/api/assistant/messages` | Bearer | Registrar o consultar con un mensaje en lenguaje natural | [asistente.md](asistente.md) |
 | `GET` | `/api/assistant/limits` | Bearer | Cuántas imágenes y audios, de qué tipos y tamaño, y cuánto texto admite un mensaje al asistente | [asistente.md](asistente.md) |
-| `GET` | `/api/affiliations` | Bearer | Solicitudes de afiliación abiertas y afiliaciones aceptadas | [afiliaciones.md](afiliaciones.md) |
-| `POST` | `/api/affiliations` | Bearer | Enviar una solicitud de afiliación a un correo | [afiliaciones.md](afiliaciones.md) |
-| `POST` | `/api/affiliations/{id}/accept` | Bearer | Aceptar una solicitud recibida | [afiliaciones.md](afiliaciones.md) |
-| `POST` | `/api/affiliations/{id}/reject` | Bearer | Rechazar una solicitud recibida | [afiliaciones.md](afiliaciones.md) |
-| `POST` | `/api/affiliations/{id}/cancel` | Bearer | Cancelar una solicitud enviada | [afiliaciones.md](afiliaciones.md) |
-| `POST` | `/api/affiliations/{id}/unlink` | Bearer | Desvincular una afiliación aceptada | [afiliaciones.md](afiliaciones.md) |
-| `GET` | `/api/affiliations/balances` | Bearer | Lo que el usuario y cada persona se deben, por moneda | [afiliaciones.md](afiliaciones.md) |
-| `GET` | `/api/affiliations/{id}/shares` | Bearer | Las partes compartidas entre el usuario y esa persona | [afiliaciones.md](afiliaciones.md) |
+| `GET` | `/api/affiliations` | Bearer | Con acceso total: solicitudes de afiliación abiertas y afiliaciones aceptadas, con `person.fullAccess` | [afiliaciones.md](afiliaciones.md) |
+| `POST` | `/api/affiliations` | Bearer | Con acceso total: enviar una solicitud de afiliación a un correo | [afiliaciones.md](afiliaciones.md) |
+| `POST` | `/api/affiliations/{id}/accept` | Bearer | Con acceso total: aceptar una solicitud recibida | [afiliaciones.md](afiliaciones.md) |
+| `POST` | `/api/affiliations/{id}/reject` | Bearer | Con acceso total: rechazar una solicitud recibida | [afiliaciones.md](afiliaciones.md) |
+| `POST` | `/api/affiliations/{id}/cancel` | Bearer | Con acceso total: cancelar una solicitud enviada | [afiliaciones.md](afiliaciones.md) |
+| `POST` | `/api/affiliations/{id}/unlink` | Bearer | Con acceso total: desvincular una afiliación aceptada | [afiliaciones.md](afiliaciones.md) |
+| `GET` | `/api/affiliations/balances` | Bearer | Con acceso total: lo que el usuario y cada persona se deben, por moneda | [afiliaciones.md](afiliaciones.md) |
+| `GET` | `/api/affiliations/{id}/shares` | Bearer | Con acceso total: las partes compartidas entre el usuario y esa persona | [afiliaciones.md](afiliaciones.md) |
 | `POST` | `/api/telegram/webhook` | Secreto del webhook | Recibir los updates del bot de Telegram, vincular el chat con el contacto propio, hablar con el asistente y confirmar o descartar con los botones (lo llama Telegram) | [telegram.md](telegram.md) |
 
 ## Archivos

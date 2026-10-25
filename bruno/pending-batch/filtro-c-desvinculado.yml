@@ -1,7 +1,7 @@
 info:
   name: El mercado de C se filtra aunque este desvinculada
   type: http
-  seq: 50
+  seq: 47
 
 http:
   method: GET

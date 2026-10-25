@@ -1,7 +1,7 @@
 info:
   name: A cancela una aceptada
   type: http
-  seq: 32
+  seq: 29
 
 http:
   method: POST

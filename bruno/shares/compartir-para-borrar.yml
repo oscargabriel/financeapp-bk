@@ -1,7 +1,7 @@
 info:
   name: A comparte otro gasto con B y C
   type: http
-  seq: 61
+  seq: 58
 
 http:
   method: POST

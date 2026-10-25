@@ -1,7 +1,7 @@
 info:
   name: Categorias de B
   type: http
-  seq: 12
+  seq: 9
 
 http:
   method: GET
@@ -23,6 +23,8 @@ runtime:
         };
         bru.setVar("idMercadoB", id("Mercado"));
         bru.setVar("idSalarioB", id("Salario"));
+        bru.setVar("idTecnologiaB", id("Tecnología"));
+        bru.setVar("idRestaurantesB", id("Restaurantes"));
 
 settings:
   encodeUrl: true

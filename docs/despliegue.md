@@ -25,17 +25,18 @@ de producción se mantiene a mano con psql. Esta sección es el procedimiento.
 | PostgreSQL | 18 (18.6 al 05-10-2026) |
 | Base | `neondb`, esquema `finance` |
 | Rol | `neondb_owner`, el dueño del proyecto. La app usa el mismo rol (FA-69) |
-| Host | El **directo**, sin `-pooler` (FA-44). Es el secreto `db-host` |
+| Host | El **directo**, sin `-pooler` (FA-44). Es la variable `DB_HOST` del servicio |
 
 ### Conectarse
 
-Los valores salen de Secret Manager, los mismos que lee Cloud Run, así que la contraseña no se
-escribe ni se imprime:
+Los valores salen del servicio de Cloud Run y de Secret Manager, los mismos que lee la app, así que
+la contraseña no se escribe ni se imprime:
 
 ```powershell
-$env:PGHOST     = gcloud secrets versions access latest --secret=db-host
-$env:PGDATABASE = gcloud secrets versions access latest --secret=db-name
-$env:PGUSER     = gcloud secrets versions access latest --secret=db-username
+$vars = (gcloud run services describe financeapp-bk-git --region europe-west1 --format=json | ConvertFrom-Json).spec.template.spec.containers[0].env
+$env:PGHOST     = ($vars | Where-Object name -eq 'DB_HOST').value
+$env:PGDATABASE = ($vars | Where-Object name -eq 'DB_NAME').value
+$env:PGUSER     = ($vars | Where-Object name -eq 'DB_USERNAME').value
 $env:PGPASSWORD = gcloud secrets versions access latest --secret=db-password
 $env:PGSSLMODE  = 'require'
 $env:PGOPTIONS  = '-c default_transaction_read_only=on'   # solo lectura: quítalo solo para aplicar un update
@@ -75,8 +76,8 @@ psql -X -v ON_ERROR_STOP=1 -f docs/database/seed.sql
   `design.md` de FIN-134. En FIN-134 la demo se cargó antes del merge, y la app vieja pudo fallar en
   los reportes de `demo@` durante esos minutos.
 - La tasa USD→COP no depende de la app: va con el esquema, antes del merge.
-- Si se creó un proyecto nuevo, actualizar los secretos `db-*` que cambiaron y forzar una revisión
-  (ver *Rotar un secreto*).
+- Si se creó un proyecto nuevo, actualizar las variables `DB_*` y el secreto `db-password` que
+  cambiaron (ver *Variables en texto plano* y *Rotar un secreto*).
 
 Para comprobar que no hay datos de `test-data.sql`, en solo lectura:
 
@@ -261,6 +262,30 @@ Una entrada sin nada antes de la `@` (`@correo.com`) admite **cualquier** cuenta
 En producción solo van correos exactos: una fila `@gmail.com` abriría el registro a todo Gmail. La
 única excepción es `@front.local`, que deja la demo (ver *La demo en Neon*).
 
+### Cortesías
+
+Un usuario nuevo entra en el plan gratis (FIN-31). El acceso total (`PAID`) se asigna a mano con una
+fila en `finance.courtesies`, igual que la lista de admitidos: no hay pantalla ni endpoint. La app
+consulta la tabla en cada petición, así que un cambio aplica en la siguiente sin renovar el token.
+`ends_at` es un instante exclusivo; escríbelo con su zona. Conectado como arriba y sin la solo lectura.
+
+```powershell
+# Cortesía sin fin
+psql -X -c "INSERT INTO finance.courtesies (user_id) SELECT id FROM finance.users WHERE lower(email) = 'ana@correo.com' AND deleted_at IS NULL"
+
+# Con fin: vale hasta ese instante, sin incluirlo. Si ya tenía una, se renueva.
+psql -X -c "INSERT INTO finance.courtesies (user_id, ends_at) SELECT id, '2026-12-01 00:00-05' FROM finance.users WHERE lower(email) = 'ana@correo.com' AND deleted_at IS NULL ON CONFLICT (user_id) DO UPDATE SET ends_at = EXCLUDED.ends_at"
+
+# Vencerla ya (queda la fila, el plan pasa a FREE)
+psql -X -c "UPDATE finance.courtesies SET ends_at = now() WHERE user_id = (SELECT id FROM finance.users WHERE lower(email) = 'ana@correo.com' AND deleted_at IS NULL)"
+
+# Quitarla
+psql -X -c "DELETE FROM finance.courtesies WHERE user_id = (SELECT id FROM finance.users WHERE lower(email) = 'ana@correo.com' AND deleted_at IS NULL)"
+
+# Ver las cortesías, con el correo del usuario
+psql -X -c "SELECT u.email, c.ends_at, c.created_at FROM finance.courtesies c JOIN finance.users u ON u.id = c.user_id ORDER BY u.email"
+```
+
 ### Respaldo
 
 Lo que da el plan gratuito, según la documentación de Neon consultada el 05-10-2026
@@ -296,11 +321,83 @@ Región, repositorio y servicio son sustituciones con default (`_REGION`, `_REPO
 así que consume minutos de Cloud Build. Al ritmo de merges a `main` de este proyecto no debería
 salirse de la cuota gratuita; si cambia, revisar el consumo en **Facturación → Informes**.
 
+### Un test rojo en Cloud Build
+
+Un test que falla en el paso **imagen** deja en el log del build, bajo `> Task :test`, la línea
+`<Clase> > <método>() FAILED` y debajo la excepción completa con su cadena `Caused by`. Desde FIN-143
+esa excepción es siempre un `AssertionError` que envuelve la original (que queda como causa) y cuya
+primera línea es el diagnóstico:
+
+```
+[diagnostico FIN-143] duracion=451 ms jvm=7357 ms gc=0 pausas, 0 ms vigia=0 ms
+```
+
+- `duracion`: lo que tardó el método. Un timeout de 10 s con una duración de unos 10 s es el request
+  que no respondió; con una duración mucho menor, otra cosa falló antes.
+- `jvm`: la edad del proceso de tests. Un valor bajo apunta al primer request frío de la suite.
+- `gc`: pausas de GC y milisegundos que sumaron durante el test.
+- `vigia`: el mayor retraso de un hilo que duerme 100 ms en bucle. Si el proceso entero se detiene,
+  también se atrasa.
+
+Si la causa es una `TimeoutException`, debajo de la línea va además un `Volcado de hilos:` con lo que
+hacía cada hilo al fallar.
+
+| Lo que dice | Qué pasó | Qué hacer |
+|---|---|---|
+| `vigia` cerca de la duración del test y `gc` bajo | El proceso o la VM se detuvieron fuera de la JVM | Reintentar el build. Si se repite, decidir con el usuario una máquina fija en `options.machineType` de `deployment/cloudbuild.yaml`, que tiene su propio costo |
+| `gc` cerca de la duración | El GC detuvo la JVM | Revisar el heap del worker de tests y qué test acumuló memoria |
+| `vigia` bajo y `duracion` larga, con timeout | Un request colgado dentro de la app | El volcado ubica los hilos: abrir un issue con el volcado |
+
+La investigación que llevó a esto y lo que descartó están en el `design.md` del change
+`fin-143-timeout-jwtsecurityit-cloud-build`, archivado en `openspec/changes/archive/`. La causa del
+fallo de FIN-142 sigue abierta hasta que vuelva a ocurrir con este diagnóstico.
+
+### La imagen
+
+La etapa final de `deployment/Dockerfile` entrena un caché AOT de Java 25 (JEP 483, 514 y 515,
+FIN-20): arranca la app una vez durante el `docker build` y guarda en `/app/app.aot` las clases ya
+cargadas y enlazadas. El `ENTRYPOINT` lo usa con `-XX:AOTCache=app.aot`, y la JVM se salta ese
+trabajo en cada arranque en frío.
+
+- **Cómo se entrena.** Un `RUN` con `-XX:AOTCacheOutput=app.aot` y
+  `-Dspring.context.exit=onRefresh`: el contexto se levanta completo y la JVM sale antes de abrir
+  el puerto. Los secretos van como `-D` de mentira, con `startup.db-check.enabled=false` y la base en
+  `127.0.0.1:1`: Cloud Build no llega a Neon y nada debe intentarlo. Los avisos `[warning][aot]` del
+  log (proxies, clases de jars multi-release, verificaciones fallidas de clases que la app no usa)
+  son normales: esas clases se cargan como siempre.
+- **Por qué en la etapa final.** El caché solo vale con la misma build del JDK que lo usa, y si no
+  coincide la JVM lo ignora sin fallar. `jdk:25-ubuntu` y `jdk:25-distroless` no garantizan la
+  misma build.
+- **Por qué sin `--launcher`.** El caché solo admite jars en el classpath. `extract --layers` sin
+  `--launcher` deja `app.jar` con un `Class-Path` hacia `lib/`, y las capas siguen igual.
+  `app.aot` es una capa más, que cambia en cada commit.
+- **Qué hay que mantener.** Un placeholder nuevo sin default en `application.yaml` va también como
+  `-D` en el `RUN` de entrenamiento, o el build falla. Un bean que se conecte a algo durante el
+  refresh rompe el build o lo cuelga: los clientes de Gemini, Google, Telegram y las tasas son
+  perezosos, y tienen que seguir siéndolo.
+
+Medido el 22-10-2026 en local, con `docker run --cpus 1 --memory 512m` contra la base local; el
+arranque es el `process running for` de la línea `Started FinanceappBkApplication`, tres corridas.
+El tamaño es `docker save <imagen> | gzip -c | wc -c`:
+
+| | Arranque | Tamaño comprimido |
+|---|---|---|
+| Sin caché | 19,4 a 21,2 s | 237,5 MB |
+| Con caché | 10,3 a 10,4 s | 255,9 MB |
+
+Los 18 MB de más se descargan en una fracción de segundo dentro de la región. Las cifras absolutas
+dependen de la máquina y del método: en FA-45 la imagen sin caché arrancó en 9,9 a 12,1 s en otra
+máquina y midió 158,5 MB sin dejar escrito cómo; lo que vale es la comparación con el mismo método.
+
+Para comprobar que el caché se usa, se arranca con `-e JAVA_TOOL_OPTIONS=-XX:AOTMode=on`: con
+`on`, la JVM aborta si no puede usar el caché, en vez de ignorarlo en silencio.
+
 ### Artifact Registry
 
 Repositorio `cloud-run-source-deploy` en `europe-west1`, la misma región del servicio: la descarga
 de la imagen hacia Cloud Run no sale de la región. Tiene una política de limpieza que **conserva
-solo la versión más reciente** (FA-46): unos 227 MB comprimida (medido el 05-10-2026), dentro de los 0,5 GB gratuitos.
+solo la versión más reciente** (FA-46): unos 227 MB comprimida (medido el 05-10-2026), dentro de los 0,5 GB gratuitos. El caché AOT
+(FIN-20) le suma unos 18 MB.
 
 ```powershell
 gcloud artifacts repositories describe cloud-run-source-deploy --location europe-west1   # tamaño y política
@@ -345,6 +442,28 @@ gcloud builds submit --config deployment/cloudbuild.yaml --region europe-west1 `
   --service-account="projects/$p/serviceAccounts/financeapp@$p.iam.gserviceaccount.com"
 ```
 
+#### Verificar tras cada despliegue
+
+También tras un merge a `main`, cuando el build termina. Es un único request, `GET /api/status` con
+la Basic, desde la colección de Bruno (`bruno/system/status.yml`). Desde la raíz del repo, en una
+consola interactiva de PowerShell (`Get-Credential` no funciona con `!`):
+
+```powershell
+$servicio = gcloud run services describe financeapp-bk-git --region europe-west1 --format='value(status.url)'
+$c = Get-Credential -Message "Basic de prod"
+Push-Location bruno
+bru run system/status.yml --env prod --env-var "host=$servicio" --env-var "basicUser=$($c.UserName)" --env-var "basicPass=$($c.GetNetworkCredential().Password)"
+Pop-Location
+Remove-Variable c
+```
+
+La URL la da `gcloud` para la revisión activa y la Basic se pide en el momento, así que ninguna
+queda en el historial. `bru` sale distinto de 0 si el request falla o si no se cumple alguna de las
+tres aserciones: 200, `status: UP` y `services.postgres: UP`. Es solo ese request por decisión del
+epic FIN-13 (18-10-2026): sin login ni requests de `demo@`, para que no falle cuando se quite la demo
+y no gaste peticiones del plan gratuito de Cloud Run. El mismo comando está en la sección
+*Ambientes* de `bruno/opencollection.yml`.
+
 ### Revertir
 
 Como solo se conserva una imagen, **revertir es revertir el commit en `main`** y dejar que el
@@ -374,22 +493,23 @@ Todos en Secret Manager, montados como variables de entorno con la versión `lat
 `application.yaml` los lee **sin default**: si falta uno, la app no arranca (verificado en FA-48 con
 la imagen de `deployment/Dockerfile`, ver abajo).
 
+Solo van aquí los valores que dan acceso por sí mismos. El nivel gratuito de Secret Manager cubre
+6 versiones activas, y son exactamente estos seis: el 21-10-2026 el host, el puerto, la base, el
+rol de Neon y el usuario de la Basic pasaron a texto plano (ver la tabla siguiente), porque sin la
+contraseña no abren nada y cada versión de más costaba 0,06 USD al mes. Un secreto nuevo sale del
+nivel gratuito.
+
 | Secreto | Variable | Propiedad de `application.yaml` | Qué es |
 |---|---|---|---|
-| `db-host` | `DB_HOST` | host de `spring.r2dbc.url` | Host **directo** de Neon, sin `-pooler` (FA-44) |
-| `db-port` | `DB_PORT` | puerto de `spring.r2dbc.url` | `5432` |
-| `db-name` | `DB_NAME` | base de `spring.r2dbc.url` | Base de Neon |
-| `db-username` | `DB_USERNAME` | `spring.r2dbc.username` | Rol de Neon con el que se conecta la app |
-| `db-password` | `DB_PASSWORD` | `spring.r2dbc.password` | Contraseña de ese rol |
+| `db-password` | `DB_PASSWORD` | `spring.r2dbc.password` | Contraseña del rol de Neon con el que se conecta la app |
 | `jwt-secret` | `JWT_SECRET` | `spring.security.jwt.secret` | Clave HS256 de los tokens. 32 bytes o más, o `JwtConfig` aborta el arranque |
-| `basic-username` | `BASIC_USERNAME` | `spring.security.basic.username` | Usuario de la credencial compartida de `/auth/register`, `/auth/login` y `/status` |
-| `basic-password` | `BASIC_PASSWORD` | `spring.security.basic.password` | Su contraseña |
+| `basic-password` | `BASIC_PASSWORD` | `spring.security.basic.password` | Contraseña de la credencial compartida de `/auth/*` y `/status` |
 | `gemini-api-key` | `GEMINI_API_KEY` | `asistente.gemini.api-key` | Key de Google AI Studio para el asistente (FA-77). Hoy es la misma que la de local (decisión del 10-10-2026, FA-100) |
 | `telegram-bot-token` | `TELEGRAM_BOT_TOKEN` | `telegram.bot-token` | Token del bot que entrega @BotFather (FIN-89). Creado el 17-10-2026 (FIN-134) |
 | `telegram-webhook-secret` | `TELEGRAM_WEBHOOK_SECRET` | `telegram.webhook-secret` | Secreto con el que Telegram autentica cada update del webhook: 32 a 256 caracteres de `A-Z`, `a-z`, `0-9`, `_` y `-`, o `SecurityConfig` aborta el arranque (FIN-89). Creado el 17-10-2026 (FIN-134) |
 
 Comparadas el 17-10-2026 (FIN-134) con `application.yaml` de `0ab5e6f`: el servicio tiene las doce
-propiedades sin default (las ocho de esta tabla que lo son, más `SPRING_PROFILES_ACTIVE`,
+propiedades sin default (las ocho de los entonces secretos que lo son, más `SPRING_PROFILES_ACTIVE`,
 `CORS_ALLOWED_ORIGINS`, `GEMINI_MODEL` y `GOOGLE_CLIENT_ID` de la siguiente), y también `DB_HOST`,
 `DB_PORT` y `DB_NAME`, que tienen default pero apuntarían a `localhost`. Ningún `@Value` del código
 pide otra sin default. Una propiedad sin default nueva se agrega al servicio **antes** del merge que
@@ -409,10 +529,15 @@ producción.
 | Variable | Valor | Por qué |
 |---|---|---|
 | `SPRING_PROFILES_ACTIVE` | `prod` | La imagen ya lo trae; el servicio lo repite |
+| `DB_HOST` | Host **directo** de Neon, sin `-pooler` (FA-44) | Host de `spring.r2dbc.url`. Secreto hasta el 21-10-2026 |
+| `DB_PORT` | `5432` | Puerto de `spring.r2dbc.url`. Secreto hasta el 21-10-2026 |
+| `DB_NAME` | Base de Neon | Base de `spring.r2dbc.url`. Secreto hasta el 21-10-2026 |
+| `DB_USERNAME` | Rol de Neon con el que se conecta la app | `spring.r2dbc.username`, sin default. Secreto hasta el 21-10-2026 |
+| `BASIC_USERNAME` | Usuario de la credencial compartida de `/auth/*` y `/status` | `spring.security.basic.username`, sin default. Secreto hasta el 21-10-2026 |
 | `CORS_ALLOWED_ORIGINS` | `*` | Provisional mientras no haya frontend (26-09-2026). Se reemplaza en FA-65 |
-| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Elegido en FA-100 (10-10-2026): el de la prueba contra Gemini real de FA-101. En local se usa `gemini-3.1-flash-lite`. El asistente solo elige una de tres funciones y extrae sus argumentos; `gemini-3.5-flash` quedó descartado por costo. Cambiarlo no requiere desplegar |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Elegido en FA-100 (10-10-2026): el de la prueba contra Gemini real de FA-101. Desde FIN-164 (24-10-2026) el local usa el mismo: 3.1 daba 503 y colas de hasta 39 s. El asistente solo elige una de tres funciones y extrae sus argumentos; `gemini-3.5-flash` quedó descartado por costo. Cambiarlo no requiere desplegar |
 | `GOOGLE_CLIENT_ID` | El ID del OAuth Client *Aplicación web* de Google Cloud Console, con `https://financeapp-fr.vercel.app` como origen autorizado | El mismo que usa el front (FIN-52). Es público, pero va sin default: con uno ajeno la app aceptaría tokens de otro cliente. El *Client secret* de ese cliente no se usa y no se guarda. Definido el 17-10-2026 (FIN-134) |
-| `GEMINI_TIMEOUT` | `30s` | FIN-113: con varios archivos en un mensaje, el default de 20 s de `application.yaml` se queda corto. Definido el 17-10-2026 (FIN-134). Medido el 17-10-2026 con `gemini-3.1-flash-lite`: casi todos responden entre 2 y 16 s, pero dos recibos con una nota de voz llegaron una vez a los 20 s (502), y una nota WebM sola tardó 25 s en el peor de tres intentos (`docs/verificaciones-manuales.md`). Cambiarlo no requiere desplegar |
+| `GEMINI_TIMEOUT` | `30s` | Tope de toda la llamada a Gemini, con el reintento incluido (FIN-164); el default de `application.yaml` también es 30 s desde entonces. FIN-113: con varios archivos en un mensaje, el default de 20 s que tenía antes se quedaba corto. Definido el 17-10-2026 (FIN-134). Medido el 17-10-2026 con `gemini-3.1-flash-lite`: casi todos responden entre 2 y 16 s, pero dos recibos con una nota de voz llegaron una vez a los 20 s (502), y una nota WebM sola tardó 25 s en el peor de tres intentos (`docs/verificaciones-manuales.md`). Cambiarlo no requiere desplegar |
 
 `GOOGLE_PROVEEDOR` no se define: vale `google` por defecto, y el stub de `bruno/auth-google/` no
 existe con el perfil `prod` aunque se pida (FIN-52).
@@ -430,6 +555,10 @@ restringido a la lista de *Correos admitidos* (FA-103). Para abrirlo a cualquier
 `ASISTENTE_MAX_IMAGENES` tampoco se define: vale `3` por defecto, y es cuántas imágenes admite un
 mensaje del chat web, además de un audio (FIN-113). Se ajusta en el servicio tras probar con el
 usuario, sin desplegar. Un valor menor que 1 impide que la revisión arranque.
+
+`GEMINI_TIMEOUT_INTENTO` tampoco se define: vale `15s` por defecto, y es el tope de cada uno de los
+dos intentos a Gemini (FIN-164). Se ajusta en el servicio, sin desplegar, si las corridas con varios
+archivos se cortan seguido.
 
 `ASISTENTE_CONVERSACION_VENCE` tampoco se define: vale `10m` por defecto, y es cuánto espera el
 asistente la respuesta a una aclaración de alta antes de olvidarla (FIN-136). Se ajusta en el
@@ -460,7 +589,7 @@ Remove-Item $tmp
 # 2. Revisión nueva para que las instancias tomen la versión nueva.
 gcloud run services update financeapp-bk-git --region europe-west1 --update-labels=rotado=<AAAAMMDD>
 
-# 3. Comprobar /api/status con la Basic: 200 y status UP.
+# 3. Verificar como en «Desplegar» > «Verificar tras cada despliegue»: 200 y status UP.
 
 # 4. Deshabilitar la versión anterior (se puede volver a habilitar; destroy no).
 gcloud secrets versions list <secreto>
@@ -474,14 +603,15 @@ Lo propio de cada uno:
 
 - **`jwt-secret`**: invalida todos los tokens emitidos; cada usuario vuelve a hacer login. Valor
   nuevo al azar de 32 bytes o más, por ejemplo `openssl rand -base64 48`. Nunca el de local.
-- **`basic-username` / `basic-password`**: actualizar después el entorno `prod` de la app de Bruno
-  (`basicUser` / `basicPass`) y cualquier cliente que la use. Sin la Basic nadie puede registrarse
-  ni hacer login.
+- **`basic-password`** (y `BASIC_USERNAME`, si cambia también): actualizar después el entorno
+  `prod` de la app de Bruno (`basicUser` / `basicPass`) y cualquier cliente que la use. Sin la Basic
+  nadie puede registrarse ni hacer login.
+  En el paso 3, `Get-Credential` se responde con la Basic nueva.
 - **`db-password`**: se cambia **primero en Neon** (Roles → reset password), después se agrega la
   versión y se fuerza la revisión enseguida: entre los dos pasos la app no puede abrir conexiones
   nuevas. Actualizar también `application-prod.yaml` en local.
-- **`db-host`, `db-port`, `db-name`, `db-username`**: solo cambian si se mueve la base de proyecto o
-  de rol en Neon.
+- **`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USERNAME`**: no son secretos; solo cambian si se mueve la
+  base de proyecto o de rol en Neon, con `gcloud run services update --update-env-vars`.
 - **`gemini-api-key`**: la key nueva se genera en Google AI Studio. Hoy producción y local comparten
   la misma (FA-100): comparten cuota, el uso no se distingue y revocarla corta las dos, así que al
   rotarla se actualizan también `application-local.yaml` y `application-prod.yaml`. La vieja se borra
@@ -572,4 +702,5 @@ por instancia: 1 × 10 frente a las 901 de `max_connections` de Neon. Si sube el
 instancias, rehacer esa cuenta aquí, en `application.yaml` y en `AGENTS.md`.
 
 Con mínimo 0, el primer request tras unos minutos sin uso paga el arranque en frío de la JVM y,
-si Neon también se suspendió, el de la base.
+si Neon también se suspendió, el de la base. El caché AOT de la imagen acorta el de la JVM: ver
+[La imagen](#la-imagen).

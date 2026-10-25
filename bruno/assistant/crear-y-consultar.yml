@@ -10,7 +10,7 @@ http:
     type: json
     data: |-
       {
-        "data": "crear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":4000,\"cuenta\":\"Efectivo\",\"categoria\":\"Mercado\",\"descripcion\":\"Con consulta\"}\nconsultar_saldo"
+        "data": "crear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":4000,\"cuenta\":\"Efectivo\",\"cuenta_dicha\":\"Efectivo\",\"categoria\":\"Mercado\",\"descripcion\":\"Con consulta\"}\nconsultar_saldo"
       }
   auth:
     type: bearer

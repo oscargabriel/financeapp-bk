@@ -1,7 +1,7 @@
 info:
   name: Detalle de A con C desvinculada
   type: http
-  seq: 42
+  seq: 39
 
 http:
   method: GET

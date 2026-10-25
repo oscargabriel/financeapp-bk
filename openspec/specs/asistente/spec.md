@@ -201,16 +201,43 @@ usuario.
 ### Requirement: Falla del modelo
 Si el modelo no responde dentro del tiempo límite, responde un error o devuelve algo que no se puede
 interpretar, la respuesta SHALL ser 502 con el formato común de error y el código
-`EXTERNAL_SERVICE_ERROR`, sin crear nada. Ni la respuesta ni el log SHALL incluir la API key, el
-prompt, el texto del usuario ni el cuerpo devuelto por el modelo.
+`EXTERNAL_SERVICE_ERROR`, sin crear nada. Antes de responder 502, la aplicación SHALL reintentar una
+sola vez cuando el modelo responde 5xx, la conexión falla o el intento pasa del tope por intento; un
+4xx o una respuesta que no se puede interpretar SHALL NOT reintentarse. Los dos intentos SHALL caber
+en el tiempo límite total. Ni la respuesta ni el log SHALL incluir la API key, el prompt, el texto
+del usuario ni el cuerpo devuelto por el modelo.
 
 #### Scenario: Gemini responde 500
-- **WHEN** la API de Gemini responde 500
+- **WHEN** la API de Gemini responde 500 a los dos intentos
 - **THEN** la respuesta es 502 con un error `EXTERNAL_SERVICE_ERROR` en el campo `server` y no se crea ningún movimiento
 
 #### Scenario: Gemini no responde a tiempo
-- **WHEN** la API de Gemini no responde dentro del tiempo límite
+- **WHEN** la API de Gemini no responde dentro del tiempo límite total
 - **THEN** la respuesta es 502 con un error `EXTERNAL_SERVICE_ERROR`
+
+#### Scenario: Gemini responde 503 y el reintento responde
+- **WHEN** la API de Gemini responde 503 al primer intento y una llamada válida al segundo
+- **THEN** la respuesta es la del segundo intento, y Gemini recibió dos peticiones con el mismo cuerpo
+
+#### Scenario: Un intento lento se corta y el reintento responde
+- **WHEN** el primer intento pasa del tope por intento sin respuesta y el segundo responde a tiempo
+- **THEN** la respuesta es la del segundo intento
+
+#### Scenario: Un 4xx no se reintenta
+- **WHEN** la API de Gemini responde 400
+- **THEN** la respuesta es 502 con un error `EXTERNAL_SERVICE_ERROR` en el campo `server`, y Gemini recibió una sola petición
+
+#### Scenario: Una respuesta ilegible no se reintenta
+- **WHEN** la API de Gemini responde 200 con un cuerpo que no es JSON
+- **THEN** la respuesta es 502 con un error `EXTERNAL_SERVICE_ERROR`, y Gemini recibió una sola petición
+
+#### Scenario: El reintento no pasa del tiempo límite total
+- **WHEN** el primer intento responde 503 y el reintento, todavía dentro de su tope por intento, no ha respondido al cumplirse el tiempo límite total
+- **THEN** la respuesta es 502 con un error `EXTERNAL_SERVICE_ERROR` al cumplirse el tiempo límite total
+
+#### Scenario: El log de un reintento no lleva datos del usuario
+- **WHEN** la API de Gemini responde 503 al primer intento
+- **THEN** el log del reintento dice solo el status o el tipo de la falla, sin la API key, el prompt, el texto del usuario ni el cuerpo devuelto
 
 ### Requirement: Configuración del modelo sin default
 La aplicación SHALL leer `GEMINI_API_KEY` y `GEMINI_MODEL` sin valor por defecto y SHALL NOT
@@ -224,6 +251,19 @@ arrancar sin ellas, sea cual sea el proveedor. El stub del modelo SHALL NOT exis
 #### Scenario: Stub pedido en producción
 - **WHEN** el servicio arranca con el perfil `prod` y `ASISTENTE_PROVEEDOR=stub`
 - **THEN** la aplicación no arranca: el stub no existe en `prod` y el adapter de Gemini solo se activa con el proveedor `gemini`
+
+### Requirement: Tiempos del modelo configurables
+El tiempo límite total de la llamada al modelo SHALL leerse de `GEMINI_TIMEOUT`, con 30 s por
+defecto, y el tope de cada intento de `GEMINI_TIMEOUT_INTENTO`, con 15 s por defecto. Cambiar
+cualquiera de los dos SHALL NOT requerir recompilar.
+
+#### Scenario: Defaults del servicio
+- **WHEN** el servicio arranca sin `GEMINI_TIMEOUT` ni `GEMINI_TIMEOUT_INTENTO`
+- **THEN** el tiempo límite total es 30 s y el tope por intento 15 s
+
+#### Scenario: El servicio cambia los tiempos por variable
+- **WHEN** el servicio arranca con `GEMINI_TIMEOUT=45s` y `GEMINI_TIMEOUT_INTENTO=20s`
+- **THEN** el tiempo límite total es 45 s y el tope por intento 20 s
 
 ### Requirement: Categoría que el usuario no nombra
 La instrucción que el asistente envía al modelo SHALL pedirle que, si el usuario no nombra la
@@ -774,3 +814,65 @@ compartida de `/auth/*` y `/status`, SHALL responder 401.
 #### Scenario: Límites con la credencial Basic
 - **WHEN** se piden los límites con la credencial Basic compartida
 - **THEN** la respuesta es 401 con un error `UNAUTHENTICATED` en el campo `authorization`
+
+### Requirement: La cuenta que nombró el usuario
+`crear_movimiento` SHALL llevar `cuenta_dicha`, las palabras con que el usuario nombró la cuenta, y
+en una `TRANSFER` `cuenta_destino_dicha`. El asistente SHALL aceptar la cuenta elegida por el modelo
+solo si lo dicho la nombra; si no, o si lo dicho falta, SHALL responder 200 con
+`"intent": "NEEDS_CLARIFICATION"` y las cuentas del usuario, sin crear nada. El «Otros» de un recibo
+SHALL tomar lo dicho de su primer producto.
+
+#### Scenario: La cuenta elegida no es la que nombró el usuario
+- **WHEN** el modelo llama `crear_movimiento` con `cuenta` «Efectivo», una cuenta del usuario, y `cuenta_dicha` «visa gold»
+- **THEN** la respuesta es 200 con `"intent": "NEEDS_CLARIFICATION"`, el `message` nombra «visa gold» y las cuentas del usuario, `group` es `null` y `GET /api/transactions/pending` no cambia
+
+#### Scenario: Sin lo dicho, la cuenta falta
+- **WHEN** el modelo llama `crear_movimiento` con `cuenta` «Efectivo» y sin `cuenta_dicha`
+- **THEN** la respuesta es 200 con `"intent": "NEEDS_CLARIFICATION"`, el `message` dice que falta la cuenta y nombra las del usuario, y no se crea nada
+
+#### Scenario: Cuenta vacía con lo dicho
+- **WHEN** el modelo llama `crear_movimiento` con `cuenta` vacía y `cuenta_dicha` «visa gold»
+- **THEN** la respuesta es 200 con `"intent": "NEEDS_CLARIFICATION"` y el `message` dice que no encontró la cuenta «visa gold», no que falta
+
+#### Scenario: La cuenta destino que nombró el usuario
+- **WHEN** el modelo llama `crear_movimiento` con `tipo` `TRANSFER`, `cuenta` y `cuenta_dicha` «Efectivo», `cuenta_destino` «Ahorros» y `cuenta_destino_dicha` «nequi»
+- **THEN** la respuesta es 200 con `"intent": "NEEDS_CLARIFICATION"`, el `message` nombra «nequi» y no se crea nada
+
+#### Scenario: El Otros del recibo
+- **WHEN** el modelo llama `crear_movimiento` con dos productos de un recibo cuya suma no llega al `total_recibo`, los dos con `cuenta` «Efectivo» y `cuenta_dicha` «efectivo»
+- **THEN** la respuesta es 200 con `"intent": "CREATE_TRANSACTION"` y tres movimientos en «Efectivo», el último «Otros»
+
+#### Scenario: La respuesta a la aclaración trae lo dicho
+- **WHEN** el asistente pidió la cuenta, y el modelo vuelve a llamar `crear_movimiento` con el mismo movimiento, `cuenta` «Efectivo» y `cuenta_dicha` «efectivo»
+- **THEN** la respuesta es 200 con `"intent": "CREATE_TRANSACTION"` y el movimiento en «Efectivo»
+
+#### Scenario: La instrucción prohíbe traducir la cuenta
+- **WHEN** el asistente arma la llamada al modelo
+- **THEN** la instrucción pide copiar en `cuenta_dicha` las palabras del usuario sin traducirlas ni completarlas, y dice que una cuenta de la lista solo vale si es la que el usuario nombró; la declaración de `crear_movimiento` trae `cuenta_dicha` en `required` y `cuenta_destino_dicha`
+
+#### Scenario: Una cuenta que el usuario no tiene, con el modelo real
+- **WHEN** con Gemini real, `dev@financeapp.local`, que no tiene una cuenta «Visa Gold», envía «Gaste 20mil en la sex Shop con visa gold»
+- **THEN** la respuesta es 200 con `"intent": "NEEDS_CLARIFICATION"` y la lista de sus cuentas, y no se registra nada
+
+### Requirement: Cuándo lo dicho nombra una cuenta
+Lo dicho SHALL nombrar una cuenta si, sin mayúsculas ni tildes, es igual a su nombre. Si no es igual
+a ninguna, SHALL nombrarla cuando, quitadas las palabras vacías (artículos, posesivos y
+preposiciones como `la`, `mi`, `de`, `con`), sus palabras están todas en el nombre o las del nombre
+están todas en lo dicho, y ninguna otra cuenta activa del usuario cumple lo mismo. Si lo dicho cumple
+con varias, el asistente SHALL pedir aclaración por ambigüedad.
+
+#### Scenario: Lo dicho sin tildes ni mayúsculas
+- **WHEN** el modelo llama `crear_movimiento` con `cuenta` «Efectivo» y `cuenta_dicha` «efectivo»
+- **THEN** la respuesta es 200 con `"intent": "CREATE_TRANSACTION"` y el movimiento en «Efectivo»
+
+#### Scenario: Lo dicho es parte del nombre
+- **WHEN** el usuario tiene «Ahorros» y «Ahorros USD», y el modelo llama `crear_movimiento` con `cuenta` «Ahorros USD» y `cuenta_dicha` «la de usd»
+- **THEN** la respuesta es 200 con `"intent": "CREATE_TRANSACTION"` y el movimiento en «Ahorros USD»
+
+#### Scenario: Lo dicho coincide exacto con una y es parte de otra
+- **WHEN** el usuario tiene «Ahorros» y «Ahorros USD», y el modelo llama `crear_movimiento` con `cuenta` «Ahorros» y `cuenta_dicha` «ahorros»
+- **THEN** la respuesta es 200 con `"intent": "CREATE_TRANSACTION"` y el movimiento en «Ahorros»
+
+#### Scenario: Lo dicho nombra a varias
+- **WHEN** el usuario tiene «Bancolombia Nómina» y «CDT Bancolombia», y el modelo llama `crear_movimiento` con `cuenta` «Bancolombia Nómina» y `cuenta_dicha` «bancolombia»
+- **THEN** la respuesta es 200 con `"intent": "NEEDS_CLARIFICATION"`, el `message` dice que hay varias opciones para «bancolombia» y no se crea nada

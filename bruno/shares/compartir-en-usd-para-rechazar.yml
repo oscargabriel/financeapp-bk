@@ -1,7 +1,7 @@
 info:
   name: A comparte otro gasto en dolares
   type: http
-  seq: 72
+  seq: 69
 
 http:
   method: POST

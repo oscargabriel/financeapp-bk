@@ -1,0 +1,29 @@
+info:
+  name: Gratis pide los saldos
+  type: http
+  seq: 10
+
+http:
+  method: GET
+  url: "{{baseUrl}}/affiliations/balances"
+  auth:
+    type: bearer
+    token: "{{tokenPausa}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "403"
+    - expression: res.body.errors[0].code
+      operator: eq
+      value: FULL_ACCESS_REQUIRED
+    - expression: res.body.errors[0].field
+      operator: eq
+      value: plan
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

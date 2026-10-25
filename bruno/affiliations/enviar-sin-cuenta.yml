@@ -1,7 +1,7 @@
 info:
   name: Enviar a un correo sin cuenta
   type: http
-  seq: 9
+  seq: 6
 
 http:
   method: POST
@@ -26,7 +26,7 @@ runtime:
 
         test("devuelve el contrato de la relacion", function() {
           expect(r).to.have.all.keys("id", "status", "direction", "person", "createdAt", "updatedAt");
-          expect(r.person).to.have.all.keys("email", "firstName", "lastName");
+          expect(r.person).to.have.all.keys("email", "firstName", "lastName", "fullAccess");
         });
 
         test("enviada, abierta y sin el nombre de la otra persona", function() {

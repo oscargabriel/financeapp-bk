@@ -1,7 +1,7 @@
 info:
   name: A aprueba el lote
   type: http
-  seq: 31
+  seq: 29
 
 http:
   method: POST

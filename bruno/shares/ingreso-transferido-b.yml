@@ -1,7 +1,7 @@
 info:
   name: B recibe el ingreso de la transferencia
   type: http
-  seq: 77
+  seq: 74
 
 http:
   method: GET
@@ -24,6 +24,7 @@ runtime:
           expect(p.type).to.equal("INCOME");
           expect(p.amount).to.equal(60000);
           expect(p.accountId).to.equal(null);
+          expect(p.categoryId).to.equal(null);
           expect(p.sharedBy.email).to.equal(bru.getVar("emailCompA"));
           expect(p.sharedFrom).to.equal(null);
         });

@@ -1,7 +1,7 @@
 info:
   name: A deja pendiente un gasto de 30 USD que solo cabe con el ingreso
   type: http
-  seq: 15
+  seq: 13
 
 http:
   method: POST

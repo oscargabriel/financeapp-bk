@@ -1,7 +1,7 @@
 info:
   name: A confirma un gasto en pesos
   type: http
-  seq: 22
+  seq: 19
 
 http:
   method: POST

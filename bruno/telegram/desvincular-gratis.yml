@@ -1,0 +1,40 @@
+info:
+  name: Desvincular Telegram siendo gratis
+  type: http
+  seq: 85
+
+http:
+  method: DELETE
+  url: "{{baseUrl}}/users/me/telegram"
+  auth:
+    type: bearer
+    token: "{{tokenTelegramGratis}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.telegramLinked
+      operator: eq
+      value: "false"
+    - expression: res.body.plan
+      operator: eq
+      value: FREE
+  scripts:
+    - type: tests
+      code: |-
+        test("conserva el celular", function() {
+          expect(res.getBody().phone).to.equal("+573009990007");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Un usuario gratis libera su número (FIN-171)
+
+  Desvincular no exige acceso total: conserva el celular y el plan sigue en `FREE`.

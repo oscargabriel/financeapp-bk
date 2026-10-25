@@ -1,7 +1,7 @@
 info:
   name: Parte sin afiliacion
   type: http
-  seq: 29
+  seq: 26
 
 http:
   method: POST

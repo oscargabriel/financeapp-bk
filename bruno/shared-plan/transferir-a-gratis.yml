@@ -1,0 +1,50 @@
+info:
+  name: Acceso total no puede transferir a una persona gratis
+  type: http
+  seq: 20
+
+http:
+  method: POST
+  url: "{{baseUrl}}/transactions"
+  body:
+    type: json
+    data: |-
+      [
+        {
+          "type": "TRANSFER",
+          "accountId": "{{idCuentaPausaPar}}",
+          "categoryId": "{{idMercadoPausaPar}}",
+          "amount": 40000,
+          "description": "Transferencia a gratis",
+          "shares": [
+            {
+              "affiliationId": "{{idAfiliacionPausa}}",
+              "amount": 40000
+            }
+          ]
+        }
+      ]
+  auth:
+    type: bearer
+    token: "{{tokenPausaPar}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "400"
+    - expression: res.body.errors
+      operator: length
+      value: "1"
+    - expression: res.body.errors[0].code
+      operator: eq
+      value: FULL_ACCESS_REQUIRED
+    - expression: res.body.errors[0].field
+      operator: eq
+      value: "[0].shares[0].affiliationId"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

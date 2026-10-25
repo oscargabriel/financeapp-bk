@@ -1,7 +1,7 @@
 info:
   name: A deja pendiente un gasto de 1 USD en la segunda cuenta
   type: http
-  seq: 17
+  seq: 15
 
 http:
   method: POST

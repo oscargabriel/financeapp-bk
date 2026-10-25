@@ -1,0 +1,29 @@
+info:
+  name: Categorias y cuenta de pausa
+  type: http
+  seq: 14
+
+http:
+  method: GET
+  url: "{{baseUrl}}/categories"
+  auth:
+    type: bearer
+    token: "{{tokenPausa}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: after-response
+      code: |-
+        const mercado = res.getBody().find(function (c) { return c.name === "Mercado"; });
+        bru.setVar("idMercadoPausa", mercado.id);
+        bru.setVar("idCuentaPausa", "20000000-0000-7000-8000-000000000025");
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

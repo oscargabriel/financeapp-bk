@@ -1,7 +1,7 @@
 info:
   name: B recibe la parte en dolares
   type: http
-  seq: 70
+  seq: 67
 
 http:
   method: GET

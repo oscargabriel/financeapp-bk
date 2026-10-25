@@ -10,7 +10,7 @@ http:
     type: json
     data: |-
       {
-        "data": "crear_movimiento {\"tipo\": \"EXPENSE\", \"monto\": 20000, \"cuenta\": \"efectivo\", \"categoria\": \"MERCADO\", \"descripcion\": \"Almuerzo\"}"
+        "data": "crear_movimiento {\"tipo\": \"EXPENSE\", \"monto\": 20000, \"cuenta\": \"efectivo\", \"cuenta_dicha\": \"efectivo\", \"categoria\": \"MERCADO\", \"descripcion\": \"Almuerzo\"}"
       }
   auth:
     type: bearer
@@ -74,3 +74,6 @@ docs: |
 
   `efectivo` y `MERCADO` se resuelven entre las cuentas y categorias del usuario sin distinguir
   mayusculas ni tildes.
+
+  FIN-160: `cuenta_dicha` va en minusculas, como la dijo el usuario, y aun asi nombra a `Efectivo`:
+  el control de lo dicho tampoco distingue mayusculas ni tildes.

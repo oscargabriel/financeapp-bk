@@ -20,7 +20,8 @@ El perfil del usuario del token. **Bearer.**
   "timezone": "America/Bogota",
   "hasPassword": true,
   "googleLinked": false,
-  "telegramLinked": false
+  "telegramLinked": false,
+  "plan": "FREE"
 }
 ```
 
@@ -31,6 +32,12 @@ identificador de la cuenta Google ni el del chat de Telegram.
 contacto **y** su `phone` sigue en la lista de admitidos. Es el mismo criterio con el que el bot
 atiende cada mensaje: si el teléfono sale de la lista, el campo pasa a `false` y el bot trata el chat
 como sin vincular desde el siguiente mensaje. Cómo se vincula está en [telegram.md](telegram.md).
+
+`plan` (FIN-31) es `FREE` o `PAID`. `PAID` da acceso total y hoy sale de una cortesía que el dueño
+asigna a mano, con o sin fecha de fin; un usuario que acaba de registrarse, por correo o con Google, es
+`FREE`. Se calcula en cada petición y no viaja en el token: un cambio aplica en la petición siguiente,
+sin renovar la sesión. También viene en las respuestas de `PATCH /users/me` y de
+`DELETE /users/me/telegram`. Un cliente que no lo conozca puede ignorarlo.
 
 `hasPassword` y `googleLinked` dicen con qué métodos entra el usuario (FIN-53):
 
@@ -135,6 +142,7 @@ Desvincula el chat de Telegram del usuario del token (FIN-148). **Bearer.** Sin 
 |---|---|---|
 | `removePhone` | boolean | Opcional, `false` si falta. `true` o `false` sin distinguir mayúsculas. Con `true` también deja `phone` en `null` |
 
+- No exige acceso total (FIN-171): un usuario gratis puede desvincular su chat para liberar el número.
 - Solo desvincular conserva el `phone`: el usuario vuelve a vincular el chat compartiendo su
   contacto en el bot.
 - Con `removePhone=true` el chat no se puede volver a vincular hasta que el usuario guarde otra vez

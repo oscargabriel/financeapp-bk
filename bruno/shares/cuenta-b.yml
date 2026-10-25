@@ -1,7 +1,7 @@
 info:
   name: Cuenta Ahorros B de B
   type: http
-  seq: 8
+  seq: 5
 
 http:
   method: POST

@@ -1,7 +1,7 @@
 info:
   name: A rechaza en lote la cena, el taxi y su gasto en dolares
   type: http
-  seq: 43
+  seq: 40
 
 http:
   method: POST

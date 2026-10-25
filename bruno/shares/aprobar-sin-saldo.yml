@@ -1,7 +1,7 @@
 info:
   name: B aprueba con una cuenta sin saldo
   type: http
-  seq: 44
+  seq: 41
 
 http:
   method: POST

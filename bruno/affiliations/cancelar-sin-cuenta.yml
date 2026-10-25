@@ -1,7 +1,7 @@
 info:
   name: Cancelar la del correo sin cuenta
   type: http
-  seq: 43
+  seq: 40
 
 http:
   method: POST

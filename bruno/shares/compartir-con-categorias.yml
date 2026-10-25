@@ -1,0 +1,61 @@
+info:
+  name: A comparte dos gastos con B por categoria
+  type: http
+  seq: 89
+
+http:
+  method: POST
+  url: "{{baseUrl}}/transactions"
+  body:
+    type: json
+    data: |-
+      [
+        {
+          "type": "EXPENSE",
+          "accountId": "{{idCuentaA}}",
+          "categoryId": "{{idTecnologiaA}}",
+          "amount": 2000,
+          "description": "{{descTecnologia}}",
+          "shares": [
+            {
+              "affiliationId": "{{idAfAB}}",
+              "amount": 1000
+            }
+          ]
+        },
+        {
+          "type": "EXPENSE",
+          "accountId": "{{idCuentaA}}",
+          "categoryId": "{{idClubA}}",
+          "amount": 2000,
+          "description": "{{descClub}}",
+          "shares": [
+            {
+              "affiliationId": "{{idAfAB}}",
+              "amount": 1000
+            }
+          ]
+        }
+      ]
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+    - expression: res.body
+      operator: length
+      value: "2"
+  scripts:
+    - type: before-request
+      code: |-
+        const ts = Date.now();
+        bru.setVar("descTecnologia", "Tecnologia compartida " + ts);
+        bru.setVar("descClub", "Club compartido " + ts);
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

@@ -36,19 +36,25 @@ docs:
       login necesita `--env-var` con una cuenta registrada en Neon.
     - `prod` — el servicio de Cloud Run, contra Neon. La base es la real: **no correr la coleccion
       entera** (`auth/` registra usuarios y `accounts/` y `transactions/` escriben), y los reportes
-      esperan `test-data.sql`, que en Neon no existe. `system/` es de solo lectura.
+      esperan `test-data.sql`, que en Neon no existe. Contra produccion solo se corre
+      `system/status.yml`: sin login ni datos de `demo@`, para que no falle cuando se quite la demo
+      y no gaste peticiones del plan gratuito de Cloud Run (FIN-13, 18-10-2026).
 
     Los secretos no se versionan. `local` los lee de `.env` (copiar `.env.sample`, ignorado por
     git) con `{{process.env....}}`.
 
-    `prod` no usa `.env`: `host` (la URL de Cloud Run), `userId`, `basicUser`, `basicPass`,
-    `testUserEmail` y `testUserPassword` van con `secret: true` y se escriben en la app, en
-    Environments > prod. Bruno los guarda cifrados y no comparten clave con local; `baseUrl` se
-    deriva de `host`. El CLI no ve ese almacen, asi que desde la terminal se pasan con `--env-var`,
-    pidiendo las credenciales en el momento para que no queden en el historial:
+    `prod` no usa `.env`: `host` (la URL de Cloud Run), `basicUser` y `basicPass` van con
+    `secret: true` y se escriben en la app, en Environments > prod. Bruno los guarda cifrados y no
+    comparten clave con local; `baseUrl` se deriva de `host`. El CLI no ve ese almacen, asi que
+    desde la terminal se pasan con `--env-var`: la URL la da `gcloud` y la Basic se pide en el
+    momento para que no quede en el historial. Desde la raiz del repo, en PowerShell:
 
+        $servicio = gcloud run services describe financeapp-bk-git --region europe-west1 --format='value(status.url)'
         $c = Get-Credential -Message "Basic de prod"
-        bru run system -r --env prod --env-var "host=https://<servicio>.run.app" --env-var "basicUser=$($c.UserName)" --env-var "basicPass=$($c.GetNetworkCredential().Password)"
+        Push-Location bruno
+        bru run system/status.yml --env prod --env-var "host=$servicio" --env-var "basicUser=$($c.UserName)" --env-var "basicPass=$($c.GetNetworkCredential().Password)"
+        Pop-Location
+        Remove-Variable c
 
     ## Convencion
 
