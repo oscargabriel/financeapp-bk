@@ -1,7 +1,7 @@
 info:
   name: A envia solicitud a un correo sin cuenta
   type: http
-  seq: 19
+  seq: 16
 
 http:
   method: POST

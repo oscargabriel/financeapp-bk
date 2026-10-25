@@ -1,7 +1,7 @@
 info:
   name: B aprueba el ingreso transferido
   type: http
-  seq: 78
+  seq: 75
 
 http:
   method: POST

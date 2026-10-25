@@ -1,7 +1,7 @@
 info:
   name: Lote sin ids
   type: http
-  seq: 24
+  seq: 22
 
 http:
   method: POST

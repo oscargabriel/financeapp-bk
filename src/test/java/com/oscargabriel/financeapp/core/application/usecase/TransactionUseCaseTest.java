@@ -29,6 +29,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
@@ -66,6 +68,7 @@ import com.oscargabriel.financeapp.core.domain.model.FailedApproval;
 import com.oscargabriel.financeapp.core.domain.model.InstallmentRef;
 import com.oscargabriel.financeapp.core.domain.model.OriginalAmount;
 import com.oscargabriel.financeapp.core.domain.model.PendingBatchApproval;
+import com.oscargabriel.financeapp.core.domain.model.Plan;
 import com.oscargabriel.financeapp.core.domain.model.Transaction;
 import com.oscargabriel.financeapp.core.domain.model.TransactionOrigin;
 import com.oscargabriel.financeapp.core.domain.model.TransactionStatus;
@@ -73,6 +76,7 @@ import com.oscargabriel.financeapp.core.domain.model.TransactionType;
 import com.oscargabriel.financeapp.core.domain.model.UpdateTransactionCommand;
 import com.oscargabriel.financeapp.core.domain.port.in.CreateTransactionsPort;
 import com.oscargabriel.financeapp.core.domain.port.in.ResolveExchangeRatePort;
+import com.oscargabriel.financeapp.core.domain.port.in.ResolvePlanPort;
 import com.oscargabriel.financeapp.core.domain.port.out.AccountQueryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.AccountRepositoryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.CategoryQueryPort;
@@ -118,8 +122,16 @@ class TransactionUseCaseTest {
     @Mock
     private CreateTransactionsPort alta;
 
+    @Mock
+    private ResolvePlanPort planes;
+
     @Captor
     private ArgumentCaptor<Transaction> guardada;
+
+    @BeforeEach
+    void conAccesoTotal() {
+        lenient().when(planes.effective(any())).thenReturn(Mono.just(Plan.PAID));
+    }
 
     @Nested
     class Crear {
@@ -1639,9 +1651,331 @@ class TransactionUseCaseTest {
         }
     }
 
+    /** Lo compartido es del acceso total (FIN-170): en FREE se rechaza sin escribir, y lo propio sigue como siempre. */
+    @Nested
+    class ConPlanGratis {
+
+        private static final UUID COMPARTIDO_ID = UUID.fromString("50000000-0000-7000-8000-0000000000cc");
+        private static final UUID OTRO_COMPARTIDO_ID = UUID.fromString("50000000-0000-7000-8000-0000000000cd");
+        private static final UUID AJENO_ID = UUID.fromString("50000000-0000-7000-8000-0000000000ff");
+
+        @BeforeEach
+        void gratis() {
+            lenient().when(planes.effective(USER_ID)).thenReturn(Mono.just(Plan.FREE));
+            for (Account cuenta : TransactionMother.cuentasDelUsuario()) {
+                lenient().when(cuentas.findActiveByIdAndUser(cuenta.id(), USER_ID)).thenReturn(Mono.just(cuenta));
+            }
+            lenient().when(categorias.findActiveByIdAndUser(MERCADO_ID, USER_ID))
+                    .thenReturn(Mono.just(TransactionMother.categoriasDelUsuario().getFirst()));
+        }
+
+        private static Transaction compartido(UUID id) {
+            return new Transaction(id, USER_ID, TransactionType.EXPENSE, null, null, null, new BigDecimal("30000"),
+                    "COP", "Cena", null, TransactionMother.INSTANTE, TransactionStatus.PENDING, TransactionOrigin.WEB,
+                    null, null, null, null, GRUPO_ID, TransactionMother.USUARIO_B, UUID.randomUUID());
+        }
+
+        private static List<Tuple> fallidos(PendingBatchApproval resultado) {
+            return resultado.failed().stream()
+                    .flatMap(f -> f.errors().stream().map(e -> tuple(f.id(), e.getCode(), e.getField())))
+                    .toList();
+        }
+
+        // ---- Listar --------------------------------------------------------------------------------------------
+
+        @Test
+        void laListaDejaFueraLosPendientesCompartidos() {
+            Transaction propio = TransactionMother.unGastoPendiente();
+            when(repositorio.findPendingByUser(USER_ID))
+                    .thenReturn(Flux.just(propio, compartido(COMPARTIDO_ID)));
+
+            StepVerifier.create(useCase().pending(USER_ID, Optional.empty()))
+                    .expectNext(propio)
+                    .verifyComplete();
+        }
+
+        @Test
+        void conSharedByNoDevuelveLoQueLeCompartieron() {
+            when(repositorio.findPendingSharedBy(USER_ID, "laura@correo.com"))
+                    .thenReturn(Flux.just(compartido(COMPARTIDO_ID)));
+
+            StepVerifier.create(useCase().pending(USER_ID, Optional.of("laura@correo.com")))
+                    .verifyComplete();
+        }
+
+        @Test
+        void unaListaSinCompartidosNoPideElPlan() {
+            Transaction propio = TransactionMother.unGastoPendiente();
+            when(repositorio.findPendingByUser(USER_ID)).thenReturn(Flux.just(propio));
+
+            StepVerifier.create(useCase().pending(USER_ID, Optional.empty()))
+                    .expectNext(propio)
+                    .verifyComplete();
+
+            verifyNoInteractions(planes);
+        }
+
+        // ---- Aprobar y rechazar uno ----------------------------------------------------------------------------
+
+        @Test
+        void aprobarUnCompartidoEsProhibidoYNoEscribeNiLeeCuentas() {
+            when(repositorio.findByIdAndUser(COMPARTIDO_ID, USER_ID)).thenReturn(Mono.just(compartido(COMPARTIDO_ID)));
+
+            StepVerifier.create(useCase().approve(USER_ID, COMPARTIDO_ID, ApprovalChoice.NONE))
+                    .expectErrorSatisfies(error -> esError(error, HttpStatus.FORBIDDEN, "plan",
+                            ErrorCodes.FULL_ACCESS_REQUIRED))
+                    .verify();
+
+            verify(repositorio).findByIdAndUser(COMPARTIDO_ID, USER_ID);
+            verifyNoMoreInteractions(repositorio);
+            verifyNoInteractions(cuentas, categorias);
+        }
+
+        @Test
+        void aprobarUnPropioSigueComoSiempreSinPedirElPlan() {
+            Transaction pendiente = TransactionMother.unGastoPendiente();
+            when(repositorio.findByIdAndUser(GASTO_GUARDADO_ID, USER_ID)).thenReturn(Mono.just(pendiente));
+            when(repositorio.confirm(GASTO_GUARDADO_ID, USER_ID)).thenReturn(Mono.just(true));
+
+            StepVerifier.create(useCase().approve(USER_ID, GASTO_GUARDADO_ID, ApprovalChoice.NONE))
+                    .assertNext(t -> assertThat(t.status()).isEqualTo(TransactionStatus.CONFIRMED))
+                    .verifyComplete();
+
+            verifyNoInteractions(planes);
+        }
+
+        @Test
+        void rechazarUnCompartidoEsProhibidoYNoBorraNada() {
+            when(repositorio.findByIdAndUser(COMPARTIDO_ID, USER_ID)).thenReturn(Mono.just(compartido(COMPARTIDO_ID)));
+
+            StepVerifier.create(useCase().reject(USER_ID, COMPARTIDO_ID))
+                    .expectErrorSatisfies(error -> esError(error, HttpStatus.FORBIDDEN, "plan",
+                            ErrorCodes.FULL_ACCESS_REQUIRED))
+                    .verify();
+
+            verify(repositorio).findByIdAndUser(COMPARTIDO_ID, USER_ID);
+            verifyNoMoreInteractions(repositorio);
+        }
+
+        @Test
+        void rechazarUnPropioSigueComoSiempreSinPedirElPlan() {
+            when(repositorio.findByIdAndUser(GASTO_GUARDADO_ID, USER_ID))
+                    .thenReturn(Mono.just(TransactionMother.unGastoPendiente()));
+            when(repositorio.deletePending(GASTO_GUARDADO_ID, USER_ID)).thenReturn(Mono.just(true));
+
+            StepVerifier.create(useCase().reject(USER_ID, GASTO_GUARDADO_ID)).verifyComplete();
+
+            verifyNoInteractions(planes);
+        }
+
+        @Test
+        void unIdAjenoSigueSiendoNoEncontradoSinPedirElPlan() {
+            when(repositorio.findByIdAndUser(AJENO_ID, USER_ID)).thenReturn(Mono.empty());
+
+            StepVerifier.create(useCase().reject(USER_ID, AJENO_ID))
+                    .expectErrorSatisfies(error -> esError(error, HttpStatus.NOT_FOUND, "id", ErrorCodes.NOT_FOUND))
+                    .verify();
+
+            verifyNoInteractions(planes);
+        }
+
+        // ---- Rechazar en lote ----------------------------------------------------------------------------------
+
+        @Test
+        void rechazarEnLoteConCompartidosEsProhibidoConUnErrorPorCadaUnoYNoBorraNinguno() {
+            List<UUID> ids = List.of(COMPARTIDO_ID, GASTO_GUARDADO_ID, OTRO_COMPARTIDO_ID);
+            when(repositorio.findByIdsAndUser(ids, USER_ID)).thenReturn(Flux.just(compartido(COMPARTIDO_ID),
+                    TransactionMother.unGastoPendiente(), compartido(OTRO_COMPARTIDO_ID)));
+
+            StepVerifier.create(useCase().rejectBatch(USER_ID, ids))
+                    .expectErrorSatisfies(error -> {
+                        BadRequestException bre = (BadRequestException) error;
+                        assertThat(bre.getHttpStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+                        assertThat(bre.getErrorResponse().getErrors())
+                                .extracting(ErrorDetail::getField, ErrorDetail::getCode)
+                                .containsExactly(
+                                        tuple("ids[0]", ErrorCodes.FULL_ACCESS_REQUIRED.getCode()),
+                                        tuple("ids[2]", ErrorCodes.FULL_ACCESS_REQUIRED.getCode()));
+                    })
+                    .verify();
+
+            verify(repositorio).findByIdsAndUser(ids, USER_ID);
+            verifyNoMoreInteractions(repositorio);
+        }
+
+        @Test
+        void unIdAjenoEnElLoteSigueSiendoNoEncontradoAntesQueElPlan() {
+            List<UUID> ids = List.of(AJENO_ID, COMPARTIDO_ID);
+            when(repositorio.findByIdsAndUser(ids, USER_ID)).thenReturn(Flux.just(compartido(COMPARTIDO_ID)));
+
+            StepVerifier.create(useCase().rejectBatch(USER_ID, ids))
+                    .expectErrorSatisfies(error -> esError(error, HttpStatus.NOT_FOUND, "ids[0]", ErrorCodes.NOT_FOUND))
+                    .verify();
+
+            verifyNoInteractions(planes);
+        }
+
+        @Test
+        void unLoteSinCompartidosSeRechazaSinPedirElPlan() {
+            List<UUID> ids = List.of(GASTO_GUARDADO_ID);
+            when(repositorio.findByIdsAndUser(ids, USER_ID)).thenReturn(Flux.just(TransactionMother.unGastoPendiente()));
+            when(repositorio.deleteAllPending(ids, USER_ID)).thenReturn(Mono.just(true));
+
+            StepVerifier.create(useCase().rejectBatch(USER_ID, ids)).verifyComplete();
+
+            verifyNoInteractions(planes);
+        }
+
+        // ---- Aprobar en lote -----------------------------------------------------------------------------------
+
+        @Test
+        void aprobarEnLoteDejaElCompartidoComoFallidoPorElPlanYApruebaElPropio() {
+            List<UUID> ids = List.of(GASTO_GUARDADO_ID, COMPARTIDO_ID);
+            when(repositorio.findByIdsAndUser(ids, USER_ID))
+                    .thenReturn(Flux.just(compartido(COMPARTIDO_ID), TransactionMother.unGastoPendiente()));
+            when(repositorio.confirmPendingIn(List.of(GASTO_GUARDADO_ID), USER_ID))
+                    .thenReturn(Flux.just(GASTO_GUARDADO_ID));
+
+            StepVerifier.create(useCase().approveBatch(USER_ID, ids))
+                    .assertNext(resultado -> {
+                        assertThat(resultado.approved()).extracting(Transaction::id, Transaction::status)
+                                .containsExactly(tuple(GASTO_GUARDADO_ID, TransactionStatus.CONFIRMED));
+                        assertThat(fallidos(resultado)).containsExactly(
+                                tuple(COMPARTIDO_ID, ErrorCodes.FULL_ACCESS_REQUIRED.getCode(), "plan"));
+                    })
+                    .verifyComplete();
+        }
+
+        @Test
+        void aprobarEnLoteSoloCompartidosNoEscribeNada() {
+            List<UUID> ids = List.of(COMPARTIDO_ID);
+            when(repositorio.findByIdsAndUser(ids, USER_ID)).thenReturn(Flux.just(compartido(COMPARTIDO_ID)));
+
+            StepVerifier.create(useCase().approveBatch(USER_ID, ids))
+                    .assertNext(resultado -> {
+                        assertThat(resultado.approved()).isEmpty();
+                        assertThat(fallidos(resultado)).containsExactly(
+                                tuple(COMPARTIDO_ID, ErrorCodes.FULL_ACCESS_REQUIRED.getCode(), "plan"));
+                    })
+                    .verifyComplete();
+
+            verify(repositorio, never()).confirmPendingIn(any(), any());
+        }
+
+        @Test
+        void aprobarEnLoteSinCompartidosNoPideElPlan() {
+            List<UUID> ids = List.of(GASTO_GUARDADO_ID);
+            when(repositorio.findByIdsAndUser(ids, USER_ID)).thenReturn(Flux.just(TransactionMother.unGastoPendiente()));
+            when(repositorio.confirmPendingIn(ids, USER_ID)).thenReturn(Flux.just(GASTO_GUARDADO_ID));
+
+            StepVerifier.create(useCase().approveBatch(USER_ID, ids))
+                    .assertNext(resultado -> assertThat(resultado.approved()).hasSize(1))
+                    .verifyComplete();
+
+            verifyNoInteractions(planes);
+        }
+
+        // ---- Grupos --------------------------------------------------------------------------------------------
+
+        @Test
+        void confirmarElGrupoDeUnCompartidoEsProhibidoYNoEscribe() {
+            when(repositorio.findByGroup(GRUPO_ID, USER_ID)).thenReturn(Flux.just(compartido(COMPARTIDO_ID)));
+
+            StepVerifier.create(useCase().approveGroup(USER_ID, GRUPO_ID))
+                    .expectErrorSatisfies(error -> esError(error, HttpStatus.FORBIDDEN, "plan",
+                            ErrorCodes.FULL_ACCESS_REQUIRED))
+                    .verify();
+
+            verify(repositorio).findByGroup(GRUPO_ID, USER_ID);
+            verifyNoMoreInteractions(repositorio);
+            verifyNoInteractions(cuentas, categorias);
+        }
+
+        @Test
+        void descartarElGrupoDeUnCompartidoEsProhibidoYNoBorra() {
+            when(repositorio.findByGroup(GRUPO_ID, USER_ID)).thenReturn(Flux.just(compartido(COMPARTIDO_ID)));
+
+            StepVerifier.create(useCase().rejectGroup(USER_ID, GRUPO_ID))
+                    .expectErrorSatisfies(error -> esError(error, HttpStatus.FORBIDDEN, "plan",
+                            ErrorCodes.FULL_ACCESS_REQUIRED))
+                    .verify();
+
+            verify(repositorio).findByGroup(GRUPO_ID, USER_ID);
+            verifyNoMoreInteractions(repositorio);
+        }
+
+        @Test
+        void unGrupoPropioSeConfirmaYSeDescartaSinPedirElPlan() {
+            Transaction propio = TransactionMother.enGrupo(TransactionMother.unGastoPendiente(), GRUPO_ID);
+            when(repositorio.findByGroup(GRUPO_ID, USER_ID)).thenReturn(Flux.just(propio));
+            when(repositorio.confirmAll(List.of(GASTO_GUARDADO_ID), USER_ID)).thenReturn(Mono.just(true));
+            when(repositorio.deletePendingIn(List.of(GASTO_GUARDADO_ID), USER_ID)).thenReturn(Mono.just(1L));
+
+            StepVerifier.create(useCase().approveGroup(USER_ID, GRUPO_ID)).expectNextCount(1).verifyComplete();
+            StepVerifier.create(useCase().rejectGroup(USER_ID, GRUPO_ID)).verifyComplete();
+
+            verifyNoInteractions(planes);
+        }
+    }
+
+    /** Con acceso total todo sigue como antes de FIN-170. */
+    @Nested
+    class ConPlanPago {
+
+        private static final UUID COMPARTIDO_ID = UUID.fromString("50000000-0000-7000-8000-0000000000cc");
+
+        private static Transaction compartido() {
+            return new Transaction(COMPARTIDO_ID, USER_ID, TransactionType.EXPENSE, null, null, null,
+                    new BigDecimal("30000"), "COP", "Cena", null, TransactionMother.INSTANTE, TransactionStatus.PENDING,
+                    TransactionOrigin.WEB, null, null, null, null, GRUPO_ID, TransactionMother.USUARIO_B,
+                    UUID.randomUUID());
+        }
+
+        @Test
+        void laListaTraeLosCompartidos() {
+            Transaction compartido = compartido();
+            when(repositorio.findPendingByUser(USER_ID)).thenReturn(Flux.just(compartido));
+
+            StepVerifier.create(useCase().pending(USER_ID, Optional.empty()))
+                    .expectNext(compartido)
+                    .verifyComplete();
+        }
+
+        @Test
+        void rechazarUnCompartidoLoBorra() {
+            when(repositorio.findByIdAndUser(COMPARTIDO_ID, USER_ID)).thenReturn(Mono.just(compartido()));
+            when(repositorio.deletePending(COMPARTIDO_ID, USER_ID)).thenReturn(Mono.just(true));
+
+            StepVerifier.create(useCase().reject(USER_ID, COMPARTIDO_ID)).verifyComplete();
+
+            verify(repositorio).deletePending(COMPARTIDO_ID, USER_ID);
+        }
+
+        @Test
+        void rechazarEnLoteConCompartidosLosBorra() {
+            List<UUID> ids = List.of(COMPARTIDO_ID);
+            when(repositorio.findByIdsAndUser(ids, USER_ID)).thenReturn(Flux.just(compartido()));
+            when(repositorio.deleteAllPending(ids, USER_ID)).thenReturn(Mono.just(true));
+
+            StepVerifier.create(useCase().rejectBatch(USER_ID, ids)).verifyComplete();
+
+            verify(repositorio).deleteAllPending(ids, USER_ID);
+        }
+
+        @Test
+        void descartarElGrupoDeUnCompartidoLoBorra() {
+            when(repositorio.findByGroup(GRUPO_ID, USER_ID)).thenReturn(Flux.just(compartido()));
+            when(repositorio.deletePendingIn(List.of(COMPARTIDO_ID), USER_ID)).thenReturn(Mono.just(1L));
+
+            StepVerifier.create(useCase().rejectGroup(USER_ID, GRUPO_ID)).verifyComplete();
+
+            verify(repositorio).deletePendingIn(List.of(COMPARTIDO_ID), USER_ID);
+        }
+    }
+
     private TransactionUseCase useCase() {
         return new TransactionUseCase(repositorio, cuentas, categorias, cuentasDelUsuario, categoriasDelUsuario,
-                monedas, tasas, alta, RELOJ);
+                monedas, tasas, alta, planes, RELOJ);
     }
 
     private static Transaction transferenciaPendienteDelGrupo() {

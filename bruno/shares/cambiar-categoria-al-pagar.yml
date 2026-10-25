@@ -1,7 +1,7 @@
 info:
   name: B cambia la categoria que trae el pendiente
   type: http
-  seq: 95
+  seq: 92
 
 http:
   method: POST

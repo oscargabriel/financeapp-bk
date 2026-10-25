@@ -1,7 +1,7 @@
 info:
   name: Saldo de A con C desvinculada
   type: http
-  seq: 40
+  seq: 37
 
 http:
   method: GET

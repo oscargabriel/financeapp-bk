@@ -1,7 +1,7 @@
 info:
   name: C intenta borrar su parte
   type: http
-  seq: 53
+  seq: 50
 
 http:
   method: DELETE

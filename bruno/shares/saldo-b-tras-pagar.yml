@@ -1,7 +1,7 @@
 info:
   name: El saldo de B baja su parte
   type: http
-  seq: 48
+  seq: 45
 
 http:
   method: GET

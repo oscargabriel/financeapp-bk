@@ -1,0 +1,33 @@
+info:
+  name: Gratis envia una solicitud
+  type: http
+  seq: 5
+
+http:
+  method: POST
+  url: "{{baseUrl}}/affiliations"
+  body:
+    type: json
+    data: |-
+      { "email": "nadie-pausa@bruno.local" }
+  auth:
+    type: bearer
+    token: "{{tokenPausa}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "403"
+    - expression: res.body.errors[0].code
+      operator: eq
+      value: FULL_ACCESS_REQUIRED
+    - expression: res.body.errors[0].field
+      operator: eq
+      value: plan
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

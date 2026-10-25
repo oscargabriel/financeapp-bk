@@ -1,7 +1,7 @@
 info:
   name: B recibe la parte del gasto a borrar
   type: http
-  seq: 62
+  seq: 59
 
 http:
   method: GET

@@ -1,7 +1,7 @@
 info:
   name: A intenta cambiar el monto con una parte pendiente
   type: http
-  seq: 55
+  seq: 52
 
 http:
   method: PATCH

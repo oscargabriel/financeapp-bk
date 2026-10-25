@@ -1,0 +1,39 @@
+info:
+  name: Pausa par sigue viendo la parte pendiente con gratis
+  type: http
+  seq: 33
+
+http:
+  method: GET
+  url: "{{baseUrl}}/affiliations/balances"
+  auth:
+    type: bearer
+    token: "{{tokenPausaPar}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body
+      operator: length
+      value: "1"
+  scripts:
+    - type: tests
+      code: |-
+        const saldo = res.getBody()[0];
+
+        test("la parte de la cena sigue pendiente con la persona gratis", function() {
+          expect(saldo.affiliationId).to.equal(bru.getVar("idAfiliacionPausa"));
+          expect(saldo.person.email).to.equal("pausa@financeapp.local");
+          expect(saldo.balances).to.have.lengthOf(1);
+          expect(saldo.balances[0].currencyCode).to.equal("COP");
+          expect(saldo.balances[0].owedToMe).to.equal(30000);
+          expect(saldo.balances[0].iOwe).to.equal(0);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

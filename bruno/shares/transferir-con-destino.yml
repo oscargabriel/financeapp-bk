@@ -1,7 +1,7 @@
 info:
   name: Transferencia compartida con cuenta destino
   type: http
-  seq: 80
+  seq: 77
 
 http:
   method: POST

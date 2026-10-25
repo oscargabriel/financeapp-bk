@@ -1,7 +1,7 @@
 info:
   name: B envia a A tras desvincular
   type: http
-  seq: 37
+  seq: 34
 
 http:
   method: POST
@@ -28,7 +28,7 @@ runtime:
 
         test("devuelve el contrato de la relacion", function() {
           expect(r).to.have.all.keys("id", "status", "direction", "person", "createdAt", "updatedAt");
-          expect(r.person).to.have.all.keys("email", "firstName", "lastName");
+          expect(r.person).to.have.all.keys("email", "firstName", "lastName", "fullAccess");
         });
 
         test("enviada, abierta y sin el nombre de la otra persona", function() {

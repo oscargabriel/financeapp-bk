@@ -1,7 +1,7 @@
 info:
   name: B paga la parte en dolares desde su cuenta en pesos
   type: http
-  seq: 71
+  seq: 68
 
 http:
   method: POST

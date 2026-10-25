@@ -1,7 +1,7 @@
 info:
   name: Categorias de B
   type: http
-  seq: 12
+  seq: 10
 
 http:
   method: GET

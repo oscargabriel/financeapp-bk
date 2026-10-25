@@ -1,7 +1,7 @@
 info:
   name: Los lotes fallidos no rechazaron nada
   type: http
-  seq: 41
+  seq: 38
 
 http:
   method: GET

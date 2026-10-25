@@ -1,7 +1,7 @@
 info:
   name: Detalle con una afiliacion inexistente
   type: http
-  seq: 53
+  seq: 50
 
 http:
   method: GET

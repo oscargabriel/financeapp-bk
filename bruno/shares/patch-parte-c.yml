@@ -1,7 +1,7 @@
 info:
   name: C intenta modificar su parte
   type: http
-  seq: 52
+  seq: 49
 
 http:
   method: PATCH

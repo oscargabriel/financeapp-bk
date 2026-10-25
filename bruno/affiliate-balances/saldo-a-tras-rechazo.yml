@@ -1,7 +1,7 @@
 info:
   name: Saldo de A tras el rechazo de C
   type: http
-  seq: 29
+  seq: 26
 
 http:
   method: GET

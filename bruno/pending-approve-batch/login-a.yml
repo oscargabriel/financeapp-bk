@@ -1,7 +1,7 @@
 info:
   name: Usuario A — login
   type: http
-  seq: 2
+  seq: 1
 
 http:
   method: POST
@@ -11,7 +11,7 @@ http:
     data: |-
       {
         "email": "{{emailAprobarA}}",
-        "password": "unaClaveLarga"
+        "password": "{{testUserPassword}}"
       }
   auth:
     type: basic
@@ -24,6 +24,14 @@ runtime:
       operator: eq
       value: "200"
   scripts:
+    - type: before-request
+      code: |-
+        const ts = Date.now();
+        bru.setVar("emailAprobarA", "aprobar-a@financeapp.local");
+        bru.setVar("emailAprobarB", "aprobar-b@financeapp.local");
+        bru.setVar("descCenaAprobar", "Cena " + ts);
+        bru.setVar("nombreBorrableAprobar", "Borrable " + ts);
+        bru.setVar("idInexistenteAprobar", "0199ffff-0000-7000-8000-000000000139");
     - type: tests
       code: |-
         bru.setVar("tokenAprobarA", res.getBody().accessToken);

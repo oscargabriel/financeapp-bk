@@ -5,12 +5,14 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 
 import org.springframework.http.HttpStatus;
 
 import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.responses.ErrorDetail;
 import com.oscargabriel.financeapp.core.domain.model.Account;
 import com.oscargabriel.financeapp.core.domain.model.Category;
@@ -48,13 +50,17 @@ final class TransactionBatchValidator {
     /** Las afiliaciones aceptadas del usuario, cada una con la otra persona (FIN-66). */
     private final Map<UUID, UUID> afiliadas;
 
+    /** Las personas de las partes que no tienen acceso total (FIN-170): no se les puede compartir. */
+    private final Set<UUID> sinAccesoTotal;
+
     TransactionBatchValidator(UUID userId, Map<UUID, Account> cuentas, Map<UUID, Category> categorias,
-            Map<String, Currency> monedas, Map<UUID, UUID> afiliadas, Supplier<UUID> ids, Instant ahora,
-            TransactionOrigin origen, TransactionStatus estado) {
+            Map<String, Currency> monedas, Map<UUID, UUID> afiliadas, Set<UUID> sinAccesoTotal, Supplier<UUID> ids,
+            Instant ahora, TransactionOrigin origen, TransactionStatus estado) {
         this.userId = userId;
         this.referencias = new ReferenciasDelUsuario(cuentas, categorias);
         this.monedas = monedas;
         this.afiliadas = afiliadas;
+        this.sinAccesoTotal = sinAccesoTotal;
         this.ids = ids;
         this.ahora = ahora;
         this.origen = origen;
@@ -124,7 +130,8 @@ final class TransactionBatchValidator {
 
     /**
      * Cada parte, con la persona de su afiliacion aceptada. Una inexistente, ajena, no aceptada o mal formada da el
-     * mismo error: distinguirlas diria algo de relaciones que el usuario no ve.
+     * mismo error: distinguirlas diria algo de relaciones que el usuario no ve. Una persona sin acceso total es otro
+     * error de esa parte, que el usuario ya puede ver en su listado (FIN-170).
      */
     private List<Borrador.Destinatario> destinatarios(List<ShareCommand> partes, String indice,
             List<ErrorDetail> errores) {
@@ -136,6 +143,10 @@ final class TransactionBatchValidator {
             if (persona == null) {
                 errores.add(ReferenciasDelUsuario.detalle("La afiliacion no existe o no esta aceptada",
                         indice + ".shares[" + j + "].affiliationId"));
+            } else if (sinAccesoTotal.contains(persona)) {
+                errores.add(ErrorDetail.of(ErrorCodes.FULL_ACCESS_REQUIRED.getCode(),
+                        "La persona de la afiliacion no tiene acceso total",
+                        indice + ".shares[" + j + "].affiliationId"));
             } else {
                 destinatarios.add(new Borrador.Destinatario(persona, parte.amount()));
             }
@@ -143,7 +154,8 @@ final class TransactionBatchValidator {
         return destinatarios;
     }
 
-    private static UUID uuid(String valor) {
+    /** El id de una afiliacion como lo resuelve el lote; el caso de uso lo usa para saber de quien pedir el plan. */
+    static UUID uuid(String valor) {
         if (valor == null) {
             return null;
         }

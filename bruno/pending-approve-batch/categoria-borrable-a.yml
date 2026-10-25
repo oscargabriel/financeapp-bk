@@ -1,7 +1,7 @@
 info:
   name: A crea la categoria que despues borra
   type: http
-  seq: 11
+  seq: 9
 
 http:
   method: POST

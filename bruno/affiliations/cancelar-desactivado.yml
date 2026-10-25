@@ -1,7 +1,7 @@
 info:
   name: Cancelar la del desactivado
   type: http
-  seq: 42
+  seq: 39
 
 http:
   method: POST

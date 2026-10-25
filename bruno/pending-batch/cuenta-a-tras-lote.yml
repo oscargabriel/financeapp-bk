@@ -1,7 +1,7 @@
 info:
   name: El saldo de A no cambia con el lote
   type: http
-  seq: 45
+  seq: 42
 
 http:
   method: GET

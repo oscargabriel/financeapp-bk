@@ -1,7 +1,7 @@
 info:
   name: Los ahorros reflejan solo lo aprobado
   type: http
-  seq: 33
+  seq: 31
 
 http:
   method: GET

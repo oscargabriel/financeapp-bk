@@ -1,7 +1,7 @@
 info:
   name: A recibe el pago de C
   type: http
-  seq: 88
+  seq: 85
 
 http:
   method: GET

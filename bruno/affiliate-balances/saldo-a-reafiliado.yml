@@ -1,7 +1,7 @@
 info:
   name: Saldo de A con C afiliada de nuevo
   type: http
-  seq: 45
+  seq: 42
 
 http:
   method: GET

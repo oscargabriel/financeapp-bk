@@ -1,19 +1,17 @@
 info:
-  name: Usuario B — alta
+  name: Cortesia vencida — login
   type: http
   seq: 3
 
 http:
   method: POST
-  url: "{{baseUrl}}/auth/register"
+  url: "{{baseUrl}}/auth/login"
   body:
     type: json
     data: |-
       {
-        "email": "{{emailAfiliadoB}}",
-        "password": "unaClaveLarga",
-        "firstName": "Beto",
-        "lastName": "Afiliado"
+        "email": "cortesia-vencida@financeapp.local",
+        "password": "{{testUserPassword}}"
       }
   auth:
     type: basic
@@ -24,7 +22,11 @@ runtime:
   assertions:
     - expression: res.status
       operator: eq
-      value: "201"
+      value: "200"
+  scripts:
+    - type: after-response
+      code: |-
+        bru.setVar("tokenVencida", res.getBody().accessToken);
 
 settings:
   encodeUrl: true

@@ -1,0 +1,26 @@
+info:
+  name: Gratis aprueba un pendiente propio
+  type: http
+  seq: 32
+
+http:
+  method: POST
+  url: "{{baseUrl}}/transactions/{{idPendientePropio2}}/approve"
+  auth:
+    type: bearer
+    token: "{{tokenPausa}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.status
+      operator: eq
+      value: CONFIRMED
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

@@ -1,19 +1,17 @@
 info:
-  name: Usuario C — alta
+  name: Pausa par (acceso total) — login
   type: http
-  seq: 5
+  seq: 2
 
 http:
   method: POST
-  url: "{{baseUrl}}/auth/register"
+  url: "{{baseUrl}}/auth/login"
   body:
     type: json
     data: |-
       {
-        "email": "{{emailLoteC}}",
-        "password": "unaClaveLarga",
-        "firstName": "Carla",
-        "lastName": "Lote"
+        "email": "pausa-par@financeapp.local",
+        "password": "{{testUserPassword}}"
       }
   auth:
     type: basic
@@ -24,7 +22,11 @@ runtime:
   assertions:
     - expression: res.status
       operator: eq
-      value: "201"
+      value: "200"
+  scripts:
+    - type: after-response
+      code: |-
+        bru.setVar("tokenPausaPar", res.getBody().accessToken);
 
 settings:
   encodeUrl: true

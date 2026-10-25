@@ -1,7 +1,7 @@
 info:
   name: Listar tras el rechazo
   type: http
-  seq: 28
+  seq: 25
 
 http:
   method: GET

@@ -1,7 +1,7 @@
 info:
   name: B deja pendiente un gasto propio en dolares
   type: http
-  seq: 20
+  seq: 18
 
 http:
   method: POST

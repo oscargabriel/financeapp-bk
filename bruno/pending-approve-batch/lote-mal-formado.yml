@@ -1,7 +1,7 @@
 info:
   name: Lote con un id mal formado
   type: http
-  seq: 28
+  seq: 26
 
 http:
   method: POST

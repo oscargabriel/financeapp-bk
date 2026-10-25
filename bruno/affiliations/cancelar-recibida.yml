@@ -1,7 +1,7 @@
 info:
   name: B cancela la que recibio
   type: http
-  seq: 19
+  seq: 16
 
 http:
   method: POST

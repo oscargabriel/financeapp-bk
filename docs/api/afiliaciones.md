@@ -10,6 +10,12 @@ Dos personas registradas se afilian para compartir gastos (FIN-65, epic FIN-9). 
 afiliación aceptada. Lo que cada persona y el usuario se deben sale por persona (FIN-67). Las ocho
 rutas son **Bearer**.
 
+**Las ocho rutas exigen acceso total** (FIN-170). Un usuario en plan gratis recibe 403
+`FULL_ACCESS_REQUIRED` sobre `plan` sin que se lea ni cambie nada, y el 403 va antes del 404 y del 409:
+no revela si la relación existe. El formato del id y del cuerpo se valida antes que el plan, así que
+un id mal formado o un correo inválido siguen siendo 400. Bajar a gratis no borra ni cambia las
+afiliaciones: al volver a tener acceso total salen como estaban.
+
 | Método | Ruta | Respuesta | Quién |
 |---|---|---|---|
 | `GET` | `/api/affiliations` | 200 con la lista | — |
@@ -46,7 +52,7 @@ más reciente a la más antigua por `createdAt`. Sin relaciones, `[]`.
     "id": "0199e1a2-3c4d-7e5f-8a9b-0c1d2e3f4a5b",
     "status": "REQUESTED",
     "direction": "RECEIVED",
-    "person": { "email": "laura@correo.com", "firstName": "Laura", "lastName": "Pérez" },
+    "person": { "email": "laura@correo.com", "firstName": "Laura", "lastName": "Pérez", "fullAccess": null },
     "createdAt": "2026-10-13T15:00:00Z",
     "updatedAt": "2026-10-13T15:00:00Z"
   }
@@ -56,11 +62,17 @@ más reciente a la más antigua por `createdAt`. Sin relaciones, `[]`.
 - `direction` es `SENT` si la envió el usuario y `RECEIVED` si la recibió.
 - `person` es la otra persona:
 
-| Relación | `person.email` | `firstName` y `lastName` |
-|---|---|---|
-| Enviada, `REQUESTED` | El correo escrito, normalizado | `null`, tenga o no cuenta |
-| Recibida, `REQUESTED` | El correo actual de quien la envió | Los de quien la envió (`lastName` puede ser `null`) |
-| `ACCEPTED`, en cualquier sentido | El correo actual de la otra persona | Los de la otra persona |
+| Relación | `person.email` | `firstName` y `lastName` | `fullAccess` |
+|---|---|---|---|
+| Enviada, `REQUESTED` | El correo escrito, normalizado | `null`, tenga o no cuenta | `null` |
+| Recibida, `REQUESTED` | El correo actual de quien la envió | Los de quien la envió (`lastName` puede ser `null`) | `null` |
+| `ACCEPTED`, en cualquier sentido | El correo actual de la otra persona | Los de la otra persona | `true` o `false` |
+
+`person.fullAccess` dice si la otra persona tiene acceso total, y por tanto si se le puede compartir
+(ver [Movimientos compartidos](compartidos.md#movimientos-compartidos)). Siempre viene en el cuerpo:
+`null` en una solicitud abierta, porque en una enviada diría si el correo tiene cuenta y en una recibida
+no sirve, ya que no se comparte sin aceptar. Lo traen también `POST /api/affiliations` (siempre `null`)
+y `POST /api/affiliations/{id}/accept` (el de quien envió la solicitud).
 
 #### `POST /api/affiliations`
 
@@ -159,6 +171,7 @@ solicitud que nunca se aceptó (`REQUESTED`, `REJECTED` o `CANCELLED`) responde 
 | 400 | `JSON_PARSING_ERROR` | `body` | Solo al enviar: el cuerpo no es JSON válido |
 | 400 | `VALIDATION_ERROR` | `id` | El id de la ruta no es un UUID |
 | 401 | `UNAUTHENTICATED` | `authorization` | Sin token, token inválido o la credencial Basic |
+| 403 | `FULL_ACCESS_REQUIRED` | `plan` | El usuario no tiene acceso total, en cualquiera de las ocho rutas. Va antes del 404 y del 409 |
 | 404 | `NOT_FOUND` | `id` | La relación no existe o el usuario no participa en ella: la respuesta es la misma |
 | 409 | `DUPLICATE_RESOURCE` | `email` | Solo al enviar: ya hay con esa persona una solicitud abierta, en cualquier sentido, o una afiliación aceptada. No se crea nada |
 | 409 | `INVALID_STATE` | `status` | El usuario participa, pero la acción no corresponde a su papel o al estado: aceptar la que envió, cancelar la que recibió, aceptar una ya aceptada, desvincular una sin aceptar, o pedir el detalle de partes de una que nunca se aceptó. No cambia nada |

@@ -33,6 +33,7 @@ import com.oscargabriel.financeapp.compartido.infrastructure.config.SecurityConf
 import com.oscargabriel.financeapp.compartido.support.SesionSiempreAbierta;
 import com.oscargabriel.financeapp.core.domain.model.AffiliationStatus;
 import com.oscargabriel.financeapp.core.domain.model.AffiliationView;
+import com.oscargabriel.financeapp.core.domain.model.AffiliationWithAccess;
 import com.oscargabriel.financeapp.core.domain.port.in.AffiliationPort;
 import com.oscargabriel.financeapp.core.support.UserMother;
 
@@ -59,7 +60,7 @@ class AffiliationControllerTest {
     @Test
     void enviarRespondeCreadaConLaRelacionYElUsuarioDelToken() {
         AffiliationView enviada = AffiliationView.sent(unaSolicitud().build());
-        when(afiliaciones.send(UserMother.ID, "  Beto@Ejemplo.com ")).thenReturn(Mono.just(enviada));
+        when(afiliaciones.send(UserMother.ID, "  Beto@Ejemplo.com ")).thenReturn(Mono.just(new AffiliationWithAccess(enviada, null)));
 
         webTestClient.mutateWith(tokenDelUsuario()).post().uri(URI_BASE)
                 .contentType(MediaType.APPLICATION_JSON)
@@ -73,6 +74,8 @@ class AffiliationControllerTest {
                 .jsonPath("$.person.email").isEqualTo(CORREO_DESTINATARIO)
                 .jsonPath("$.person.firstName").isEqualTo(null)
                 .jsonPath("$.person.lastName").isEqualTo(null)
+                .jsonPath("$.person.fullAccess").hasJsonPath()
+                .jsonPath("$.person.fullAccess").isEqualTo(null)
                 .jsonPath("$.createdAt").isEqualTo("2026-10-13T15:00:00Z")
                 .jsonPath("$.updatedAt").isEqualTo("2026-10-13T15:00:00Z");
     }
@@ -95,29 +98,37 @@ class AffiliationControllerTest {
 
     @Test
     void listarDevuelveLasRelacionesConLaOtraPersona() {
-        when(afiliaciones.list(UserMother.ID)).thenReturn(Flux.just(unaVista().build()));
+        when(afiliaciones.list(UserMother.ID)).thenReturn(Flux.just(
+                new AffiliationWithAccess(unaVista().build(), true),
+                new AffiliationWithAccess(unaVista().aceptadaCon(UserMother.ID).build(), false),
+                new AffiliationWithAccess(unaVista().enviada().build(), null)));
 
         webTestClient.mutateWith(tokenDelUsuario()).get().uri(URI_BASE)
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
-                .jsonPath("$.length()").isEqualTo(1)
+                .jsonPath("$.length()").isEqualTo(3)
                 .jsonPath("$[0].direction").isEqualTo("RECEIVED")
                 .jsonPath("$[0].person.email").isEqualTo(UserMother.EMAIL)
                 .jsonPath("$[0].person.firstName").isEqualTo("Ana")
-                .jsonPath("$[0].person.lastName").isEqualTo("Gomez");
+                .jsonPath("$[0].person.lastName").isEqualTo("Gomez")
+                .jsonPath("$[0].person.fullAccess").isEqualTo(true)
+                .jsonPath("$[1].person.fullAccess").isEqualTo(false)
+                .jsonPath("$[2].person.fullAccess").hasJsonPath()
+                .jsonPath("$[2].person.fullAccess").isEqualTo(null);
     }
 
     @Test
     void aceptarRespondeLaRelacionAceptada() {
         when(afiliaciones.accept(UserMother.ID, AFILIACION_ID))
-                .thenReturn(Mono.just(unaVista().conEstado(AffiliationStatus.ACCEPTED).build()));
+                .thenReturn(Mono.just(new AffiliationWithAccess(unaVista().conEstado(AffiliationStatus.ACCEPTED).build(), true)));
 
         webTestClient.mutateWith(tokenDelUsuario()).post().uri(URI_BASE + "/" + AFILIACION_ID + "/accept")
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
-                .jsonPath("$.status").isEqualTo("ACCEPTED");
+                .jsonPath("$.status").isEqualTo("ACCEPTED")
+                .jsonPath("$.person.fullAccess").isEqualTo(true);
     }
 
     static Stream<Arguments> lasQueSacanLaRelacionDelListado() {

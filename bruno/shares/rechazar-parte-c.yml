@@ -1,7 +1,7 @@
 info:
   name: C rechaza su parte
   type: http
-  seq: 58
+  seq: 55
 
 http:
   method: POST

@@ -1,7 +1,7 @@
 info:
   name: Detalle con la afiliacion de B y C
   type: http
-  seq: 52
+  seq: 49
 
 http:
   method: GET

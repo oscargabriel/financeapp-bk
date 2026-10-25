@@ -1,7 +1,7 @@
 info:
   name: A comparte dos gastos con B por categoria
   type: http
-  seq: 92
+  seq: 89
 
 http:
   method: POST

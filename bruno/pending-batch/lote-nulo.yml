@@ -1,7 +1,7 @@
 info:
   name: Lote con un id nulo
   type: http
-  seq: 35
+  seq: 32
 
 http:
   method: POST

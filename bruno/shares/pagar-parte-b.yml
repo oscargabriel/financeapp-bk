@@ -1,7 +1,7 @@
 info:
   name: B paga su parte
   type: http
-  seq: 47
+  seq: 44
 
 http:
   method: POST

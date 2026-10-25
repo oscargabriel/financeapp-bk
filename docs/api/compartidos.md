@@ -34,6 +34,16 @@ indicando en el alta `shares`, una entrada por persona (FIN-66, epic FIN-9):
   una transferencia, **suman exactamente el total**.
 - Un `INCOME` con partes es un error.
 - Todo error de una parte rechaza **el lote entero**, como cualquier error del alta.
+- **Compartir exige acceso total de las dos personas** (FIN-170). Si quien registra no lo tiene, el alta
+  responde **403** `FULL_ACCESS_REQUIRED` en `plan`, antes de validar el resto. Si la persona de una parte
+  no lo tiene, es un error de esa parte, `FULL_ACCESS_REQUIRED` en `[i].shares[j].affiliationId`, dentro
+  del 400 del lote; su listado de afiliaciones trae `person.fullAccess` para saberlo antes. Un lote sin
+  `shares` no consulta ningún plan.
+- **Sin acceso total, lo compartido queda en pausa** (FIN-170). Bajar de plan no borra ni cambia ninguna
+  afiliación, parte ni pendiente: al volver a tener acceso total todo está como estaba. Mientras tanto el
+  usuario no ve ni atiende los pendientes que le compartieron (ver
+  [Movimientos pendientes](transacciones.md#movimientos-pendientes)), y quien tiene acceso total sigue viendo
+  su saldo con él y puede pagar o rechazar lo que ese afiliado le compartió antes: es su propio pendiente.
 
 #### Gasto compartido
 
