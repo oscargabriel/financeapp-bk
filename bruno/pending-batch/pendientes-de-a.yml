@@ -1,7 +1,7 @@
 info:
   name: Los cuatro pendientes de A
   type: http
-  seq: 23
+  seq: 20
 
 http:
   method: GET

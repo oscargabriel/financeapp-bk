@@ -1,7 +1,7 @@
 info:
   name: B envia a A ya afiliados
   type: http
-  seq: 34
+  seq: 31
 
 http:
   method: POST

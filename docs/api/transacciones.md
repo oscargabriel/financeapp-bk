@@ -183,6 +183,15 @@ una cuota. Va en las mismas respuestas que `recurrenceId` y, como él, se ignora
 Un `null` dentro del arreglo es un error de ese índice ("El elemento no puede ser nulo"), no del
 lote completo.
 
+**Compartir exige acceso total** (FIN-170): si algún elemento trae `shares`, se comprueba el plan de quien
+registra y el de cada persona de las partes. Un lote sin `shares` no consulta ningún plan, y entra igual
+con cualquiera de los dos.
+
+| HTTP | `code` | `field` | Cuándo |
+|---|---|---|---|
+| 403 | `FULL_ACCESS_REQUIRED` | `plan` | Quien registra no tiene acceso total y algún elemento trae `shares`. Sale antes de validar el resto del lote; no se guarda nada |
+| 400 | `FULL_ACCESS_REQUIRED` | `[i].shares[j].affiliationId` | La persona de esa afiliación no tiene acceso total. Sale junto con los demás errores del lote, uno por parte; no se guarda nada |
+
 ### `PATCH /api/transactions/{id}`
 
 Modifica un movimiento del usuario del token. **Bearer.** Se envían solo los campos que cambian.
@@ -294,6 +303,12 @@ espacios alrededor y sin distinguir mayúsculas. Sirve también para una persona
 con el que no hay pendientes da `[]`, tenga o no cuenta. Si el correo está vacío, pasa de 255
 caracteres o no tiene formato de correo: **400** `VALIDATION_ERROR` en `sharedBy`.
 
+**Sin acceso total, la lista deja fuera los pendientes compartidos** (FIN-170), con o sin `sharedBy`: con
+el filtro, `[]`. Sus pendientes propios salen igual. No se borra ni se cambia nada; al volver a tener
+acceso total, los compartidos vuelven a salir. Las acciones sobre un pendiente compartido responden
+**403** `FULL_ACCESS_REQUIRED` mientras tanto (aprobar, rechazar, el grupo y los dos lotes); el 404 y el
+409 de cada una se deciden antes, sin mirar el plan, y los pendientes propios no lo consultan.
+
 **`POST /api/transactions/{id}/approve`** — **200 OK** con el movimiento completo y
 `"status": "CONFIRMED"`. Desde ese momento mueve los saldos como en el alta y cuenta en los reportes.
 Un pendiente con cuenta se aprueba **sin cuerpo**. Uno sin cuenta (un pendiente compartido) exige la
@@ -326,6 +341,7 @@ deja rastro.
 | 400 | `VALIDATION_ERROR` | `id` | El id de la ruta no es un UUID |
 | 404 | `NOT_FOUND` | `id` | No existe, ya se rechazó, o es de otro usuario: la respuesta es la misma |
 | 409 | `INVALID_STATE` | `status` | Ya está confirmado. Para borrar un confirmado está `DELETE /api/transactions/{id}` |
+| 403 | `FULL_ACCESS_REQUIRED` | `plan` | Es un pendiente compartido y el usuario no tiene acceso total. Va después del 404 y del 409. Nada cambia |
 | 409 | `INVALID_STATE` | `accountId` / `destinationAccountId` | Solo al aprobar: la cuenta de ese campo está desactivada, un error por cuenta. Sigue pendiente y ningún saldo cambia; se aprueba después de reactivarla |
 | 409 | `INVALID_STATE` | `categoryId` | Solo al aprobar un gasto o un ingreso: su categoría se borró. Sale junto con los de las cuentas. Sigue pendiente; se aprueba después de cambiarle la categoría con `PATCH` |
 | 409 | `INSUFFICIENT_FUNDS` | `amount` | Solo al aprobar, sin errores `INVALID_STATE`: aprobarlo dejaría por debajo de cero una cuenta que no es de crédito. Sigue pendiente y ningún saldo cambia. Un pendiente con fecha futura se aprueba sin este chequeo |
@@ -351,6 +367,7 @@ siga pendiente del grupo; lo ya aprobado no cambia.
 | 409 | `INVALID_STATE` | `[i].accountId` / `[i].destinationAccountId` / `[i].categoryId` | Solo al confirmar: los mismos de aprobar uno a uno, con `i`, la posición del pendiente entre los que siguen pendientes del grupo, en el orden en que entraron. No se confirma ninguno |
 | 409 | `INSUFFICIENT_FUNDS` | `[i].amount` | Solo al confirmar, sin errores `INVALID_STATE`: el grupo entero dejaría en negativo una cuenta que no es de crédito; `i` es el primer pendiente que la cruza. No se confirma ninguno |
 | 409 | `INVALID_STATE` | `[i].accountId` | Solo al confirmar: el pendiente no tiene cuenta (es compartido). Se aprueba uno a uno, con cuenta (y categoría si no la trae). No se confirma ninguno |
+| 403 | `FULL_ACCESS_REQUIRED` | `plan` | Algún pendiente del grupo es compartido y el usuario no tiene acceso total. Va después del 404 y del 409 del grupo. No cambia nada |
 
 **`POST /api/transactions/pending/reject`** — rechaza en una petición varios pendientes elegidos,
 de cualquier grupo (FIN-68). **204 No Content.** Cada uno se rechaza como con
@@ -374,6 +391,7 @@ puede rechazar, no se rechaza ninguno.
 | 404 | `NOT_FOUND` | `ids[i]` | El id `i` no existe, ya se rechazó o es de otro usuario: la respuesta es la misma. Uno por id. Si también hay confirmados, sale solo este error |
 | 409 | `INVALID_STATE` | `ids[i]` | El movimiento `i` es del usuario pero ya está confirmado. Uno por id |
 | 404 | `NOT_FOUND` | `ids` | Otra petición aprobó o rechazó alguno mientras se rechazaba el lote |
+| 403 | `FULL_ACCESS_REQUIRED` | `ids[i]` | El movimiento `i` es un pendiente compartido y el usuario no tiene acceso total. Uno por id compartido; va después del 404 y del 409. No se rechaza ninguno |
 
 Ninguno de esos errores rechaza nada.
 
@@ -425,6 +443,7 @@ Errores de un id, dentro de `failed`:
 | `NOT_FOUND` | `id` | No existe, ya se rechazó, es de otro usuario, u otra petición lo aprobó o rechazó en medio: la respuesta es la misma. Sale solo |
 | `INVALID_STATE` | `status` | Es del usuario pero ya está confirmado. Sale solo |
 | `INVALID_STATE` | `accountId` | No tiene cuenta (es compartido): se aprueba uno a uno, con cuenta (y categoría si no la trae) |
+| `FULL_ACCESS_REQUIRED` | `plan` | Es un pendiente compartido y el usuario no tiene acceso total. Sale solo, no cuenta para el saldo de los que siguen y los demás se aprueban igual |
 | `INVALID_STATE` | `accountId` / `destinationAccountId` | La cuenta de ese campo está desactivada, un error por cuenta |
 | `INVALID_STATE` | `categoryId` | Un gasto o un ingreso cuya categoría se borró. Sale junto con los de las cuentas |
 | `INSUFFICIENT_FUNDS` | `amount` | Sin errores `INVALID_STATE`: aprobarlo, después de los aprobados antes que él, dejaría en negativo una cuenta que no es de crédito. Un pendiente con fecha futura se aprueba sin este chequeo |

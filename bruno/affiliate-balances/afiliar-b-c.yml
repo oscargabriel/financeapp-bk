@@ -1,7 +1,7 @@
 info:
   name: B envia solicitud a C
   type: http
-  seq: 17
+  seq: 14
 
 http:
   method: POST

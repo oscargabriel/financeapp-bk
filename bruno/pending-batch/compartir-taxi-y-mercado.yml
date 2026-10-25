@@ -1,7 +1,7 @@
 info:
   name: C comparte el taxi y el mercado con A
   type: http
-  seq: 18
+  seq: 15
 
 http:
   method: POST

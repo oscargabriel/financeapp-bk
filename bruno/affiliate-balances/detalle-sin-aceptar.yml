@@ -1,7 +1,7 @@
 info:
   name: Detalle con una solicitud sin aceptar
   type: http
-  seq: 51
+  seq: 48
 
 http:
   method: GET

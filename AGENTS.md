@@ -140,7 +140,7 @@ verifica** (decidido en FA-149; FA-148 la hacía cumplir con subproyectos de Gra
 **El plan efectivo de un usuario (`FREE` o `PAID`) lo resuelve solo `ResolvePlanPort` del core** (FIN-31):
 ahí se suma cada fuente de acceso total (hoy la cortesía de `finance.courtesies`; la suscripción en la
 etapa 2). Ningún módulo copia la regla en SQL ni la calcula por su cuenta, como sí pasa a propósito con
-las lecturas de `ia`. Hoy solo lo consume el perfil; cuando `telegram` o `ia` necesiten el plan
+las lecturas de `ia`. Hoy lo consumen el perfil, las afiliaciones, el alta con partes y los pendientes compartidos (FIN-170), y el 403 de esos tres sale de `AccesoTotal`, en `core/application/usecase`; cuando `telegram` o `ia` necesiten el plan
 (FIN-171), lo piden con un puerto de salida propio que cumple un adaptador de `puente/` llamando a
 `ResolvePlanPort`.
 
@@ -448,7 +448,7 @@ recrea solo lo suyo:
 
 | Lado | Usuarios | Los recrea o limpia |
 |---|---|---|
-| Back (`bruno/`) | `prueba@`, `inactivo@`, `pendientes@`, `invitado@`, `borrado@`, `borrado-perfil@`, `gratis@`, `cortesia-vencida@` y `telegram*@financeapp.local`, `*@bruno.local` | `test-data.sql` |
+| Back (`bruno/`) | `prueba@`, `inactivo@`, `pendientes@`, `invitado@`, `borrado@`, `borrado-perfil@`, `gratis@`, `cortesia-vencida@`, `pausa@`, `pausa-par@`, `afiliados-{a,b,c}@`, `compartidos-{a,b,c}@`, `saldos-{a,b,c}@`, `lote-{a,b,c}@`, `aprobar-{a,b}@` y `telegram*@financeapp.local`, `*@bruno.local` | `test-data.sql` |
 | Front | `demo@financeapp.local`, sus personas afiliadas `*@demo.financeapp.local`, `*@front.local` | `demo-data.sql` |
 | Desarrollador | `dev@financeapp.local`, sus personas afiliadas `*@dev.financeapp.local` | `demo-data.sql` con `email` y `u = 1` |
 
@@ -460,6 +460,13 @@ Para eso está `dev@`.
 `test-data.sql` recién cargado**: una segunda corrida sin recargar falla. `verificar-bruno.ps1
 -RecargarDatos` ya recarga los datos antes de cada corrida. Los usuarios que el front registre desde la interfaz van con correo
 `@front.local`, que la recarga de la demo borra.
+
+Compartir exige acceso total (FIN-170) y un usuario que se registra entra en gratis, así que las
+carpetas que afilian o comparten no registran a los suyos: `bruno/affiliations/`, `shares/`,
+`affiliate-balances/`, `pending-batch/` y `pending-approve-batch/` entran con los usuarios sembrados
+de arriba, que tienen cortesía sin fin, y `shared-plan/` con `pausa@` (gratis) y `pausa-par@`
+(con cortesía). Las seis **solo pasan con `test-data.sql` recién cargado**, como `bruno/pending/`:
+`verificar-bruno.ps1 -RecargarDatos` lo hace antes de cada corrida.
 
 El alta solo acepta los correos de `finance.registration_allowlist` (FA-103). `test-data.sql`
 admite `@bruno.local` y el correo exacto `invitado@financeapp.local`, y `demo-data.sql` admite

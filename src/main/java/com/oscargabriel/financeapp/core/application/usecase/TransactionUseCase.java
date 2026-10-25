@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -28,6 +29,7 @@ import com.oscargabriel.financeapp.core.domain.model.CreateTransactionCommand;
 import com.oscargabriel.financeapp.core.domain.model.Currency;
 import com.oscargabriel.financeapp.core.domain.model.FailedApproval;
 import com.oscargabriel.financeapp.core.domain.model.PendingBatchApproval;
+import com.oscargabriel.financeapp.core.domain.model.Plan;
 import com.oscargabriel.financeapp.core.domain.model.Transaction;
 import com.oscargabriel.financeapp.core.domain.model.TransactionOrigin;
 import com.oscargabriel.financeapp.core.domain.model.TransactionStatus;
@@ -36,6 +38,7 @@ import com.oscargabriel.financeapp.core.domain.model.UpdateTransactionCommand;
 import com.oscargabriel.financeapp.core.domain.model.UuidV7;
 import com.oscargabriel.financeapp.core.domain.port.in.CreateTransactionsPort;
 import com.oscargabriel.financeapp.core.domain.port.in.ResolveExchangeRatePort;
+import com.oscargabriel.financeapp.core.domain.port.in.ResolvePlanPort;
 import com.oscargabriel.financeapp.core.domain.port.in.TransactionPort;
 import com.oscargabriel.financeapp.core.domain.port.out.AccountQueryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.AccountRepositoryPort;
@@ -59,6 +62,7 @@ public class TransactionUseCase implements TransactionPort {
     private final CurrencyQueryPort monedas;
     private final ResolveExchangeRatePort tasas;
     private final CreateTransactionsPort alta;
+    private final ResolvePlanPort planes;
     private final Clock clock;
 
     /** El alta sigue en su caso de uso porque el asistente tambien registra por ahi (design.md de FIN-131). */
@@ -143,12 +147,22 @@ public class TransactionUseCase implements TransactionPort {
                         : Mono.error(noEncontrado()));
     }
 
-    /** El correo se normaliza como en el registro, que es como se guarda (FIN-68). */
+    /**
+     * El correo se normaliza como en el registro, que es como se guarda (FIN-68). Lo compartido es del acceso total
+     * (FIN-170): en FREE la lista deja fuera los pendientes compartidos, con o sin filtro, y no los borra. El plan se
+     * consulta solo si hay alguno.
+     */
     @Override
     public Flux<Transaction> pending(UUID userId, Optional<String> sharedBy) {
         return sharedBy
                 .map(correo -> repositorio.findPendingSharedBy(userId, correo.trim().toLowerCase()))
-                .orElseGet(() -> repositorio.findPendingByUser(userId));
+                .orElseGet(() -> repositorio.findPendingByUser(userId))
+                .collectList()
+                .flatMapMany(lista -> lista.stream().noneMatch(Transaction::pendingShared)
+                        ? Flux.fromIterable(lista)
+                        : planes.effective(userId).flatMapMany(plan -> plan == Plan.FREE
+                                ? Flux.fromIterable(lista).filter(t -> !t.pendingShared())
+                                : Flux.fromIterable(lista)));
     }
 
     /**
@@ -160,6 +174,7 @@ public class TransactionUseCase implements TransactionPort {
     @Override
     public Mono<Transaction> approve(UUID userId, UUID transactionId, ApprovalChoice eleccion) {
         return pendienteDelUsuario(transactionId, userId)
+                .flatMap(pendiente -> accesoSiEsCompartido(userId, pendiente))
                 .flatMap(pendiente -> pendiente.accountId() == null
                         ? conLaEleccion(userId, pendiente, eleccion)
                         : Mono.fromRunnable(() -> sinEleccion(eleccion)).then(comoEsta(userId, pendiente)));
@@ -274,6 +289,7 @@ public class TransactionUseCase implements TransactionPort {
     @Override
     public Mono<Void> reject(UUID userId, UUID transactionId) {
         return pendienteDelUsuario(transactionId, userId)
+                .flatMap(pendiente -> accesoSiEsCompartido(userId, pendiente))
                 .flatMap(pendiente -> repositorio.deletePending(transactionId, userId))
                 .flatMap(TransactionUseCase::exigirEscritura);
     }
@@ -298,7 +314,8 @@ public class TransactionUseCase implements TransactionPort {
                     if (!confirmados.isEmpty()) {
                         return Mono.error(new BadRequestException(HttpStatus.CONFLICT, confirmados));
                     }
-                    return repositorio.deleteAllPending(ids, userId);
+                    return conAccesoSiHayCompartidos(userId, ids, suyos)
+                            .then(Mono.defer(() -> repositorio.deleteAllPending(ids, userId)));
                 })
                 .flatMap(borrados -> borrados ? Mono.<Void>empty() : Mono.error(loteCambiado()));
     }
@@ -316,11 +333,41 @@ public class TransactionUseCase implements TransactionPort {
                     List<Transaction> pendientes = ids.stream().map(suyos::get)
                             .filter(t -> t != null && t.status() == TransactionStatus.PENDING)
                             .toList();
-                    return AprobacionDePendientes.de(pendientes, userId, cuentas, categorias, clock.instant())
-                            .map(aprobacion -> aprobacion.enOrden(pendientes))
-                            .flatMap(fallidos -> confirmarAprobables(pendientes, fallidos, userId)
-                                    .map(confirmados -> resultadoDelLote(ids, suyos, fallidos, confirmados)));
+                    return rechazadosPorPlan(userId, pendientes).flatMap(porPlan -> {
+                        List<Transaction> aprobables = pendientes.stream()
+                                .filter(t -> !porPlan.containsKey(t.id()))
+                                .toList();
+                        return AprobacionDePendientes.de(aprobables, userId, cuentas, categorias, clock.instant())
+                                .map(aprobacion -> unir(porPlan, aprobacion.enOrden(aprobables)))
+                                .flatMap(fallidos -> confirmarAprobables(pendientes, fallidos, userId)
+                                        .map(confirmados -> resultadoDelLote(ids, suyos, fallidos, confirmados)));
+                    });
                 });
+    }
+
+    /**
+     * Los compartidos del lote de un usuario FREE, cada uno con el rechazo por plan: no entran en la cuenta del saldo
+     * de los que siguen (FIN-170). Sin compartidos no se consulta el plan.
+     */
+    private Mono<Map<UUID, List<ErrorDetail>>> rechazadosPorPlan(UUID userId, List<Transaction> pendientes) {
+        List<Transaction> compartidos = pendientes.stream().filter(Transaction::pendingShared).toList();
+        if (compartidos.isEmpty()) {
+            return Mono.just(Map.of());
+        }
+        return planes.effective(userId).map(plan -> {
+            Map<UUID, List<ErrorDetail>> rechazados = new HashMap<>();
+            if (plan == Plan.FREE) {
+                compartidos.forEach(t -> rechazados.put(t.id(), List.of(AccesoTotal.detalle("plan"))));
+            }
+            return rechazados;
+        });
+    }
+
+    private static Map<UUID, List<ErrorDetail>> unir(Map<UUID, List<ErrorDetail>> porPlan,
+            Map<UUID, List<ErrorDetail>> porSaldo) {
+        Map<UUID, List<ErrorDetail>> todos = new HashMap<>(porPlan);
+        todos.putAll(porSaldo);
+        return todos;
     }
 
     private Mono<Set<UUID>> confirmarAprobables(List<Transaction> pendientes, Map<UUID, List<ErrorDetail>> fallidos,
@@ -377,6 +424,7 @@ public class TransactionUseCase implements TransactionPort {
     @Override
     public Flux<Transaction> approveGroup(UUID userId, UUID groupId) {
         return pendientesDelGrupo(groupId, userId)
+                .flatMap(pendientes -> accesoSiHayCompartidos(userId, pendientes))
                 .flatMapMany(pendientes -> AprobacionDePendientes.de(pendientes, userId, cuentas, categorias,
                                 clock.instant())
                         .doOnNext(aprobacion -> aprobacion.exigirGrupo(pendientes))
@@ -390,6 +438,7 @@ public class TransactionUseCase implements TransactionPort {
     @Override
     public Mono<Void> rejectGroup(UUID userId, UUID groupId) {
         return pendientesDelGrupo(groupId, userId)
+                .flatMap(pendientes -> accesoSiHayCompartidos(userId, pendientes))
                 .flatMap(pendientes -> repositorio.deletePendingIn(
                         pendientes.stream().map(Transaction::id).toList(), userId))
                 .flatMap(borrados -> borrados > 0 ? Mono.<Void>empty() : Mono.error(grupoNoEncontrado()));
@@ -404,6 +453,36 @@ public class TransactionUseCase implements TransactionPort {
                 .flatMap(t -> t.status() == TransactionStatus.PENDING
                         ? Mono.just(t)
                         : Mono.error(movimientoYaConfirmado()));
+    }
+
+    /** Un pendiente compartido solo lo atiende quien tiene acceso total (FIN-170); uno propio no pide el plan. */
+    private Mono<Transaction> accesoSiEsCompartido(UUID userId, Transaction pendiente) {
+        return pendiente.pendingShared()
+                ? AccesoTotal.exigir(planes, userId).thenReturn(pendiente)
+                : Mono.just(pendiente);
+    }
+
+    private Mono<List<Transaction>> accesoSiHayCompartidos(UUID userId, List<Transaction> pendientes) {
+        return pendientes.stream().anyMatch(Transaction::pendingShared)
+                ? AccesoTotal.exigir(planes, userId).thenReturn(pendientes)
+                : Mono.just(pendientes);
+    }
+
+    /**
+     * En FREE el lote con compartidos es un 403 con un error por cada uno, sobre su ids[i] (FIN-170). Va despues del
+     * 404 y del 409 del lote, que se deciden sin mirar el plan.
+     */
+    private Mono<Void> conAccesoSiHayCompartidos(UUID userId, List<UUID> ids, Map<UUID, Transaction> suyos) {
+        List<ErrorDetail> compartidos = IntStream.range(0, ids.size())
+                .filter(i -> suyos.get(ids.get(i)).pendingShared())
+                .mapToObj(i -> AccesoTotal.detalle("ids[" + i + "]"))
+                .toList();
+        if (compartidos.isEmpty()) {
+            return Mono.empty();
+        }
+        return planes.effective(userId)
+                .filter(plan -> plan == Plan.FREE)
+                .flatMap(plan -> Mono.<Void>error(new BadRequestException(HttpStatus.FORBIDDEN, compartidos)));
     }
 
     /** La escritura condicionada no afecto filas: otro request lo aprobo o lo borro en medio. */

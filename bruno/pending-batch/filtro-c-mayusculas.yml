@@ -1,7 +1,7 @@
 info:
   name: Pendientes de C con el correo en mayusculas y con espacios
   type: http
-  seq: 25
+  seq: 22
 
 http:
   method: GET

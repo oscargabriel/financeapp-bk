@@ -1,7 +1,7 @@
 info:
   name: A acepta la que envio
   type: http
-  seq: 18
+  seq: 15
 
 http:
   method: POST

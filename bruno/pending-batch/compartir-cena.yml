@@ -1,7 +1,7 @@
 info:
   name: B comparte la cena con A
   type: http
-  seq: 17
+  seq: 14
 
 http:
   method: POST

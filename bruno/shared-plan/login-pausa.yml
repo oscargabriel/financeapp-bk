@@ -1,0 +1,41 @@
+info:
+  name: Pausa (gratis) — login
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{baseUrl}}/auth/login"
+  body:
+    type: json
+    data: |-
+      {
+        "email": "pausa@financeapp.local",
+        "password": "{{testUserPassword}}"
+      }
+  auth:
+    type: basic
+    username: "{{basicUser}}"
+    password: "{{basicPass}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: after-response
+      code: |-
+        bru.setVar("tokenPausa", res.getBody().accessToken);
+        bru.setVar("idAfiliacionPausa", "40000000-0000-7000-8000-000000000001");
+        bru.setVar("idPendienteCompartido", "70000000-0000-7000-8000-000000000005");
+        bru.setVar("idPendientePropio1", "70000000-0000-7000-8000-000000000006");
+        bru.setVar("idPendientePropio2", "70000000-0000-7000-8000-000000000007");
+        bru.setVar("idGrupoCompartido", "71000000-0000-7000-8000-000000000005");
+        bru.setVar("idGrupoPropio1", "71000000-0000-7000-8000-000000000006");
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

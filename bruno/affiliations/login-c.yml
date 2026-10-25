@@ -1,7 +1,7 @@
 info:
   name: Usuario C — login
   type: http
-  seq: 6
+  seq: 3
 
 http:
   method: POST
@@ -11,7 +11,7 @@ http:
     data: |-
       {
         "email": "{{emailAfiliadoC}}",
-        "password": "unaClaveLarga"
+        "password": "{{testUserPassword}}"
       }
   auth:
     type: basic

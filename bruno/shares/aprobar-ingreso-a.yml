@@ -1,7 +1,7 @@
 info:
   name: A aprueba el ingreso
   type: http
-  seq: 50
+  seq: 47
 
 http:
   method: POST

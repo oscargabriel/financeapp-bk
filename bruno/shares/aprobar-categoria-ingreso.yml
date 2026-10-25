@@ -1,7 +1,7 @@
 info:
   name: B aprueba con una categoria de ingreso
   type: http
-  seq: 43
+  seq: 40
 
 http:
   method: POST

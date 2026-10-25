@@ -1,7 +1,7 @@
 info:
   name: Detalle de A con C
   type: http
-  seq: 37
+  seq: 34
 
 http:
   method: GET

@@ -1,7 +1,7 @@
 info:
   name: B cancela la suya
   type: http
-  seq: 39
+  seq: 36
 
 http:
   method: POST

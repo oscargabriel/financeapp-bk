@@ -74,7 +74,8 @@ public class AffiliationR2dbcAdapter implements AffiliationRepositoryPort {
                    CASE WHEN a.requester_id = :userId AND a.status <> 'ACCEPTED'
                         THEN NULL ELSE o.first_name END AS first_name,
                    CASE WHEN a.requester_id = :userId AND a.status <> 'ACCEPTED'
-                        THEN NULL ELSE o.last_name END AS last_name
+                        THEN NULL ELSE o.last_name END AS last_name,
+                   CASE WHEN a.status = 'ACCEPTED' THEN o.id END AS person_id
               FROM finance.affiliations a
               LEFT JOIN finance.users o
                 ON o.id = CASE WHEN a.requester_id = :userId THEN a.addressee_id ELSE a.requester_id END
@@ -209,6 +210,7 @@ public class AffiliationR2dbcAdapter implements AffiliationRepositoryPort {
                 row.get("email", String.class),
                 row.get("first_name", String.class),
                 row.get("last_name", String.class),
+                row.get("person_id", UUID.class),
                 instante(row, "created_at"),
                 instante(row, "updated_at"));
     }

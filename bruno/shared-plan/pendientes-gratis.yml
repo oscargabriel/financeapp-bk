@@ -1,0 +1,34 @@
+info:
+  name: Gratis lista sus pendientes sin los compartidos
+  type: http
+  seq: 22
+
+http:
+  method: GET
+  url: "{{baseUrl}}/transactions/pending"
+  auth:
+    type: bearer
+    token: "{{tokenPausa}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body
+      operator: length
+      value: "2"
+  scripts:
+    - type: tests
+      code: |-
+        test("solo los dos propios, sin el compartido", function() {
+          const ids = res.getBody().map(function (t) { return t.id; }).sort();
+          expect(ids).to.eql([bru.getVar("idPendientePropio1"), bru.getVar("idPendientePropio2")].sort());
+          res.getBody().forEach(function (t) { expect(t.sharedBy).to.equal(null); });
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

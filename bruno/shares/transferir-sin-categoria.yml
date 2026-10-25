@@ -1,7 +1,7 @@
 info:
   name: Transferencia compartida sin categoria
   type: http
-  seq: 81
+  seq: 78
 
 http:
   method: POST

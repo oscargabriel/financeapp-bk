@@ -1,7 +1,7 @@
 info:
   name: B recibe la parte del gasto que A va a rechazar
   type: http
-  seq: 73
+  seq: 70
 
 http:
   method: GET

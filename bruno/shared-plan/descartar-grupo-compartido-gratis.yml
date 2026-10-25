@@ -1,0 +1,32 @@
+info:
+  name: Gratis no descarta el grupo de un compartido
+  type: http
+  seq: 28
+
+http:
+  method: POST
+  url: "{{baseUrl}}/transactions/groups/{{idGrupoCompartido}}/reject"
+  auth:
+    type: bearer
+    token: "{{tokenPausa}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "403"
+    - expression: res.body.errors
+      operator: length
+      value: "1"
+    - expression: res.body.errors[0].code
+      operator: eq
+      value: FULL_ACCESS_REQUIRED
+    - expression: res.body.errors[0].field
+      operator: eq
+      value: plan
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

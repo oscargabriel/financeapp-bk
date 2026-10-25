@@ -1,7 +1,7 @@
 info:
   name: El ingreso de A por la parte pagada sigue
   type: http
-  seq: 68
+  seq: 65
 
 http:
   method: GET

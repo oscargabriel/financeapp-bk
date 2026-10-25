@@ -1,7 +1,7 @@
 info:
   name: B acepta de nuevo
   type: http
-  seq: 31
+  seq: 28
 
 http:
   method: POST

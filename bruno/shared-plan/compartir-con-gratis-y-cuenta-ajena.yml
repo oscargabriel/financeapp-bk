@@ -1,0 +1,61 @@
+info:
+  name: Persona gratis y cuenta ajena en el mismo lote
+  type: http
+  seq: 21
+
+http:
+  method: POST
+  url: "{{baseUrl}}/transactions"
+  body:
+    type: json
+    data: |-
+      [
+        {
+          "type": "EXPENSE",
+          "accountId": "{{idCuentaPausaPar}}",
+          "categoryId": "{{idMercadoPausaPar}}",
+          "amount": 50000,
+          "description": "Compartido con gratis",
+          "shares": [
+            {
+              "affiliationId": "{{idAfiliacionPausa}}",
+              "amount": 10000
+            }
+          ]
+        },
+        {
+          "type": "EXPENSE",
+          "accountId": "{{idCuentaPausa}}",
+          "categoryId": "{{idMercadoPausaPar}}",
+          "amount": 5000,
+          "description": "Con la cuenta de otro"
+        }
+      ]
+  auth:
+    type: bearer
+    token: "{{tokenPausaPar}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "400"
+    - expression: res.body.errors
+      operator: length
+      value: "2"
+  scripts:
+    - type: tests
+      code: |-
+        test("trae los dos errores, cada uno con su code y su campo", function() {
+          const errores = res.getBody().errors.map(function (e) { return e.code + "|" + e.field; }).sort();
+          expect(errores).to.eql([
+            "FULL_ACCESS_REQUIRED|[0].shares[0].affiliationId",
+            "VALIDATION_ERROR|[1].accountId"
+          ]);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

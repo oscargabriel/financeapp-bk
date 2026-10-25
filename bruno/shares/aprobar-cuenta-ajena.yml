@@ -1,7 +1,7 @@
 info:
   name: B aprueba con la cuenta de A
   type: http
-  seq: 42
+  seq: 39
 
 http:
   method: POST

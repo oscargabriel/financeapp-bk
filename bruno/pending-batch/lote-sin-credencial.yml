@@ -1,7 +1,7 @@
 info:
   name: Lote sin credencial
   type: http
-  seq: 51
+  seq: 48
 
 http:
   method: POST

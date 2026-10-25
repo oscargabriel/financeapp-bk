@@ -1,7 +1,7 @@
 info:
   name: A intenta cambiar el tipo con una parte pendiente
   type: http
-  seq: 56
+  seq: 53
 
 http:
   method: PATCH

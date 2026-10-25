@@ -11,8 +11,8 @@ request:
 docs: |
   # Saldo y detalle entre afiliados (FIN-67)
 
-  Corre con tres usuarios que registra en cada corrida: `saldos-a-`, `-b-` y
-  `-c-<timestamp>@bruno.local`, con sus tokens en `tokenSaldoA`, `tokenSaldoB` y `tokenSaldoC`, y
+  Corre con tres usuarios sembrados, `saldos-a@`, `-b@` y
+  `-c@financeapp.local`, con sus tokens en `tokenSaldoA`, `tokenSaldoB` y `tokenSaldoC`, y
   un correo sin cuenta (`saldos-nadie-`). La carpeta autentica con A; los requests de B y C declaran
   su token. A se afilia con B y con C, B con C, y A deja una solicitud sin aceptar al correo sin
   cuenta.
@@ -25,4 +25,4 @@ docs: |
   mercado pendiente: C sigue saliendo desvinculada; afiliados de nuevo sale una sola vez, y
   desvinculada y sin nada pendiente deja de salir. Termina con los errores del detalle y los 401.
 
-  Se repite sin recargar datos: cada corrida usa usuarios nuevos.
+  Solo pasa con `test-data.sql` recien cargado (`verificar-bruno.ps1 -RecargarDatos` lo hace): sus usuarios son sembrados, con cortesia, porque compartir exige acceso total (FIN-170).

@@ -1,7 +1,7 @@
 info:
   name: B ve rechazada su parte de la cena
   type: http
-  seq: 47
+  seq: 44
 
 http:
   method: GET

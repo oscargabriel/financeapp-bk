@@ -1,7 +1,7 @@
 info:
   name: A no ve los pendientes de B ni de C
   type: http
-  seq: 26
+  seq: 23
 
 http:
   method: GET

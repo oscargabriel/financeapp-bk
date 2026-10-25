@@ -1,7 +1,7 @@
 info:
   name: Afiliacion entre B y C
   type: http
-  seq: 36
+  seq: 33
 
 http:
   method: POST

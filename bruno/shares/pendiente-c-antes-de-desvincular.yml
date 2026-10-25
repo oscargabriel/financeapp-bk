@@ -1,7 +1,7 @@
 info:
   name: C recibe su parte
   type: http
-  seq: 85
+  seq: 82
 
 http:
   method: GET

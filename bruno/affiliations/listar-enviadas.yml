@@ -1,7 +1,7 @@
 info:
   name: Listar las enviadas
   type: http
-  seq: 10
+  seq: 7
 
 http:
   method: GET
@@ -31,6 +31,7 @@ runtime:
             expect(a.status).to.equal("REQUESTED");
             expect(a.person.firstName).to.equal(null);
             expect(a.person.lastName).to.equal(null);
+            expect(a.person.fullAccess).to.equal(null);
           });
         });
 

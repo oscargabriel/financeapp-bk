@@ -1,7 +1,7 @@
 info:
   name: El pendiente de la cena de B
   type: http
-  seq: 30
+  seq: 27
 
 http:
   method: GET

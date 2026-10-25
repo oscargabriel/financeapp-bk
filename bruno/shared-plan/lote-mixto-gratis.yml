@@ -1,0 +1,57 @@
+info:
+  name: Gratis con partes solo en el segundo elemento
+  type: http
+  seq: 17
+
+http:
+  method: POST
+  url: "{{baseUrl}}/transactions"
+  body:
+    type: json
+    data: |-
+      [
+        {
+          "type": "EXPENSE",
+          "accountId": "{{idCuentaPausa}}",
+          "categoryId": "{{idMercadoPausa}}",
+          "amount": 20000,
+          "description": "Lote mixto sin partes"
+        },
+        {
+          "type": "EXPENSE",
+          "accountId": "{{idCuentaPausa}}",
+          "categoryId": "{{idMercadoPausa}}",
+          "amount": 50000,
+          "description": "Lote mixto con partes",
+          "shares": [
+            {
+              "affiliationId": "{{idAfiliacionPausa}}",
+              "amount": 10000
+            }
+          ]
+        }
+      ]
+  auth:
+    type: bearer
+    token: "{{tokenPausa}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "403"
+    - expression: res.body.errors
+      operator: length
+      value: "1"
+    - expression: res.body.errors[0].code
+      operator: eq
+      value: FULL_ACCESS_REQUIRED
+    - expression: res.body.errors[0].field
+      operator: eq
+      value: plan
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

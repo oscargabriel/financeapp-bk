@@ -1,7 +1,7 @@
 info:
   name: C recibe la parte del gasto a borrar
   type: http
-  seq: 63
+  seq: 60
 
 http:
   method: GET

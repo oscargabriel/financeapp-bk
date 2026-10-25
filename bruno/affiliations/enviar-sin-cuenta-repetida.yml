@@ -1,7 +1,7 @@
 info:
   name: Enviar de nuevo al correo sin cuenta
   type: http
-  seq: 14
+  seq: 11
 
 http:
   method: POST

@@ -1,7 +1,7 @@
 info:
   name: El pendiente de B
   type: http
-  seq: 24
+  seq: 21
 
 http:
   method: GET

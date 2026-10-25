@@ -1,7 +1,7 @@
 info:
   name: A borra el gasto compartido
   type: http
-  seq: 65
+  seq: 62
 
 http:
   method: DELETE

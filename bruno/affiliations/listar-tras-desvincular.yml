@@ -1,7 +1,7 @@
 info:
   name: B lista tras desvincular
   type: http
-  seq: 36
+  seq: 33
 
 http:
   method: GET

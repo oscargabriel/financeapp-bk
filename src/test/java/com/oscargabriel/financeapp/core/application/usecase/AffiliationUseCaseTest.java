@@ -12,7 +12,10 @@ import static com.oscargabriel.financeapp.core.support.AffiliationMother.unaVist
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -20,15 +23,21 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Stream;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.reactivestreams.Publisher;
 import org.springframework.http.HttpStatus;
 
 import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
@@ -38,8 +47,11 @@ import com.oscargabriel.financeapp.core.domain.model.Affiliation;
 import com.oscargabriel.financeapp.core.domain.model.AffiliationDirection;
 import com.oscargabriel.financeapp.core.domain.model.AffiliationStatus;
 import com.oscargabriel.financeapp.core.domain.model.AffiliationView;
+import com.oscargabriel.financeapp.core.domain.model.AffiliationWithAccess;
+import com.oscargabriel.financeapp.core.domain.model.Plan;
 import com.oscargabriel.financeapp.core.domain.model.ShareWithAffiliate;
 import com.oscargabriel.financeapp.core.domain.model.UserCredentials;
+import com.oscargabriel.financeapp.core.domain.port.in.ResolvePlanPort;
 import com.oscargabriel.financeapp.core.domain.port.out.AffiliateBalanceQueryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.AffiliationRepositoryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.UserRepositoryPort;
@@ -62,6 +74,14 @@ class AffiliationUseCaseTest {
 
     @Mock
     private AffiliateBalanceQueryPort saldos;
+
+    @Mock
+    private ResolvePlanPort planes;
+
+    @BeforeEach
+    void todosConAccesoTotal() {
+        lenient().when(planes.effective(any())).thenReturn(Mono.just(Plan.PAID));
+    }
 
     @Nested
     class Enviar {
@@ -104,7 +124,7 @@ class AffiliationUseCaseTest {
             when(afiliaciones.save(any())).thenReturn(Mono.empty());
 
             StepVerifier.create(casoDeUso().send(REMITENTE_ID, "  Beto@Ejemplo.COM "))
-                    .assertNext(vista -> assertThat(vista.email()).isEqualTo(CORREO_DESTINATARIO))
+                    .assertNext(vista -> assertThat(vista.affiliation().email()).isEqualTo(CORREO_DESTINATARIO))
                     .verifyComplete();
         }
 
@@ -139,7 +159,9 @@ class AffiliationUseCaseTest {
             return captor.getValue();
         }
 
-        private static void esLaEnviadaSinNombre(AffiliationView vista) {
+        private static void esLaEnviadaSinNombre(AffiliationWithAccess conAcceso) {
+            AffiliationView vista = conAcceso.affiliation();
+            assertThat(conAcceso.fullAccess()).isNull();
             assertThat(vista.id()).isNotNull();
             assertThat(vista.status()).isEqualTo(AffiliationStatus.REQUESTED);
             assertThat(vista.direction()).isEqualTo(AffiliationDirection.SENT);
@@ -161,8 +183,28 @@ class AffiliationUseCaseTest {
             when(afiliaciones.findOpenByUser(DESTINATARIO_ID)).thenReturn(Flux.just(recibida, aceptada));
 
             StepVerifier.create(casoDeUso().list(DESTINATARIO_ID))
-                    .expectNext(recibida, aceptada)
+                    .assertNext(r -> assertThat(r.affiliation()).isEqualTo(recibida))
+                    .assertNext(r -> assertThat(r.affiliation()).isEqualTo(aceptada))
                     .verifyComplete();
+        }
+
+        @Test
+        void diceSiCadaPersonaAceptadaTieneAccesoTotalYDejaNuloLoDemas() {
+            UUID conAcceso = UUID.fromString("10000000-0000-7000-8000-0000000000a1");
+            UUID gratis = UUID.fromString("10000000-0000-7000-8000-0000000000a2");
+            AffiliationView aceptadaPaga = unaVista().aceptadaCon(conAcceso).build();
+            AffiliationView aceptadaGratis = unaVista().aceptadaCon(gratis).build();
+            AffiliationView solicitada = unaVista().build();
+            when(afiliaciones.findOpenByUser(REMITENTE_ID)).thenReturn(Flux.just(aceptadaPaga, aceptadaGratis, solicitada));
+            when(planes.effective(gratis)).thenReturn(Mono.just(Plan.FREE));
+
+            StepVerifier.create(casoDeUso().list(REMITENTE_ID))
+                    .expectNext(new AffiliationWithAccess(aceptadaPaga, true),
+                            new AffiliationWithAccess(aceptadaGratis, false),
+                            new AffiliationWithAccess(solicitada, null))
+                    .verifyComplete();
+
+            verify(planes, times(3)).effective(any());
         }
     }
 
@@ -171,14 +213,28 @@ class AffiliationUseCaseTest {
 
         @Test
         void aceptaYDevuelveLaRelacionComoQueda() {
-            AffiliationView aceptada = unaVista().conEstado(AffiliationStatus.ACCEPTED).build();
+            AffiliationView aceptada = unaVista().aceptadaCon(REMITENTE_ID).build();
             when(afiliaciones.findForParticipant(AFILIACION_ID, DESTINATARIO_ID)).thenReturn(Mono.just(unaSolicitud().build()));
             when(afiliaciones.changeStatus(AFILIACION_ID, AffiliationStatus.REQUESTED, AffiliationStatus.ACCEPTED))
                     .thenReturn(Mono.just(true));
             when(afiliaciones.findViewForParticipant(AFILIACION_ID, DESTINATARIO_ID)).thenReturn(Mono.just(aceptada));
 
             StepVerifier.create(casoDeUso().accept(DESTINATARIO_ID, AFILIACION_ID))
-                    .expectNext(aceptada)
+                    .expectNext(new AffiliationWithAccess(aceptada, true))
+                    .verifyComplete();
+        }
+
+        @Test
+        void aceptarTraeSiQuienEnvioNoTieneAccesoTotal() {
+            AffiliationView aceptada = unaVista().aceptadaCon(REMITENTE_ID).build();
+            when(afiliaciones.findForParticipant(AFILIACION_ID, DESTINATARIO_ID)).thenReturn(Mono.just(unaSolicitud().build()));
+            when(afiliaciones.changeStatus(AFILIACION_ID, AffiliationStatus.REQUESTED, AffiliationStatus.ACCEPTED))
+                    .thenReturn(Mono.just(true));
+            when(afiliaciones.findViewForParticipant(AFILIACION_ID, DESTINATARIO_ID)).thenReturn(Mono.just(aceptada));
+            when(planes.effective(REMITENTE_ID)).thenReturn(Mono.just(Plan.FREE));
+
+            StepVerifier.create(casoDeUso().accept(DESTINATARIO_ID, AFILIACION_ID))
+                    .expectNext(new AffiliationWithAccess(aceptada, false))
                     .verifyComplete();
         }
 
@@ -292,8 +348,40 @@ class AffiliationUseCaseTest {
         }
     }
 
+    @Nested
+    class SinAccesoTotal {
+
+        static Stream<Arguments> lasOchoOperaciones() {
+            return Stream.of(
+                    op("list", c -> c.list(REMITENTE_ID)),
+                    op("balances", c -> c.balances(REMITENTE_ID)),
+                    op("shares", c -> c.shares(REMITENTE_ID, AFILIACION_ID)),
+                    op("send", c -> c.send(REMITENTE_ID, CORREO_DESTINATARIO)),
+                    op("accept", c -> c.accept(REMITENTE_ID, AFILIACION_ID)),
+                    op("reject", c -> c.reject(REMITENTE_ID, AFILIACION_ID)),
+                    op("cancel", c -> c.cancel(REMITENTE_ID, AFILIACION_ID)),
+                    op("unlink", c -> c.unlink(REMITENTE_ID, AFILIACION_ID)));
+        }
+
+        private static Arguments op(String nombre, Function<AffiliationUseCase, Publisher<?>> operacion) {
+            return Arguments.of(nombre, operacion);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("lasOchoOperaciones")
+        void unUsuarioGratisRecibe403SobrePlanSinLeerNiCambiarNada(String nombre,
+                Function<AffiliationUseCase, Publisher<?>> operacion) {
+            when(planes.effective(REMITENTE_ID)).thenReturn(Mono.just(Plan.FREE));
+
+            StepVerifier.create(operacion.apply(casoDeUso()))
+                    .verifyErrorSatisfies(e -> esError(e, HttpStatus.FORBIDDEN, "FULL_ACCESS_REQUIRED", "plan"));
+
+            verifyNoInteractions(afiliaciones, usuarios, saldos);
+        }
+    }
+
     private AffiliationUseCase casoDeUso() {
-        return new AffiliationUseCase(afiliaciones, usuarios, saldos, Clock.fixed(AHORA, ZoneOffset.UTC));
+        return new AffiliationUseCase(afiliaciones, usuarios, saldos, planes, Clock.fixed(AHORA, ZoneOffset.UTC));
     }
 
     private static void esError(Throwable e, HttpStatus status, String codigo, String campo) {

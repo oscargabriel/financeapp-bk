@@ -1,7 +1,7 @@
 info:
   name: A comparte un gasto en dolares desde su cuenta en pesos
   type: http
-  seq: 69
+  seq: 66
 
 http:
   method: POST

@@ -1,7 +1,7 @@
 info:
   name: Detalle con Basic
   type: http
-  seq: 58
+  seq: 55
 
 http:
   method: GET

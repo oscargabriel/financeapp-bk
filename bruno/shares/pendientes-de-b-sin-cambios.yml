@@ -1,7 +1,7 @@
 info:
   name: B solo tiene su parte
   type: http
-  seq: 38
+  seq: 35
 
 http:
   method: GET

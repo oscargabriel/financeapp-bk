@@ -1,7 +1,7 @@
 info:
   name: A rechaza su gasto convertido compartido
   type: http
-  seq: 74
+  seq: 71
 
 http:
   method: POST

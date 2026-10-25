@@ -1,7 +1,7 @@
 info:
   name: A deja pendiente un gasto de 10 USD que ya no cabe
   type: http
-  seq: 16
+  seq: 14
 
 http:
   method: POST

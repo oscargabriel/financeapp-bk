@@ -1,7 +1,7 @@
 info:
   name: A deja pendiente un gasto de 30 USD con la categoria que va a borrar
   type: http
-  seq: 14
+  seq: 12
 
 http:
   method: POST

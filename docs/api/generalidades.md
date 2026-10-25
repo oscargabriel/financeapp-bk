@@ -154,6 +154,7 @@ Todos los errores salen con la misma forma:
 | 401 | `UNAUTHENTICATED` | Falta la credencial o no es válida para esa ruta, o el refresh de `POST /auth/refresh` no sirve |
 | 401 | `INVALID_CREDENTIALS` | Login con correo o contraseña incorrectos, o un ID token de Google que no sirve en el registro o el login con Google (`field`: `idToken`) |
 | 403 | `REGISTRATION_NOT_ALLOWED` | Alta, o registro con Google, con un correo que no está en la lista de admitidos (`field`: `email`) |
+| 403 | `FULL_ACCESS_REQUIRED` | El plan del usuario no incluye la función (FIN-170): `field` `plan`, o `ids[i]` en el rechazo en lote. Dentro del 400 del alta, sobre `[i].shares[j].affiliationId`, cuando la persona de esa parte no tiene acceso total |
 | 404 | `NOT_FOUND` | La ruta no existe (con token válido), o el recurso de la ruta no existe o es de otro usuario (`field`: `id`) |
 | 404 | `ACCOUNT_NOT_REGISTERED` | Login con Google de una cuenta Google sin usuario (`field`: `idToken`). El cliente ofrece el registro |
 | 405 | `VALIDATION_ERROR` | Método no soportado en esa ruta (`description`: "La peticion no pudo ser procesada") |
