@@ -321,7 +321,7 @@ cuenta no vienen `id`, `type`, `creditLimit` ni `availableCredit`.
 | 400 | `VALIDATION_ERROR` | el nombre de la parte | Una parte que no es `data` ni `file` |
 | 401 | `UNAUTHENTICATED` | `authorization` | Sin token, token inválido o la credencial Basic |
 | 415 | `VALIDATION_ERROR` | `request` | El cuerpo no es `application/json` ni `multipart/form-data` |
-| 502 | `EXTERNAL_SERVICE_ERROR` | `server` | El modelo falló o no respondió a tiempo. No se registró nada: se puede reintentar |
+| 502 | `EXTERNAL_SERVICE_ERROR` | `server` | El modelo falló o no respondió a tiempo aun después de un reintento que hace el back; la respuesta llega como mucho a los 30 s. No se registró nada: se puede reintentar |
 
 ### `GET /api/assistant/limits`
 

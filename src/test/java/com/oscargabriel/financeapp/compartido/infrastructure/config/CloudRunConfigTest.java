@@ -106,6 +106,22 @@ class CloudRunConfigTest {
                 .isEqualTo("https://generativelanguage.googleapis.com");
     }
 
+    /** El tope total cubre los dos intentos; el de cada intento deja la mitad para el reintento (FIN-164). */
+    @Test
+    void losTiemposDeGeminiSon30Y15SegundosYLosCambianLasVariables() throws IOException {
+        Map<String, Object> variables = variablesDelServicio();
+        StandardEnvironment porDefecto = configuracion(variables);
+        assertThat(porDefecto.getRequiredProperty("asistente.gemini.timeout")).isEqualTo("30s");
+        assertThat(porDefecto.getRequiredProperty("asistente.gemini.timeout-intento")).isEqualTo("15s");
+
+        variables.put("GEMINI_TIMEOUT", "45s");
+        variables.put("GEMINI_TIMEOUT_INTENTO", "20s");
+
+        StandardEnvironment cambiado = configuracion(variables);
+        assertThat(cambiado.getRequiredProperty("asistente.gemini.timeout")).isEqualTo("45s");
+        assertThat(cambiado.getRequiredProperty("asistente.gemini.timeout-intento")).isEqualTo("20s");
+    }
+
     /** N se ajusta en el servicio tras probar con el usuario, sin recompilar (FIN-113). */
     @Test
     void elMaximoDeImagenesEsTresYLoCambiaLaVariable() throws IOException {

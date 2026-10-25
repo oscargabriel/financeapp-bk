@@ -101,7 +101,9 @@ asistente:
     api-key: ${GEMINI_API_KEY}
     model: ${GEMINI_MODEL}
     base-url: ${GEMINI_BASE_URL:https://generativelanguage.googleapis.com}
-    timeout: ${GEMINI_TIMEOUT:20s}
+    # Tope de toda la llamada, con el reintento de un 5xx o un intento lento (FIN-164); el de cada intento va aparte.
+    timeout: ${GEMINI_TIMEOUT:30s}
+    timeout-intento: ${GEMINI_TIMEOUT_INTENTO:15s}
 
 # Tasas de cambio (FA-120): ExchangeRate-API sin clave, consultada bajo demanda como mucho una vez al
 # dia. La URL es fija de configuracion, nunca de la peticion. El stub solo existe fuera de prod.

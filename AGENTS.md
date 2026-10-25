@@ -351,7 +351,7 @@ cors:
 asistente:
   gemini:
     api-key: ...         # sin default; con el stub de verificar-bruno.ps1 vale cualquier texto
-    model: ...           # sin default; local usa gemini-3.1-flash-lite y el servicio gemini-3.5-flash-lite (FA-100)
+    model: ...           # sin default; local y el servicio usan gemini-3.5-flash-lite (FA-100, FIN-164)
 google:
   client-id: ...         # sin default (FIN-52); con el stub de verificar-bruno.ps1 vale cualquier texto,
                          # con Google real, el client ID del OAuth Client de Google Cloud Console
