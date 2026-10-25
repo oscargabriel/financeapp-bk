@@ -1,0 +1,44 @@
+info:
+  name: Webhook con un texto de un usuario gratis
+  type: http
+  seq: 82
+
+http:
+  method: POST
+  url: "{{baseUrl}}/telegram/webhook"
+  headers:
+    - name: X-Telegram-Bot-Api-Secret-Token
+      value: "{{telegramSecret}}"
+  body:
+    type: json
+    data: |-
+      {
+        "update_id": 10401,
+        "message": {
+          "message_id": 401,
+          "date": 1791590401,
+          "from": {"id": 777020, "is_bot": false, "first_name": "Bea"},
+          "chat": {"id": 777020, "type": "private", "first_name": "Bea"},
+          "text": "crear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":30000,\"cuenta\":\"Billetera\",\"cuenta_dicha\":\"Billetera\",\"categoria\":\"Mercado\",\"descripcion\":\"Almuerzo de Bea\"}"
+        }
+      }
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Un usuario gratis no recibe respuesta (FIN-171)
+
+  Desde el chat 777020, vinculado a Bea, que es gratis, llega un texto que el asistente stub
+  registraría como gasto. El webhook responde 200 como siempre; que el bot calló se ve en
+  `Pendientes de un usuario gratis`, que sigue vacío. El texto que no se envía lo fija
+  `AtenderUpdateUseCaseTest`.

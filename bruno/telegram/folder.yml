@@ -54,5 +54,13 @@ docs: |
   vuelve a vincular y la respuesta a la aclaración ya no registra nada. La confirmación, los botones
   y el aviso no se ven desde Bruno: los fija `AtenderUpdateUseCaseTest`.
 
+  **Telegram es del acceso total (FIN-171).** Del `seq` 81 al 87, Bea (`telegram-gratis@`, sin
+  cortesía y con el chat 777020 ya vinculado) manda un texto que el asistente stub registraría, y
+  sus pendientes siguen vacíos: el bot calla con un usuario gratis y el vínculo se conserva
+  (`telegramLinked` `true`, `plan` `FREE`). Después desvincula desde el perfil, comparte su contacto
+  propio desde el mismo chat y el perfil sigue en `false`. Lo observable es el efecto; el silencio y
+  el texto «Telegram requiere acceso total.» los fija `AtenderUpdateUseCaseTest`. Esta parte
+  también **pide los datos recién cargados**.
+
   Necesita `auth/login` antes, por el `accessToken` de `Webhook con Bearer` y de
   `Perfil con un chat guardado sin telefono admitido`.

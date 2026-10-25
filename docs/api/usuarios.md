@@ -142,6 +142,7 @@ Desvincula el chat de Telegram del usuario del token (FIN-148). **Bearer.** Sin 
 |---|---|---|
 | `removePhone` | boolean | Opcional, `false` si falta. `true` o `false` sin distinguir mayúsculas. Con `true` también deja `phone` en `null` |
 
+- No exige acceso total (FIN-171): un usuario gratis puede desvincular su chat para liberar el número.
 - Solo desvincular conserva el `phone`: el usuario vuelve a vincular el chat compartiendo su
   contacto en el bot.
 - Con `removePhone=true` el chat no se puede volver a vincular hasta que el usuario guarde otra vez
