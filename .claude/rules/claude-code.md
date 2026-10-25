@@ -63,13 +63,14 @@ change. La ejecución la cubren las skills del proyecto: `java-testing` (TDD por
 | Implementar | Sonnet high | Solo: el paso 5 de `aplicar.md` lanza un subagente `.claude/agents/aplicador.md` por tramo de hasta 3 grupos |
 | Depurar | Opus high | Solo: `java-debugging` lleva `model: opus` y `effort: high`, que rigen el turno en que se carga |
 | Verificar | Haiku | Solo: `verificar` corre con `context: fork` en el subagente `.claude/agents/verificador.md`, que reporta y no edita |
+| Probar a mano | Sonnet high (`probador`) | Solo: *Verificaciones manuales* de `aplicar.md` lanza el subagente `.claude/agents/probador.md` con el paso 6 en verde; reporta y no corrige |
 | Revisar (code-review) | Sonnet | env `CLAUDE_CODE_SUBAGENT_MODEL` de `settings.json` |
 
 Ninguna etapa pide cambiar el modelo ni el esfuerzo a mano (`/model`, `/effort`). La variable de
 entorno solo rige los subagentes sin `model` propio, como los de `code-review`: el frontmatter de
-`aplicador` y `verificador` tiene precedencia sobre ella.
+`aplicador`, `verificador` y `probador` tiene precedencia sobre ella.
 
-`aplicador` y `verificar` son las excepciones explícitas a la regla global de no delegar en
+`aplicador`, `verificar` y `probador` son las excepciones explícitas a la regla global de no delegar en
 subagentes. `verificar` solo corre comandos y devuelve conteos, así que Opus no paga en contexto las
 salidas de Gradle y Bruno. `aplicador` implementa un tramo con el change como única entrada y
 devuelve un reporte: sus turnos de edición y de tests no se acumulan en la sesión principal, que

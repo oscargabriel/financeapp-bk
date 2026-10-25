@@ -1,6 +1,6 @@
 ---
 name: aplicador
-description: Implementa un tramo de hasta 3 grupos del tasks.md de un change de OpenSpec de financeapp-bk, con TDD, y reporta qué cerró. Lo lanza el paso 5 de `tareas-jira`; no commitea, no toca Jira ni archiva.
+description: Implementa un tramo (uno o más grupos seguidos) del tasks.md de un change de OpenSpec de financeapp-bk, con TDD, y reporta qué cerró. Lo lanza el paso 5 de `tareas-jira`; no commitea, no toca Jira ni archiva.
 model: sonnet
 effort: high
 disallowedTools: Agent

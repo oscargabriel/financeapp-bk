@@ -24,8 +24,19 @@ tests quedan en el subagente; aquí quedan el change y las decisiones sobre lo q
 
 ### Por tramos
 
-1. Los grupos de implementación de `tasks.md` con casillas sin marcar se parten, en orden, en tramos
-   de hasta 3 grupos. El grupo de verificación no va en ningún tramo: es el paso 6.
+1. Las casillas sin marcar de los grupos de implementación de `tasks.md` van en tramos (normalmente
+   1 a 3), en orden y sin partir un grupo. El grupo de verificación no va en ningún tramo: es el
+   paso 6.
+   - Hasta unas 8 casillas, un solo tramo.
+   - Con más, se juntan grupos seguidos hasta unas 8 casillas por tramo.
+   - Un grupo pesado va solo en su tramo: cambios en lote sobre muchos archivos (`bruno/`,
+     `docs/database/`), una migración, o uno que crea muchos archivos nuevos.
+   - Más de unas 24 casillas es un change demasiado grande: se le dice al usuario antes de lanzar
+     el primer tramo.
+
+   Cada tramo cuesta unos $0,40 fijos (arranque del aplicador, turnos de esta sesión, `verificar`) y
+   un turno con mucho contexto cuesta apenas un 50% más que uno al principio: partir de más cuesta
+   más de lo que ahorra. El corte sirve para verificar temprano y no pasar de ~60 turnos por tramo.
 2. Por cada tramo, `Agent` con `subagent_type: aplicador` y un prompt con el change y el rango
    («fin-<n>-<slug>, grupos 4 a 6»). Si el tramo toca `bruno/`, el prompt lleva también lo que dice
    la memoria `convencion-coleccion-bruno`: el subagente no carga las memorias de la sesión. Un
@@ -56,6 +67,23 @@ de `openspec/config.yaml`, que también dice cómo leer y editar sin gastar de m
   de la memoria `convencion-coleccion-bruno` que trae el prompt.
 - Si apply revela que el diseño no alcanza, se para y se reporta: el change lo corrige la sesión
   que lanzó el tramo. No se implementa algo distinto de lo aprobado sin decirlo.
+
+### Verificaciones manuales
+
+Si el change pide una verificación manual —el modelo real de `integracion-llm`, una sección de
+`docs/verificaciones-manuales.md`, la app levantada en otro puerto, consultas a la base local—, se
+hace **al final**, después del paso 6 en verde, con `Agent` `subagent_type: probador`
+(`.claude/agents/probador.md`, Sonnet high). El prompt lleva el change, qué comprobar (los criterios
+o el grupo de verificación de `tasks.md`) y lo que dice la memoria `front-usa-base-local`: el
+subagente no carga las memorias de la sesión. Esta sesión no corre esas comprobaciones: solo lee el
+reporte.
+
+Si el reporte trae fallas, se relanza el `aplicador` con el hallazgo, después el paso 6, y el
+`probador` una sola vez más. Si sigue fallando, se para y se le dice al usuario qué falla. Lo que la
+prueba encuentre no se corrige editando desde esta sesión, tampoco los datos de `docs/database/`.
+Los bloqueos del reporte (la app que no arranca, sin clave del modelo) se le dicen al usuario. Si
+trae procesos que quedaron abiertos, se le da al usuario el comando para cerrarlos
+(`! taskkill //F //T //PID <pid>`) antes de seguir con el paso 7.
 
 ## 6. Verificar
 
