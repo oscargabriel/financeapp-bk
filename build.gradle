@@ -43,6 +43,12 @@ dependencies {
 
 tasks.named('test') {
 	useJUnitPlatform()
+	// FIN-143: con el formato corto, el log de Cloud Build solo traia la linea del fallo, sin stack
+	// ni causas. Con 'full' sale el diagnostico de DiagnosticoDeFallos y la cadena Caused by completa.
+	testLogging {
+		exceptionFormat = 'full'
+		events 'failed'
+	}
 	finalizedBy tasks.jacocoTestReport
 }
 
