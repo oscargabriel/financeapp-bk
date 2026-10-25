@@ -1,6 +1,6 @@
 ---
 name: tareas-jira
-description: Usar cuando se pida la siguiente tarea, tomar o cerrar una tarea del tablero de financeapp-bk ("siguiente tarea", "qué sigue", "toma la tarea X", "toma la FIN-n", "cierra la tarea"), cuando se retome un change ya aprobado en una sesión nueva ("aplica fin-n-slug", "aplica FIN-n", "retoma FIN-n"), cuando llegue un encargo suelto para este repo que haya que convertir en tarea, o cuando aparezca un pendiente que haya que registrar. Cubre el ciclo completo: issue de Jira → change de OpenSpec → aprobación → implementación → archive → entrega → cierre. No usar en otros repositorios.
+description: "Trigger: «siguiente tarea», «qué sigue», «toma FIN-n», «aplica/retoma FIN-n», «cierra la tarea», o un encargo o pendiente de financeapp-bk. Lleva el issue de Jira por OpenSpec hasta la entrega y el cierre."
 ---
 
 # Tareas en Jira — financeapp-bk
@@ -11,8 +11,9 @@ porqué. El flujo completo, sin detalles de herramienta, está en `AGENTS.md` (s
 trabajo*); este skill es su versión operativa para Claude Code.
 
 Este archivo es el núcleo: el tablero, los estados, `jira.ps1` y por dónde entrar. Cada etapa del
-ciclo está en su referencia y se lee al llegar a ella, no antes: la sesión de propuesta no carga la
-entrega y la de implementación no carga la propuesta.
+ciclo está en su referencia y se lee al llegar a ella, no antes: proponer no carga la entrega. Una
+tarea se lleva en dos sesiones: la que propone corta con el aprobado del paso 4, y la que coordina
+la implementación entra con «aplica fin-<n>-<slug>» y no carga la propuesta.
 
 ## Por dónde entrar
 
@@ -75,34 +76,9 @@ toda escritura va con `jira.ps1`, y el MCP queda para leer descripciones en mark
 
 ### `jira.ps1`
 
-`1-finanzas/.claude/scripts/jira.ps1` habla con la API REST de Jira: devuelve una línea por issue
-(`clave | tipo | estado | prioridad | componente | epic | [etiquetas] | summary | bloqueada por … |
-bloquea …`, solo con los campos pedidos) y una línea `ok` por escritura. Se llama con
-`pwsh -NoProfile -File .claude/scripts/jira.ps1 …` desde la raíz y con
-`pwsh -NoProfile -File ../.claude/scripts/jira.ps1 …` desde un repo. `-Archivo` acepta el markdown
-(`.md`) tal cual: lo convierte a ADF con `md2adf.ps1`, que vive al lado.
-
-| Para | Argumentos |
-|---|---|
-| Estado de pocas claves | `estado FIN-59 FIN-60` |
-| Buscar, o revisar dependencias | `buscar '<JQL>' -Campos summary,status -Max 5`, solo con los campos del propósito; sin `-Campos` trae `summary`, `status`, `components`, `parent` e `issuelinks` |
-| Transicionar | `transicion FIN-60 21` |
-| Agregar o quitar etiquetas, conservando las demás | `etiquetas FIN-60 -Agregar descartada` / `-Quitar descartada` |
-| Reescribir una descripción | `descripcion FIN-60 -Archivo <carpeta>/FIN-60.md` |
-| Comentar | `comentar FIN-60 -Archivo <carpeta>/comentario.md` |
-| Enlazar dos issues existentes | `enlazar FIN-59 FIN-60`: FIN-59 bloquea a FIN-60 |
-| Crear issues, enlazarlos y reescribir epics en una llamada | `crear-lote <carpeta>/lote.md`, primero con `-Simular`. El formato está donde se crea: paso 6 de `crear-tareas` y `references/crear-issue.md` de cada repo |
-| Comprobar issues creados o editados | `verificar FIN-126 FIN-127`: componente, epic, casillas, enlaces y si `## Depende de` coincide con los `is blocked by`. Marca `ERROR` lo que falla |
-
-El markdown que entiende `md2adf.ps1`: `## `, `> `, `- [ ]`, `- [x]`, `- `, párrafos, `código`,
-`**negrita**` y URLs; nada más. Un error de Jira sale como
-`HTTP <código> en <método> <ruta>. <mensaje de Jira>` y se corrige como cualquier error. Si el
-script dice que faltan `JIRA_EMAIL` o `JIRA_API_TOKEN` (variables de entorno de usuario), o falla por
-otra cosa que no es un HTTP de Jira, se sigue con el MCP como dice `references/jira-falla.md` y se
-avisa en chat.
-
-Los archivos que se le pasan (`lote.md`, comentarios, mensaje de commit, cuerpo del PR) se escriben
-en el scratchpad de la sesión, fuera del repo, y no hace falta borrarlos.
+Las consultas y escrituras van con `pwsh -NoProfile -File ../.claude/scripts/jira.ps1 …`, que
+devuelve una línea por issue o una línea `ok` por escritura. Sus comandos y el markdown que
+entiende `-Archivo` están en `references/jira.md`; leerlo antes del primer uso en la sesión.
 
 ## Prohibiciones
 

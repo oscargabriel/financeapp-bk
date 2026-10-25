@@ -27,11 +27,9 @@ proyecto y taparía la copia.
 
 ## Configuración compartida con la raíz
 
-La configuración de agentes de este repo —`.claude/`, `AGENTS.md`, `openspec/config.yaml` y
-`.mcp.json`— también se mantiene desde la raíz `1-finanzas`, para que lo que comparte con
-`financeapp-fr` (tablero, estados, campos de Jira, corte de sesión) quede igual en los dos. Un
-cambio de ese tipo se hace allí; uno propio de este repo, aquí. Los cambios hechos desde la raíz
-llegan sin commit.
+Lo que la configuración de agentes de este repo comparte con `financeapp-fr` (tablero, estados,
+campos de Jira, flujo por tramos con el aplicador) tiene que quedar igual en los dos: un cambio de
+ese tipo no se hace solo en uno. Uno propio de este repo, sí.
 
 `jira.ps1`, `md2adf.ps1` y `entregar.ps1` viven en `1-finanzas/.claude/scripts/` y se llaman con
 `../.claude/scripts/…`: este repo los necesita con la raíz al lado.
@@ -60,23 +58,22 @@ change. La ejecución la cubren las skills del proyecto: `java-testing` (TDD por
 
 | Etapa | Modelo | Cómo se aplica |
 |---|---|---|
-| Proponer | Opus high | Es el predeterminado de `~/.claude/settings.json` |
-| Aplicar (cada tramo) | Opus medium | A mano: `/effort`, medium, `s`. Lo recuerdan los mensajes de traspaso de `proponer.md` y `aplicar.md` |
+| Proponer | Opus high | Es el predeterminado de `~/.claude/settings.json`. Primera sesión: pasos 1 a 4, corta con el aprobado |
+| Coordinar la implementación | Opus high | El mismo predeterminado, en una sesión nueva que entra con `aplica fin-<n>-<slug>`: lanza los tramos, verifica, archiva y entrega |
+| Implementar | Sonnet high | Solo: el paso 5 de `aplicar.md` lanza un subagente `.claude/agents/aplicador.md` por tramo de hasta 3 grupos |
 | Depurar | Opus high | Solo: `java-debugging` lleva `model: opus` y `effort: high`, que rigen el turno en que se carga |
 | Verificar | Haiku | Solo: `verificar` corre con `context: fork` en el subagente `.claude/agents/verificador.md`, que reporta y no edita |
+| Revisar (code-review) | Sonnet | env `CLAUDE_CODE_SUBAGENT_MODEL` de `settings.json` |
 
-El esfuerzo de la sesión no cambia solo entre turnos: el frontmatter de una skill rige mientras la
-skill está activa, nada más. Por eso aplicar es el único paso manual. `/effort medium` con argumento
-lo **guarda** como predeterminado y dejaría la siguiente propuesta en medium: se usa el selector con
-`s`.
+Ninguna etapa pide cambiar el modelo ni el esfuerzo a mano (`/model`, `/effort`). La variable de
+entorno solo rige los subagentes sin `model` propio, como los de `code-review`: el frontmatter de
+`aplicador` y `verificador` tiene precedencia sobre ella.
 
-Se vuelve a high a mano, sin esperar a `java-debugging`, si el mismo test queda rojo dos veces
-seguidas, si un arreglo toca archivos que el grupo de `tasks.md` no nombra, o si
-`verificar-bruno.ps1` sale con 4, 5 o 6.
-
-`verificar` es la excepción a la regla global de no delegar en subagentes: solo corre comandos y
-devuelve conteos, así que Opus no paga en contexto las salidas de Gradle y Bruno. El resto del tramo
-sigue en la sesión principal, que es la que guarda el contexto del change.
+`aplicador` y `verificar` son las excepciones explícitas a la regla global de no delegar en
+subagentes. `verificar` solo corre comandos y devuelve conteos, así que Opus no paga en contexto las
+salidas de Gradle y Bruno. `aplicador` implementa un tramo con el change como única entrada y
+devuelve un reporte: sus turnos de edición y de tests no se acumulan en la sesión principal, que
+guarda el contexto del change, decide sobre desvíos y descubrimientos, y verifica entre tramos.
 
 ## Tareas en Jira
 
@@ -84,11 +81,10 @@ El servidor MCP `atlassian` está declarado en `.mcp.json` con alcance de proyec
 aquí. Requiere autenticarse una vez por máquina desde `/mcp`. El ciclo completo —consumir el issue,
 pasarlo por un change de OpenSpec, entregarlo y cerrarlo— está en el skill `tareas-jira`: un núcleo
 con el `cloudId`, los estados y una tabla de entrada, y cada etapa en `references/` (`proponer.md`,
-`aplicar.md`, `entregar.md`), que se lee al llegar a ella. Una tarea se lleva en dos sesiones: la
-propuesta termina en la aprobación, y la implementación arranca en una sesión nueva con
-`aplica fin-<n>-<slug>` (*Retomar un change aprobado* en `aplicar.md`); una tarea pequeña, según
-*Tarea pequeña* de `proponer.md`, sigue en la misma sesión. Un change largo se aplica en tramos de
-tres grupos, cada uno en su sesión.
+`aplicar.md`, `entregar.md`), que se lee al llegar a ella. Una tarea se lleva en dos sesiones. La
+primera propone y corta con el aprobado del paso 4. La segunda entra con `aplica fin-<n>-<slug>`
+(*Retomar un change aprobado* en `aplicar.md`) y coordina la implementación: tramos de hasta tres
+grupos en el subagente `aplicador`, verificar, archivar y entregar.
 
 El servidor `notion` sigue declarado en `.mcp.json` solo para leer el histórico de las tareas
 `FA-n`, pero no está en `enabledMcpjsonServers`: se activa desde `/mcp` cuando hace falta, y

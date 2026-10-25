@@ -5,8 +5,6 @@ description: >
   BadRequestException, WebExceptionHandler, structured ErrorResponse, or error propagation in
   reactive pipelines (onErrorMap, switchIfEmpty, Mono.error).
   Skip for non-WebFlux or servlet-based Spring projects.
-metadata:
-  origen: skills-catalogo 2026-10-04
 ---
 
 # Manejo de excepciones — Spring WebFlux reactivo
@@ -67,22 +65,7 @@ levantar la app o correr un test de contexto tras tocar esta estructura.
 
 ## Generar la estructura completa
 
-Recabar el paquete base (ej. `mx.com.miempresa.api`), el sub-paquete de infraestructura donde irá
-el handler y los códigos de error propios del dominio. Generar los 6 archivos en este orden:
-`ErrorDetail` → `ErrorResponse` → `ErrorCodes` → `BadRequestException` →
-`ResourcesWebPropertiesConfig` → `WebExceptionHandler`, adaptados a esos paquetes.
-
-Dependencia requerida (incluye `WebProperties` y WebFlux):
-
-```xml
-<dependency>
-  <groupId>org.springframework.boot</groupId>
-  <artifactId>spring-boot-starter-webflux</artifactId>
-</dependency>
-```
-
-Y `@Order(Ordered.HIGHEST_PRECEDENCE)` en el handler, o el handler por defecto de Spring
-intercepta primero.
+La estructura ya existe en este proyecto. Para generarla de cero: `references/generar-estructura.md`.
 
 ## Agregar un ErrorCode
 

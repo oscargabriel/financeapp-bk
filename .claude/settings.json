@@ -1,5 +1,10 @@
 {
-  "enabledMcpjsonServers": ["atlassian"],
+  "env": {
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
+  },
+  "enabledMcpjsonServers": [
+    "atlassian"
+  ],
   "enabledPlugins": {
     "superpowers@superpowers-marketplace": false,
     "engineering@synced": false,
@@ -34,7 +39,17 @@
       "NotebookEdit",
       "mcp__notion__notion-create-pages",
       "mcp__notion__notion-create-comment",
-      "mcp__notion__notion-update-page"
+      "mcp__notion__notion-update-page",
+      "Read(./bruno/.env)",
+      "Read(./bruno/environments/local-oz.yml)",
+      "Read(./src/main/resources/application-local.yaml)",
+      "Read(./src/main/resources/application-prod.yaml)",
+      "Read(./bruno-personal/environments/**)",
+      "Edit(./bruno-personal/environments/**)",
+      "Bash(*bruno-personal*)",
+      "PowerShell(*bruno-personal*)",
+      "Bash(bru * neon*)",
+      "PowerShell(bru * neon*)"
     ]
   }
 }

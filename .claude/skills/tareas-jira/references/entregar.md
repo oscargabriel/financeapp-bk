@@ -13,7 +13,12 @@ llamada a `entregar.ps1`; antes se preparan tres archivos.
    `crear-issue.md`: el contrato se decide en el change, así que al crear el issue casi nunca se
    sabía qué parte iba a cambiar. Los enlaces y el issue `Frontend` que salgan van en la sección
    `## Contrato` del cuerpo del PR.
-3. Escribir en el scratchpad:
+3. **Riesgo.** Con `git diff dev...HEAD` y lo que queda sin commit, decidir la línea de riesgo según
+   *Riesgo* (abajo). Si nombra un ítem, correr la skill `code-review` sobre la rama antes del
+   script: los hallazgos confirmados se corrigen en **una** tanda, se vuelve a `verificar` y la
+   revisión no se repite. Lo que quede abierto va en `## Riesgo` del PR, para que el usuario lo vea
+   al revisar. Con `Riesgo: ninguno` no hay revisión.
+4. Escribir en el scratchpad:
    - `commit.txt`: el mensaje del commit. La primera línea es `FIN-<n> <qué entrega>` y es también
      el título del PR; al final, las líneas de atribución que pida la sesión.
    - `pr.md`: el cuerpo del PR, que es también el comentario de cierre en Jira. Se escribe una vez y
@@ -24,6 +29,10 @@ llamada a `entregar.ps1`; antes se preparan tres archivos.
      `openspec/changes/archive/<fecha>-fin-<n>-<slug>/`: <el porqué de su proposal.md, en una o dos líneas>
      ## Specs
      - `<capacidad>`: <requisito que se agregó o cambió>
+     ## Criterios
+     - <cada criterio de aceptación del issue, con su texto>: cubierto por `<test o request de Bruno>`, o «no cubierto: <por qué>»
+     ## Riesgo
+     - `Riesgo: ninguno` o `Riesgo: ítem <N> (<motivo>)`; con ítem, lo que encontró `code-review`, lo corregido y lo abierto
      ## Evidencia
      - `gradlew build`: <n> tests, 0 fallidos; cobertura de línea <x> %, de rama <y> %
      - `verificar-bruno.ps1`: <n> requests, <m> assertions, 0 fallidos; saldos cuadrados
@@ -34,7 +43,8 @@ llamada a `entregar.ps1`; antes se preparan tres archivos.
      ```
 
      Los números se copian de la salida del paso 6, nunca estimados. `## Contrato` va solo si aplicó
-     el punto 2.
+     el punto 2. `## Criterios` lleva todos los del issue, en su orden: un criterio sin test que lo
+     ejerza se dice, no se da por cubierto.
    - `notas.md`: las notas de implementación, que es donde la raíz lee qué se hizo de verdad cuando
      refina el epic:
 
@@ -50,6 +60,26 @@ llamada a `entregar.ps1`; antes se preparan tres archivos.
      descripción en markdown, y reescribirla desde ahí pierde las casillas (ver `design.md` de
      `fin-76-tareas-jira-epics-por-tema`).
 
+## Riesgo
+
+Un cambio es de riesgo cuando un error sería difícil de detectar o de deshacer, o llega más allá
+del issue. Lo es si toca alguno de estos ítems:
+
+1. **Datos o efectos irreversibles**: `schema.sql`, `update/`, cambiar o borrar datos guardados (no
+   guardar registros nuevos).
+2. **Seguridad**: autenticación, permisos, credenciales, secretos, CORS, `SecurityConfig`.
+3. **Contratos que otros consumen**: cambiar o quitar un endpoint, campo o código de error de
+   `docs/api/` (agregar un campo opcional no cuenta), o código compartido que usan comportamientos
+   que el issue no menciona.
+4. **Concurrencia**: orden de las cadenas reactivas, carreras, bloqueos, transacciones.
+5. **Despliegue o entorno**: `deployment/`, perfiles, variables o secretos del servicio,
+   dependencias de `build.gradle`.
+6. **Nada detectaría una regresión**: lo que cambia no lo ejerce ningún test ni request de Bruno.
+
+Antes de escribir `Riesgo: ninguno` se revisa si el diff cambia código que también usan
+comportamientos que el issue no menciona (validaciones, mappers, helpers, consultas): si lo hace, es
+el ítem 3.
+
 ## El script
 
 ```powershell
@@ -64,7 +94,8 @@ valida la rama, el stage vacío y que cada ruta tenga cambios, y lista lo que va
 
 Sin `-Simular`, en este orden: `git add` de esas rutas, commit, push, `gh pr create --base dev`,
 `merge-pr-dev.ps1` (merge con merge commit, vuelta a `dev` con `pull --ff-only`, apartando y
-reponiendo los cambios locales), comentario de notas, transición a `Por revisar` (51) y comentario de
+reponiendo los cambios locales, y borrado en el remoto y en local de las `feature/*` que ya llegaron
+a `main`: están entregadas y no se vuelve a ellas), comentario de notas, transición a `Por revisar` (51) y comentario de
 cierre con el commit, el PR y el cuerpo del PR. Imprime una línea por paso. No usar `gh pr merge`
 directo: el permiso del proyecto autoriza los scripts, no el comando suelto. Los PRs contra `main`
 **no** se mergean nunca: `merge-pr-dev.ps1` los rechaza. El usuario revisa los PRs después en
@@ -78,6 +109,4 @@ se repite.
 ## En chat
 
 El enlace del issue y el del PR, en una línea. La evidencia ya está en los dos y no se vuelve a
-redactar. Después, una segunda línea: la siguiente propuesta va en esfuerzo high, con una sesión
-nueva (`claude`) o con `/effort` en high y `s` antes de `/clear` (*Modelo por etapa* en
-`.claude/rules/claude-code.md`).
+redactar. Después, una segunda línea: la siguiente tarea va en una sesión nueva (`/clear`).
