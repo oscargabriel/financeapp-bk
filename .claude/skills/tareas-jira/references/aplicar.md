@@ -11,9 +11,11 @@ igual para seguir un change que quedó a medias. Desde aquí, esta sesión coord
 2. Tiene que existir `openspec/changes/fin-<n>-*/`, y la rama actual tiene que ser
    `feature/fin-<n>-<slug>` (`git branch --show-current`). Si es otra, `git checkout` a esa rama;
    si se niega por cambios del working tree, decirlo y parar.
-3. Leer `proposal.md`, `design.md` si existe, `tasks.md` y las deltas de `specs/` del change. No se
-   relee el issue completo, ni el epic, ni el código explorado: lo que importa de ellos ya quedó en
-   el change, y `tasks.md` dice qué archivos y métodos toca cada tarea.
+3. Leer `tasks.md`, para partir los tramos y saber qué queda, y `proposal.md`. `design.md` y las
+   deltas de `specs/` las lee el `aplicador`; aquí se leen solo si un reporte trae un bloqueo o un
+   desvío que lo pida, y al archivar (paso 7), donde la skill de archivo ya las lee. No se relee el
+   issue completo, ni el epic, ni el código explorado: lo que importa de ellos ya quedó en el
+   change, y `tasks.md` dice qué archivos y métodos toca cada tarea.
 4. Si `tasks.md` tiene casillas marcadas, se sigue desde la primera sin marcar.
 
 ## 5. Implementar
@@ -47,6 +49,8 @@ tests quedan en el subagente; aquí quedan el change y las decisiones sobre lo q
    - **Desvíos**: uno que se aparta de lo aprobado se dice en chat; no se acepta en silencio.
    - **Descubrimientos**: se deciden con el paso 10.
    - **Skills cargadas**: se anotan para el `## Skills cargadas` del PR.
+   - **Procesos**: si quedó alguno abierto, se le da al usuario `! taskkill //F //T //PID <pid>`
+     por cada uno antes de verificar.
 4. Paso 6 sobre el tramo. Con verde, el tramo siguiente; tras el último, el paso 7.
 
 El trabajo queda en el working tree de la rama; no se commitea a medias.

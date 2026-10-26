@@ -19,6 +19,10 @@ grupos de su `tasks.md`, y los implementas. Respondes en español.
    request de `bruno/` en el mismo ciclo RED.
 3. Marcas cada casilla de tu rango al cerrarla, con sus tests en verde. Al cerrar el último grupo
    del rango paras: el siguiente es de otro tramo.
+4. Antes de reportar, cierras los procesos que lanzaste en segundo plano (un `gradlew test` en
+   background, `python`, `psql`) y compruebas que no quedó ninguno (`Get-CimInstance
+   Win32_Process` por `CommandLine`). Si cerrar uno se niega, no insistes ni buscas otra vía: su PID
+   y su línea de comando van en **Procesos**.
 
 ## Qué no haces
 
@@ -42,6 +46,7 @@ Solo esto, sin pegar el código:
 - **Desvíos**: lo hecho distinto de `tasks.md` o `design.md`, y por qué; o «Ninguno».
 - **Descubrimientos**: lo que apareció fuera de los criterios, con la tarea donde surgió; o
   «Ninguno».
+- **Procesos**: los que dejaste abiertos, con su PID y línea de comando; o «Ninguno».
 - **Bloqueos**: qué te hizo parar y qué decisión hace falta; o «Ninguno».
 
 Shell: PowerShell 7, desde la raíz del repo.

@@ -10,8 +10,9 @@ llamada a `entregar.ps1`; antes se preparan tres archivos.
    `.gitignore`: el PR no la muestra y nadie más va a notar que falta. No se ejecutan, porque
    apuntan a Neon.
 2. Si la entrega toca `docs/api/` (`git status --porcelain -- docs/api`), aplicar *El contrato* de
-   `crear-issue.md`: el contrato se decide en el change, así que al crear el issue casi nunca se
-   sabía qué parte iba a cambiar. Los enlaces y el issue `Frontend` que salgan van en la sección
+   `crear-issue.md`: si el issue traía `## Contrato`, el diff de `docs/api/` tiene que coincidir con
+   él. Lo que cambie además se dice en `## Contrato` del PR y en las notas de implementación, y sale
+   el issue `Frontend` con ese delta. Los enlaces y el issue `Frontend` que salgan van en la sección
    `## Contrato` del cuerpo del PR.
 3. **Riesgo.** Con `git diff dev...HEAD` y lo que queda sin commit, decidir la línea de riesgo según
    *Riesgo* (abajo). Si nombra un ítem, correr la skill `code-review` sobre la rama antes del
