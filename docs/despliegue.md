@@ -323,6 +323,13 @@ Región, repositorio y servicio son sustituciones con default (`_REGION`, `_REPO
 así que consume minutos de Cloud Build. Al ritmo de merges a `main` de este proyecto no debería
 salirse de la cuota gratuita; si cambia, revisar el consumo en **Facturación → Informes**.
 
+Antes del merge, cada PR a `dev` o `main`, y cada push a `dev`, corre `./gradlew build` en GitHub
+Actions (`.github/workflows/verificacion.yml`) con el JDK 25 de Microsoft, el mismo que compila la
+imagen. No usa secretos ni base, y no publica ni despliega: el despliegue sigue saliendo solo de
+`main`, por Cloud Build. La caché de Gradle la escribe únicamente la corrida de `dev`, y los PRs la
+leen; los de `dev` a `main` corren en frío. El diagnóstico de *Un test rojo en Cloud Build* se lee
+igual en el log del job.
+
 ### Un test rojo en Cloud Build
 
 Un test que falla en el paso **imagen** deja en el log del build, bajo `> Task :test`, la línea
