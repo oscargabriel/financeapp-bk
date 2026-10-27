@@ -264,26 +264,28 @@ En producción solo van correos exactos: una fila `@gmail.com` abriría el regis
 
 ### Cortesías
 
-Un usuario nuevo entra en el plan gratis (FIN-31). El acceso total (`PAID`) se asigna a mano con una
-fila en `finance.courtesies`, igual que la lista de admitidos: no hay pantalla ni endpoint. La app
-consulta la tabla en cada petición, así que un cambio aplica en la siguiente sin renovar el token.
-`ends_at` es un instante exclusivo; escríbelo con su zona. Conectado como arriba y sin la solo lectura.
+Un usuario nuevo entra en el plan gratis (FIN-31). El acceso total se asigna a mano con un `UPDATE`
+de `finance.users` (`plan` y `plan_ends_at`, FIN-176), igual que la lista de admitidos: no hay
+pantalla ni endpoint. La app consulta el usuario en cada petición, así que un cambio aplica en la
+siguiente sin renovar el token. `plan_ends_at` es un instante exclusivo; escríbelo con su zona. Un
+plan vencido se queda guardado, y lo que decide es `plan_ends_at`. Conectado como arriba y sin la solo
+lectura.
 
 ```powershell
 # Cortesía sin fin
-psql -X -c "INSERT INTO finance.courtesies (user_id) SELECT id FROM finance.users WHERE lower(email) = 'ana@correo.com' AND deleted_at IS NULL"
+psql -X -c "UPDATE finance.users SET plan = 'COURTESY', plan_ends_at = NULL WHERE lower(email) = 'ana@correo.com' AND deleted_at IS NULL"
 
 # Con fin: vale hasta ese instante, sin incluirlo. Si ya tenía una, se renueva.
-psql -X -c "INSERT INTO finance.courtesies (user_id, ends_at) SELECT id, '2026-12-01 00:00-05' FROM finance.users WHERE lower(email) = 'ana@correo.com' AND deleted_at IS NULL ON CONFLICT (user_id) DO UPDATE SET ends_at = EXCLUDED.ends_at"
+psql -X -c "UPDATE finance.users SET plan = 'COURTESY', plan_ends_at = '2026-12-01 00:00-05' WHERE lower(email) = 'ana@correo.com' AND deleted_at IS NULL"
 
-# Vencerla ya (queda la fila, el plan pasa a FREE)
-psql -X -c "UPDATE finance.courtesies SET ends_at = now() WHERE user_id = (SELECT id FROM finance.users WHERE lower(email) = 'ana@correo.com' AND deleted_at IS NULL)"
+# Vencerla ya (el plan se queda COURTESY y sale FREE)
+psql -X -c "UPDATE finance.users SET plan_ends_at = now() WHERE lower(email) = 'ana@correo.com' AND deleted_at IS NULL"
 
-# Quitarla
-psql -X -c "DELETE FROM finance.courtesies WHERE user_id = (SELECT id FROM finance.users WHERE lower(email) = 'ana@correo.com' AND deleted_at IS NULL)"
+# Quitarla (las dos columnas en la misma sentencia, por ck_users_plan_fin)
+psql -X -c "UPDATE finance.users SET plan = 'FREE', plan_ends_at = NULL WHERE lower(email) = 'ana@correo.com' AND deleted_at IS NULL"
 
-# Ver las cortesías, con el correo del usuario
-psql -X -c "SELECT u.email, c.ends_at, c.created_at FROM finance.courtesies c JOIN finance.users u ON u.id = c.user_id ORDER BY u.email"
+# Ver los planes distintos de FREE
+psql -X -c "SELECT email, plan, plan_ends_at FROM finance.users WHERE plan <> 'FREE' ORDER BY email"
 ```
 
 ### Respaldo

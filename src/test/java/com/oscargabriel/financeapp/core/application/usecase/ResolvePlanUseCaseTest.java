@@ -16,9 +16,9 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.oscargabriel.financeapp.compartido.support.RelojFijo;
-import com.oscargabriel.financeapp.core.domain.model.Courtesy;
 import com.oscargabriel.financeapp.core.domain.model.Plan;
-import com.oscargabriel.financeapp.core.domain.port.out.CourtesyQueryPort;
+import com.oscargabriel.financeapp.core.domain.model.StoredPlan;
+import com.oscargabriel.financeapp.core.domain.port.out.PlanQueryPort;
 
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
@@ -30,59 +30,75 @@ class ResolvePlanUseCaseTest {
     private static final UUID USUARIO = UUID.fromString("10000000-0000-7000-8000-000000000001");
 
     @Mock
-    private CourtesyQueryPort cortesias;
+    private PlanQueryPort planes;
 
     private ResolvePlanUseCase useCase;
 
     @BeforeEach
     void preparar() {
-        useCase = new ResolvePlanUseCase(cortesias, Clock.fixed(AHORA, ZoneOffset.UTC));
+        useCase = new ResolvePlanUseCase(planes, Clock.fixed(AHORA, ZoneOffset.UTC));
     }
 
     @Test
-    void sinCortesiaEsGratis() {
-        when(cortesias.findByUserId(USUARIO)).thenReturn(Mono.empty());
+    void sinFilaEsGratis() {
+        when(planes.findByUserId(USUARIO)).thenReturn(Mono.empty());
 
         StepVerifier.create(useCase.effective(USUARIO)).expectNext(Plan.FREE).verifyComplete();
     }
 
     @Test
-    void conCortesiaSinFinEsPago() {
-        when(cortesias.findByUserId(USUARIO)).thenReturn(Mono.just(new Courtesy(null)));
+    void gratisEsGratis() {
+        when(planes.findByUserId(USUARIO)).thenReturn(Mono.just(new StoredPlan(Plan.FREE, null)));
+
+        StepVerifier.create(useCase.effective(USUARIO)).expectNext(Plan.FREE).verifyComplete();
+    }
+
+    @Test
+    void cortesiaSinFinEsCortesia() {
+        when(planes.findByUserId(USUARIO)).thenReturn(Mono.just(new StoredPlan(Plan.COURTESY, null)));
+
+        StepVerifier.create(useCase.effective(USUARIO)).expectNext(Plan.COURTESY).verifyComplete();
+    }
+
+    @Test
+    void cortesiaConFinFuturoEsCortesia() {
+        when(planes.findByUserId(USUARIO))
+                .thenReturn(Mono.just(new StoredPlan(Plan.COURTESY, AHORA.plusSeconds(60))));
+
+        StepVerifier.create(useCase.effective(USUARIO)).expectNext(Plan.COURTESY).verifyComplete();
+    }
+
+    @Test
+    void pagoConFinFuturoEsPago() {
+        when(planes.findByUserId(USUARIO)).thenReturn(Mono.just(new StoredPlan(Plan.PAID, AHORA.plusSeconds(60))));
 
         StepVerifier.create(useCase.effective(USUARIO)).expectNext(Plan.PAID).verifyComplete();
     }
 
     @Test
-    void conCortesiaConFinFuturoEsPago() {
-        when(cortesias.findByUserId(USUARIO)).thenReturn(Mono.just(new Courtesy(AHORA.plusSeconds(60))));
-
-        StepVerifier.create(useCase.effective(USUARIO)).expectNext(Plan.PAID).verifyComplete();
-    }
-
-    @Test
-    void conCortesiaVencidaEsGratis() {
-        when(cortesias.findByUserId(USUARIO)).thenReturn(Mono.just(new Courtesy(AHORA.minusSeconds(60))));
+    void cortesiaVencidaEsGratis() {
+        when(planes.findByUserId(USUARIO))
+                .thenReturn(Mono.just(new StoredPlan(Plan.COURTESY, AHORA.minusSeconds(60))));
 
         StepVerifier.create(useCase.effective(USUARIO)).expectNext(Plan.FREE).verifyComplete();
     }
 
     @Test
     void conFinEnElInstanteDelRelojEsGratis() {
-        when(cortesias.findByUserId(USUARIO)).thenReturn(Mono.just(new Courtesy(AHORA)));
+        when(planes.findByUserId(USUARIO)).thenReturn(Mono.just(new StoredPlan(Plan.COURTESY, AHORA)));
 
         StepVerifier.create(useCase.effective(USUARIO)).expectNext(Plan.FREE).verifyComplete();
     }
 
     @Test
-    void noCacheaLaCortesiaYConsultaElPuertoEnCadaLlamada() {
-        when(cortesias.findByUserId(USUARIO))
-                .thenReturn(Mono.just(new Courtesy(null)))
-                .thenReturn(Mono.empty());
+    void noCacheaElPlanYConsultaElPuertoEnCadaLlamada() {
+        when(planes.findByUserId(USUARIO))
+                .thenReturn(Mono.just(new StoredPlan(Plan.COURTESY, null)))
+                .thenReturn(Mono.just(new StoredPlan(Plan.FREE, null)));
 
-        StepVerifier.create(useCase.effective(USUARIO)).expectNext(Plan.PAID).verifyComplete();
+        StepVerifier.create(useCase.effective(USUARIO)).expectNext(Plan.COURTESY).verifyComplete();
         StepVerifier.create(useCase.effective(USUARIO)).expectNext(Plan.FREE).verifyComplete();
 
-        verify(cortesias, times(2)).findByUserId(USUARIO);
+        verify(planes, times(2)).findByUserId(USUARIO);
     }
 }

@@ -17,7 +17,7 @@ runtime:
       value: "200"
     - expression: res.body.plan
       operator: eq
-      value: PAID
+      value: COURTESY
 
 settings:
   encodeUrl: true
@@ -26,6 +26,6 @@ settings:
   maxRedirects: 5
 
 docs: |
-  # Una cortesia sin fin da PAID (FIN-31)
+  # Una cortesia sin fin da COURTESY (FIN-31, FIN-176)
 
-  El plan se calcula en cada peticion con la cortesia de la base; el token no lo trae.
+  El plan se calcula en cada peticion con el `plan` de `finance.users`; el token no lo trae.

@@ -37,4 +37,4 @@ settings:
 docs: |
   # Usuario con la cortesia vencida (FIN-31)
 
-  `cortesia-vencida@financeapp.local` tiene `ends_at` de ayer. Guarda el token en `tokenCortesiaVencida`.
+  `cortesia-vencida@financeapp.local` tiene `plan_ends_at` de ayer. Guarda el token en `tokenCortesiaVencida`.

@@ -28,4 +28,4 @@ settings:
 docs: |
   # Una cortesia vencida da FREE sin ningun job (FIN-31)
 
-  Ejercita el mapeo de un `ends_at` no nulo y la comparacion contra el reloj.
+  Ejercita el mapeo de un `plan_ends_at` no nulo y la comparacion contra el reloj.

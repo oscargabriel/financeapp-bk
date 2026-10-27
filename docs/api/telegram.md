@@ -53,7 +53,7 @@ el alta. Desde ahí, en cada mensaje, el chat cuenta como vinculado solo si su u
 su `phone` sigue admitido: quitar el teléfono de la lista corta el acceso desde el siguiente
 mensaje, y cambiar el `phone` desde el perfil desvincula el chat. Un usuario tiene un solo chat: el
 último que vinculó. Vincular exige acceso total (FIN-171): el usuario del teléfono tiene que tener
-plan `PAID`, y si es gratis no se vincula. El resultado se ve en `telegramLinked` de
+acceso total (`COURTESY` o `PAID`), y si es gratis no se vincula. El resultado se ve en `telegramLinked` de
 [`GET /api/users/me`](usuarios.md).
 
 **Solo chats privados.** En un grupo, supergrupo o canal el chat es de todos sus miembros, así que

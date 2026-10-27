@@ -8,9 +8,8 @@ import reactor.core.publisher.Mono;
 
 /**
  * El unico punto que calcula el plan de un usuario (FIN-31): ningun consumidor lo deduce por su cuenta, ni en
- * Java ni en SQL. Hoy su unica fuente es la cortesia. TODO etapa 2: sumar aqui la suscripcion (un
- * SubscriptionQueryPort) y devolver PAID si cualquiera de las dos fuentes esta vigente; ni este puerto ni sus
- * consumidores cambian.
+ * Java ni en SQL. Su fuente es el plan guardado en el usuario (FIN-176), con su fecha de fin. TODO etapa 2: el
+ * pago escribe PAID en ese mismo campo; ni este puerto ni sus consumidores cambian.
  */
 public interface ResolvePlanPort {
 

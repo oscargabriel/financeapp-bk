@@ -137,9 +137,9 @@ bot de un chat desvinculado por su propio puerto de salida, `TelegramUnlinkPort`
 verifica** (decidido en FA-149; FA-148 la hacía cumplir con subproyectos de Gradle). Un import de
 `core` o de `ia` dentro de `telegram`, o entre `core` e `ia`, es un error de revisión. Los puentes solo traducen; si uno empieza a decidir algo, esa regla es de un módulo.
 
-**El plan efectivo de un usuario (`FREE` o `PAID`) lo resuelve solo `ResolvePlanPort` del core** (FIN-31):
-ahí se suma cada fuente de acceso total (hoy la cortesía de `finance.courtesies`; la suscripción en la
-etapa 2). Ningún módulo copia la regla en SQL ni la calcula por su cuenta, como sí pasa a propósito con
+**El plan efectivo de un usuario (`FREE`, `COURTESY` o `PAID`) lo resuelve solo `ResolvePlanPort` del core** (FIN-31, FIN-176):
+lee el plan guardado en `finance.users` con su fecha de fin; el pago de la etapa 2 escribirá ese mismo
+campo. Ningún módulo copia la regla en SQL ni la calcula por su cuenta, como sí pasa a propósito con
 las lecturas de `ia`. Hoy lo consumen el perfil, las afiliaciones, el alta con partes y los pendientes
 compartidos (FIN-170), y el 403 de esos tres sale de `AccesoTotal`, en `core/application/usecase`. El
 bot de Telegram lo consume con `PlanDelBotPort`, que cumple `PlanDelBotAdapter` en `puente/` llamando a
