@@ -919,6 +919,53 @@ monedas. Si alguna cuenta no cuadra, termina con error. `verificar-bruno.ps1` lo
 corre después de cada corrida de la colección, así que cubre también los lotes
 que dan de alta los usuarios de `bruno/transactions/`.
 
+### Datos locales
+
+Front, back y desarrollador comparten la base local y se separan por usuario. Cada script borra y
+recrea solo lo suyo:
+
+| Lado | Usuarios | Los recrea o limpia |
+|---|---|---|
+| Back (`bruno/`) | `prueba@`, `inactivo@`, `pendientes@`, `invitado@`, `borrado@`, `borrado-perfil@`, `gratis@`, `cortesia-vencida@`, `pausa@`, `pausa-par@`, `afiliados-{a,b,c}@`, `compartidos-{a,b,c}@`, `saldos-{a,b,c}@`, `lote-{a,b,c}@`, `aprobar-{a,b}@` y `telegram*@financeapp.local`, `*@bruno.local` | `test-data.sql` |
+| Front | `demo@financeapp.local`, sus personas afiliadas `*@demo.financeapp.local`, `*@front.local` | `demo-data.sql` |
+| Desarrollador | `dev@financeapp.local`, sus personas afiliadas `*@dev.financeapp.local` | `demo-data.sql` con `email` y `u = 1` |
+
+Nadie entra como `prueba@` para probar a mano: le cambiaría a la colección los totales que verifica.
+Para eso está `dev@`.
+
+**Carpetas de `bruno/` que solo pasan con `test-data.sql` recién cargado.** Las que modifican datos
+sembrados no se pueden correr dos veces seguidas; `verificar-bruno.ps1 -RecargarDatos` recarga antes
+de cada corrida.
+
+- `pending/` (FA-76): `pendientes@financeapp.local` tiene los movimientos pendientes de aprobación, y
+  la carpeta los aprueba y los rechaza. Una segunda corrida sin recargar falla.
+- `auth/`: registra a `invitado@`.
+- `telegram/` (FIN-60): vincula el chat de `telegram@` y después le cambia el celular.
+- Compartir exige acceso total (FIN-170) y un usuario que se registra entra en gratis, así que las
+  carpetas que afilian o comparten no registran a los suyos: `affiliations/`, `shares/`,
+  `affiliate-balances/`, `pending-batch/` y `pending-approve-batch/` entran con los usuarios
+  sembrados de arriba, que tienen cortesía sin fin, y `shared-plan/` con `pausa@` (gratis) y
+  `pausa-par@` (con cortesía).
+
+**Quién puede registrarse.** El alta solo acepta los correos de `finance.registration_allowlist`
+(FA-103). `test-data.sql` admite `@bruno.local` y el correo exacto `invitado@financeapp.local`, y
+`demo-data.sql` admite `@front.local`. Un request de alta nuevo en `bruno/` usa un correo
+`@bruno.local`, o recibe 403. La lista admite además los teléfonos E.164 de los `telegram*@`
+(FIN-60), que solo sirven para vincular un chat del bot.
+
+**La demo.** `docs/database/demo-data.sql` (FA-93) crea un usuario con cuentas de cada tipo y doce
+meses de movimientos, unos 30 por mes (FIN-97). Se carga para dos usuarios: `demo@financeapp.local`,
+que usa el front, y `dev@financeapp.local`, para las pruebas a mano del desarrollador. Los dos tienen
+el mismo escenario con ids propios, y la misma contraseña que el usuario de `test-data.sql`
+(`claveDePrueba123`). Los montos de la demo no los fija ninguna spec ni ningún assert: se cambian
+cuando el front lo necesite. Los usuarios que el front registre desde la interfaz van con correo
+`@front.local`, que la recarga de la demo borra. Las fechas se calculan al cargarla y no avanzan: al
+cambiar de mes, el mes en curso queda sin movimientos hasta la siguiente recarga.
+
+**Un fixture sin uso.** `src/test/resources/db/monthly-spending-fixture.sql` quedó sin uso al salir
+Testcontainers. Se conserva porque sus fechas absolutas y su segundo usuario son la base del
+escenario que falta montar en Bruno.
+
 ### Reiniciar el estado
 
 Hay dos niveles, según qué tanto se quiera echar atrás:
