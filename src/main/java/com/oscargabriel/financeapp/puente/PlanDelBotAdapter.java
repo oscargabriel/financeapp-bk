@@ -20,6 +20,6 @@ public class PlanDelBotAdapter implements PlanDelBotPort {
 
     @Override
     public Mono<Boolean> accesoTotal(UUID usuario) {
-        return planes.effective(usuario).map(plan -> plan == Plan.PAID);
+        return planes.effective(usuario).map(Plan::daAccesoTotal);
     }
 }

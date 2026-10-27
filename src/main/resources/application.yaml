@@ -25,7 +25,7 @@ spring:
     # Sin default, como los secretos: sin la variable la aplicacion no arranca (Boot rechaza el
     # placeholder sin resolver como nombre de perfil). En local hay que definir
     # SPRING_PROFILES_ACTIVE=local; la imagen de Cloud Run ya trae prod.
-    active: ${SPRING_PROFILES_ACTIVE:local}
+    active: ${SPRING_PROFILES_ACTIVE}
   webflux:
     base-path: ${SERVER_BASE_PATH:/api}
   codec:
