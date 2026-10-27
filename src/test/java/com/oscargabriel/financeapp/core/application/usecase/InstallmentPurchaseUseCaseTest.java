@@ -30,10 +30,10 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.http.HttpStatus;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
-import com.oscargabriel.financeapp.compartido.domain.exceptions.responses.ErrorDetail;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.core.domain.model.CreateInstallmentPurchaseCommand;
 import com.oscargabriel.financeapp.core.domain.model.GroupScope;
 import com.oscargabriel.financeapp.core.domain.model.InstallmentPurchase;
@@ -233,7 +233,7 @@ class InstallmentPurchaseUseCaseTest {
         @Test
         void unaCategoriaDeIngresosEsErrorSobreCategoryId() {
             rechaza(unaCompra().categoryId(TransactionMother.SALARIO_ID.toString()), AHORA, errores ->
-                    assertThat(errores).extracting(ErrorDetail::getField).containsExactly("categoryId"));
+                    assertThat(errores).extracting(DomainError::field).containsExactly("categoryId"));
         }
 
         @Test
@@ -247,29 +247,29 @@ class InstallmentPurchaseUseCaseTest {
         @Test
         void hoyEsElDiaDeLaZonaDelUsuario() {
             rechaza(unaCompra().purchaseDate(HOY.plusDays(1)), Instant.parse("2026-10-10T03:00:00Z"), errores ->
-                    assertThat(errores).extracting(ErrorDetail::getField).containsExactly("purchaseDate"));
+                    assertThat(errores).extracting(DomainError::field).containsExactly("purchaseDate"));
         }
 
         @Test
         void reportaTodosLosErroresJuntos() {
             rechaza(unaCompra().accountId(TransactionMother.ORIGEN_ID.toString()).purchaseDate(HOY.plusDays(1)),
-                    AHORA, errores -> assertThat(errores).extracting(ErrorDetail::getField)
+                    AHORA, errores -> assertThat(errores).extracting(DomainError::field)
                             .containsExactlyInAnyOrder("accountId", "purchaseDate"));
         }
 
-        private void rechaza(InstallmentMother.Compra compra, Instant ahora, Consumer<List<ErrorDetail>> errores) {
+        private void rechaza(InstallmentMother.Compra compra, Instant ahora, Consumer<List<DomainError>> errores) {
             StepVerifier.create(useCase(ahora).preview(USER_ID, compra.build()))
                     .expectErrorSatisfies(e -> {
-                        assertThat(e).isInstanceOf(BadRequestException.class);
-                        BadRequestException rechazo = (BadRequestException) e;
-                        assertThat(rechazo.getHttpStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
-                        errores.accept(rechazo.getErrorResponse().getErrors());
+                        assertThat(e).isInstanceOf(DomainException.class);
+                        DomainException rechazo = (DomainException) e;
+                        assertThat(rechazo.getCategory()).isEqualTo(ErrorCategory.INVALID_INPUT);
+                        errores.accept(rechazo.getErrors());
                     })
                     .verify();
         }
 
-        private static ErrorDetail error(String descripcion, String campo) {
-            return ErrorDetail.of("VALIDATION_ERROR", descripcion, campo);
+        private static DomainError error(String descripcion, String campo) {
+            return DomainError.of("VALIDATION_ERROR", descripcion, campo);
         }
     }
 
@@ -411,7 +411,7 @@ class InstallmentPurchaseUseCaseTest {
         void unErrorNoGuardaNada() {
             StepVerifier.create(useCase().create(USER_ID, unaCompra()
                             .accountId(TransactionMother.ORIGEN_ID.toString()).build()))
-                    .expectError(BadRequestException.class)
+                    .expectError(DomainException.class)
                     .verify();
 
             verify(compras, never()).save(any(), anyList());
@@ -475,9 +475,9 @@ class InstallmentPurchaseUseCaseTest {
                             new UpdateInstallmentPurchaseCommand(GroupScope.ALL, null,
                                     TransactionMother.SALARIO_ID.toString())))
                     .expectErrorSatisfies(e -> {
-                        BadRequestException rechazo = (BadRequestException) e;
-                        assertThat(rechazo.getHttpStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
-                        assertThat(rechazo.getErrorResponse().getErrors().getFirst().getField())
+                        DomainException rechazo = (DomainException) e;
+                        assertThat(rechazo.getCategory()).isEqualTo(ErrorCategory.INVALID_INPUT);
+                        assertThat(rechazo.getErrors().getFirst().field())
                                 .isEqualTo("categoryId");
                     })
                     .verify();
@@ -492,11 +492,11 @@ class InstallmentPurchaseUseCaseTest {
             StepVerifier.create(useCase().update(USER_ID, COMPRA_ID,
                             new UpdateInstallmentPurchaseCommand(GroupScope.ALL, "TV", null)))
                     .expectErrorSatisfies(e -> {
-                        BadRequestException rechazo = (BadRequestException) e;
-                        assertThat(rechazo.getHttpStatus()).isEqualTo(HttpStatus.NOT_FOUND);
-                        assertThat(rechazo.getErrorResponse().getErrors().getFirst().getCode())
+                        DomainException rechazo = (DomainException) e;
+                        assertThat(rechazo.getCategory()).isEqualTo(ErrorCategory.NOT_FOUND);
+                        assertThat(rechazo.getErrors().getFirst().code())
                                 .isEqualTo("NOT_FOUND");
-                        assertThat(rechazo.getErrorResponse().getErrors().getFirst().getField()).isEqualTo("id");
+                        assertThat(rechazo.getErrors().getFirst().field()).isEqualTo("id");
                     })
                     .verify();
         }
@@ -507,8 +507,8 @@ class InstallmentPurchaseUseCaseTest {
 
             StepVerifier.create(useCase().update(USER_ID, COMPRA_ID,
                             new UpdateInstallmentPurchaseCommand(GroupScope.ALL, "TV", null)))
-                    .expectErrorSatisfies(e -> assertThat(((BadRequestException) e).getHttpStatus())
-                            .isEqualTo(HttpStatus.NOT_FOUND))
+                    .expectErrorSatisfies(e -> assertThat(((DomainException) e).getCategory())
+                            .isEqualTo(ErrorCategory.NOT_FOUND))
                     .verify();
         }
 
@@ -539,9 +539,9 @@ class InstallmentPurchaseUseCaseTest {
 
             StepVerifier.create(useCase().cancel(USER_ID, COMPRA_ID))
                     .expectErrorSatisfies(e -> {
-                        BadRequestException rechazo = (BadRequestException) e;
-                        assertThat(rechazo.getHttpStatus()).isEqualTo(HttpStatus.NOT_FOUND);
-                        assertThat(rechazo.getErrorResponse().getErrors().getFirst().getDescription())
+                        DomainException rechazo = (DomainException) e;
+                        assertThat(rechazo.getCategory()).isEqualTo(ErrorCategory.NOT_FOUND);
+                        assertThat(rechazo.getErrors().getFirst().description())
                                 .isEqualTo("La compra no existe");
                     })
                     .verify();

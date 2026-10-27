@@ -3,11 +3,10 @@ package com.oscargabriel.financeapp.core.application.usecase;
 import java.util.List;
 import java.util.UUID;
 
-import org.springframework.http.HttpStatus;
-
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
-import com.oscargabriel.financeapp.compartido.domain.exceptions.responses.ErrorDetail;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
 import com.oscargabriel.financeapp.core.domain.model.Plan;
 import com.oscargabriel.financeapp.core.domain.port.in.ResolvePlanPort;
 
@@ -30,12 +29,12 @@ final class AccesoTotal {
     }
 
     /** El rechazo para quien lo lanza sin Mono, con el field que corresponda (plan, o ids[i] en un lote). */
-    static BadRequestException rechazo(String field) {
-        return new BadRequestException(HttpStatus.FORBIDDEN, List.of(detalle(field)));
+    static DomainException rechazo(String field) {
+        return new DomainException(ErrorCategory.FORBIDDEN, List.of(detalle(field)));
     }
 
     /** El error de un solo field, para el lote que reporta varios (un 403 con un error por id, o un fallido). */
-    static ErrorDetail detalle(String field) {
-        return ErrorDetail.of(ErrorCodes.FULL_ACCESS_REQUIRED.getCode(), "Requiere acceso total", field);
+    static DomainError detalle(String field) {
+        return DomainError.of(ErrorCodes.FULL_ACCESS_REQUIRED.getCode(), "Requiere acceso total", field);
     }
 }

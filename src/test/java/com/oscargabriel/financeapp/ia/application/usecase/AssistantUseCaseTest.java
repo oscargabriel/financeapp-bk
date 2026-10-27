@@ -50,11 +50,11 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
-import org.springframework.http.HttpStatus;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
-import com.oscargabriel.financeapp.compartido.domain.exceptions.responses.ErrorDetail;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantBalance;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantChannel;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantContext;
@@ -507,7 +507,7 @@ class AssistantUseCaseTest {
         @Test
         void loQueRechazaElAltaPideAclaracionConSuMensaje() {
             when(pendientes.register(eq(USER_ID), any(), any()))
-                    .thenReturn(Mono.error(new BadRequestException(HttpStatus.BAD_REQUEST, List.of(ErrorDetail.of(
+                    .thenReturn(Mono.error(new DomainException(ErrorCategory.INVALID_INPUT, List.of(DomainError.of(
                             ErrorCodes.VALIDATION_ERROR.getCode(), "La cuenta esta desactivada", "[0].accountId")))));
             elModeloDecide(gasto("20000", "Ahorros USD", "Mercado", "Almuerzo", null));
 
@@ -987,7 +987,7 @@ class AssistantUseCaseTest {
         @Test
         void laAclaracionDeUnRechazoDelAltaTambienGuarda() {
             when(pendientes.register(eq(USER_ID), any(), any()))
-                    .thenReturn(Mono.error(new BadRequestException(HttpStatus.BAD_REQUEST, List.of(ErrorDetail.of(
+                    .thenReturn(Mono.error(new DomainException(ErrorCategory.INVALID_INPUT, List.of(DomainError.of(
                             ErrorCodes.VALIDATION_ERROR.getCode(), "La cuenta esta desactivada", "[0].accountId")))));
             AssistantDecision.CrearMovimiento rechazado = gasto("20000", "Ahorros USD", "Mercado", "Almuerzo", null);
             elModeloDecide(rechazado);
@@ -1021,10 +1021,10 @@ class AssistantUseCaseTest {
         @Test
         void unaFallaDelModeloNoLaToca() {
             when(conversaciones.find(USER_ID, WEB_CHAT)).thenReturn(Mono.just(guardadaHace(Duration.ofMinutes(1))));
-            when(modelo.interpretar(any(), any())).thenReturn(Mono.error(new BadRequestException(HttpStatus.BAD_GATEWAY,
+            when(modelo.interpretar(any(), any())).thenReturn(Mono.error(new DomainException(ErrorCategory.UPSTREAM_FAILURE,
                     ErrorCodes.EXTERNAL_SERVICE_ERROR, "No disponible", "server")));
 
-            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE)).expectError(BadRequestException.class)
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE)).expectError(DomainException.class)
                     .verify();
 
             verify(conversaciones, never()).save(any(), any(), any());
@@ -1072,7 +1072,7 @@ class AssistantUseCaseTest {
 
     @Test
     void unaFallaDelModeloSalePorElErrorDelPuerto() {
-        BadRequestException caido = new BadRequestException(HttpStatus.BAD_GATEWAY, ErrorCodes.EXTERNAL_SERVICE_ERROR,
+        DomainException caido = new DomainException(ErrorCategory.UPSTREAM_FAILURE, ErrorCodes.EXTERNAL_SERVICE_ERROR,
                 "No disponible", "server");
         when(modelo.interpretar(any(), any())).thenReturn(Mono.error(caido));
 

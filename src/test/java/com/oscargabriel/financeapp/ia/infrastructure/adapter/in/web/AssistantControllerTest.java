@@ -39,7 +39,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.web.reactive.function.BodyInserters;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantBalance;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantChannel;
@@ -240,7 +241,7 @@ class AssistantControllerTest {
     @Test
     void unaFallaDelModeloEsUn502ConElFormatoComun() {
         when(assistant.atender(eq(AsistenteMother.USER_ID), eq(AssistantChannel.WEB_CHAT), any(AssistantMessage.class)))
-                .thenReturn(Mono.error(new BadRequestException(HttpStatus.BAD_GATEWAY,
+                .thenReturn(Mono.error(new DomainException(ErrorCategory.UPSTREAM_FAILURE,
                         ErrorCodes.EXTERNAL_SERVICE_ERROR, "El asistente no esta disponible", "server")));
 
         envia(Map.of("data", TEXTO))

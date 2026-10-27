@@ -12,6 +12,8 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.boot.autoconfigure.web.WebProperties;
 import org.springframework.boot.webflux.error.DefaultErrorAttributes;
 import org.springframework.context.support.DefaultMessageSourceResolvable;
@@ -34,9 +36,11 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.server.ServerWebInputException;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
-import com.oscargabriel.financeapp.compartido.domain.exceptions.responses.ErrorDetail;
+import com.oscargabriel.financeapp.compartido.infrastructure.adapter.in.web.dto.ErrorDetail;
 
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
@@ -60,16 +64,41 @@ class WebExceptionHandlerTest {
         handler = handler(JSON);
     }
 
-    @Test
-    void devuelveLaRespuestaDeUnaBadRequestExceptionTalCual() {
-        var ex = new BadRequestException(HttpStatus.CONFLICT, ErrorCodes.DUPLICATE_RESOURCE,
-                "El correo ya esta registrado", "email");
+    @ParameterizedTest
+    @CsvSource({
+            "INVALID_INPUT, 400",
+            "UNAUTHENTICATED, 401",
+            "FORBIDDEN, 403",
+            "NOT_FOUND, 404",
+            "CONFLICT, 409",
+            "UPSTREAM_FAILURE, 502"
+    })
+    void traduceLaCategoriaDeUnaDomainExceptionASuStatus(ErrorCategory categoria, int status) {
+        var ex = new DomainException(categoria, ErrorCodes.NOT_FOUND, "No existe", "id");
 
         StepVerifier.create(manejar(ex))
                 .assertNext(respuesta -> {
-                    assertThat(respuesta.status()).isEqualTo(HttpStatus.CONFLICT);
-                    assertThat(respuesta.errors()).containsExactly(ErrorDetail.of(
-                            "DUPLICATE_RESOURCE", "El correo ya esta registrado", "email"));
+                    assertThat(respuesta.status().value()).isEqualTo(status);
+                    assertThat(respuesta.errors()).containsExactly(
+                            ErrorDetail.of("NOT_FOUND", "No existe", "id"));
+                })
+                .verifyComplete();
+    }
+
+    @Test
+    void armaElCuerpoCompletoDeUnaDomainExceptionConVariosErroresYUnFieldNulo() {
+        var ex = new DomainException(ErrorCategory.INVALID_INPUT, List.of(
+                DomainError.of("VALIDATION_ERROR", "El monto debe ser positivo", "[0].amount"),
+                DomainError.of("INSUFFICIENT_FUNDS", "Saldo insuficiente", null)));
+
+        StepVerifier.create(manejar(ex))
+                .assertNext(respuesta -> {
+                    assertThat(respuesta.status()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(respuesta.cuerpo()).isEqualTo("{\"errors\":["
+                            + "{\"code\":\"VALIDATION_ERROR\",\"description\":\"El monto debe ser positivo\","
+                            + "\"field\":\"[0].amount\"},"
+                            + "{\"code\":\"INSUFFICIENT_FUNDS\",\"description\":\"Saldo insuficiente\","
+                            + "\"field\":null}]}");
                 })
                 .verifyComplete();
     }

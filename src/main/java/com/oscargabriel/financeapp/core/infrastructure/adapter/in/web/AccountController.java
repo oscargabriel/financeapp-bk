@@ -18,7 +18,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.compartido.infrastructure.adapter.in.web.UsuarioDelToken;
 import com.oscargabriel.financeapp.core.domain.port.in.AccountPort;
@@ -61,7 +62,7 @@ public class AccountController {
         return Mono.defer(() -> {
                     UUID cuenta = parseId(id);
                     if (parche.sinCambios()) {
-                        throw new BadRequestException(HttpStatus.BAD_REQUEST, ErrorCodes.VALIDATION_ERROR,
+                        throw new DomainException(ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR,
                                 "El parche no trae ningun campo para modificar", "body");
                     }
                     return cuentas.update(UsuarioDelToken.de(jwt), cuenta, parche.toCommand());
@@ -80,7 +81,7 @@ public class AccountController {
         try {
             return UUID.fromString(valor);
         } catch (IllegalArgumentException e) {
-            throw new BadRequestException(HttpStatus.BAD_REQUEST, ErrorCodes.VALIDATION_ERROR,
+            throw new DomainException(ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR,
                     "El id de la cuenta debe ser un UUID", "id", e);
         }
     }
@@ -93,7 +94,7 @@ public class AccountController {
         if (valor.equals("true")) {
             return true;
         }
-        throw new BadRequestException(HttpStatus.BAD_REQUEST, ErrorCodes.VALIDATION_ERROR,
+        throw new DomainException(ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR,
                 "includeInactive debe ser true o false", "includeInactive");
     }
 }

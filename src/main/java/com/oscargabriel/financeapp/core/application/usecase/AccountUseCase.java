@@ -8,12 +8,12 @@ import java.util.Map;
 import java.util.UUID;
 
 import lombok.AllArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
-import com.oscargabriel.financeapp.compartido.domain.exceptions.responses.ErrorDetail;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
 import com.oscargabriel.financeapp.core.domain.model.Account;
 import com.oscargabriel.financeapp.core.domain.model.AccountType;
 import com.oscargabriel.financeapp.core.domain.model.CreateAccountCommand;
@@ -93,10 +93,10 @@ public class AccountUseCase implements AccountPort {
                 .flatMap(cuenta -> Mono.zip(cuentas.countScheduled(accountId),
                                 series.countActiveByAccount(accountId, userId))
                         .flatMap(enUso -> {
-                            List<ErrorDetail> errores = impedimentos(cuenta, enUso.getT1(), enUso.getT2());
+                            List<DomainError> errores = impedimentos(cuenta, enUso.getT1(), enUso.getT2());
                             return errores.isEmpty()
                                     ? cuentas.softDelete(accountId, userId)
-                                    : Mono.error(new BadRequestException(HttpStatus.CONFLICT, errores));
+                                    : Mono.error(new DomainException(ErrorCategory.CONFLICT, errores));
                         }))
                 .flatMap(borrada -> borrada
                         ? Mono.<Void>empty()
@@ -125,7 +125,7 @@ public class AccountUseCase implements AccountPort {
     private Mono<Void> monedaActiva(String moneda) {
         return monedas.exists(moneda)
                 .filter(Boolean::booleanValue)
-                .switchIfEmpty(Mono.error(() -> new BadRequestException(HttpStatus.BAD_REQUEST,
+                .switchIfEmpty(Mono.error(() -> new DomainException(ErrorCategory.INVALID_INPUT,
                         ErrorCodes.VALIDATION_ERROR, "La moneda no existe en el catalogo o no esta activa",
                         "currencyCode")))
                 .then();
@@ -173,7 +173,7 @@ public class AccountUseCase implements AccountPort {
         if (tipo == AccountType.CREDIT) {
             return;
         }
-        List<ErrorDetail> errores = new ArrayList<>();
+        List<DomainError> errores = new ArrayList<>();
         if (parche.initialBalance() != null && parche.initialBalance().signum() < 0) {
             errores.add(invalido("Solo una cuenta CREDIT puede tener saldo inicial negativo", "initialBalance"));
         }
@@ -194,7 +194,7 @@ public class AccountUseCase implements AccountPort {
                     "chargesSingleInstallmentInterest"));
         }
         if (!errores.isEmpty()) {
-            throw new BadRequestException(HttpStatus.BAD_REQUEST, errores);
+            throw new DomainException(ErrorCategory.INVALID_INPUT, errores);
         }
     }
 
@@ -209,7 +209,7 @@ public class AccountUseCase implements AccountPort {
         return monedaActiva(nueva)
                 .then(Mono.defer(() -> cuentas.hasTransactions(guardada.id())))
                 .filter(tiene -> !tiene)
-                .switchIfEmpty(Mono.error(() -> new BadRequestException(HttpStatus.CONFLICT,
+                .switchIfEmpty(Mono.error(() -> new DomainException(ErrorCategory.CONFLICT,
                         ErrorCodes.RESOURCE_IN_USE,
                         "La cuenta tiene movimientos: su moneda ya no se puede cambiar", "currencyCode")))
                 .then();
@@ -226,15 +226,15 @@ public class AccountUseCase implements AccountPort {
         return series.countActiveByAccount(guardada.id(), userId)
                 .flatMap(activas -> activas == 0
                         ? Mono.<Void>empty()
-                        : Mono.error(new BadRequestException(HttpStatus.CONFLICT, ErrorCodes.RESOURCE_IN_USE,
+                        : Mono.error(new DomainException(ErrorCategory.CONFLICT, ErrorCodes.RESOURCE_IN_USE,
                                 "La cuenta tiene " + seriesActivas(activas)
                                         + ": cancelalas o muevelas a otra cuenta antes de desactivarla",
                                 "isActive")));
     }
 
     /** Los dos juntos: el usuario no descubre el segundo despues de resolver el primero. */
-    private static List<ErrorDetail> impedimentos(Account cuenta, long programados, long seriesActivas) {
-        List<ErrorDetail> errores = new ArrayList<>();
+    private static List<DomainError> impedimentos(Account cuenta, long programados, long seriesActivas) {
+        List<DomainError> errores = new ArrayList<>();
         if (cuenta.currentBalance().signum() != 0) {
             errores.add(enUso("La cuenta tiene saldo: dejalo en cero antes de borrarla", "currentBalance"));
         }
@@ -268,17 +268,17 @@ public class AccountUseCase implements AccountPort {
         return cuantas + (cuantas == 1 ? " serie activa" : " series activas");
     }
 
-    private static ErrorDetail invalido(String descripcion, String campo) {
-        return ErrorDetail.of(ErrorCodes.VALIDATION_ERROR.getCode(), descripcion, campo);
+    private static DomainError invalido(String descripcion, String campo) {
+        return DomainError.of(ErrorCodes.VALIDATION_ERROR.getCode(), descripcion, campo);
     }
 
-    private static ErrorDetail enUso(String descripcion, String campo) {
-        return ErrorDetail.of(ErrorCodes.RESOURCE_IN_USE.getCode(), descripcion, campo);
+    private static DomainError enUso(String descripcion, String campo) {
+        return DomainError.of(ErrorCodes.RESOURCE_IN_USE.getCode(), descripcion, campo);
     }
 
     /** Inexistente, borrada y ajena dan lo mismo: distinguirlas confirmaria que el id existe. */
-    private static BadRequestException noEncontrada() {
-        return new BadRequestException(HttpStatus.NOT_FOUND, List.of(
-                ErrorDetail.of(ErrorCodes.NOT_FOUND.getCode(), "La cuenta no existe", "id")));
+    private static DomainException noEncontrada() {
+        return new DomainException(ErrorCategory.NOT_FOUND, List.of(
+                DomainError.of(ErrorCodes.NOT_FOUND.getCode(), "La cuenta no existe", "id")));
     }
 }

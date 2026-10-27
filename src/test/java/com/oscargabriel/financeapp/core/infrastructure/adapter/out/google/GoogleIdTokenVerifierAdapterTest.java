@@ -15,7 +15,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.HttpStatus;
 
 import com.nimbusds.jose.JOSEObjectType;
 import com.nimbusds.jose.JWSAlgorithm;
@@ -26,7 +25,8 @@ import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.core.domain.model.GoogleIdentity;
 import com.sun.net.httpserver.HttpServer;
@@ -248,11 +248,11 @@ class GoogleIdTokenVerifierAdapterTest {
     }
 
     private static void esGoogleNoDisponible(Throwable error) {
-        assertThat(error).isInstanceOf(BadRequestException.class);
-        BadRequestException bre = (BadRequestException) error;
-        assertThat(bre.getHttpStatus()).isEqualTo(HttpStatus.BAD_GATEWAY);
-        assertThat(bre.getErrorResponse().getErrors().get(0).getCode())
+        assertThat(error).isInstanceOf(DomainException.class);
+        DomainException bre = (DomainException) error;
+        assertThat(bre.getCategory()).isEqualTo(ErrorCategory.UPSTREAM_FAILURE);
+        assertThat(bre.getErrors().get(0).code())
                 .isEqualTo(ErrorCodes.EXTERNAL_SERVICE_ERROR.getCode());
-        assertThat(bre.getErrorResponse().getErrors().get(0).getField()).isEqualTo("idToken");
+        assertThat(bre.getErrors().get(0).field()).isEqualTo("idToken");
     }
 }

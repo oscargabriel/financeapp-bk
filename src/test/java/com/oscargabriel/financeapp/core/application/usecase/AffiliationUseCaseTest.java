@@ -38,10 +38,10 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.reactivestreams.Publisher;
-import org.springframework.http.HttpStatus;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
-import com.oscargabriel.financeapp.compartido.domain.exceptions.responses.ErrorDetail;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
 import com.oscargabriel.financeapp.core.domain.model.AffiliateBalance;
 import com.oscargabriel.financeapp.core.domain.model.Affiliation;
 import com.oscargabriel.financeapp.core.domain.model.AffiliationDirection;
@@ -133,7 +133,7 @@ class AffiliationUseCaseTest {
             conCuenta(REMITENTE_ID);
 
             StepVerifier.create(casoDeUso().send(REMITENTE_ID, CORREO_DESTINATARIO))
-                    .verifyErrorSatisfies(e -> esError(e, HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "email"));
+                    .verifyErrorSatisfies(e -> esError(e, ErrorCategory.INVALID_INPUT, "VALIDATION_ERROR", "email"));
 
             verify(afiliaciones, never()).save(any());
         }
@@ -144,7 +144,7 @@ class AffiliationUseCaseTest {
             when(afiliaciones.existsOpenVisible(REMITENTE_ID, CORREO_DESTINATARIO, DESTINATARIO_ID)).thenReturn(Mono.just(true));
 
             StepVerifier.create(casoDeUso().send(REMITENTE_ID, CORREO_DESTINATARIO))
-                    .verifyErrorSatisfies(e -> esError(e, HttpStatus.CONFLICT, "DUPLICATE_RESOURCE", "email"));
+                    .verifyErrorSatisfies(e -> esError(e, ErrorCategory.CONFLICT, "DUPLICATE_RESOURCE", "email"));
 
             verify(afiliaciones, never()).save(any());
         }
@@ -257,7 +257,7 @@ class AffiliationUseCaseTest {
             when(afiliaciones.findForParticipant(AFILIACION_ID, AJENO_ID)).thenReturn(Mono.empty());
 
             StepVerifier.create(casoDeUso().accept(AJENO_ID, AFILIACION_ID))
-                    .verifyErrorSatisfies(e -> esError(e, HttpStatus.NOT_FOUND, "NOT_FOUND", "id"));
+                    .verifyErrorSatisfies(e -> esError(e, ErrorCategory.NOT_FOUND, "NOT_FOUND", "id"));
 
             verify(afiliaciones, never()).changeStatus(any(), any(), any());
         }
@@ -267,7 +267,7 @@ class AffiliationUseCaseTest {
             when(afiliaciones.findForParticipant(AFILIACION_ID, REMITENTE_ID)).thenReturn(Mono.just(unaSolicitud().build()));
 
             StepVerifier.create(casoDeUso().accept(REMITENTE_ID, AFILIACION_ID))
-                    .verifyErrorSatisfies(e -> esError(e, HttpStatus.CONFLICT, "INVALID_STATE", "status"));
+                    .verifyErrorSatisfies(e -> esError(e, ErrorCategory.CONFLICT, "INVALID_STATE", "status"));
 
             verify(afiliaciones, never()).changeStatus(any(), any(), any());
         }
@@ -279,7 +279,7 @@ class AffiliationUseCaseTest {
                     .thenReturn(Mono.just(false));
 
             StepVerifier.create(casoDeUso().cancel(REMITENTE_ID, AFILIACION_ID))
-                    .verifyErrorSatisfies(e -> esError(e, HttpStatus.CONFLICT, "INVALID_STATE", "status"));
+                    .verifyErrorSatisfies(e -> esError(e, ErrorCategory.CONFLICT, "INVALID_STATE", "status"));
         }
     }
 
@@ -330,7 +330,7 @@ class AffiliationUseCaseTest {
             when(afiliaciones.findForParticipant(AFILIACION_ID, AJENO_ID)).thenReturn(Mono.empty());
 
             StepVerifier.create(casoDeUso().shares(AJENO_ID, AFILIACION_ID))
-                    .verifyErrorSatisfies(e -> esError(e, HttpStatus.NOT_FOUND, "NOT_FOUND", "id"));
+                    .verifyErrorSatisfies(e -> esError(e, ErrorCategory.NOT_FOUND, "NOT_FOUND", "id"));
 
             verify(saldos, never()).findSharesBetween(any(), any());
         }
@@ -342,7 +342,7 @@ class AffiliationUseCaseTest {
                     .thenReturn(Mono.just(unaSolicitud().conEstado(estado).build()));
 
             StepVerifier.create(casoDeUso().shares(REMITENTE_ID, AFILIACION_ID))
-                    .verifyErrorSatisfies(e -> esError(e, HttpStatus.CONFLICT, "INVALID_STATE", "status"));
+                    .verifyErrorSatisfies(e -> esError(e, ErrorCategory.CONFLICT, "INVALID_STATE", "status"));
 
             verify(saldos, never()).findSharesBetween(any(), any());
         }
@@ -374,7 +374,7 @@ class AffiliationUseCaseTest {
             when(planes.effective(REMITENTE_ID)).thenReturn(Mono.just(Plan.FREE));
 
             StepVerifier.create(operacion.apply(casoDeUso()))
-                    .verifyErrorSatisfies(e -> esError(e, HttpStatus.FORBIDDEN, "FULL_ACCESS_REQUIRED", "plan"));
+                    .verifyErrorSatisfies(e -> esError(e, ErrorCategory.FORBIDDEN, "FULL_ACCESS_REQUIRED", "plan"));
 
             verifyNoInteractions(afiliaciones, usuarios, saldos);
         }
@@ -384,10 +384,10 @@ class AffiliationUseCaseTest {
         return new AffiliationUseCase(afiliaciones, usuarios, saldos, planes, Clock.fixed(AHORA, ZoneOffset.UTC));
     }
 
-    private static void esError(Throwable e, HttpStatus status, String codigo, String campo) {
-        BadRequestException error = (BadRequestException) e;
-        assertThat(error.getHttpStatus()).isEqualTo(status);
-        assertThat(error.getErrorResponse().getErrors()).extracting(ErrorDetail::getCode, ErrorDetail::getField)
+    private static void esError(Throwable e, ErrorCategory categoria, String codigo, String campo) {
+        DomainException error = (DomainException) e;
+        assertThat(error.getCategory()).isEqualTo(categoria);
+        assertThat(error.getErrors()).extracting(DomainError::code, DomainError::field)
                 .containsExactly(tuple(codigo, campo));
     }
 }

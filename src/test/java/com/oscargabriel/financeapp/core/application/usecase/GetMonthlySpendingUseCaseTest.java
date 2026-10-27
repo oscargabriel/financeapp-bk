@@ -19,7 +19,8 @@ import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.core.domain.model.MonthRange;
 import com.oscargabriel.financeapp.core.domain.port.out.MonthlySpendingQueryPort;
@@ -95,14 +96,14 @@ class GetMonthlySpendingUseCaseTest {
         StepVerifier.create(useCase().get(
                         MonthlySpendingMother.USER_ID, YearMonth.of(2026, 5), YearMonth.of(2026, 1)))
                 .verifyErrorSatisfies(error -> {
-                    assertThat(error).isInstanceOf(BadRequestException.class);
-                    BadRequestException bre = (BadRequestException) error;
-                    assertThat(bre.getHttpStatus().value()).isEqualTo(400);
-                    assertThat(bre.getErrorResponse().getErrors())
+                    assertThat(error).isInstanceOf(DomainException.class);
+                    DomainException bre = (DomainException) error;
+                    assertThat(bre.getCategory()).isEqualTo(ErrorCategory.INVALID_INPUT);
+                    assertThat(bre.getErrors())
                             .singleElement()
                             .satisfies(detalle -> {
-                                assertThat(detalle.getCode()).isEqualTo(ErrorCodes.VALIDATION_ERROR.getCode());
-                                assertThat(detalle.getField()).isEqualTo("from");
+                                assertThat(detalle.code()).isEqualTo(ErrorCodes.VALIDATION_ERROR.getCode());
+                                assertThat(detalle.field()).isEqualTo("from");
                             });
                 });
     }
@@ -111,7 +112,7 @@ class GetMonthlySpendingUseCaseTest {
     void noConsultaLaVistaCuandoElRangoEsInvalido() {
         StepVerifier.create(useCase().get(
                         MonthlySpendingMother.USER_ID, YearMonth.of(2026, 5), YearMonth.of(2026, 1)))
-                .verifyError(BadRequestException.class);
+                .verifyError(DomainException.class);
 
         org.mockito.Mockito.verifyNoInteractions(query, alDia);
     }

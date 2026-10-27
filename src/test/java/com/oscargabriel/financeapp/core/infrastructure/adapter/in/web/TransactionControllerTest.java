@@ -33,9 +33,10 @@ import org.springframework.security.test.web.reactive.server.SecurityMockServerC
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
-import com.oscargabriel.financeapp.compartido.domain.exceptions.responses.ErrorDetail;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
 import com.oscargabriel.financeapp.core.domain.model.ApprovalChoice;
 import com.oscargabriel.financeapp.core.domain.model.CreateTransactionCommand;
 import com.oscargabriel.financeapp.core.domain.model.FailedApproval;
@@ -340,7 +341,7 @@ class TransactionControllerTest {
     @Test
     void devuelveLosErroresIndexadosDelCasoDeUso() {
         when(movimientos.create(eq(TransactionMother.USER_ID), eq(TransactionOrigin.WEB), eq(TransactionStatus.CONFIRMED), anyList()))
-                .thenReturn(Flux.error(new BadRequestException(HttpStatus.BAD_REQUEST,
+                .thenReturn(Flux.error(new DomainException(ErrorCategory.INVALID_INPUT,
                         ErrorCodes.VALIDATION_ERROR, "La cuenta no existe", "[1].accountId")));
 
         webTestClient.mutateWith(tokenDelUsuario()).post().uri(URI_BASE)
@@ -807,7 +808,7 @@ class TransactionControllerTest {
     @Test
     void aprobarUnConfirmadoPropagaElConflictoDelCasoDeUso() {
         when(movimientos.approve(TransactionMother.USER_ID, GASTO_ID, ApprovalChoice.NONE)).thenReturn(Mono.error(
-                new BadRequestException(HttpStatus.CONFLICT, ErrorCodes.INVALID_STATE,
+                new DomainException(ErrorCategory.CONFLICT, ErrorCodes.INVALID_STATE,
                         "El movimiento ya esta confirmado", "status")));
 
         webTestClient.mutateWith(tokenDelUsuario()).post().uri(URI_BASE + "/" + GASTO_ID + "/approve")
@@ -904,7 +905,7 @@ class TransactionControllerTest {
     @Test
     void confirmarUnGrupoQueNoSePuedeAprobarPropagaLosErroresIndexados() {
         when(movimientos.approveGroup(TransactionMother.USER_ID, GRUPO_ID)).thenReturn(Flux.error(
-                new BadRequestException(HttpStatus.CONFLICT, ErrorCodes.INSUFFICIENT_FUNDS,
+                new DomainException(ErrorCategory.CONFLICT, ErrorCodes.INSUFFICIENT_FUNDS,
                         "Saldo insuficiente en Efectivo", "[1].amount")));
 
         webTestClient.mutateWith(tokenDelUsuario()).post().uri(URI_BASE + "/groups/" + GRUPO_ID + "/approve")
@@ -1023,7 +1024,7 @@ class TransactionControllerTest {
     @Test
     void unLoteConUnIdAjenoPropagaElNoEncontradoIndexado() {
         when(movimientos.rejectBatch(TransactionMother.USER_ID, List.of(GASTO_ID, TRANSFERENCIA_ID)))
-                .thenReturn(Mono.error(new BadRequestException(HttpStatus.NOT_FOUND, ErrorCodes.NOT_FOUND,
+                .thenReturn(Mono.error(new DomainException(ErrorCategory.NOT_FOUND, ErrorCodes.NOT_FOUND,
                         "El movimiento no existe", "ids[1]")));
 
         webTestClient.mutateWith(tokenDelUsuario()).post().uri(URI_BASE + "/pending/reject")
@@ -1040,7 +1041,7 @@ class TransactionControllerTest {
     @Test
     void unLoteConUnConfirmadoPropagaElConflictoIndexado() {
         when(movimientos.rejectBatch(TransactionMother.USER_ID, List.of(GASTO_ID)))
-                .thenReturn(Mono.error(new BadRequestException(HttpStatus.CONFLICT, ErrorCodes.INVALID_STATE,
+                .thenReturn(Mono.error(new DomainException(ErrorCategory.CONFLICT, ErrorCodes.INVALID_STATE,
                         "El movimiento ya esta confirmado", "ids[0]")));
 
         webTestClient.mutateWith(tokenDelUsuario()).post().uri(URI_BASE + "/pending/reject")
@@ -1059,7 +1060,7 @@ class TransactionControllerTest {
     void apruebaElLoteYRespondeLosAprobadosYLosFallidos() {
         when(movimientos.approveBatch(TransactionMother.USER_ID, List.of(GASTO_ID, TRANSFERENCIA_ID)))
                 .thenReturn(Mono.just(new PendingBatchApproval(List.of(gasto()), List.of(new FailedApproval(
-                        TRANSFERENCIA_ID, List.of(ErrorDetail.of(ErrorCodes.INSUFFICIENT_FUNDS.getCode(),
+                        TRANSFERENCIA_ID, List.of(DomainError.of(ErrorCodes.INSUFFICIENT_FUNDS.getCode(),
                                 "Saldo insuficiente en Efectivo", "amount")))))));
 
         webTestClient.mutateWith(tokenDelUsuario()).post().uri(URI_BASE + "/pending/approve")
@@ -1085,7 +1086,7 @@ class TransactionControllerTest {
     void unLoteSinAprobadosTambienEsUn200() {
         when(movimientos.approveBatch(TransactionMother.USER_ID, List.of(GASTO_ID)))
                 .thenReturn(Mono.just(new PendingBatchApproval(List.of(), List.of(new FailedApproval(GASTO_ID,
-                        List.of(ErrorDetail.of(ErrorCodes.NOT_FOUND.getCode(), "El movimiento no existe", "id")))))));
+                        List.of(DomainError.of(ErrorCodes.NOT_FOUND.getCode(), "El movimiento no existe", "id")))))));
 
         webTestClient.mutateWith(tokenDelUsuario()).post().uri(URI_BASE + "/pending/approve")
                 .contentType(MediaType.APPLICATION_JSON)
@@ -1133,8 +1134,8 @@ class TransactionControllerTest {
         verifyNoInteractions(movimientos);
     }
 
-    private static BadRequestException noEncontrado() {
-        return new BadRequestException(HttpStatus.NOT_FOUND, ErrorCodes.NOT_FOUND, "El movimiento no existe", "id");
+    private static DomainException noEncontrado() {
+        return new DomainException(ErrorCategory.NOT_FOUND, ErrorCodes.NOT_FOUND, "El movimiento no existe", "id");
     }
 
     private static Transaction gasto() {

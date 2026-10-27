@@ -12,9 +12,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
-import org.springframework.http.HttpStatus;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -174,12 +174,12 @@ class ExchangeRateApiAdapterTest {
     }
 
     private static void esProveedorCaido(Throwable error) {
-        assertThat(error).isInstanceOf(BadRequestException.class);
-        BadRequestException bre = (BadRequestException) error;
-        assertThat(bre.getHttpStatus()).isEqualTo(HttpStatus.BAD_GATEWAY);
-        assertThat(bre.getErrorResponse().getErrors()).singleElement().satisfies(detalle -> {
-            assertThat(detalle.getCode()).isEqualTo(ErrorCodes.EXTERNAL_SERVICE_ERROR.getCode());
-            assertThat(detalle.getDescription()).doesNotContain("detalle interno");
+        assertThat(error).isInstanceOf(DomainException.class);
+        DomainException bre = (DomainException) error;
+        assertThat(bre.getCategory()).isEqualTo(ErrorCategory.UPSTREAM_FAILURE);
+        assertThat(bre.getErrors()).singleElement().satisfies(detalle -> {
+            assertThat(detalle.code()).isEqualTo(ErrorCodes.EXTERNAL_SERVICE_ERROR.getCode());
+            assertThat(detalle.description()).doesNotContain("detalle interno");
         });
     }
 }

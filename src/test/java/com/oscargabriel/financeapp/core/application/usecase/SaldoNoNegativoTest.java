@@ -27,11 +27,11 @@ import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.HttpStatus;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
-import com.oscargabriel.financeapp.compartido.domain.exceptions.responses.ErrorDetail;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
 import com.oscargabriel.financeapp.core.domain.model.Account;
 import com.oscargabriel.financeapp.core.domain.model.Transaction;
 import com.oscargabriel.financeapp.core.domain.model.TransactionStatus;
@@ -101,12 +101,12 @@ class SaldoNoNegativoTest {
 
         @Test
         void rechazaCon409ElCambioQueDejaLaCuentaEnNegativo() {
-            BadRequestException error = catchThrowableOfType(BadRequestException.class,
+            DomainException error = catchThrowableOfType(DomainException.class,
                     () -> con(AccountMother.nomina("100000")).exigir(cambio(NOMINA_ID, "-150000"), "amount"));
 
-            assertThat(error.getHttpStatus()).isEqualTo(HttpStatus.CONFLICT);
-            assertThat(error.getErrorResponse().getErrors())
-                    .extracting(ErrorDetail::getCode, ErrorDetail::getDescription, ErrorDetail::getField)
+            assertThat(error.getCategory()).isEqualTo(ErrorCategory.CONFLICT);
+            assertThat(error.getErrors())
+                    .extracting(DomainError::code, DomainError::description, DomainError::field)
                     .containsExactly(tuple(ErrorCodes.INSUFFICIENT_FUNDS.getCode(),
                             "Saldo insuficiente en Nómina: quedaría en -50000 COP", "amount"));
         }
@@ -131,23 +131,23 @@ class SaldoNoNegativoTest {
 
         @Test
         void unaCuentaYaNegativaNoAceptaSalidas() {
-            BadRequestException error = catchThrowableOfType(BadRequestException.class,
+            DomainException error = catchThrowableOfType(DomainException.class,
                     () -> con(AccountMother.bolsillo("-20000")).exigir(cambio(BOLSILLO_ID, "-1000"), "id"));
 
-            assertThat(error.getErrorResponse().getErrors())
-                    .extracting(ErrorDetail::getField, ErrorDetail::getDescription)
+            assertThat(error.getErrors())
+                    .extracting(DomainError::field, DomainError::description)
                     .containsExactly(tuple("id", "Saldo insuficiente en Bolsillo: quedaría en -21000 COP"));
         }
 
         @Test
         void unErrorPorCadaCuentaQueQuedaEnNegativo() {
-            BadRequestException error = catchThrowableOfType(BadRequestException.class,
+            DomainException error = catchThrowableOfType(DomainException.class,
                     () -> con(AccountMother.nomina("10000"), AccountMother.bolsillo("5000")).exigir(
                             Map.of(NOMINA_ID, new BigDecimal("-20000"), BOLSILLO_ID, new BigDecimal("-6000.5")),
                             "amount"));
 
-            assertThat(error.getErrorResponse().getErrors())
-                    .extracting(ErrorDetail::getDescription)
+            assertThat(error.getErrors())
+                    .extracting(DomainError::description)
                     .containsExactlyInAnyOrder("Saldo insuficiente en Nómina: quedaría en -10000 COP",
                             "Saldo insuficiente en Bolsillo: quedaría en -1000.5 COP");
         }
@@ -165,7 +165,7 @@ class SaldoNoNegativoTest {
         void loAcumuladoPorLosAnterioresLaHaceCaer() {
             assertThat(con(AccountMother.nomina("100000"))
                     .faltantes(cambio(NOMINA_ID, "-60000"), cambio(NOMINA_ID, "-50000"), "amount"))
-                    .extracting(ErrorDetail::getCode, ErrorDetail::getDescription, ErrorDetail::getField)
+                    .extracting(DomainError::code, DomainError::description, DomainError::field)
                     .containsExactly(tuple(ErrorCodes.INSUFFICIENT_FUNDS.getCode(),
                             "Saldo insuficiente en Nómina: quedaría en -10000 COP", "amount"));
         }
@@ -192,7 +192,7 @@ class SaldoNoNegativoTest {
         void unaCuentaQueSigueEnNegativoConLoAcumuladoNoAceptaSalidas() {
             assertThat(con(AccountMother.bolsillo("-30000"))
                     .faltantes(cambio(BOLSILLO_ID, "20000"), cambio(BOLSILLO_ID, "-5000"), "amount"))
-                    .extracting(ErrorDetail::getDescription)
+                    .extracting(DomainError::description)
                     .containsExactly("Saldo insuficiente en Bolsillo: quedaría en -15000 COP");
         }
 
@@ -205,11 +205,11 @@ class SaldoNoNegativoTest {
     @Nested
     class Lote {
 
-        private static List<ErrorDetail> errores(SaldoNoNegativo regla, List<Transaction> lote) {
-            BadRequestException error = catchThrowableOfType(BadRequestException.class,
+        private static List<DomainError> errores(SaldoNoNegativo regla, List<Transaction> lote) {
+            DomainException error = catchThrowableOfType(DomainException.class,
                     () -> regla.exigirLote(lote, AHORA));
-            assertThat(error.getHttpStatus()).isEqualTo(HttpStatus.CONFLICT);
-            return error.getErrorResponse().getErrors();
+            assertThat(error.getCategory()).isEqualTo(ErrorCategory.CONFLICT);
+            return error.getErrors();
         }
 
         @Test
@@ -226,7 +226,7 @@ class SaldoNoNegativoTest {
                     en(unGastoGuardado(), NOMINA_ID, null, "60000"),
                     en(unGastoGuardado(), NOMINA_ID, null, "70000"),
                     en(unGastoGuardado(), NOMINA_ID, null, "10000"))))
-                    .extracting(ErrorDetail::getCode, ErrorDetail::getField, ErrorDetail::getDescription)
+                    .extracting(DomainError::code, DomainError::field, DomainError::description)
                     .containsExactly(tuple(ErrorCodes.INSUFFICIENT_FUNDS.getCode(), "[1].amount",
                             "Saldo insuficiente en Nómina: quedaría en -40000 COP"));
         }
@@ -237,7 +237,7 @@ class SaldoNoNegativoTest {
                     en(unaTransferenciaGuardada(), NOMINA_ID, VISA_ID, "120000"),
                     en(unIngresoGuardado(), NOMINA_ID, null, "1000"),
                     en(unGastoGuardado(), BOLSILLO_ID, null, "5000"))))
-                    .extracting(ErrorDetail::getField)
+                    .extracting(DomainError::field)
                     .containsExactly("[0].amount", "[2].amount");
         }
 

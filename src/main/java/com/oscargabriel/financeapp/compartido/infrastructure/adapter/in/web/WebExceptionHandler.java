@@ -33,10 +33,11 @@ import org.springframework.web.reactive.function.server.ServerResponse;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.server.ServerWebInputException;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
-import com.oscargabriel.financeapp.compartido.domain.exceptions.responses.ErrorDetail;
-import com.oscargabriel.financeapp.compartido.domain.exceptions.responses.ErrorResponse;
+import com.oscargabriel.financeapp.compartido.infrastructure.adapter.in.web.dto.ErrorDetail;
+import com.oscargabriel.financeapp.compartido.infrastructure.adapter.in.web.dto.ErrorResponse;
 import com.oscargabriel.financeapp.compartido.infrastructure.config.ResourcesWebPropertiesConfig;
 
 import lombok.extern.slf4j.Slf4j;
@@ -82,7 +83,7 @@ public class WebExceptionHandler extends AbstractErrorWebExceptionHandler {
         Throwable ex = getError(request);
 
         return switch (ex) {
-            case BadRequestException bre -> respond(bre.getErrorResponse(), bre.getHttpStatus());
+            case DomainException de -> respond(cuerpoDe(de), statusDe(de.getCategory()));
 
             case WebExchangeBindException bindEx -> {
                 List<ErrorDetail> errors = bindEx.getBindingResult().getAllErrors().stream()
@@ -144,6 +145,21 @@ public class WebExceptionHandler extends AbstractErrorWebExceptionHandler {
                         "Ocurrio un error inesperado", "server"), HttpStatus.INTERNAL_SERVER_ERROR);
             }
         };
+    }
+
+    private static HttpStatus statusDe(ErrorCategory categoria) {
+        return switch (categoria) {
+            case INVALID_INPUT -> HttpStatus.BAD_REQUEST;
+            case UNAUTHENTICATED -> HttpStatus.UNAUTHORIZED;
+            case FORBIDDEN -> HttpStatus.FORBIDDEN;
+            case NOT_FOUND -> HttpStatus.NOT_FOUND;
+            case CONFLICT -> HttpStatus.CONFLICT;
+            case UPSTREAM_FAILURE -> HttpStatus.BAD_GATEWAY;
+        };
+    }
+
+    private static ErrorResponse cuerpoDe(DomainException ex) {
+        return new ErrorResponse(ex.getErrors().stream().map(ErrorDetail::from).toList());
     }
 
     /**

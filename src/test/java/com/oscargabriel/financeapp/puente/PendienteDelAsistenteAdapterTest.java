@@ -21,9 +21,9 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.http.HttpStatus;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.core.domain.model.CreateTransactionCommand;
 import com.oscargabriel.financeapp.core.domain.model.Transaction;
@@ -122,7 +122,7 @@ class PendienteDelAsistenteAdapterTest {
 
     @Test
     void propagaElRechazoDelAltaTalCual() {
-        BadRequestException rechazo = new BadRequestException(HttpStatus.BAD_REQUEST, ErrorCodes.VALIDATION_ERROR,
+        DomainException rechazo = new DomainException(ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR,
                 "La cuenta esta desactivada", "[0].accountId");
         when(alta.create(eq(USUARIO), any(), any(), anyList())).thenReturn(Flux.error(rechazo));
 

@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Profile;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.telegram.domain.model.RespuestaDelBot;
 import com.oscargabriel.financeapp.telegram.domain.model.TecladoDelBot;
@@ -84,8 +84,8 @@ class StubTelegramBotAdapterTest {
     void otroFileIdFallaComoSiTelegramNoLoEntregara() {
         StepVerifier.create(new StubTelegramBotAdapter().descargar("otro"))
                 .verifyErrorSatisfies(error -> assertThat(error)
-                        .isInstanceOfSatisfying(BadRequestException.class, e ->
-                                assertThat(e.getErrorResponse().getErrors().getFirst().getCode())
+                        .isInstanceOfSatisfying(DomainException.class, e ->
+                                assertThat(e.getErrors().getFirst().code())
                                         .isEqualTo(ErrorCodes.EXTERNAL_SERVICE_ERROR.name())));
     }
 

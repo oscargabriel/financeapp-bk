@@ -5,11 +5,11 @@ import java.util.UUID;
 
 import lombok.AllArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
-import org.springframework.http.HttpStatus;
 import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.stereotype.Component;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.core.domain.model.Category;
 import com.oscargabriel.financeapp.core.domain.model.CategoryScope;
@@ -181,8 +181,8 @@ public class CategoryR2dbcAdapter implements CategoryQueryPort, CategoryReposito
      * El unico indice unico de la tabla ademas de la PK es ux_categories_user_name, y la PK es un v7
      * recien generado: un duplicado aqui es un nombre que ya usa otra categoria viva del usuario.
      */
-    private static BadRequestException comoConflicto(DuplicateKeyException e) {
-        return new BadRequestException(HttpStatus.CONFLICT, ErrorCodes.DUPLICATE_RESOURCE,
+    private static DomainException comoConflicto(DuplicateKeyException e) {
+        return new DomainException(ErrorCategory.CONFLICT, ErrorCodes.DUPLICATE_RESOURCE,
                 "Ya hay una categoria con ese nombre", "name", e);
     }
 }

@@ -62,8 +62,8 @@ public @interface ReglasDeSerie {
             boolean valido = true;
             for (var problema : RecurrenceRule.errores(frecuencia, alta.intervalOrDefault(), diaSemana,
                     alta.dayOfMonth())) {
-                if (!(diaSemanaIlegible && "dayOfWeek".equals(problema.getField()))) {
-                    valido = error(context, problema.getField(), problema.getDescription());
+                if (!(diaSemanaIlegible && "dayOfWeek".equals(problema.field()))) {
+                    valido = error(context, problema.field(), problema.description());
                 }
             }
             return valido;

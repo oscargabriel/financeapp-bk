@@ -63,7 +63,7 @@ Lo que ve el cliente está en [`docs/api/generalidades.md`](api/generalidades.md
 Un cuerpo `multipart/form-data`, como el del asistente con un archivo (FIN-57), se recibe como
 `Flux<PartEvent>`, porque el lector de `FilePart` escribe en disco las partes grandes, y ese flujo no
 pasa por `@Valid`. Las reglas de formato las aplica un lector propio en `adapter/in/web`
-(`LectorDeMensajeMultipart`) mientras lee las partes, y lanza `BadRequestException` con el campo de
+(`LectorDeMensajeMultipart`) mientras lee las partes, y lanza `DomainException` (categoría `INVALID_INPUT`) con el campo de
 cada parte. Lo que necesita la base sigue en el caso de uso.
 
 ## Seguridad

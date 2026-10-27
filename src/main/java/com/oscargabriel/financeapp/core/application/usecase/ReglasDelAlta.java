@@ -1,10 +1,10 @@
 package com.oscargabriel.financeapp.core.application.usecase;
 
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.core.domain.port.out.RegistrationAllowlistPort;
 import com.oscargabriel.financeapp.core.domain.port.out.UserRepositoryPort;
@@ -38,7 +38,7 @@ public class ReglasDelAlta {
         }
         return admitidos.isAllowed(email)
                 .filter(Boolean::booleanValue)
-                .switchIfEmpty(Mono.error(() -> new BadRequestException(HttpStatus.FORBIDDEN,
+                .switchIfEmpty(Mono.error(() -> new DomainException(ErrorCategory.FORBIDDEN,
                         ErrorCodes.REGISTRATION_NOT_ALLOWED,
                         "El correo no esta admitido para registrarse", "email")))
                 .then();
@@ -51,8 +51,8 @@ public class ReglasDelAlta {
                 .then();
     }
 
-    static BadRequestException yaRegistrado() {
-        return new BadRequestException(HttpStatus.CONFLICT, ErrorCodes.DUPLICATE_RESOURCE,
+    static DomainException yaRegistrado() {
+        return new DomainException(ErrorCategory.CONFLICT, ErrorCodes.DUPLICATE_RESOURCE,
                 "Ya hay una cuenta registrada con ese correo", "email");
     }
 }

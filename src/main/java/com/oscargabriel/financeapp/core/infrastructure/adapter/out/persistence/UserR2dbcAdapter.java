@@ -3,13 +3,13 @@ package com.oscargabriel.financeapp.core.infrastructure.adapter.out.persistence;
 import java.util.UUID;
 
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.http.HttpStatus;
 import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.ReactiveTransactionManager;
 import org.springframework.transaction.reactive.TransactionalOperator;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.core.domain.model.SavedProfile;
 import com.oscargabriel.financeapp.core.domain.model.User;
@@ -410,12 +410,12 @@ public class UserR2dbcAdapter implements UserRepositoryPort {
      * consulta y la escritura cabe otro registro, y ux_users_email lo corta. Se reconoce el indice por
      * su nombre en el mensaje, nunca por el valor, que va en el detalle de PostgreSQL.
      */
-    private BadRequestException comoConflicto(DataIntegrityViolationException e) {
+    private DomainException comoConflicto(DataIntegrityViolationException e) {
         if (e.getMessage() != null && e.getMessage().contains(INDICE_CELULAR)) {
-            return new BadRequestException(HttpStatus.CONFLICT, ErrorCodes.DUPLICATE_RESOURCE,
+            return new DomainException(ErrorCategory.CONFLICT, ErrorCodes.DUPLICATE_RESOURCE,
                     "Ya hay una cuenta registrada con ese celular", "phone", e);
         }
-        return new BadRequestException(HttpStatus.CONFLICT, ErrorCodes.DUPLICATE_RESOURCE,
+        return new DomainException(ErrorCategory.CONFLICT, ErrorCodes.DUPLICATE_RESOURCE,
                 "Ya hay una cuenta registrada con ese correo", "email", e);
     }
 }

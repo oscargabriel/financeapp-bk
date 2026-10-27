@@ -21,7 +21,8 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.core.domain.model.AccessToken;
 import com.oscargabriel.financeapp.core.domain.model.GoogleRegistrationCommand;
@@ -193,8 +194,8 @@ class AuthControllerTest {
 
     @Test
     void devuelve409ConElFormatoDeErrorDelProyectoCuandoElEmailYaExiste() {
-        when(autenticacion.register(any())).thenReturn(Mono.error(new BadRequestException(
-                HttpStatus.CONFLICT, ErrorCodes.DUPLICATE_RESOURCE,
+        when(autenticacion.register(any())).thenReturn(Mono.error(new DomainException(
+                ErrorCategory.CONFLICT, ErrorCodes.DUPLICATE_RESOURCE,
                 "Ya hay una cuenta registrada con ese correo", "email")));
 
         webTestClient.post().uri(URI_REGISTRO)
@@ -211,8 +212,8 @@ class AuthControllerTest {
     /** FA-103: el handler responde con el status que trae la excepcion, sin un case propio. */
     @Test
     void devuelve403ConElFormatoDeErrorDelProyectoCuandoElCorreoNoEstaAdmitido() {
-        when(autenticacion.register(any())).thenReturn(Mono.error(new BadRequestException(
-                HttpStatus.FORBIDDEN, ErrorCodes.REGISTRATION_NOT_ALLOWED,
+        when(autenticacion.register(any())).thenReturn(Mono.error(new DomainException(
+                ErrorCategory.FORBIDDEN, ErrorCodes.REGISTRATION_NOT_ALLOWED,
                 "El correo no esta admitido para registrarse", "email")));
 
         webTestClient.post().uri(URI_REGISTRO)
@@ -319,8 +320,8 @@ class AuthControllerTest {
 
     @Test
     void devuelve401ConElFormatoDeErrorDelProyectoCuandoLasCredencialesNoSirven() {
-        when(autenticacion.login(any())).thenReturn(Mono.error(new BadRequestException(
-                HttpStatus.UNAUTHORIZED, ErrorCodes.INVALID_CREDENTIALS,
+        when(autenticacion.login(any())).thenReturn(Mono.error(new DomainException(
+                ErrorCategory.UNAUTHENTICATED, ErrorCodes.INVALID_CREDENTIALS,
                 "Correo o contrasena incorrectos", "credentials")));
 
         webTestClient.post().uri(URI_LOGIN)
@@ -411,8 +412,8 @@ class AuthControllerTest {
 
     @Test
     void elRefrescoDevuelve401ConElCampoDelRefreshCuandoNoSirve() {
-        when(autenticacion.refresh(any())).thenReturn(Mono.error(new BadRequestException(
-                HttpStatus.UNAUTHORIZED, ErrorCodes.UNAUTHENTICATED, "Autenticacion requerida",
+        when(autenticacion.refresh(any())).thenReturn(Mono.error(new DomainException(
+                ErrorCategory.UNAUTHENTICATED, ErrorCodes.UNAUTHENTICATED, "Autenticacion requerida",
                 "refreshToken")));
 
         webTestClient.post().uri(URI_REFRESCO)
@@ -585,8 +586,8 @@ class AuthControllerTest {
 
     @Test
     void elRegistroConGoogleDevuelveLosErroresDelCasoDeUsoConSuStatus() {
-        when(autenticacion.googleRegister(any())).thenReturn(Mono.error(new BadRequestException(
-                HttpStatus.FORBIDDEN, ErrorCodes.REGISTRATION_NOT_ALLOWED,
+        when(autenticacion.googleRegister(any())).thenReturn(Mono.error(new DomainException(
+                ErrorCategory.FORBIDDEN, ErrorCodes.REGISTRATION_NOT_ALLOWED,
                 "El correo no esta admitido para registrarse", "email")));
 
         webTestClient.post().uri(URI_GOOGLE_REGISTRO)
@@ -603,8 +604,8 @@ class AuthControllerTest {
     /** El front ofrece el registro solo con este codigo: tiene que llegar tal cual. */
     @Test
     void elLoginConGoogleDevuelve404SiNoHayCuenta() {
-        when(autenticacion.googleLogin(any())).thenReturn(Mono.error(new BadRequestException(
-                HttpStatus.NOT_FOUND, ErrorCodes.ACCOUNT_NOT_REGISTERED,
+        when(autenticacion.googleLogin(any())).thenReturn(Mono.error(new DomainException(
+                ErrorCategory.NOT_FOUND, ErrorCodes.ACCOUNT_NOT_REGISTERED,
                 "No hay una cuenta registrada con esta cuenta de Google", "idToken")));
 
         webTestClient.post().uri(URI_GOOGLE_LOGIN)

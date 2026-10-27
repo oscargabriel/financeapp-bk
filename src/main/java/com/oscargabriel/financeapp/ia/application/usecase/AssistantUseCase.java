@@ -20,11 +20,11 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
-import com.oscargabriel.financeapp.compartido.domain.exceptions.responses.ErrorDetail;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantBalance;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantChannel;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantContext;
@@ -377,12 +377,12 @@ public class AssistantUseCase implements AssistantPort {
 
     /** Lo que rechaza el alta se le explica al usuario; un 502 del modelo no es de este tipo. */
     private static boolean esDeValidacion(Throwable e) {
-        return e instanceof BadRequestException bre && bre.getHttpStatus() == HttpStatus.BAD_REQUEST;
+        return e instanceof DomainException bre && bre.getCategory() == ErrorCategory.INVALID_INPUT;
     }
 
     private static String descripciones(Throwable e) {
-        return "No pude completar lo que pediste: " + ((BadRequestException) e).getErrorResponse().getErrors()
-                .stream().map(ErrorDetail::getDescription).collect(Collectors.joining("; ")) + ".";
+        return "No pude completar lo que pediste: " + ((DomainException) e).getErrors()
+                .stream().map(DomainError::description).collect(Collectors.joining("; ")) + ".";
     }
 
     private record Rango(LocalDate desde, LocalDate hasta) {

@@ -9,11 +9,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-import org.springframework.http.HttpStatus;
-
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
-import com.oscargabriel.financeapp.compartido.domain.exceptions.responses.ErrorDetail;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
 import com.oscargabriel.financeapp.core.domain.model.Account;
 import com.oscargabriel.financeapp.core.domain.model.AccountType;
 import com.oscargabriel.financeapp.core.domain.model.Transaction;
@@ -63,8 +62,8 @@ final class SaldoNoNegativo {
      * Un error por cada cuenta de la que el efecto saca dinero y que, sumado a lo acumulado antes, queda por debajo de
      * cero. Sin acumulado es la regla de exigir; con el, la aprobacion en lote en el orden de la peticion (FIN-139).
      */
-    List<ErrorDetail> faltantes(Map<UUID, BigDecimal> acumulado, Map<UUID, BigDecimal> efecto, String campo) {
-        List<ErrorDetail> errores = new ArrayList<>();
+    List<DomainError> faltantes(Map<UUID, BigDecimal> acumulado, Map<UUID, BigDecimal> efecto, String campo) {
+        List<DomainError> errores = new ArrayList<>();
         efecto.forEach((cuenta, monto) -> {
             BigDecimal cambio = acumulado.getOrDefault(cuenta, BigDecimal.ZERO).add(monto);
             if (monto.signum() < 0 && cruzaElCero(cuenta, cambio)) {
@@ -120,17 +119,17 @@ final class SaldoNoNegativo {
                 && guardada.currentBalance().add(cambio).signum() < 0;
     }
 
-    private ErrorDetail insuficiente(UUID cuenta, BigDecimal cambio, String campo) {
+    private DomainError insuficiente(UUID cuenta, BigDecimal cambio, String campo) {
         Account guardada = cuentas.get(cuenta);
         String saldo = guardada.currentBalance().add(cambio).stripTrailingZeros().toPlainString();
-        return ErrorDetail.of(ErrorCodes.INSUFFICIENT_FUNDS.getCode(),
+        return DomainError.of(ErrorCodes.INSUFFICIENT_FUNDS.getCode(),
                 "Saldo insuficiente en " + guardada.name() + ": quedaría en " + saldo + " " + guardada.currencyCode(),
                 campo);
     }
 
-    private static void rechazarSiHay(List<ErrorDetail> errores) {
+    private static void rechazarSiHay(List<DomainError> errores) {
         if (!errores.isEmpty()) {
-            throw new BadRequestException(HttpStatus.CONFLICT, errores);
+            throw new DomainException(ErrorCategory.CONFLICT, errores);
         }
     }
 }

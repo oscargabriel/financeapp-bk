@@ -9,13 +9,13 @@ import java.util.regex.Pattern;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.telegram.domain.model.ArchivoDeTelegram;
 import com.oscargabriel.financeapp.telegram.domain.model.RespuestaDelBot;
@@ -161,7 +161,7 @@ public class TelegramBotApiAdapter implements BotDeTelegramPort {
 
     private static Function<Throwable, Throwable> fallo(String metodo, String descripcion) {
         return e -> {
-            if (e instanceof BadRequestException yaLogueado) {
+            if (e instanceof DomainException yaLogueado) {
                 return yaLogueado;
             }
             if (e instanceof WebClientResponseException respuesta) {
@@ -173,8 +173,8 @@ public class TelegramBotApiAdapter implements BotDeTelegramPort {
         };
     }
 
-    private static BadRequestException noDisponible(String descripcion) {
-        return new BadRequestException(HttpStatus.BAD_GATEWAY, ErrorCodes.EXTERNAL_SERVICE_ERROR, descripcion,
+    private static DomainException noDisponible(String descripcion) {
+        return new DomainException(ErrorCategory.UPSTREAM_FAILURE, ErrorCodes.EXTERNAL_SERVICE_ERROR, descripcion,
                 "server");
     }
 }

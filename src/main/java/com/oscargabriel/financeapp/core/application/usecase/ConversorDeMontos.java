@@ -6,9 +6,8 @@ import java.time.ZoneId;
 import java.util.HashMap;
 import java.util.Map;
 
-import org.springframework.http.HttpStatus;
-
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.core.domain.model.Currency;
 import com.oscargabriel.financeapp.core.domain.model.ExchangeRate;
@@ -65,8 +64,8 @@ final class ConversorDeMontos {
      * como el servicio externo que no respondio, igual que el FX001 del trigger (FA-122).
      */
     private static Throwable sinTasa(Throwable error) {
-        return error instanceof BadRequestException e && e.getHttpStatus() == HttpStatus.NOT_FOUND
-                ? new BadRequestException(HttpStatus.BAD_GATEWAY, ErrorCodes.EXTERNAL_SERVICE_ERROR,
+        return error instanceof DomainException e && e.getCategory() == ErrorCategory.NOT_FOUND
+                ? new DomainException(ErrorCategory.UPSTREAM_FAILURE, ErrorCodes.EXTERNAL_SERVICE_ERROR,
                         "No hay tasa de cambio para convertir el movimiento; intenta de nuevo", "server", error)
                 : error;
     }
