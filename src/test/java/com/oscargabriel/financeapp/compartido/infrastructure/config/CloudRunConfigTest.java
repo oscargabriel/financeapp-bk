@@ -177,6 +177,13 @@ class CloudRunConfigTest {
         assertThat(entorno.getRequiredProperty("tasas.reintento-tras-fallo")).isEqualTo("1h");
     }
 
+    @Test
+    void elTimeoutDelEstadoEsDeDosSegundosSinVariable() throws IOException {
+        StandardEnvironment entorno = configuracion(variablesDelServicio());
+
+        assertThat(entorno.getRequiredProperty("status.check-timeout")).isEqualTo("2s");
+    }
+
     /** La sesion dura 24 horas desde el login sin tocar el servicio (FIN-47). */
     @Test
     void laSesionDura24HorasSinVariable() throws IOException {

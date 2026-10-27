@@ -3,7 +3,6 @@ package com.oscargabriel.financeapp.ia.application.usecase;
 import java.math.BigDecimal;
 import java.text.NumberFormat;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
@@ -19,12 +18,12 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
+import com.oscargabriel.financeapp.ia.application.config.ConversacionProperties;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantBalance;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantChannel;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantContext;
@@ -52,6 +51,7 @@ import com.oscargabriel.financeapp.ia.domain.port.out.PendingMovementPort;
 import com.oscargabriel.financeapp.ia.domain.port.out.ReportQueryPort;
 import com.oscargabriel.financeapp.ia.domain.port.out.SeriesCatchUpPort;
 
+import lombok.AllArgsConstructor;
 import reactor.core.publisher.Mono;
 
 /**
@@ -65,6 +65,7 @@ import reactor.core.publisher.Mono;
  * de las series viven alla, y las lecturas copian las reglas de /reports.
  */
 @Service
+@AllArgsConstructor
 public class AssistantUseCase implements AssistantPort {
 
     static final String NO_SOPORTADO = "Solo puedo registrar un gasto, un ingreso o una transferencia, y "
@@ -84,25 +85,7 @@ public class AssistantUseCase implements AssistantPort {
     private final BalanceQueryPort saldos;
     private final ConversationPort conversaciones;
     private final Clock clock;
-    private final Duration vence;
-
-    public AssistantUseCase(AssistantModelPort modelo, NamesQueryPort nombres, PendingMovementPort pendientes,
-            SeriesCatchUpPort series, ReportQueryPort reportes, BalanceQueryPort saldos,
-            ConversationPort conversaciones, Clock clock, @Value("${asistente.conversacion.vence}") Duration vence) {
-        if (vence.isNegative() || vence.isZero()) {
-            throw new IllegalStateException(
-                    "asistente.conversacion.vence tiene que ser mayor que cero, y vale " + vence);
-        }
-        this.modelo = modelo;
-        this.nombres = nombres;
-        this.pendientes = pendientes;
-        this.series = series;
-        this.reportes = reportes;
-        this.saldos = saldos;
-        this.conversaciones = conversaciones;
-        this.clock = clock;
-        this.vence = vence;
-    }
+    private final ConversacionProperties conversacion;
 
     @Override
     public Mono<AssistantReply> atender(UUID userId, AssistantChannel canal, AssistantMessage mensaje) {
@@ -125,7 +108,7 @@ public class AssistantUseCase implements AssistantPort {
     /** La conversacion del canal, si no vencio (design.md de FIN-136, decision 5). */
     private Mono<Optional<AssistantConversation>> vigente(UUID userId, AssistantChannel canal) {
         return conversaciones.find(userId, canal)
-                .filter(c -> c.actualizada().plus(vence).isAfter(clock.instant()))
+                .filter(c -> c.actualizada().plus(conversacion.vence()).isAfter(clock.instant()))
                 .map(Optional::of)
                 .defaultIfEmpty(Optional.empty());
     }

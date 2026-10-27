@@ -23,6 +23,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
+import com.oscargabriel.financeapp.core.application.config.SesionProperties;
 import com.oscargabriel.financeapp.core.domain.model.AccessToken;
 import com.oscargabriel.financeapp.core.domain.model.NewRefreshToken;
 import com.oscargabriel.financeapp.core.domain.model.RefreshToken;
@@ -115,6 +116,6 @@ class AperturaDeSesionTest {
 
     private AperturaDeSesion apertura() {
         return new AperturaDeSesion(emisor, generador, sesiones, Clock.fixed(AHORA, ZoneOffset.UTC),
-                DURACION_DE_LA_SESION);
+                new SesionProperties(DURACION_DE_LA_SESION));
     }
 }
