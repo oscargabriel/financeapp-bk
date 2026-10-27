@@ -377,6 +377,16 @@ trabajo en cada arranque en frío.
   `-D` en el `RUN` de entrenamiento, o el build falla. Un bean que se conecte a algo durante el
   refresh rompe el build o lo cuelga: los clientes de Gemini, Google, Telegram y las tasas son
   perezosos, y tienen que seguir siéndolo.
+- **El contexto del build.** Es la **raíz del repo**, no `deployment/`. El `.dockerignore` de la
+  raíz es una **lista de lo permitido** (`gradlew`, `gradle/`, `build.gradle`, `settings.gradle`,
+  `src/`), que además excluye los dos yaml sin versionar (`application-local.yaml` y
+  `application-prod.yaml`). Un archivo nuevo que el build necesite fuera de esas rutas hay que
+  agregarlo ahí, o el `COPY` falla.
+- **La imagen base.** Es el Java de Microsoft (`mcr.microsoft.com/openjdk`): compila en
+  `jdk:25-ubuntu` y corre en `jdk:25-distroless`. Es una decisión, no la opción por defecto: no se
+  cambia por Temurin u otra por tamaño. La distroless **no tiene shell**. El usuario es el `app` que
+  ya trae la imagen, y para inspeccionarla se usa `docker export`, no
+  `docker run --entrypoint sh`.
 
 Medido el 22-10-2026 en local, con `docker run --cpus 1 --memory 512m` contra la base local; el
 arranque es el `process running for` de la línea `Started FinanceappBkApplication`, tres corridas.
@@ -701,7 +711,7 @@ de Run.
 De 0 a 1 instancia, fijado tanto en el servicio como en la revisión. Cloud Run aplica el menor de
 los dos, así que si alguna vez difieren, manda el más bajo. El pool R2DBC abre hasta 10 conexiones
 por instancia: 1 × 10 frente a las 901 de `max_connections` de Neon. Si sube el máximo de
-instancias, rehacer esa cuenta aquí, en `application.yaml` y en `AGENTS.md`.
+instancias, rehacer esa cuenta aquí y en `application.yaml`.
 
 Con mínimo 0, el primer request tras unos minutos sin uso paga el arranque en frío de la JVM y,
 si Neon también se suspendió, el de la base. El caché AOT de la imagen acorta el de la JVM: ver
