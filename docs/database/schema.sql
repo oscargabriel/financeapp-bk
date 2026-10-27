@@ -174,12 +174,17 @@ CREATE TABLE finance.users (
     updated_at          TIMESTAMPTZ  NOT NULL DEFAULT now(),
     token_version       INTEGER      NOT NULL DEFAULT 0,
     google_sub          VARCHAR(255),
+    plan                VARCHAR(16)  NOT NULL DEFAULT 'FREE',
+    plan_ends_at        TIMESTAMPTZ,
     CONSTRAINT ck_users_email    CHECK (email ~ '^[^@[:space:]]+@[^@[:space:]]+\.[A-Za-z]{2,}$'),
     -- Postgres exige funciones IMMUTABLE en un CHECK, así que aquí solo cabe un
     -- límite fijo; que la fecha no sea futura lo valida la aplicación.
     CONSTRAINT ck_users_birthdate CHECK (birth_date IS NULL OR birth_date > DATE '1900-01-01'),
     -- Al menos una forma de entrar: contraseña, cuenta Google o las dos (FIN-52).
-    CONSTRAINT ck_users_metodo   CHECK (password_hash IS NOT NULL OR google_sub IS NOT NULL)
+    CONSTRAINT ck_users_metodo   CHECK (password_hash IS NOT NULL OR google_sub IS NOT NULL),
+    CONSTRAINT ck_users_plan     CHECK (plan IN ('FREE', 'COURTESY', 'PAID')),
+    -- Bajar a FREE deja plan_ends_at nulo en la misma sentencia (FIN-176).
+    CONSTRAINT ck_users_plan_fin CHECK (plan_ends_at IS NULL OR plan <> 'FREE')
 );
 
 COMMENT ON TABLE  finance.users IS 'Persona que registra finanzas. Entra con email + hash, con su cuenta Google o con los dos (FIN-52); Telegram es un canal adicional que se vincula después.';
@@ -188,6 +193,8 @@ COMMENT ON COLUMN finance.users.base_currency_code IS 'Moneda en la que la perso
 COMMENT ON COLUMN finance.users.timezone IS 'Zona IANA. Determina dónde corta el mes en las vistas de gasto: un gasto del 30 a las 21:00 en Bogotá no puede caer en el mes siguiente.';
 COMMENT ON COLUMN finance.users.token_version IS 'Versión de sesión (FIN-47). Sube con cada cambio de contraseña; un access o un refresh con otra versión ya no sirve.';
 COMMENT ON COLUMN finance.users.google_sub IS 'Claim sub del ID token de Google (FIN-52): identificador estable de la cuenta Google vinculada. El login con Google busca por él, no por el correo.';
+COMMENT ON COLUMN finance.users.plan IS 'Plan guardado (FIN-176): FREE, COURTESY o PAID. COURTESY es el acceso total asignado a mano con SQL; PAID lo escribirá el pago de la etapa 2, sobre este mismo campo. El alta lo deja en FREE. El plan efectivo lo calcula la app con plan_ends_at, no la base.';
+COMMENT ON COLUMN finance.users.plan_ends_at IS 'Instante exclusivo en que deja de valer el plan guardado: vigente mientras sea nulo o posterior al momento de la consulta. Nulo = sin fin. Un plan vencido no se toca: la app lo resuelve como FREE.';
 
 -- Únicos parciales: una fila borrada lógicamente libera el email, la cuenta Google, el chat de Telegram y el celular.
 CREATE UNIQUE INDEX ux_users_email
@@ -222,24 +229,6 @@ CREATE TABLE finance.registration_allowlist (
 
 COMMENT ON TABLE  finance.registration_allowlist IS 'Correos que pueden registrarse cuando la restricción del alta está encendida, y teléfonos que pueden vincular un chat de Telegram (FIN-60). Se mantiene a mano con SQL. El login no la consulta: quitar un correo no afecta al usuario ya registrado. Quitar un teléfono sí corta el acceso del bot desde el siguiente mensaje.';
 COMMENT ON COLUMN finance.registration_allowlist.entry IS 'Un correo exacto (ana@correo.com) o un dominio completo (@correo.com), en minúsculas, o un teléfono E.164 con el + (+573001234567). Un teléfono solo sirve para el bot: el alta no lo tiene en cuenta. Una fila de dominio admite a CUALQUIER cuenta de ese dominio: no usarla con dominios públicos como @gmail.com.';
-
--- =============================================================================
--- COURTESIES
--- =============================================================================
-
-CREATE TABLE finance.courtesies (
-    user_id     UUID        PRIMARY KEY REFERENCES finance.users (id) ON DELETE CASCADE,
-    ends_at     TIMESTAMPTZ,
-    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
-    updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-CREATE TRIGGER trg_courtesies_updated_at
-    BEFORE UPDATE ON finance.courtesies
-    FOR EACH ROW EXECUTE FUNCTION finance.set_updated_at();
-
-COMMENT ON TABLE  finance.courtesies IS 'Acceso total asignado a mano a un usuario (FIN-31), una fila por usuario. Se da, se renueva y se quita con SQL. El plan efectivo (FREE o PAID) lo calcula la app, no la base.';
-COMMENT ON COLUMN finance.courtesies.ends_at IS 'Instante exclusivo en que la cortesía deja de valer: vigente mientras ends_at sea nulo o posterior al momento de la consulta. Nulo = sin fin. Una vencida no se borra: la app la ignora.';
 
 -- =============================================================================
 -- TELEGRAM_UPDATES

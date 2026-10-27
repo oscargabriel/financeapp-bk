@@ -22,8 +22,8 @@
 -- tiene otra abierta a sofia@, que no tiene cuenta. Ningun correo de esos es de
 -- alguien real ni entra en la lista de admitidos del alta.
 --
--- Planes (FIN-31): el usuario, Carlos y Valentina tienen cortesia sin fin, es
--- decir plan PAID. Andres no la tiene: queda en gratis.
+-- Planes (FIN-31, FIN-176): el usuario, Carlos y Valentina tienen plan COURTESY sin fin. Andres
+-- no lo tiene: queda en gratis.
 --
 -- Ademas de los pendientes que le dejan esas personas, el usuario tiene dos
 -- grupos pendientes del asistente (FIN-95), como los deja un mensaje a Telegram:
@@ -637,10 +637,11 @@ VALUES
     (:'af_sofia'::uuid,     :'uid'::uuid,       :'sofia_email',  NULL,            'REQUESTED',
      now() - INTERVAL '20 days', now() - INTERVAL '20 days');
 
--- Cortesia sin fin (FIN-31) para el usuario y las dos personas que comparten gastos con el. Andres
--- queda sin ella: es el usuario del plan gratis de la demo.
-INSERT INTO finance.courtesies (user_id)
-VALUES (:'uid'::uuid), (:'carlos'::uuid), (:'valentina'::uuid);
+-- Plan COURTESY sin fin (FIN-31, FIN-176) para el usuario y las dos personas que comparten gastos
+-- con el. Andres queda sin el: es el usuario del plan gratis de la demo.
+UPDATE finance.users
+   SET plan = 'COURTESY'
+ WHERE id IN (:'uid'::uuid, :'carlos'::uuid, :'valentina'::uuid);
 
 
 -- -----------------------------------------------------------------------------

@@ -37,4 +37,4 @@ settings:
 docs: |
   # Usuario sin cortesia (FIN-31)
 
-  `gratis@financeapp.local` no tiene fila en `finance.courtesies`. Guarda el token en `tokenGratis`.
+  `gratis@financeapp.local` tiene `plan` `FREE` en `finance.users`. Guarda el token en `tokenGratis`.

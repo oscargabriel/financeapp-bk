@@ -12,6 +12,11 @@ class PlanTest {
     }
 
     @Test
+    void cortesiaDaAccesoTotal() {
+        assertThat(Plan.COURTESY.daAccesoTotal()).isTrue();
+    }
+
+    @Test
     void pagoDaAccesoTotal() {
         assertThat(Plan.PAID.daAccesoTotal()).isTrue();
     }

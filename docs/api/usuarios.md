@@ -33,9 +33,11 @@ contacto **y** su `phone` sigue en la lista de admitidos. Es el mismo criterio c
 atiende cada mensaje: si el teléfono sale de la lista, el campo pasa a `false` y el bot trata el chat
 como sin vincular desde el siguiente mensaje. Cómo se vincula está en [telegram.md](telegram.md).
 
-`plan` (FIN-31) es `FREE` o `PAID`. `PAID` da acceso total y hoy sale de una cortesía que el dueño
-asigna a mano, con o sin fecha de fin; un usuario que acaba de registrarse, por correo o con Google, es
-`FREE`. Se calcula en cada petición y no viaja en el token: un cambio aplica en la petición siguiente,
+`plan` (FIN-31, FIN-176) es `FREE`, `COURTESY` o `PAID`. `COURTESY` y `PAID` dan acceso total:
+`COURTESY` es el que el dueño asigna a mano, con o sin fecha de fin, y `PAID` el de pago (hoy no lo
+tiene nadie). Un plan con fecha de fin vencida sale `FREE`; la fecha de fin no se expone. Un usuario
+que acaba de registrarse, por correo o con Google, es `FREE`. **Comparar contra `PAID` para decidir el
+acceso es un error**: el acceso total es cualquier valor distinto de `FREE`. Se calcula en cada petición y no viaja en el token: un cambio aplica en la petición siguiente,
 sin renovar la sesión. También viene en las respuestas de `PATCH /users/me` y de
 `DELETE /users/me/telegram`. Un cliente que no lo conozca puede ignorarlo.
 

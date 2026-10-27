@@ -150,8 +150,8 @@ VALUES
      '$2a$10$a1kFiM14Uwu.ShxTcDB0seZDpwZFth4V8tIwytSj8jR46/UK1cAmy',
      'Cuenta', '+573009990005', 'COP', 'America/Bogota', FALSE);
 
--- Planes (FIN-31). Misma contrasena que prueba@. gratis@ no tiene cortesia: es el usuario del plan
--- gratis. cortesia-vencida@ tiene una vencida, que ejercita el mapeo de un ends_at no nulo. Sin
+-- Planes (FIN-31, FIN-176). Misma contrasena que prueba@. gratis@ tiene plan FREE: es el usuario del plan
+-- gratis. cortesia-vencida@ tiene COURTESY con plan_ends_at vencido, que ejercita el mapeo de un plan_ends_at no nulo. Sin
 -- celular ni categorias: solo bruno/users/ los usa, para leer su perfil.
 INSERT INTO finance.users
     (id, email, password_hash, first_name, base_currency_code, timezone)
@@ -881,16 +881,16 @@ SELECT m.id, :'pausa'::uuid, :'cuenta_pausa'::uuid, c.id, 'EXPENSE', m.amount, '
   JOIN finance.categories c ON c.user_id = :'pausa'::uuid AND c.name = 'Mercado';
 
 -- -----------------------------------------------------------------------------
--- Cortesias (FIN-31)
+-- Planes (FIN-31, FIN-176)
 -- -----------------------------------------------------------------------------
--- Acceso total sin fin para todos los usuarios del escenario salvo los dos de plan y los que ya
--- estan borrados (deleted_at): borrado-perfil@ la recibe porque sigue activo hasta que bruno/ lo
--- borra. Asi las carpetas que se restrinjan por plan siguen pasando con ellos. Solo los de este
--- script: los de la demo y los del front tienen las suyas. Los usuarios que registran los
--- requests de bruno/ no tienen cortesia: entran en gratis, como los de produccion. Las carpetas
--- que comparten (FIN-170) no registran a los suyos: los siembra el bloque anterior.
-INSERT INTO finance.courtesies (user_id)
-SELECT id FROM finance.users
+-- Acceso total sin fin (plan COURTESY) para todos los usuarios del escenario salvo los dos de plan y
+-- los que ya estan borrados (deleted_at): borrado-perfil@ lo recibe porque sigue activo hasta que
+-- bruno/ lo borra. Asi las carpetas que se restrinjan por plan siguen pasando con ellos. Solo los de
+-- este script: los de la demo y los del front tienen los suyos. Los usuarios que registran los
+-- requests de bruno/ no lo tienen: entran en FREE, como los de produccion. Las carpetas que
+-- comparten (FIN-170) no registran a los suyos: los siembra el bloque anterior.
+UPDATE finance.users
+   SET plan = 'COURTESY'
  WHERE deleted_at IS NULL
    AND email IN ('prueba@financeapp.local', 'inactivo@financeapp.local', 'pendientes@financeapp.local',
                  'series@financeapp.local', 'cuotas@financeapp.local', 'telegram@financeapp.local',
@@ -902,8 +902,9 @@ SELECT id FROM finance.users
                  'lote-a@financeapp.local', 'lote-b@financeapp.local', 'lote-c@financeapp.local',
                  'aprobar-a@financeapp.local', 'aprobar-b@financeapp.local', 'pausa-par@financeapp.local');
 
-INSERT INTO finance.courtesies (user_id, ends_at)
-VALUES (:'cortesia_vencida'::uuid, now() - INTERVAL '1 day');
+UPDATE finance.users
+   SET plan = 'COURTESY', plan_ends_at = now() - INTERVAL '1 day'
+ WHERE id = :'cortesia_vencida'::uuid;
 
 COMMIT;
 
