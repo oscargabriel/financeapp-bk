@@ -1,0 +1,42 @@
+info:
+  name: Idioma - categorias tras los rechazos
+  type: http
+  seq: 63
+
+http:
+  method: GET
+  url: "{{baseUrl}}/categories"
+  auth:
+    type: bearer
+    token: "{{tokenIdioma}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        const nombres = function () {
+          return res.getBody().map(function (c) { return c.name; });
+        };
+        const porNombre = function (nombre) {
+          return res.getBody().find(function (c) { return c.name === nombre; });
+        };
+
+        test("las de respaldo conservan sus nombres", function() {
+          expect(nombres()).to.include("Otros gastos");
+          expect(nombres()).to.not.include("Other expenses");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Tras el 400 y el 409 las categorias siguen igual (FIN-188)
+
+  Si el parche del 409 hubiera renombrado, `Otros gastos` volveria a llamarse `Other expenses`.

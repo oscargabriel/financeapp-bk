@@ -54,7 +54,8 @@ Jira escapa `- [ ]` y los criterios quedan como texto), crea, enlaza y verifica 
      `estado` es `pendiente` (por defecto) o `Por hacer`; `prioridad`, `Medium` por defecto. Una
      `Tarea` lleva su etiqueta (`etiquetas: deuda-tecnica`). `bloqueada-por` y `bloquea` llevan las
      claves separadas por comas, también hacia issues existentes; `## Depende de` repite las de
-     `bloqueada-por`.
+     `bloqueada-por`. El `summary` va sin prefijo: el script antepone `[BK] ` o `[FR] ` según el
+     `componente`.
    - Varios issues van en el mismo lote, cada uno con su alias en minúsculas (`nuevo-1`, `fr-1`). El
      texto que cita a otro del lote lo nombra por su alias: el script pone la clave real y crea antes
      al citado.

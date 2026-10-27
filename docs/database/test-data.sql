@@ -214,7 +214,7 @@ INSERT INTO finance.categories
     (id, user_id, name, applies_to, icon, color, sort_order, is_system, is_fallback)
 SELECT gen_random_uuid(), :'uid'::uuid, d.name, d.applies_to, d.icon, d.color, d.sort_order, TRUE, d.is_fallback
   FROM finance.default_categories d
- WHERE d.is_active;
+ WHERE d.is_active AND d.language = 'es';
 
 -- Una categoría propia, para probar que conviven con las del sistema.
 INSERT INTO finance.categories (id, user_id, name, applies_to, icon, color, sort_order)
@@ -459,7 +459,7 @@ INSERT INTO finance.categories
     (id, user_id, name, applies_to, icon, color, sort_order, is_system, is_fallback)
 SELECT gen_random_uuid(), :'pendientes'::uuid, d.name, d.applies_to, d.icon, d.color, d.sort_order, TRUE, d.is_fallback
   FROM finance.default_categories d
- WHERE d.is_active;
+ WHERE d.is_active AND d.language = 'es';
 
 INSERT INTO finance.accounts (id, user_id, name, type, currency_code, initial_balance)
 VALUES
@@ -524,7 +524,7 @@ INSERT INTO finance.categories
     (id, user_id, name, applies_to, icon, color, sort_order, is_system, is_fallback)
 SELECT gen_random_uuid(), :'series'::uuid, d.name, d.applies_to, d.icon, d.color, d.sort_order, TRUE, d.is_fallback
   FROM finance.default_categories d
- WHERE d.is_active;
+ WHERE d.is_active AND d.language = 'es';
 
 INSERT INTO finance.accounts (id, user_id, name, type, currency_code, initial_balance)
 VALUES
@@ -608,7 +608,7 @@ INSERT INTO finance.categories
     (id, user_id, name, applies_to, icon, color, sort_order, is_system, is_fallback)
 SELECT gen_random_uuid(), :'cuotas'::uuid, d.name, d.applies_to, d.icon, d.color, d.sort_order, TRUE, d.is_fallback
   FROM finance.default_categories d
- WHERE d.is_active;
+ WHERE d.is_active AND d.language = 'es';
 
 INSERT INTO finance.accounts
     (id, user_id, name, type, currency_code, initial_balance,
@@ -692,7 +692,7 @@ INSERT INTO finance.categories
     (id, user_id, name, applies_to, icon, color, sort_order, is_system, is_fallback)
 SELECT gen_random_uuid(), :'telegram'::uuid, d.name, d.applies_to, d.icon, d.color, d.sort_order, TRUE, d.is_fallback
   FROM finance.default_categories d
- WHERE d.is_active;
+ WHERE d.is_active AND d.language = 'es';
 
 INSERT INTO finance.accounts (id, user_id, name, type, currency_code, initial_balance)
 VALUES (:'billetera_telegram'::uuid, :'telegram'::uuid, 'Billetera', 'CASH', 'COP', 500000);
@@ -708,7 +708,7 @@ INSERT INTO finance.categories
     (id, user_id, name, applies_to, icon, color, sort_order, is_system, is_fallback)
 SELECT gen_random_uuid(), :'telegram_gratis'::uuid, d.name, d.applies_to, d.icon, d.color, d.sort_order, TRUE, d.is_fallback
   FROM finance.default_categories d
- WHERE d.is_active;
+ WHERE d.is_active AND d.language = 'es';
 
 INSERT INTO finance.accounts (id, user_id, name, type, currency_code, initial_balance)
 VALUES (:'billetera_gratis'::uuid, :'telegram_gratis'::uuid, 'Billetera', 'CASH', 'COP', 500000);
@@ -741,7 +741,7 @@ INSERT INTO finance.categories
     (id, user_id, name, applies_to, icon, color, sort_order, is_system, is_fallback)
 SELECT gen_random_uuid(), :'saldo'::uuid, d.name, d.applies_to, d.icon, d.color, d.sort_order, TRUE, d.is_fallback
   FROM finance.default_categories d
- WHERE d.is_active;
+ WHERE d.is_active AND d.language = 'es';
 
 INSERT INTO finance.accounts (id, user_id, name, type, currency_code, initial_balance, is_active, created_at)
 VALUES
@@ -806,7 +806,7 @@ INSERT INTO finance.categories
 SELECT gen_random_uuid(), u.id, d.name, d.applies_to, d.icon, d.color, d.sort_order, TRUE, d.is_fallback
   FROM finance.users u
  CROSS JOIN finance.default_categories d
- WHERE d.is_active
+ WHERE d.is_active AND d.language = 'es'
    AND u.email IN ('afiliados-a@financeapp.local', 'afiliados-b@financeapp.local', 'afiliados-c@financeapp.local',
                    'compartidos-a@financeapp.local', 'compartidos-b@financeapp.local', 'compartidos-c@financeapp.local',
                    'saldos-a@financeapp.local', 'saldos-b@financeapp.local', 'saldos-c@financeapp.local',
@@ -836,7 +836,7 @@ INSERT INTO finance.categories
 SELECT gen_random_uuid(), u.id, d.name, d.applies_to, d.icon, d.color, d.sort_order, TRUE, d.is_fallback
   FROM finance.users u
  CROSS JOIN finance.default_categories d
- WHERE d.is_active
+ WHERE d.is_active AND d.language = 'es'
    AND u.id IN (:'pausa'::uuid, :'pausa_par'::uuid);
 
 INSERT INTO finance.accounts (id, user_id, name, type, currency_code, initial_balance)

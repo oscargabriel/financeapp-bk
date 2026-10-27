@@ -58,6 +58,7 @@ erDiagram
         varchar google_sub UK
         varchar plan
         timestamptz plan_ends_at
+        char language
     }
 
     accounts {
@@ -201,6 +202,7 @@ erDiagram
         char color
         smallint sort_order
         boolean is_fallback
+        char language UK
     }
 
     registration_allowlist {
@@ -533,8 +535,11 @@ pendiente. El porqué está en el `design.md` del change de FA-51.
 
 ### Categorías
 
-`default_categories` es el catálogo semilla. Al registrarse un usuario se copian
-sus filas a `categories` con `is_system = TRUE`. Desde ahí cada quien edita,
+`default_categories` es el catálogo semilla, con una semilla por idioma (FIN-188):
+cada categoría tiene una fila `es` y una `en`, con el mismo tipo, icono, color,
+orden y marca de respaldo, y el único es `(language, name)` (`Freelance` se
+repite en los dos idiomas). Al registrarse un usuario se copian las filas de **su
+idioma** (`users.language`) a `categories` con `is_system = TRUE`. Desde ahí cada quien edita,
 agrega o borra las suyas sin afectar a nadie más, y cambiar la semilla no toca a
 los usuarios existentes.
 
@@ -543,7 +548,11 @@ ingresos», marcadas con `is_fallback` en la semilla y en la copia (FIN-144): el
 asistente registra ahí lo que no sabe clasificar, así que cada usuario tiene viva
 una por tipo (`ux_categories_user_fallback`). No se borran (`ck_categories_fallback_viva`)
 ni cambian de nombre o de tipo, aunque sí de icono y color. Lo segundo lo hace
-cumplir el caso de uso, no la base.
+cumplir el caso de uso, no la base. El nombre sí cambia en un caso: al cambiar el
+idioma del usuario, el back renombra las dos de respaldo al nombre de la semilla
+del idioma nuevo (salvo la que choque con otra categoría viva del usuario, que
+conserva el suyo); las demás categorías no se traducen. Ver
+[Idioma del usuario](#idioma-del-usuario).
 
 `applies_to` (`EXPENSE` / `INCOME` / `BOTH`) evita ofrecer «Salario» al registrar
 un gasto.
@@ -592,6 +601,31 @@ del core, y es ahí donde la etapa 2 hará que el pago escriba `PAID` sin cambia
 quienes lo consultan; copiar la regla en SQL la partiría en dos. Se mantiene a
 mano: las sentencias están en `docs/despliegue.md`. El porqué está en el
 `design.md` del change `fin-176-plan-en-users`.
+
+### Idioma del usuario
+
+`users.language` (FIN-188) guarda el idioma de la persona: `es` o `en`
+(`ck_users_language`), `es` por defecto, así que los usuarios existentes quedan
+en español. Es `CHAR(2)` y no una tabla de idiomas porque no tiene atributos ni
+otra tabla lo referencia; el enum `Language` del core es quien conoce los valores
+y el `CHECK` los respalda. Es un dato del usuario, no de la sesión: el front lo
+lee y lo cambia por `/api/users/me`, y sin sesión el API cae a `Accept-Language`.
+
+De dónde sale en el alta: `POST /api/auth/register` y `POST /api/auth/google/register`
+toman el idioma de `Accept-Language` (`en` si entre `es` y `en` el preferido es
+`en`; si no, `es`) y copian de `default_categories` la semilla de ese idioma. Los
+datos de prueba y de demo copian solo la semilla `es`.
+
+Por qué una fila por idioma en `default_categories` y no una columna `name_en`:
+las categorías son datos del usuario (se copian y desde ahí se editan), así que
+lo que se copia es un nombre ya traducido; con `name_en` habría que decidir en
+cada copia qué columna leer y un tercer idioma sería otra columna y otra
+migración, mientras que con una fila por idioma basta agregar filas. El único
+`(language, name)` admite el mismo nombre en dos idiomas.
+
+Lo creó el update
+[`20261027_01_idioma_del_usuario.sql`](update/20261027_01_idioma_del_usuario.sql),
+que modifica tablas (reinicia los datos locales) y va antes de desplegar la app.
 
 ### Updates de Telegram atendidos
 

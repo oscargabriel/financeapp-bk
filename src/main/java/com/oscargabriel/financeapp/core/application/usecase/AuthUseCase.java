@@ -12,6 +12,7 @@ import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.core.domain.model.GoogleIdentity;
 import com.oscargabriel.financeapp.core.domain.model.GoogleRegistrationCommand;
+import com.oscargabriel.financeapp.core.domain.model.Language;
 import com.oscargabriel.financeapp.core.domain.model.LoginCommand;
 import com.oscargabriel.financeapp.core.domain.model.RefreshToken;
 import com.oscargabriel.financeapp.core.domain.model.RegisteredUser;
@@ -92,7 +93,7 @@ public class AuthUseCase implements AuthPort {
                 .flatMap(identidad -> reglas.emailAdmitido(identidad.email())
                         .then(Mono.defer(() -> reglas.emailDisponible(identidad.email())))
                         .then(Mono.defer(() -> googleDisponible(identidad.sub())))
-                        .then(Mono.fromSupplier(() -> nuevoUsuarioDeGoogle(identidad, command.timezoneOrDefault()))))
+                        .then(Mono.fromSupplier(() -> nuevoUsuarioDeGoogle(identidad, command.timezoneOrDefault(), command.language()))))
                 .flatMap(usuario -> usuarios.createWithDefaultCategories(usuario)
                         .then(Mono.defer(() -> aperturaDeSesion.abrir(usuario.id(), VERSION_INICIAL))));
     }
@@ -150,6 +151,7 @@ public class AuthUseCase implements AuthPort {
                 opcional(command.lastName()),
                 moneda,
                 command.timezoneOrDefault(),
+                command.language(),
                 opcional(command.phone()),
                 null);
     }
@@ -187,7 +189,7 @@ public class AuthUseCase implements AuthPort {
     }
 
     /** Sin contrasena y con la moneda por defecto del alta: los dos se cambian luego desde el perfil. */
-    private User nuevoUsuarioDeGoogle(GoogleIdentity identidad, String zona) {
+    private User nuevoUsuarioDeGoogle(GoogleIdentity identidad, String zona, Language idioma) {
         return new User(
                 UuidV7.from(clock.instant()),
                 identidad.email(),
@@ -196,6 +198,7 @@ public class AuthUseCase implements AuthPort {
                 identidad.lastName(),
                 RegistrationCommand.MONEDA_POR_DEFECTO,
                 zona,
+                idioma,
                 null,
                 identidad.sub());
     }

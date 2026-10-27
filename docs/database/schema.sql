@@ -176,7 +176,8 @@ CREATE TABLE finance.users (
     google_sub          VARCHAR(255),
     plan                VARCHAR(16)  NOT NULL DEFAULT 'FREE',
     plan_ends_at        TIMESTAMPTZ,
-    CONSTRAINT ck_users_email    CHECK (email ~ '^[^@[:space:]]+@[^@[:space:]]+\.[A-Za-z]{2,}$'),
+    language            CHAR(2)      NOT NULL DEFAULT 'es',
+    CONSTRAINT ck_users_email   CHECK (email ~ '^[^@[:space:]]+@[^@[:space:]]+\.[A-Za-z]{2,}$'),
     -- Postgres exige funciones IMMUTABLE en un CHECK, así que aquí solo cabe un
     -- límite fijo; que la fecha no sea futura lo valida la aplicación.
     CONSTRAINT ck_users_birthdate CHECK (birth_date IS NULL OR birth_date > DATE '1900-01-01'),
@@ -184,7 +185,8 @@ CREATE TABLE finance.users (
     CONSTRAINT ck_users_metodo   CHECK (password_hash IS NOT NULL OR google_sub IS NOT NULL),
     CONSTRAINT ck_users_plan     CHECK (plan IN ('FREE', 'COURTESY', 'PAID')),
     -- Bajar a FREE deja plan_ends_at nulo en la misma sentencia (FIN-176).
-    CONSTRAINT ck_users_plan_fin CHECK (plan_ends_at IS NULL OR plan <> 'FREE')
+    CONSTRAINT ck_users_plan_fin CHECK (plan_ends_at IS NULL OR plan <> 'FREE'),
+    CONSTRAINT ck_users_language CHECK (language IN ('es', 'en'))
 );
 
 COMMENT ON TABLE  finance.users IS 'Persona que registra finanzas. Entra con email + hash, con su cuenta Google o con los dos (FIN-52); Telegram es un canal adicional que se vincula después.';
@@ -195,6 +197,7 @@ COMMENT ON COLUMN finance.users.token_version IS 'Versión de sesión (FIN-47). 
 COMMENT ON COLUMN finance.users.google_sub IS 'Claim sub del ID token de Google (FIN-52): identificador estable de la cuenta Google vinculada. El login con Google busca por él, no por el correo.';
 COMMENT ON COLUMN finance.users.plan IS 'Plan guardado (FIN-176): FREE, COURTESY o PAID. COURTESY es el acceso total asignado a mano con SQL; PAID lo escribirá el pago de la etapa 2, sobre este mismo campo. El alta lo deja en FREE. El plan efectivo lo calcula la app con plan_ends_at, no la base.';
 COMMENT ON COLUMN finance.users.plan_ends_at IS 'Instante exclusivo en que deja de valer el plan guardado: vigente mientras sea nulo o posterior al momento de la consulta. Nulo = sin fin. Un plan vencido no se toca: la app lo resuelve como FREE.';
+COMMENT ON COLUMN finance.users.language IS 'Idioma de la persona (FIN-188): es o en. El alta lo toma de Accept-Language y elige la semilla de categorías de ese idioma; cambiarlo renombra solo las dos categorías de respaldo. Los usuarios anteriores quedan en es.';
 
 -- Únicos parciales: una fila borrada lógicamente libera el email, la cuenta Google, el chat de Telegram y el celular.
 CREATE UNIQUE INDEX ux_users_email
@@ -388,12 +391,15 @@ CREATE TABLE finance.default_categories (
     created_at  TIMESTAMPTZ  NOT NULL DEFAULT now(),
     updated_at  TIMESTAMPTZ  NOT NULL DEFAULT now(),
     is_fallback BOOLEAN      NOT NULL DEFAULT FALSE,
-    CONSTRAINT ux_default_categories_name  UNIQUE (name),
+    language    CHAR(2)      NOT NULL DEFAULT 'es',
+    CONSTRAINT ux_default_categories_language_name UNIQUE (language, name),
     CONSTRAINT ck_default_categories_scope CHECK (applies_to IN ('EXPENSE', 'INCOME', 'BOTH')),
-    CONSTRAINT ck_default_categories_color CHECK (color IS NULL OR color ~ '^#[0-9A-Fa-f]{6}$')
+    CONSTRAINT ck_default_categories_color CHECK (color IS NULL OR color ~ '^#[0-9A-Fa-f]{6}$'),
+    CONSTRAINT ck_default_categories_language CHECK (language IN ('es', 'en'))
 );
 
-COMMENT ON TABLE finance.default_categories IS 'Categorías semilla que se copian a cada usuario al registrarse. Editar esta tabla NO afecta a los usuarios ya creados.';
+COMMENT ON TABLE finance.default_categories IS 'Categorías semilla que se copian a cada usuario al registrarse: una fila por categoría y por idioma (es, en), y el alta copia las del idioma del usuario. Editar esta tabla NO afecta a los usuarios ya creados.';
+COMMENT ON COLUMN finance.default_categories.language IS 'Idioma de la semilla (FIN-188): es o en. Cada categoría tiene una fila por idioma, con el mismo icono, color, orden, tipo y marca de respaldo.';
 COMMENT ON COLUMN finance.default_categories.is_fallback IS 'TRUE en las categorías de respaldo (Otros gastos, Otros ingresos): el registro las copia marcadas (FIN-144).';
 
 CREATE TRIGGER trg_default_categories_updated_at

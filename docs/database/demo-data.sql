@@ -208,7 +208,7 @@ INSERT INTO finance.categories
     (id, user_id, name, applies_to, icon, color, sort_order, is_system, is_fallback)
 SELECT gen_random_uuid(), :'uid'::uuid, d.name, d.applies_to, d.icon, d.color, d.sort_order, TRUE, d.is_fallback
   FROM finance.default_categories d
- WHERE d.is_active;
+ WHERE d.is_active AND d.language = 'es';
 
 -- Jardin no tiene ningun movimiento: es el caso de la categoria vacia.
 INSERT INTO finance.categories (id, user_id, name, applies_to, icon, color, sort_order)
@@ -616,7 +616,7 @@ INSERT INTO finance.categories
 SELECT gen_random_uuid(), p.id, d.name, d.applies_to, d.icon, d.color, d.sort_order, TRUE, d.is_fallback
   FROM finance.default_categories d
  CROSS JOIN (VALUES (:'carlos'::uuid), (:'valentina'::uuid), (:'andres'::uuid)) AS p(id)
- WHERE d.is_active;
+ WHERE d.is_active AND d.language = 'es';
 
 INSERT INTO finance.accounts (id, user_id, name, type, currency_code, initial_balance)
 VALUES

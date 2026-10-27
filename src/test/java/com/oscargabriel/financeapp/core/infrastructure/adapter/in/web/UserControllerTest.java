@@ -82,6 +82,7 @@ class UserControllerTest {
                 .jsonPath("$.phone").isEqualTo("+573001234567")
                 .jsonPath("$.baseCurrencyCode").isEqualTo("COP")
                 .jsonPath("$.timezone").isEqualTo("America/Bogota")
+                .jsonPath("$.language").isEqualTo("es")
                 .jsonPath("$.hasPassword").isEqualTo(true)
                 .jsonPath("$.googleLinked").isEqualTo(false)
                 .jsonPath("$.telegramLinked").isEqualTo(false)
@@ -100,7 +101,7 @@ class UserControllerTest {
                 })
                 .value(cuerpo -> assertThat(cuerpo)
                         .containsOnlyKeys("id", "email", "firstName", "lastName", "phone", "baseCurrencyCode",
-                                "timezone", "hasPassword", "googleLinked", "telegramLinked", "plan")
+                                "timezone", "language", "hasPassword", "googleLinked", "telegramLinked", "plan")
                         .containsEntry("telegramLinked", true));
     }
 
@@ -150,7 +151,7 @@ class UserControllerTest {
                 .jsonPath("$.plan").isEqualTo("PAID");
 
         verify(usuarios).update(UserMother.ID, new UpdateUserProfileCommand(
-                " Ana ", "", "Ana@Ejemplo.com", "+573001234567", "America/Bogota", " usd ", "unaClaveLarga"));
+                " Ana ", "", "Ana@Ejemplo.com", "+573001234567", "America/Bogota", " usd ", null, "unaClaveLarga"));
     }
 
     @ParameterizedTest
@@ -180,7 +181,38 @@ class UserControllerTest {
                 .expectStatus().isOk();
 
         verify(usuarios).update(UserMother.ID,
-                new UpdateUserProfileCommand(null, null, null, null, null, "USD", null));
+                new UpdateUserProfileCommand(null, null, null, null, null, "USD", null, null));
+    }
+
+    @Test
+    void elIdiomaSoloLlegaAlCasoDeUsoYElPatchLoDevuelve() {
+        when(usuarios.update(any(), any())).thenReturn(Mono.just(UserMother.conPlan(UserMother.unPerfilEnIngles())));
+
+        webTestClient.mutateWith(tokenDelUsuario()).patch().uri(URI_PERFIL)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"language\": \"en\"}")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.language").isEqualTo("en");
+
+        verify(usuarios).update(UserMother.ID,
+                new UpdateUserProfileCommand(null, null, null, null, null, null, "en", null));
+    }
+
+    @Test
+    void unIdiomaNoAdmitidoEsUn400EnLanguageSinLlamarAlCasoDeUso() {
+        webTestClient.mutateWith(tokenDelUsuario()).patch().uri(URI_PERFIL)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"language\": \"pt\"}")
+                .exchange()
+                .expectStatus().isBadRequest()
+                .expectBody()
+                .jsonPath("$.errors.length()").isEqualTo(1)
+                .jsonPath("$.errors[0].code").isEqualTo("VALIDATION_ERROR")
+                .jsonPath("$.errors[0].field").isEqualTo("language");
+
+        verifyNoInteractions(usuarios);
     }
 
     @ParameterizedTest
@@ -355,7 +387,20 @@ class UserControllerTest {
                 .expectBody()
                 .jsonPath("$.telegramLinked").isEqualTo(false)
                 .jsonPath("$.phone").isEqualTo("+573001234567")
+                .jsonPath("$.language").isEqualTo("es")
                 .jsonPath("$.plan").isEqualTo("PAID");
+    }
+
+    @Test
+    void desvincularTraeElIdiomaDelUsuario() {
+        when(usuarios.unlinkTelegram(UserMother.ID, false))
+                .thenReturn(Mono.just(UserMother.conPlan(UserMother.unPerfilEnIngles())));
+
+        webTestClient.mutateWith(tokenDelUsuario()).delete().uri(URI_TELEGRAM)
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.language").isEqualTo("en");
     }
 
     @ParameterizedTest

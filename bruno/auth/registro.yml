@@ -50,6 +50,7 @@ runtime:
 
         test("copio las categorias por defecto de la semilla", function() {
           expect(res.getBody().defaultCategories).to.be.above(0);
+          bru.setVar("defaultCategoriesEs", res.getBody().defaultCategories);
         });
 
         test("no filtra la contrasena ni su hash", function() {

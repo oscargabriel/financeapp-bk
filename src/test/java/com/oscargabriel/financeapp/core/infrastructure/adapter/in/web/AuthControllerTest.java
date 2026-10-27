@@ -16,6 +16,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webflux.test.autoconfigure.WebFluxTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -26,6 +27,7 @@ import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.core.domain.model.AccessToken;
 import com.oscargabriel.financeapp.core.domain.model.GoogleRegistrationCommand;
+import com.oscargabriel.financeapp.core.domain.model.Language;
 import com.oscargabriel.financeapp.core.domain.model.LoginCommand;
 import com.oscargabriel.financeapp.core.domain.model.RefreshToken;
 import com.oscargabriel.financeapp.core.domain.model.RegisteredUser;
@@ -116,7 +118,7 @@ class AuthControllerTest {
     @Test
     void devuelveElCelularDelAltaYLoTrasladaAlCasoDeUso() {
         when(autenticacion.register(any())).thenReturn(Mono.just(new RegisteredUser(
-                new User(ID, UserMother.EMAIL, UserMother.HASH, "Ana", "Gomez", "USD", "America/Lima",
+                new User(ID, UserMother.EMAIL, UserMother.HASH, "Ana", "Gomez", "USD", "America/Lima", Language.ES,
                         "+573001234567", null),
                 22L)));
 
@@ -189,7 +191,52 @@ class AuthControllerTest {
                 .expectStatus().isCreated();
 
         verify(autenticacion).register(new RegistrationCommand(
-                UserMother.EMAIL, UserMother.PASSWORD, "Ana", "Gomez", "USD", "America/Lima", null));
+                UserMother.EMAIL, UserMother.PASSWORD, "Ana", "Gomez", "USD", "America/Lima", null, Language.ES));
+    }
+
+    /** FIN-188: el idioma inicial sale de Accept-Language. */
+    @Test
+    void elAltaTomaElIdiomaDeAcceptLanguage() {
+        when(autenticacion.register(any())).thenReturn(Mono.just(unRegistro()));
+
+        webTestClient.post().uri(URI_REGISTRO)
+                .headers(BasicMother.cabecera())
+                .header(HttpHeaders.ACCEPT_LANGUAGE, "en-US,en;q=0.9,es;q=0.5")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(unPayload())
+                .exchange()
+                .expectStatus().isCreated();
+
+        verify(autenticacion).register(UserMother.unAltaEn());
+    }
+
+    @Test
+    void elAltaSinAcceptLanguageQuedaEnEspanol() {
+        when(autenticacion.register(any())).thenReturn(Mono.just(unRegistro()));
+
+        webTestClient.post().uri(URI_REGISTRO)
+                .headers(BasicMother.cabecera())
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(unPayload())
+                .exchange()
+                .expectStatus().isCreated();
+
+        verify(autenticacion).register(UserMother.unAlta());
+    }
+
+    @Test
+    void elRegistroConGoogleTomaElIdiomaDeAcceptLanguage() {
+        when(autenticacion.googleRegister(any())).thenReturn(Mono.just(SESION));
+
+        webTestClient.post().uri(URI_GOOGLE_REGISTRO)
+                .headers(BasicMother.cabecera())
+                .header(HttpHeaders.ACCEPT_LANGUAGE, "en-GB")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("idToken", "un.id-token", "timezone", "Europe/Madrid"))
+                .exchange()
+                .expectStatus().isCreated();
+
+        verify(autenticacion).googleRegister(new GoogleRegistrationCommand("un.id-token", "Europe/Madrid", Language.EN));
     }
 
     @Test
@@ -534,7 +581,7 @@ class AuthControllerTest {
                 .jsonPath("$.refreshToken").isEqualTo("un-refresh-opaco")
                 .jsonPath("$.refreshExpiresIn").isEqualTo(86400);
 
-        verify(autenticacion).googleRegister(new GoogleRegistrationCommand("un.id-token", "Europe/Madrid"));
+        verify(autenticacion).googleRegister(new GoogleRegistrationCommand("un.id-token", "Europe/Madrid", Language.ES));
     }
 
     @Test
@@ -664,7 +711,7 @@ class AuthControllerTest {
 
     private static RegisteredUser unRegistro() {
         return new RegisteredUser(
-                new User(ID, UserMother.EMAIL, UserMother.HASH, "Ana", "Gomez", "USD", "America/Lima", null, null),
+                new User(ID, UserMother.EMAIL, UserMother.HASH, "Ana", "Gomez", "USD", "America/Lima", Language.ES, null, null),
                 22L);
     }
 }

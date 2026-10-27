@@ -1,0 +1,64 @@
+info:
+  name: Idioma - alta en ingles
+  type: http
+  seq: 48
+
+http:
+  method: POST
+  url: "{{baseUrl}}/auth/register"
+  headers:
+    - name: Accept-Language
+      value: "en-US,en;q=0.9,es;q=0.5"
+  body:
+    type: json
+    data: |-
+      {
+        "email": "{{emailIdioma}}",
+        "password": "{{claveIdioma}}",
+        "firstName": "Idioma",
+        "timezone": "America/Bogota"
+      }
+  auth:
+    type: basic
+    username: "{{basicUser}}"
+    password: "{{basicPass}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+  scripts:
+    - type: before-request
+      code: |-
+        // Un usuario por corrida: el alta no es idempotente. test-data.sql limpia el dominio @bruno.local.
+        bru.setVar("emailIdioma", "idioma-" + Date.now() + "@bruno.local");
+        bru.setVar("claveIdioma", "unaClaveLarga");
+    - type: tests
+      code: |-
+        test("el alta responde con el correo pedido", function() {
+          expect(res.getBody().email).to.equal(bru.getVar("emailIdioma"));
+        });
+
+        test("copia tantas categorias como el alta en espanol", function() {
+          // auth/registro.yml guarda el conteo del alta por defecto; la semilla en ingles tiene
+          // una fila por cada una de la espanola. Corrida sola (-Objetivo users), basta con que copie.
+          const esperado = bru.getVar("defaultCategoriesEs");
+          if (esperado === undefined || esperado === null) {
+            expect(res.getBody().defaultCategories).to.be.above(0);
+          } else {
+            expect(res.getBody().defaultCategories).to.equal(esperado);
+          }
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Alta con Accept-Language en ingles (FIN-188)
+
+  El navegador prefiere `en`, asi que el usuario queda con `language` `en` y la semilla en ingles.
+  Este usuario recorre los requests `idioma-*`.

@@ -1,0 +1,32 @@
+info:
+  name: Idioma - perfil tras los rechazos
+  type: http
+  seq: 64
+
+http:
+  method: GET
+  url: "{{baseUrl}}/users/me"
+  auth:
+    type: bearer
+    token: "{{tokenIdioma}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        test("language sigue en es", function() {
+          expect(res.getBody().language).to.equal("es");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # El idioma no cambio con los parches rechazados (FIN-188)

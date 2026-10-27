@@ -38,6 +38,7 @@ import com.oscargabriel.financeapp.core.application.config.SesionProperties;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
 import com.oscargabriel.financeapp.core.domain.model.AccessToken;
 import com.oscargabriel.financeapp.core.domain.model.GoogleRegistrationCommand;
+import com.oscargabriel.financeapp.core.domain.model.Language;
 import com.oscargabriel.financeapp.core.domain.model.LoginCommand;
 import com.oscargabriel.financeapp.core.domain.model.NewRefreshToken;
 import com.oscargabriel.financeapp.core.domain.model.RefreshToken;
@@ -118,6 +119,18 @@ class AuthUseCaseTest {
             verify(usuarios).createWithDefaultCategories(usuarioGuardado.capture());
             assertThat(usuarioGuardado.getValue().passwordHash()).isEqualTo(UserMother.HASH);
             assertThat(usuarioGuardado.getValue().passwordHash()).isNotEqualTo(UserMother.PASSWORD);
+        }
+
+        @Test
+        void elUsuarioQuedaConElIdiomaDelComando() {
+            altaPosible();
+
+            StepVerifier.create(useCase().register(UserMother.unAltaEn()))
+                    .expectNextCount(1)
+                    .verifyComplete();
+
+            verify(usuarios).createWithDefaultCategories(usuarioGuardado.capture());
+            assertThat(usuarioGuardado.getValue().language()).isEqualTo(Language.EN);
         }
 
         @Test
@@ -288,7 +301,7 @@ class AuthUseCaseTest {
         }
 
         private static RegistrationCommand conEmail(String email) {
-            return new RegistrationCommand(email, UserMother.PASSWORD, "Ana", null, null, null, null);
+            return new RegistrationCommand(email, UserMother.PASSWORD, "Ana", null, null, null, null, Language.ES);
         }
 
         private static List<String> campos(Throwable error) {
@@ -463,7 +476,7 @@ class AuthUseCaseTest {
             registroPosible();
 
             StepVerifier.create(useCase().googleRegister(
-                            new GoogleRegistrationCommand(GoogleMother.ID_TOKEN, "Europe/Madrid")))
+                            new GoogleRegistrationCommand(GoogleMother.ID_TOKEN, "Europe/Madrid", Language.ES)))
                     .expectNext(GoogleMother.SESION)
                     .verifyComplete();
 
@@ -482,10 +495,23 @@ class AuthUseCaseTest {
         }
 
         @Test
+        void elUsuarioQuedaConElIdiomaDelComando() {
+            registroPosible();
+
+            StepVerifier.create(useCase().googleRegister(
+                            new GoogleRegistrationCommand(GoogleMother.ID_TOKEN, null, Language.EN)))
+                    .expectNextCount(1)
+                    .verifyComplete();
+
+            verify(usuarios).createWithDefaultCategories(usuarioGuardado.capture());
+            assertThat(usuarioGuardado.getValue().language()).isEqualTo(Language.EN);
+        }
+
+        @Test
         void sinZonaUsaLaDelAltaNormal() {
             registroPosible();
 
-            StepVerifier.create(useCase().googleRegister(new GoogleRegistrationCommand(GoogleMother.ID_TOKEN, null)))
+            StepVerifier.create(useCase().googleRegister(new GoogleRegistrationCommand(GoogleMother.ID_TOKEN, null, Language.ES)))
                     .expectNextCount(1)
                     .verifyComplete();
 
@@ -497,7 +523,7 @@ class AuthUseCaseTest {
         void rechazaUnTokenQueNoSirveSinTocarNada() {
             when(verificador.verificar(anyString())).thenReturn(Mono.empty());
 
-            StepVerifier.create(useCase().googleRegister(new GoogleRegistrationCommand("no-sirve", null)))
+            StepVerifier.create(useCase().googleRegister(new GoogleRegistrationCommand("no-sirve", null, Language.ES)))
                     .verifyErrorSatisfies(error -> esError(error, ErrorCategory.UNAUTHENTICATED,
                             ErrorCodes.INVALID_CREDENTIALS, "idToken"));
 
@@ -511,7 +537,7 @@ class AuthUseCaseTest {
                     ErrorCodes.EXTERNAL_SERVICE_ERROR, "El servicio de Google no esta disponible", "idToken");
             when(verificador.verificar(anyString())).thenReturn(Mono.error(caido));
 
-            StepVerifier.create(useCase().googleRegister(new GoogleRegistrationCommand(GoogleMother.ID_TOKEN, null)))
+            StepVerifier.create(useCase().googleRegister(new GoogleRegistrationCommand(GoogleMother.ID_TOKEN, null, Language.ES)))
                     .verifyErrorMatches(caido::equals);
 
             verifyNoInteractions(usuarios, admitidos, aperturaDeSesion);
@@ -523,7 +549,7 @@ class AuthUseCaseTest {
             registroPosible();
             when(admitidos.isAllowed(anyString())).thenReturn(Mono.just(false));
 
-            StepVerifier.create(useCase().googleRegister(new GoogleRegistrationCommand(GoogleMother.ID_TOKEN, null)))
+            StepVerifier.create(useCase().googleRegister(new GoogleRegistrationCommand(GoogleMother.ID_TOKEN, null, Language.ES)))
                     .verifyErrorSatisfies(error -> esError(error, ErrorCategory.FORBIDDEN,
                             ErrorCodes.REGISTRATION_NOT_ALLOWED, "email"));
 
@@ -536,7 +562,7 @@ class AuthUseCaseTest {
             registroPosible();
             when(usuarios.existsByEmail(UserMother.EMAIL)).thenReturn(Mono.just(true));
 
-            StepVerifier.create(useCase().googleRegister(new GoogleRegistrationCommand(GoogleMother.ID_TOKEN, null)))
+            StepVerifier.create(useCase().googleRegister(new GoogleRegistrationCommand(GoogleMother.ID_TOKEN, null, Language.ES)))
                     .verifyErrorSatisfies(error -> esError(error, ErrorCategory.CONFLICT,
                             ErrorCodes.DUPLICATE_RESOURCE, "email"));
 
@@ -549,7 +575,7 @@ class AuthUseCaseTest {
             registroPosible();
             when(usuarios.existsByGoogleSub(GoogleMother.SUB)).thenReturn(Mono.just(true));
 
-            StepVerifier.create(useCase().googleRegister(new GoogleRegistrationCommand(GoogleMother.ID_TOKEN, null)))
+            StepVerifier.create(useCase().googleRegister(new GoogleRegistrationCommand(GoogleMother.ID_TOKEN, null, Language.ES)))
                     .verifyErrorSatisfies(error -> esError(error, ErrorCategory.CONFLICT,
                             ErrorCodes.DUPLICATE_RESOURCE, "email"));
 
@@ -561,7 +587,7 @@ class AuthUseCaseTest {
             registroPosible();
 
             StepVerifier.create(useCaseSinRestriccion()
-                            .googleRegister(new GoogleRegistrationCommand(GoogleMother.ID_TOKEN, null)))
+                            .googleRegister(new GoogleRegistrationCommand(GoogleMother.ID_TOKEN, null, Language.ES)))
                     .expectNextCount(1)
                     .verifyComplete();
 

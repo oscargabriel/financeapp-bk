@@ -1,0 +1,38 @@
+info:
+  name: Idioma - el mismo idioma
+  type: http
+  seq: 58
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/users/me"
+  body:
+    type: json
+    data: |-
+      {
+        "language": "Es"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenIdioma}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        test("responde con el idioma actual", function() {
+          expect(res.getBody().language).to.equal("es");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Mandar el idioma actual no cambia nada (FIN-188)

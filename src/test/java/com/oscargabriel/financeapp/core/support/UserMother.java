@@ -2,6 +2,7 @@ package com.oscargabriel.financeapp.core.support;
 
 import java.util.UUID;
 
+import com.oscargabriel.financeapp.core.domain.model.Language;
 import com.oscargabriel.financeapp.core.domain.model.Plan;
 import com.oscargabriel.financeapp.core.domain.model.ProfileWithPlan;
 import com.oscargabriel.financeapp.core.domain.model.RegistrationCommand;
@@ -25,7 +26,7 @@ public final class UserMother {
      * con contrasena, sin Google y sin chat de Telegram.
      */
     public static UserProfile unPerfil() {
-        return new UserProfile(ID, EMAIL, "Ana", null, "+573001234567", "COP", "America/Bogota", true, false,
+        return new UserProfile(ID, EMAIL, "Ana", null, "+573001234567", "COP", "America/Bogota", Language.ES, true, false,
                 false);
     }
 
@@ -34,15 +35,21 @@ public final class UserMother {
         return new ProfileWithPlan(perfil, Plan.PAID);
     }
 
+    /** Como unPerfil(), con el idioma en ingles (FIN-188). */
+    public static UserProfile unPerfilEnIngles() {
+        return new UserProfile(ID, EMAIL, "Ana", null, "+573001234567", "COP", "America/Bogota", Language.EN, true,
+                false, false);
+    }
+
     /** Registrado con Google, sin contrasena (FIN-52). */
     public static UserProfile unPerfilDeGoogle() {
-        return new UserProfile(ID, EMAIL, "Ana", null, "+573001234567", "COP", "America/Bogota", false, true,
+        return new UserProfile(ID, EMAIL, "Ana", null, "+573001234567", "COP", "America/Bogota", Language.ES, false, true,
                 false);
     }
 
     /** Como unPerfil(), con un chat de Telegram vinculado y el celular admitido (FIN-60). */
     public static UserProfile unPerfilConTelegram() {
-        return new UserProfile(ID, EMAIL, "Ana", null, "+573001234567", "COP", "America/Bogota", true, false,
+        return new UserProfile(ID, EMAIL, "Ana", null, "+573001234567", "COP", "America/Bogota", Language.ES, true, false,
                 true);
     }
 
@@ -57,15 +64,19 @@ public final class UserMother {
     }
 
     public static RegistrationCommand unAlta() {
-        return new RegistrationCommand(EMAIL, PASSWORD, "Ana", "Gomez", "USD", "America/Lima", null);
+        return new RegistrationCommand(EMAIL, PASSWORD, "Ana", "Gomez", "USD", "America/Lima", null, Language.ES);
+    }
+
+    public static RegistrationCommand unAltaEn() {
+        return new RegistrationCommand(EMAIL, PASSWORD, "Ana", "Gomez", "USD", "America/Lima", null, Language.EN);
     }
 
     public static RegistrationCommand unAltaConCelular(String celular) {
-        return new RegistrationCommand(EMAIL, PASSWORD, "Ana", "Gomez", "USD", "America/Lima", celular);
+        return new RegistrationCommand(EMAIL, PASSWORD, "Ana", "Gomez", "USD", "America/Lima", celular, Language.ES);
     }
 
     /** Sin los dos campos opcionales: el caso de uso tiene que completarlos. */
     public static RegistrationCommand unAltaSinPreferencias() {
-        return new RegistrationCommand(EMAIL, PASSWORD, "Ana", null, null, null, null);
+        return new RegistrationCommand(EMAIL, PASSWORD, "Ana", null, null, null, null, Language.ES);
     }
 }

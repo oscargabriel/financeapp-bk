@@ -1,0 +1,40 @@
+info:
+  name: Idioma - cambiar a espanol
+  type: http
+  seq: 55
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/users/me"
+  body:
+    type: json
+    data: |-
+      {
+        "language": "ES"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenIdioma}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        test("acepta mayusculas y guarda en minusculas", function() {
+          expect(res.getBody().language).to.equal("es");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # PATCH con solo language (FIN-188)
+
+  Un parche que solo trae `language` es valido y no distingue mayusculas.

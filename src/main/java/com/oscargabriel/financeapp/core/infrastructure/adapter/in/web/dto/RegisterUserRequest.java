@@ -4,6 +4,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
+import com.oscargabriel.financeapp.core.domain.model.Language;
 import com.oscargabriel.financeapp.core.domain.model.RegistrationCommand;
 import com.oscargabriel.financeapp.core.infrastructure.adapter.in.web.dto.validation.Formatos;
 import com.oscargabriel.financeapp.core.infrastructure.adapter.in.web.dto.validation.MaxBytesUtf8;
@@ -43,8 +44,8 @@ public record RegisterUserRequest(
         @Pattern(regexp = Formatos.CELULAR, message = Formatos.MENSAJE_CELULAR)
         String phone) {
 
-    public RegistrationCommand toCommand() {
+    public RegistrationCommand toCommand(Language language) {
         return new RegistrationCommand(
-                email, password, firstName, lastName, baseCurrencyCode, timezone, phone);
+                email, password, firstName, lastName, baseCurrencyCode, timezone, phone, language);
     }
 }
