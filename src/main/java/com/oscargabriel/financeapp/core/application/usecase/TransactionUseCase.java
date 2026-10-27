@@ -29,7 +29,6 @@ import com.oscargabriel.financeapp.core.domain.model.CreateTransactionCommand;
 import com.oscargabriel.financeapp.core.domain.model.Currency;
 import com.oscargabriel.financeapp.core.domain.model.FailedApproval;
 import com.oscargabriel.financeapp.core.domain.model.PendingBatchApproval;
-import com.oscargabriel.financeapp.core.domain.model.Plan;
 import com.oscargabriel.financeapp.core.domain.model.Transaction;
 import com.oscargabriel.financeapp.core.domain.model.TransactionOrigin;
 import com.oscargabriel.financeapp.core.domain.model.TransactionStatus;
@@ -160,7 +159,7 @@ public class TransactionUseCase implements TransactionPort {
                 .collectList()
                 .flatMapMany(lista -> lista.stream().noneMatch(Transaction::pendingShared)
                         ? Flux.fromIterable(lista)
-                        : planes.effective(userId).flatMapMany(plan -> plan == Plan.FREE
+                        : planes.effective(userId).flatMapMany(plan -> !plan.daAccesoTotal()
                                 ? Flux.fromIterable(lista).filter(t -> !t.pendingShared())
                                 : Flux.fromIterable(lista)));
     }
@@ -356,7 +355,7 @@ public class TransactionUseCase implements TransactionPort {
         }
         return planes.effective(userId).map(plan -> {
             Map<UUID, List<ErrorDetail>> rechazados = new HashMap<>();
-            if (plan == Plan.FREE) {
+            if (!plan.daAccesoTotal()) {
                 compartidos.forEach(t -> rechazados.put(t.id(), List.of(AccesoTotal.detalle("plan"))));
             }
             return rechazados;
@@ -481,7 +480,7 @@ public class TransactionUseCase implements TransactionPort {
             return Mono.empty();
         }
         return planes.effective(userId)
-                .filter(plan -> plan == Plan.FREE)
+                .filter(plan -> !plan.daAccesoTotal())
                 .flatMap(plan -> Mono.<Void>error(new BadRequestException(HttpStatus.FORBIDDEN, compartidos)));
     }
 

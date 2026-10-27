@@ -21,7 +21,6 @@ import com.oscargabriel.financeapp.core.domain.model.Category;
 import com.oscargabriel.financeapp.core.domain.model.CategoryScope;
 import com.oscargabriel.financeapp.core.domain.model.CreateTransactionCommand;
 import com.oscargabriel.financeapp.core.domain.model.Currency;
-import com.oscargabriel.financeapp.core.domain.model.Plan;
 import com.oscargabriel.financeapp.core.domain.model.ShareCommand;
 import com.oscargabriel.financeapp.core.domain.model.Transaction;
 import com.oscargabriel.financeapp.core.domain.model.TransactionOrigin;
@@ -138,7 +137,7 @@ public class CreateTransactionsUseCase implements CreateTransactionsPort {
                 .collect(Collectors.toCollection(LinkedHashSet::new));
         return Flux.fromIterable(personas)
                 .concatMap(persona -> planes.effective(persona)
-                        .filter(plan -> plan == Plan.FREE)
+                        .filter(plan -> !plan.daAccesoTotal())
                         .map(plan -> persona))
                 .collect(Collectors.toSet());
     }

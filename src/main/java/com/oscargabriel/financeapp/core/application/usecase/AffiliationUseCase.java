@@ -18,7 +18,6 @@ import com.oscargabriel.financeapp.core.domain.model.AffiliationAction;
 import com.oscargabriel.financeapp.core.domain.model.AffiliationStatus;
 import com.oscargabriel.financeapp.core.domain.model.AffiliationView;
 import com.oscargabriel.financeapp.core.domain.model.AffiliationWithAccess;
-import com.oscargabriel.financeapp.core.domain.model.Plan;
 import com.oscargabriel.financeapp.core.domain.model.ShareWithAffiliate;
 import com.oscargabriel.financeapp.core.domain.model.UserCredentials;
 import com.oscargabriel.financeapp.core.domain.model.UuidV7;
@@ -124,7 +123,7 @@ public class AffiliationUseCase implements AffiliationPort {
         if (vista.personId() == null) {
             return Mono.just(new AffiliationWithAccess(vista, null));
         }
-        return planes.effective(vista.personId()).map(plan -> new AffiliationWithAccess(vista, plan == Plan.PAID));
+        return planes.effective(vista.personId()).map(plan -> new AffiliationWithAccess(vista, plan.daAccesoTotal()));
     }
 
     private Mono<AffiliationView> enviar(UUID userId, String correo, UUID destinatario) {

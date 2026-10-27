@@ -14,18 +14,18 @@ import com.oscargabriel.financeapp.core.domain.port.in.ResolvePlanPort;
 import reactor.core.publisher.Mono;
 
 /**
- * Lo compartido es del acceso total (FIN-170). La regla de que plan lo da vive en {@link ResolvePlanPort}; esto solo
- * traduce FREE en el 403 de siempre, para no repetir el mensaje y el field en cada caso de uso.
+ * Lo compartido es del acceso total (FIN-170). Que plan lo da lo dice {@link Plan#daAccesoTotal()}; esto solo
+ * traduce la falta de acceso en el 403 de siempre, para no repetir el mensaje y el field en cada caso de uso.
  */
 final class AccesoTotal {
 
     private AccesoTotal() {
     }
 
-    /** Vacio con acceso total; con FREE falla con el 403 sobre {@code plan}. */
+    /** Vacio con acceso total; sin el falla con el 403 sobre {@code plan}. */
     static Mono<Void> exigir(ResolvePlanPort planes, UUID userId) {
         return planes.effective(userId)
-                .filter(plan -> plan == Plan.FREE)
+                .filter(plan -> !plan.daAccesoTotal())
                 .flatMap(plan -> Mono.<Void>error(rechazo("plan")));
     }
 
