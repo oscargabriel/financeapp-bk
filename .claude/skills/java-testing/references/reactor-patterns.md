@@ -52,9 +52,9 @@ Verificar el payload de un error de dominio estructurado (ver skill `java-except
 ```java
 StepVerifier.create(useCase.ejecutar(commandConIdInexistente))
     .expectErrorMatches(error ->
-        error instanceof BadRequestException bre &&
-        bre.getHttpStatus() == HttpStatus.NOT_FOUND &&
-        bre.getErrorResponse().errors().get(0).code().equals("DATA_NOT_FOUND"))
+        error instanceof DomainException de &&
+        de.getCategory() == ErrorCategory.NOT_FOUND &&
+        de.getErrors().get(0).code().equals("DATA_NOT_FOUND"))
     .verify();
 ```
 

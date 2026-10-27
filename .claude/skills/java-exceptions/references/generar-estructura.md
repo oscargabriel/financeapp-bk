@@ -3,8 +3,9 @@
 ## Generar la estructura completa
 
 Recabar el paquete base (ej. `mx.com.miempresa.api`), el sub-paquete de infraestructura donde irá
-el handler y los códigos de error propios del dominio. Generar los 6 archivos en este orden:
-`ErrorDetail` → `ErrorResponse` → `ErrorCodes` → `BadRequestException` →
+el handler y los códigos de error propios del dominio. Generar los 8 archivos en este orden:
+`ErrorCodes` → `ErrorCategory` → `DomainError` → `DomainException` (en `domain/exceptions/`) →
+`ErrorDetail` → `ErrorResponse` (en `infrastructure/adapter/in/web/dto/`) →
 `ResourcesWebPropertiesConfig` → `WebExceptionHandler`, adaptados a esos paquetes.
 
 Dependencia requerida (incluye `WebProperties` y WebFlux):

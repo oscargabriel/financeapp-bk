@@ -1,6 +1,6 @@
 # Referencia del CLI de Bruno (`bru`)
 
-Versión instalada: **4.0.0** (npm global bajo `C:\nvm4w\nodejs`, en PATH); app de escritorio 4.1.0.
+Versión instalada: **4.2.0** (npm global, en PATH); app de escritorio 4.3.0.
 Shell: PowerShell 7.
 
 ## Comandos
@@ -124,6 +124,6 @@ bru import openapi -s api.yml -o ./mi-coleccion --collection-format bru
 ## Notas operativas
 
 - Editar un archivo y refrescar la app de Bruno muestra el cambio (mismos archivos).
-- `bru run` hace HTTP real: verificar `--env` antes de correr colecciones de Emisión (crean pólizas/recibos reales).
+- `bru run` hace HTTP real: verificar `--env` antes de correr colecciones que crean datos (los crean de verdad).
 - En `settings.json` de este usuario, `bru run` NO está auto-permitido (pide confirmación a propósito);
   `bru --version`, `bru --help`, `bru run --help` y `bru import` sí.

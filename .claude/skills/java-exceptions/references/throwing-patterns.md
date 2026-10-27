@@ -3,13 +3,16 @@
 Léelo al escribir el código que produce un error de negocio, o al revisar la propagación de
 errores en un pipeline reactivo.
 
-## Constructores de `BadRequestException`
+## Constructores de `DomainException`
+
+El dominio dice **qué** salió mal con una `ErrorCategory`; no elige el HTTP status ni importa
+Spring. El `WebExceptionHandler` traduce la categoría a status y arma el cuerpo.
 
 **Un error — el caso más común:**
 
 ```java
-throw new BadRequestException(
-    HttpStatus.BAD_REQUEST,
+throw new DomainException(
+    ErrorCategory.INVALID_INPUT,
     ErrorCodes.DATA_EMPTY,
     "No se encontraron registros para el periodo solicitado",
     "periodo"
@@ -20,11 +23,11 @@ throw new BadRequestException(
 causa: sin ella la raíz desaparece del stack trace y el error se vuelve muy caro de diagnosticar.
 
 ```java
-throw new BadRequestException(
-    HttpStatus.INTERNAL_SERVER_ERROR,
-    ErrorCodes.ENCRYPTION_ERROR,
-    "Error de encriptación",
-    "encrypt",
+throw new DomainException(
+    ErrorCategory.UPSTREAM_FAILURE,
+    ErrorCodes.EXTERNAL_SERVICE_ERROR,
+    "El servicio de tasas no está disponible",
+    "currency",
     originalException   // Throwable cause
 );
 ```
@@ -32,47 +35,54 @@ throw new BadRequestException(
 **Varios errores (validación por lote):**
 
 ```java
-List<ErrorDetail> errors = new ArrayList<>();
+List<DomainError> errors = new ArrayList<>();
 if (request.getNombre() == null) {
-    errors.add(ErrorDetail.of(ErrorCodes.VALIDATION_ERROR.getCode(),
+    errors.add(DomainError.of(ErrorCodes.VALIDATION_ERROR.getCode(),
         "El nombre es requerido", "nombre"));
 }
 if (request.getFecha() == null) {
-    errors.add(ErrorDetail.of(ErrorCodes.VALIDATION_ERROR.getCode(),
+    errors.add(DomainError.of(ErrorCodes.VALIDATION_ERROR.getCode(),
         "La fecha es requerida", "fecha"));
 }
 if (!errors.isEmpty()) {
-    throw new BadRequestException(HttpStatus.BAD_REQUEST, errors);
+    throw new DomainException(ErrorCategory.INVALID_INPUT, errors);
 }
 ```
 
-## Guía de HTTP status
+`DomainError` es el record del dominio; `ErrorDetail` es el DTO de la respuesta y vive en
+`infrastructure/`. El dominio no construye `ErrorDetail`.
 
-| Situación | Status |
-|---|---|
-| Input inválido, campo requerido | `BAD_REQUEST` (400) |
-| Recurso no encontrado | `NOT_FOUND` (404) |
-| Sin permisos | `FORBIDDEN` (403) |
-| No autenticado | `UNAUTHORIZED` (401) |
-| Conflicto (duplicado) | `CONFLICT` (409) |
-| Servicio externo no disponible | `SERVICE_UNAVAILABLE` (503) |
-| Error interno técnico | `INTERNAL_SERVER_ERROR` (500) |
+## Categoría y status
+
+El status sale de `statusOf()` en el handler, un `switch` exhaustivo sobre la categoría:
+
+| Situación | Categoría | Status |
+|---|---|---|
+| Input inválido, campo requerido | `INVALID_INPUT` | 400 |
+| No autenticado | `UNAUTHENTICATED` | 401 |
+| Sin permisos | `FORBIDDEN` | 403 |
+| Recurso no encontrado | `NOT_FOUND` | 404 |
+| Conflicto (duplicado, recurso en uso) | `CONFLICT` | 409 |
+| Servicio externo caído o con respuesta inválida | `UPSTREAM_FAILURE` | 502 |
+
+Un error técnico interno (cifrado, serialización, un bug) no es de dominio: no se envuelve en
+`DomainException`. Se deja propagar y el `default` del handler lo loguea con la traza y responde
+500 con un mensaje genérico.
 
 ## Desde pipelines reactivos
 
 En WebFlux las excepciones no se lanzan con `throw` dentro de la cadena: se propagan como señales.
 Cuatro patrones cubren casi todo.
 
-**A — Envolver un error técnico con `onErrorMap`.** Para `Mono.fromCallable` u operaciones de I/O
-que pueden lanzar. La causa original se preserva y queda visible en los logs.
+**A — Envolver una falla externa con `onErrorMap`.** Para llamadas de I/O a otro sistema que
+pueden fallar. La causa original se preserva y queda visible en los logs.
 
 ```java
-return Mono.fromCallable(() -> cipher.doFinal(data))
-    .subscribeOn(Schedulers.boundedElastic())
-    .onErrorMap(e -> new BadRequestException(
-        HttpStatus.INTERNAL_SERVER_ERROR,
-        ErrorCodes.ENCRYPTION_ERROR,
-        "Error de encriptación", "encrypt", e));   // 'e' como causa
+return rateClient.fetch(currency)
+    .onErrorMap(e -> new DomainException(
+        ErrorCategory.UPSTREAM_FAILURE,
+        ErrorCodes.EXTERNAL_SERVICE_ERROR,
+        "El servicio de tasas no está disponible", "currency", e));   // 'e' como causa
 ```
 
 **B — Resultado vacío como error de negocio con `switchIfEmpty`.** Cuando la ausencia de datos es
@@ -81,8 +91,8 @@ un error (registro no encontrado).
 ```java
 return repository.findById(id)
     .switchIfEmpty(Mono.defer(() -> Mono.error(
-        new BadRequestException(
-            HttpStatus.NOT_FOUND,
+        new DomainException(
+            ErrorCategory.NOT_FOUND,
             ErrorCodes.DATA_NOT_FOUND,
             "No se encontró el registro con id: " + id,
             "id"))));
@@ -95,8 +105,8 @@ return repository.findById(id)
 ```java
 return repository.findByPeriod(period)
     .flatMap(result -> result.isEmpty()
-        ? Mono.error(new BadRequestException(
-            HttpStatus.BAD_REQUEST,
+        ? Mono.error(new DomainException(
+            ErrorCategory.INVALID_INPUT,
             ErrorCodes.DATA_EMPTY,
             "No hay datos para el periodo: " + period,
             "periodo"))
@@ -104,78 +114,59 @@ return repository.findByPeriod(period)
 ```
 
 **D — `onErrorMap` con predicado, para no re-envolver.** Remapea solo lo que aún no es una
-excepción de dominio; sin el predicado, un `BadRequestException` correcto se envolvería en otro y
-perdería su status.
+excepción de dominio; sin el predicado, una `DomainException` correcta se envolvería en otra y
+perdería su categoría.
 
 ```java
-return checkOracle()
-    .onErrorMap(e -> !(e instanceof BadRequestException), e -> {
-        log.warn("Oracle no disponible: {}", e.getMessage());
-        return new BadRequestException(
-            HttpStatus.SERVICE_UNAVAILABLE,
-            ErrorCodes.ORACLE_UNAVAILABLE,
-            "Oracle no disponible", "oracle");
+return checkBroker()
+    .onErrorMap(e -> !(e instanceof DomainException), e -> {
+        log.warn("Broker no disponible: {}", e.getMessage());
+        return new DomainException(
+            ErrorCategory.UPSTREAM_FAILURE,
+            ErrorCodes.SERVICE_UNAVAILABLE,
+            "El broker no está disponible", "broker");
     });
 ```
 
 Ejemplos completos y ejecutables de los cuatro patrones en `examples/ServiceUsageExample.java`.
 
-## Crear una excepción propia
+## Agregar una categoría
 
-`BadRequestException` es la plantilla. El principio de diseño: **la excepción carga su propio HTTP
-status y su payload de error**, así el handler queda delgado y no necesita entender lógica de
-negocio.
-
-```java
-package <domain.package>.exceptions;
-
-import <domain.package>.exceptions.responses.ErrorDetail;
-import <domain.package>.exceptions.responses.ErrorResponse;
-import lombok.Getter;
-import org.springframework.http.HttpStatus;
-import java.io.Serial;
-import java.util.List;
-
-@Getter
-public class NotFoundException extends RuntimeException {
-    @Serial
-    private static final long serialVersionUID = 1L;
-
-    private final HttpStatus httpStatus = HttpStatus.NOT_FOUND;
-    private final ErrorResponse errorResponse;
-
-    public NotFoundException(ErrorCodes errorCode, String description, String field) {
-        super(description);
-        this.errorResponse = new ErrorResponse(List.of(
-            ErrorDetail.of(errorCode.getCode(), description, field)));
-    }
-}
-```
-
-Y se registra en el `WebExceptionHandler` de `infrastructure/`:
+Un status nuevo no pide una excepción nueva: pide un valor en `ErrorCategory` y su case en
+`statusOf()`. Como el `switch` es exhaustivo, la categoría sin case no compila.
 
 ```java
-case NotFoundException nfe ->
-    respond(nfe.getErrorResponse(), nfe.getHttpStatus());
+// ErrorCategory
+TOO_MANY_REQUESTS
+
+// WebExceptionHandler.statusOf()
+case TOO_MANY_REQUESTS -> HttpStatus.TOO_MANY_REQUESTS;
 ```
+
+Antes de agregarla, revisar si una existente la cubre: la categoría describe la naturaleza del
+error para el cliente; el `ErrorCodes` es el que distingue el caso concreto.
 
 ## Extender el `WebExceptionHandler`
 
-Usa un `switch` pattern expression (Java 21+). Los casos nuevos se agregan **antes** del
-`default`, que debe quedar último.
+Para excepciones que no son de dominio (de Spring, de una librería). Usa un `switch` pattern
+expression (Java 21+). Los casos nuevos se agregan **antes** del `default`, que debe quedar último,
+y antes de su supertipo: el `switch` de patrones no admite un subtipo dominado.
 
 ```java
 // Inline, para mapeos simples:
-case NotFoundException nfe ->
+case DuplicateKeyException dke ->
     respond(new ErrorResponse(List.of(
-        ErrorDetail.of(ErrorCodes.DATA_NOT_FOUND.getCode(), nfe.getMessage(), "id"))),
-        HttpStatus.NOT_FOUND);
+        ErrorDetail.of(ErrorCodes.DUPLICATE_ENTRY.getCode(), "El registro ya existe", "id"))),
+        HttpStatus.CONFLICT);
 
 // Método aparte, si el mapeo es complejo:
 case DuplicateKeyException dke ->
     respond(fromDuplicateKey(dke), HttpStatus.CONFLICT);
 ```
 
-Ya cubiertos por la plantilla, no necesitan caso nuevo: `WebExchangeBindException` (de `@Valid`),
-`NumberFormatException`, `IllegalArgumentException` y `ServerWebInputException` (body JSON mal
-formado).
+Si el adapter puede capturar la excepción de la librería, es mejor traducirla ahí a una
+`DomainException` (`CONFLICT`, `DUPLICATE_ENTRY`) y no tocar el handler.
+
+Ya cubiertos por la plantilla, no necesitan caso nuevo: `DomainException`, `WebExchangeBindException`
+(de `@Valid`), `NumberFormatException`, `IllegalArgumentException` y `ServerWebInputException`
+(body JSON mal formado).

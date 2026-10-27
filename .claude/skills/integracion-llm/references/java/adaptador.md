@@ -154,7 +154,8 @@ private static ModeloException traducir(Throwable e) {
   manejador global que loguee la traza los imprimiría. Si el proyecto necesita la causa para
   depurar, el manejador global no loguea la de este tipo.
 - `ModeloException` lleva el tipo; el `WebExceptionHandler` del proyecto lo traduce a su formato de
-  error común con el status y el código propio (`errores.md`). Si el proyecto usa una excepción
-  genérica con status y código (como un `BadRequestException(HttpStatus.BAD_GATEWAY, ...)`), se
+  error común con el status y el código propio (`errores.md`). Si el proyecto usa una excepción de
+  dominio genérica con categoría y código (como un
+  `DomainException(ErrorCategory.UPSTREAM_FAILURE, ErrorCodes.EXTERNAL_SERVICE_ERROR, ...)`), se
   usa esa en vez de crear otra.
 - Sin `retry`: la política por defecto es ninguno.

@@ -156,7 +156,7 @@ ignorar `java-architect`, que pedía `@AllArgsConstructor` desde antes del prime
 | Si el grupo crea o cambia… | Nombrar |
 |---|---|
 | Un puerto, caso de uso, adapter, controlador, record de dominio o DTO nuevos, o su forma | `java-architect` |
-| `ErrorCodes`, `BadRequestException`, `WebExceptionHandler` o errores en la cadena reactiva | `java-exceptions` |
+| `ErrorCodes`, `ErrorCategory`, `DomainException`, `WebExceptionHandler` o errores en la cadena reactiva | `java-exceptions` |
 | `SecurityConfig`, JWT, Basic, CORS o rutas protegidas | `java-security` |
 | `LoggingFilter`, `ReactorMdcHook`, MDC o niveles de log | `java-logging` |
 | Cualquier archivo de `bruno/` | `bruno-cli` |

@@ -3,10 +3,11 @@
 package <BASE_PACKAGE>.infrastructure.adapter.in.web;
 
 import lombok.extern.slf4j.Slf4j;
-import <BASE_PACKAGE>.domain.exceptions.BadRequestException;
+import <BASE_PACKAGE>.domain.exceptions.DomainException;
+import <BASE_PACKAGE>.domain.exceptions.ErrorCategory;
 import <BASE_PACKAGE>.domain.exceptions.ErrorCodes;
-import <BASE_PACKAGE>.domain.exceptions.responses.ErrorDetail;
-import <BASE_PACKAGE>.domain.exceptions.responses.ErrorResponse;
+import <BASE_PACKAGE>.infrastructure.adapter.in.web.dto.ErrorDetail;
+import <BASE_PACKAGE>.infrastructure.adapter.in.web.dto.ErrorResponse;
 import org.springframework.boot.autoconfigure.web.WebProperties;
 import org.springframework.boot.webflux.autoconfigure.error.AbstractErrorWebExceptionHandler;
 import org.springframework.boot.webflux.error.ErrorAttributes;
@@ -35,9 +36,12 @@ import java.util.Map;
  * Extends AbstractErrorWebExceptionHandler — the reactive alternative to @ControllerAdvice.
  * @Order(HIGHEST_PRECEDENCE) ensures this handler intercepts before Spring's default handler.
  *
+ * The domain never picks the HTTP status: DomainException carries an ErrorCategory and statusOf()
+ * maps it. A new category fails to compile until it gets its case there.
+ *
  * To add a new exception type:
  *   1. Add a case in the switch inside renderErrorResponse()
- *   2. Place new cases BEFORE the default block
+ *   2. Place new cases BEFORE the default block, and before any supertype they extend
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
@@ -66,8 +70,9 @@ public class WebExceptionHandler extends AbstractErrorWebExceptionHandler {
     log.info("Handling exception: {} — {}", ex.getClass().getSimpleName(), ex.getMessage());
 
     return switch (ex) {
-      case BadRequestException bre ->
-          respond(bre.getErrorResponse(), bre.getHttpStatus());
+      case DomainException de ->
+          respond(new ErrorResponse(de.getErrors().stream().map(ErrorDetail::from).toList()),
+              statusOf(de.getCategory()));
 
       case WebExchangeBindException bindEx -> {
         List<ErrorDetail> errors = bindEx.getBindingResult().getAllErrors().stream()
@@ -109,16 +114,31 @@ public class WebExceptionHandler extends AbstractErrorWebExceptionHandler {
     };
   }
 
+  private static HttpStatus statusOf(ErrorCategory category) {
+    return switch (category) {
+      case INVALID_INPUT -> HttpStatus.BAD_REQUEST;
+      case UNAUTHENTICATED -> HttpStatus.UNAUTHORIZED;
+      case FORBIDDEN -> HttpStatus.FORBIDDEN;
+      case NOT_FOUND -> HttpStatus.NOT_FOUND;
+      case CONFLICT -> HttpStatus.CONFLICT;
+      case UPSTREAM_FAILURE -> HttpStatus.BAD_GATEWAY;
+    };
+  }
+
   private Mono<ServerResponse> respond(ErrorResponse errorResponse, HttpStatus status) {
     return Mono.fromCallable(() -> objectMapper.writeValueAsString(errorResponse))
         .subscribeOn(Schedulers.boundedElastic())
         .flatMap(body -> ServerResponse.status(status)
             .contentType(MediaType.APPLICATION_JSON)
             .body(BodyInserters.fromValue(body)))
-        .onErrorResume(e -> ServerResponse.status(HttpStatus.INTERNAL_SERVER_ERROR)
-            .contentType(MediaType.APPLICATION_JSON)
-            .body(BodyInserters.fromValue(Map.of(
-                "error", "Error serializing error response",
-                "message", e.getMessage()))));
+        .onErrorResume(e -> {
+          log.error("Error serializing error response", e);
+          return ServerResponse.status(HttpStatus.INTERNAL_SERVER_ERROR)
+              .contentType(MediaType.APPLICATION_JSON)
+              .body(BodyInserters.fromValue(Map.of("errors", List.of(Map.of(
+                  "code", ErrorCodes.INTERNAL_SERVER_ERROR.getCode(),
+                  "description", "An unexpected error occurred",
+                  "field", "server")))));
+        });
   }
 }

@@ -2,8 +2,8 @@
 name: java-exceptions
 description: >
   Use when creating or extending exception handling in a Spring WebFlux project: ErrorCodes enum,
-  BadRequestException, WebExceptionHandler, structured ErrorResponse, or error propagation in
-  reactive pipelines (onErrorMap, switchIfEmpty, Mono.error).
+  DomainException and its ErrorCategory, WebExceptionHandler, structured ErrorResponse, or error
+  propagation in reactive pipelines (onErrorMap, switchIfEmpty, Mono.error).
   Skip for non-WebFlux or servlet-based Spring projects.
 ---
 
@@ -12,11 +12,15 @@ description: >
 Estructura estándar de manejo de errores para proyectos reactivos con arquitectura hexagonal. El
 patrón produce la misma respuesta JSON de error en todos los endpoints.
 
+El dominio lanza `DomainException` con una `ErrorCategory` que dice qué salió mal (input inválido,
+no encontrado, conflicto…) y nunca un HTTP status. El `WebExceptionHandler` traduce la categoría a
+status y arma el cuerpo: la decisión HTTP vive solo en la capa web.
+
 Entregar lo pedido al alcance pedido: si se pide agregar un código de error, no se rehace la
 estructura completa; si se pide la estructura, no se añaden códigos de dominio que nadie pidió.
 
 Identificar del contexto qué hace falta (generar la estructura completa, agregar un `ErrorCode`,
-extender el handler, crear una excepción nueva, o lanzar desde un pipeline). Preguntar solo si dos
+extender el handler, agregar una categoría, o lanzar desde un pipeline). Preguntar solo si dos
 lecturas del pedido llevarían a trabajo distinto.
 
 ## Formato de respuesta
@@ -39,18 +43,20 @@ de validación a la vez.
 ## Ubicación en las capas
 
 ```
-domain/exceptions/
-├── ErrorCodes.java          ← enum de códigos — solo java.*, sin Spring
-├── BadRequestException.java ← excepción de dominio (usa Spring HttpStatus — aceptable)
-└── responses/
-    ├── ErrorResponse.java   ← DTO raíz: List<ErrorDetail>
-    └── ErrorDetail.java     ← DTO detalle: code + description + field
+domain/exceptions/           ← solo java.* y Lombok, sin Spring
+├── ErrorCodes.java          ← enum de códigos: el "code" del JSON
+├── ErrorCategory.java       ← enum de la naturaleza del error
+├── DomainError.java         ← record: code + description + field
+└── DomainException.java     ← categoría + List<DomainError>
 
 infrastructure/config/
 └── ResourcesWebPropertiesConfig.java  ← @Bean WebProperties.Resources
 
 infrastructure/adapter/in/web/
-└── WebExceptionHandler.java ← AbstractErrorWebExceptionHandler
+├── WebExceptionHandler.java ← AbstractErrorWebExceptionHandler; categoría → status
+└── dto/
+    ├── ErrorResponse.java   ← DTO raíz: List<ErrorDetail>
+    └── ErrorDetail.java     ← DTO detalle: code + description + field; from(DomainError)
 ```
 
 **`WebExceptionHandler` va en infrastructure** porque depende de `AbstractErrorWebExceptionHandler`,
@@ -91,9 +97,9 @@ El argumento del constructor es lo que aparece en el campo `"code"` del JSON. `V
 
 ## Lanzar errores
 
-Constructores, guía de HTTP status, los cuatro patrones reactivos (`onErrorMap`, `switchIfEmpty`,
-`flatMap` condicional, `onErrorMap` con predicado), cómo crear una excepción propia y cómo extender
-el handler: `references/throwing-patterns.md`.
+Constructores, tabla categoría → status, los cuatro patrones reactivos (`onErrorMap`,
+`switchIfEmpty`, `flatMap` condicional, `onErrorMap` con predicado), cómo agregar una categoría y
+cómo extender el handler: `references/throwing-patterns.md`.
 
 ## No filtrar internals (OWASP A05)
 
@@ -108,6 +114,8 @@ enumerar usuarios (A07).
 | Error | Problema | Fix |
 |---|---|---|
 | `WebExceptionHandler` en `domain/` | Rompe la regla hexagonal: el dominio importaría WebFlux | Ponerlo en `infrastructure/adapter/in/web/` |
+| `HttpStatus` en el dominio o una excepción por status | El dominio decide HTTP y depende de Spring | `DomainException` con `ErrorCategory`; el status en `statusOf()` del handler |
+| Envolver un error técnico interno en `DomainException` | Un bug sale como error de negocio | Dejarlo propagar: el `default` del handler responde 500 y loguea la traza |
 | `@ControllerAdvice` / `@ExceptionHandler` | Son servlet-only; los errores reactivos no pasan por el dispatcher servlet | `AbstractErrorWebExceptionHandler` |
 | Falta el `@Bean WebProperties.Resources` | `NoSuchBeanDefinitionException` al arrancar | `ResourcesWebPropertiesConfig` en `infrastructure/config/` |
 | Falta `@Order(Ordered.HIGHEST_PRECEDENCE)` | El handler por defecto de Spring intercepta primero | Añadir la anotación |
@@ -119,8 +127,8 @@ enumerar usuarios (A07).
 
 ## Archivos de referencia
 
-- `references/throwing-patterns.md` — constructores, HTTP status, patrones reactivos, excepción
-  propia y extensión del handler.
-- `examples/ErrorDetail.java`, `ErrorResponse.java`, `ErrorCodes.java`, `BadRequestException.java`,
-  `ResourcesWebPropertiesConfig.java`, `WebExceptionHandler.java`, `ServiceUsageExample.java` —
-  implementaciones listas para copiar.
+- `references/throwing-patterns.md` — constructores, categoría y status, patrones reactivos,
+  categorías nuevas y extensión del handler.
+- `examples/ErrorCodes.java`, `ErrorCategory.java`, `DomainError.java`, `DomainException.java`,
+  `ErrorDetail.java`, `ErrorResponse.java`, `ResourcesWebPropertiesConfig.java`,
+  `WebExceptionHandler.java`, `ServiceUsageExample.java` — implementaciones listas para copiar.

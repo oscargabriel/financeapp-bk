@@ -1,4 +1,4 @@
-package <PACKAGE>.exceptions.responses;
+package <BASE_PACKAGE>.infrastructure.adapter.in.web.dto;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.AllArgsConstructor;

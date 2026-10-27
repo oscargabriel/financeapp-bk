@@ -4,16 +4,15 @@ Archivos de texto plano que definen requests, colecciones y ambientes. Bloques `
 Interpolación `{{var}}` resuelta desde el environment activo, `vars`, o runtime (`bru.setVar`).
 
 > **Formato legado.** Desde Bruno v3.1 el default es OpenCollection YAML. `.bru` sigue soportado
-> con paridad de features y no está deprecado: usarlo en las colecciones que ya lo usan (el hub
-> ACME, por ejemplo). Para colecciones nuevas, ver `opencollection-yml.md`, que además trae la
-> tabla de equivalencias bloque-a-clave para reescribir de un formato al otro.
+> con paridad de features y no está deprecado: usarlo en las colecciones que ya lo usan. Para
+> colecciones nuevas, ver `opencollection-yml.md`, que además trae la tabla de equivalencias bloque-a-clave para reescribir de un formato al otro.
 
 ## bruno.json (raíz de colección)
 
 ```json
 {
   "version": "1",
-  "name": "Emision Flotillas",
+  "name": "Pedidos",
   "type": "collection",
   "ignore": ["node_modules", ".git"]
 }

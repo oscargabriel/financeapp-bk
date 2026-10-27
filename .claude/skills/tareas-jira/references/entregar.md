@@ -89,12 +89,16 @@ pwsh -NoProfile -File ../.claude/scripts/entregar.ps1 -Clave FIN-<n> `
   -Mensaje <scratchpad>/commit.txt -Cuerpo <scratchpad>/pr.md -Notas <scratchpad>/notas.md
 ```
 
+Se corre con timeout de 600000 ms, o en segundo plano esperando la notificación: la espera del CI
+pasa de los 2 min que corta una llamada por defecto.
+
 `-Archivos` lleva **solo** los archivos y carpetas del issue, incluido todo `openspec/` que tocó: el
 working tree suele tener cambios del usuario que no son de la entrega. Primero con `-Simular`, que
 valida la rama, el stage vacío y que cada ruta tenga cambios, y lista lo que va a entrar.
 
 Sin `-Simular`, en este orden: `git add` de esas rutas, commit, push, `gh pr create --base dev`,
-`merge-pr-dev.ps1` (merge con merge commit, vuelta a `dev` con `pull --ff-only`, apartando y
+`merge-pr-dev.ps1` (espera hasta 8 min a que el check del PR termine y no mergea si no pasa o no
+termina a tiempo; después, merge con merge commit, vuelta a `dev` con `pull --ff-only`, apartando y
 reponiendo los cambios locales, y borrado en el remoto y en local de las `feature/*` que ya llegaron
 a `main`: están entregadas y no se vuelve a ellas), comentario de notas, transición a `Por revisar` (51) y comentario de
 cierre con el commit, el PR y el cuerpo del PR. Imprime una línea por paso. No usar `gh pr merge`
@@ -106,6 +110,27 @@ Si falla, dice en qué paso y qué quedó hecho. Lo que falta se termina a mano 
 `git`, `gh pr create --base dev --title "<primera línea>" --body-file pr.md`,
 `.claude/scripts/merge-pr-dev.ps1 <número>` y `jira.ps1 comentar`/`transicion`; nada de lo hecho
 se repite.
+
+Si para en `merge-pr-dev.ps1`, el PR sigue abierto y `entregar.ps1` no se vuelve a correr: su
+commit y su PR ya existen. Si el check falló, se corrige en la misma rama y se hace push; si la
+espera se agotó, no hace falta nada. Después se corre solo `.claude/scripts/merge-pr-dev.ps1 <número>`,
+con el mismo timeout, y se cierra a mano lo que el script hace tras el merge:
+
+```powershell
+pwsh -NoProfile -File ../.claude/scripts/jira.ps1 comentar FIN-<n> -Archivo <scratchpad>/notas.md
+pwsh -NoProfile -File ../.claude/scripts/jira.ps1 transicion FIN-<n> 51
+pwsh -NoProfile -File ../.claude/scripts/jira.ps1 comentar FIN-<n> -Archivo <scratchpad>/cierre.md
+```
+
+`cierre.md` es el texto que arma el script, con el commit de la corrección también si la hubo:
+
+```markdown
+## Cierre
+
+**Commit** — `<sha>` · PR #<número>: <url>
+
+<contenido de pr.md>
+```
 
 ## En chat
 
