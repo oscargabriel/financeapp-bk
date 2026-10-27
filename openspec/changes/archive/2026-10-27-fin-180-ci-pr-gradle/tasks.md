@@ -17,5 +17,5 @@
 ## 3. Verificación
 
 - [x] 3.1 En local: `.\gradlew.bat build` y `pwsh -NoProfile -File .claude/scripts/verificar-bruno.ps1 -RecargarDatos`, en verde, con los conteos reales (criterio «`gradlew build` y `bru run` en verde»; el change no toca `src/` ni `bruno/`).
-- [ ] 3.2 Al entregar, antes del merge: `gh pr checks <n> --watch` sobre el PR a `dev` que trae el workflow, con el check `verificacion` en verde y el log mostrando `./gradlew build` con `BUILD SUCCESSFUL` (criterios del workflow, del JDK 25 con caché y de que el check corre en el PR). Si falla, se corrige en la rama y se vuelve a esperar; no se mergea en rojo.
+- [x] 3.2 Al entregar, antes del merge: `gh pr checks <n> --watch` sobre el PR a `dev` que trae el workflow, con el check `verificacion` en verde y el log mostrando `./gradlew build` con `BUILD SUCCESSFUL` (criterios del workflow, del JDK 25 con caché y de que el check corre en el PR). Si falla, se corrige en la rama y se vuelve a esperar; no se mergea en rojo.
 - [ ] 3.3 Tras el merge: la corrida del push a `dev` en verde (`gh run list --workflow verificacion.yml --branch dev --limit 1`) y su log de `setup-gradle` guardando la caché. Comprobar que no se disparó un build de Cloud Build (`deployment/cloudbuild.yaml` sin cambios en el diff; criterio «Cloud Build no cambia»).
