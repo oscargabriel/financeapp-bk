@@ -1,0 +1,26 @@
+info:
+  name: Idioma - borrar otros gastos
+  type: http
+  seq: 54
+
+http:
+  method: DELETE
+  url: "{{baseUrl}}/categories/{{idOtrosGastosTemporal}}"
+  auth:
+    type: bearer
+    token: "{{tokenIdioma}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "204"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Borrado logico de la `Otros gastos` creada (FIN-188)

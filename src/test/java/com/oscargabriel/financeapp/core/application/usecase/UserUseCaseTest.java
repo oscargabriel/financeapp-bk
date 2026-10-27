@@ -2,6 +2,8 @@ package com.oscargabriel.financeapp.core.application.usecase;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
@@ -33,6 +35,7 @@ import com.oscargabriel.financeapp.core.domain.model.ChangePasswordCommand;
 import com.oscargabriel.financeapp.core.domain.model.ExchangeRate;
 import com.oscargabriel.financeapp.core.domain.model.FirstPasswordCommand;
 import com.oscargabriel.financeapp.core.domain.model.GoogleIdentity;
+import com.oscargabriel.financeapp.core.domain.model.Language;
 import com.oscargabriel.financeapp.core.domain.model.Plan;
 import com.oscargabriel.financeapp.core.domain.model.ProfileWithPlan;
 import com.oscargabriel.financeapp.core.domain.model.SavedProfile;
@@ -137,7 +140,7 @@ class UserUseCaseTest {
                     .verifyComplete();
 
             assertThat(guardado()).isEqualTo(new UserProfile(UserMother.ID, UserMother.EMAIL, "Ana Maria", null,
-                    "+573109876543", "COP", "Europe/Madrid", true, false, false));
+                    "+573109876543", "COP", "Europe/Madrid", Language.ES, true, false, false));
             verifyNoInteractions(hasher);
         }
 
@@ -145,7 +148,7 @@ class UserUseCaseTest {
         @Test
         void conservaTelegramLinkedDelPerfilActualYEmiteElDeLaBase() {
             when(usuarios.findActiveProfile(UserMother.ID)).thenReturn(Mono.just(UserMother.unPerfilConTelegram()));
-            when(usuarios.updateProfile(any())).thenReturn(Mono.just(new SavedProfile(UserMother.unPerfil(), null)));
+            when(usuarios.updateProfile(any(), anyBoolean())).thenReturn(Mono.just(new SavedProfile(UserMother.unPerfil(), null)));
 
             StepVerifier.create(useCase().update(UserMother.ID, parche(null, null, null, "+573109876543", null, null)))
                     .assertNext(perfil -> assertThat(perfil.profile().telegramLinked()).isFalse())
@@ -168,7 +171,7 @@ class UserUseCaseTest {
         @Test
         void cambiarElCelularAvisaConElChatAnterior() {
             when(usuarios.findActiveProfile(UserMother.ID)).thenReturn(Mono.just(UserMother.unPerfilConTelegram()));
-            when(usuarios.updateProfile(any())).thenReturn(Mono.just(new SavedProfile(UserMother.unPerfil(), CHAT)));
+            when(usuarios.updateProfile(any(), anyBoolean())).thenReturn(Mono.just(new SavedProfile(UserMother.unPerfil(), CHAT)));
             when(telegram.unlinked(UserMother.ID, CHAT)).thenReturn(Mono.empty());
 
             StepVerifier.create(useCase().update(UserMother.ID, parche(null, null, null, "+573109876543", null, null)))
@@ -192,7 +195,7 @@ class UserUseCaseTest {
         @Test
         void unAvisoFallidoNoCambiaElPerfilDevuelto() {
             when(usuarios.findActiveProfile(UserMother.ID)).thenReturn(Mono.just(UserMother.unPerfilConTelegram()));
-            when(usuarios.updateProfile(any())).thenReturn(Mono.just(new SavedProfile(UserMother.unPerfil(), CHAT)));
+            when(usuarios.updateProfile(any(), anyBoolean())).thenReturn(Mono.just(new SavedProfile(UserMother.unPerfil(), CHAT)));
             when(telegram.unlinked(UserMother.ID, CHAT)).thenReturn(Mono.error(new IllegalStateException("telegram")));
 
             StepVerifier.create(useCase().update(UserMother.ID, parche(null, null, null, "+573109876543", null, null)))
@@ -243,7 +246,7 @@ class UserUseCaseTest {
             StepVerifier.create(useCase().update(UserMother.ID, parche(null, null, CORREO_NUEVO, null, null, "  ")))
                     .verifyErrorSatisfies(error -> esperaError(error, ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR, "currentPassword"));
 
-            verify(usuarios, never()).updateProfile(any());
+            verify(usuarios, never()).updateProfile(any(), anyBoolean());
         }
 
         /** La clave se verifica antes que la unicidad: sin ella no se puede averiguar que correos existen. */
@@ -256,7 +259,7 @@ class UserUseCaseTest {
                     .verifyErrorSatisfies(error -> esperaError(error, ErrorCategory.INVALID_INPUT, ErrorCodes.INVALID_CREDENTIALS, "currentPassword"));
 
             verify(usuarios, never()).existsByEmailForOtherUser(anyString(), any());
-            verify(usuarios, never()).updateProfile(any());
+            verify(usuarios, never()).updateProfile(any(), anyBoolean());
         }
 
         /** FIN-53: sin contrasena no hay contra que comparar; el usuario la define primero. */
@@ -269,7 +272,7 @@ class UserUseCaseTest {
 
             verifyNoInteractions(hasher);
             verify(usuarios, never()).existsByEmailForOtherUser(anyString(), any());
-            verify(usuarios, never()).updateProfile(any());
+            verify(usuarios, never()).updateProfile(any(), anyBoolean());
         }
 
         /** El estado va antes que la presencia de la clave: no se le pide una que no tiene (decision 5). */
@@ -280,7 +283,7 @@ class UserUseCaseTest {
             StepVerifier.create(useCase().update(UserMother.ID, parche(null, null, CORREO_NUEVO, null, null, null)))
                     .verifyErrorSatisfies(error -> esperaError(error, ErrorCategory.CONFLICT, ErrorCodes.INVALID_STATE, "currentPassword"));
 
-            verify(usuarios, never()).updateProfile(any());
+            verify(usuarios, never()).updateProfile(any(), anyBoolean());
         }
 
         @Test
@@ -329,7 +332,7 @@ class UserUseCaseTest {
                             parche(null, null, CORREO_NUEVO, null, null, UserMother.PASSWORD)))
                     .verifyErrorSatisfies(error -> esperaError(error, ErrorCategory.CONFLICT, ErrorCodes.DUPLICATE_RESOURCE, "email"));
 
-            verify(usuarios, never()).updateProfile(any());
+            verify(usuarios, never()).updateProfile(any(), anyBoolean());
         }
 
         @Test
@@ -339,7 +342,7 @@ class UserUseCaseTest {
             StepVerifier.create(useCase().update(UserMother.ID, parche("Luisa", null, null, null, null, null)))
                     .verifyErrorSatisfies(error -> esperaError(error, ErrorCategory.UNAUTHENTICATED, ErrorCodes.UNAUTHENTICATED, "authorization"));
 
-            verify(usuarios, never()).updateProfile(any());
+            verify(usuarios, never()).updateProfile(any(), anyBoolean());
         }
 
         @Test
@@ -388,11 +391,11 @@ class UserUseCaseTest {
             when(monedas.exists("XTS")).thenReturn(Mono.just(false));
 
             StepVerifier.create(useCase().update(UserMother.ID,
-                            new UpdateUserProfileCommand("Otro", null, null, null, null, "XTS", null)))
+                            new UpdateUserProfileCommand("Otro", null, null, null, null, "XTS", null, null)))
                     .verifyErrorSatisfies(error -> esperaError(error, ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR, "baseCurrencyCode"));
 
             verifyNoInteractions(tasas);
-            verify(usuarios, never()).updateProfile(any());
+            verify(usuarios, never()).updateProfile(any(), anyBoolean());
         }
 
         @Test
@@ -403,13 +406,13 @@ class UserUseCaseTest {
                     ErrorCodes.NOT_FOUND, "No hay ninguna tasa de cambio de USD a MXN", "date")));
 
             StepVerifier.create(useCase().update(UserMother.ID,
-                            new UpdateUserProfileCommand("Otro", null, null, null, null, "MXN", null)))
+                            new UpdateUserProfileCommand("Otro", null, null, null, null, "MXN", null, null)))
                     .verifyErrorSatisfies(error -> {
                         esperaError(error, ErrorCategory.UPSTREAM_FAILURE, ErrorCodes.EXTERNAL_SERVICE_ERROR, "server");
                         assertThat(error.getMessage()).doesNotContainIgnoringCase("proveedor");
                     });
 
-            verify(usuarios, never()).updateProfile(any());
+            verify(usuarios, never()).updateProfile(any(), anyBoolean());
         }
 
         /** La moneda se valida antes que la clave: los dos son 400, y el del catalogo no consulta nada sensible. */
@@ -436,7 +439,7 @@ class UserUseCaseTest {
                     .verifyErrorSatisfies(error -> esperaError(error, ErrorCategory.INVALID_INPUT, ErrorCodes.INVALID_CREDENTIALS, "currentPassword"));
 
             verifyNoInteractions(tasas);
-            verify(usuarios, never()).updateProfile(any());
+            verify(usuarios, never()).updateProfile(any(), anyBoolean());
         }
 
         private void monedaActiva(String codigo) {
@@ -452,7 +455,7 @@ class UserUseCaseTest {
             lenient().when(usuarios.findActiveProfile(UserMother.ID)).thenReturn(Mono.just(UserMother.unPerfil()));
             lenient().when(usuarios.findActiveCredentials(UserMother.ID)).thenReturn(Mono.just(UserMother.credenciales()));
             lenient().when(usuarios.existsByEmailForOtherUser(anyString(), any())).thenReturn(Mono.just(false));
-            lenient().when(usuarios.updateProfile(any())).thenAnswer(invocacion -> Mono.just(new SavedProfile(invocacion.getArgument(0), null)));
+            lenient().when(usuarios.updateProfile(any(), anyBoolean())).thenAnswer(invocacion -> Mono.just(new SavedProfile(invocacion.getArgument(0), null)));
         }
 
         /** Un usuario registrado con Google, sin contrasena (FIN-53). */
@@ -467,18 +470,70 @@ class UserUseCaseTest {
             lenient().when(hasher.matches(UserMother.PASSWORD, UserMother.HASH)).thenReturn(true);
         }
 
+        @Test
+        void cambiarDeEsAEnGuardaElPerfilConEnYPideRenombrarLasDeRespaldo() {
+            actualizacionPosible();
+
+            StepVerifier.create(useCase().update(UserMother.ID, idioma("en")))
+                    .expectNextCount(1)
+                    .verifyComplete();
+
+            verify(usuarios).updateProfile(perfilGuardado.capture(), eq(true));
+            assertThat(perfilGuardado.getValue().language()).isEqualTo(Language.EN);
+        }
+
+        @Test
+        void elMismoIdiomaEnOtraCajaNoPideRenombrar() {
+            actualizacionPosible();
+
+            StepVerifier.create(useCase().update(UserMother.ID, idioma("Es")))
+                    .expectNextCount(1)
+                    .verifyComplete();
+
+            assertThat(guardado().language()).isEqualTo(Language.ES);
+        }
+
+        @Test
+        void sinLanguageConservaElIdiomaYNoPideRenombrar() {
+            actualizacionPosible();
+            when(usuarios.findActiveProfile(UserMother.ID)).thenReturn(Mono.just(UserMother.unPerfilEnIngles()));
+
+            StepVerifier.create(useCase().update(UserMother.ID, parche("Otro", null, null, null, null, null)))
+                    .expectNextCount(1)
+                    .verifyComplete();
+
+            assertThat(guardado().language()).isEqualTo(Language.EN);
+        }
+
+        @Test
+        void unErrorPrevioComoLaMonedaInactivaNoLlegaAGuardarElIdioma() {
+            actualizacionPosible();
+            when(monedas.exists("XTS")).thenReturn(Mono.just(false));
+
+            StepVerifier.create(useCase().update(UserMother.ID,
+                            new UpdateUserProfileCommand(null, null, null, null, null, "XTS", "en", null)))
+                    .verifyErrorSatisfies(error -> esperaError(error, ErrorCategory.INVALID_INPUT,
+                            ErrorCodes.VALIDATION_ERROR, "baseCurrencyCode"));
+
+            verify(usuarios, never()).updateProfile(any(), anyBoolean());
+        }
+
+        private static UpdateUserProfileCommand idioma(String language) {
+            return new UpdateUserProfileCommand(null, null, null, null, null, null, language, null);
+        }
+
         private UserProfile guardado() {
-            verify(usuarios).updateProfile(perfilGuardado.capture());
+            verify(usuarios).updateProfile(perfilGuardado.capture(), eq(false));
             return perfilGuardado.getValue();
         }
 
         private static UpdateUserProfileCommand parche(String firstName, String lastName, String email, String phone,
                 String timezone, String currentPassword) {
-            return new UpdateUserProfileCommand(firstName, lastName, email, phone, timezone, null, currentPassword);
+            return new UpdateUserProfileCommand(firstName, lastName, email, phone, timezone, null, null, currentPassword);
         }
 
         private static UpdateUserProfileCommand moneda(String baseCurrencyCode, String email, String currentPassword) {
-            return new UpdateUserProfileCommand(null, null, email, null, null, baseCurrencyCode, currentPassword);
+            return new UpdateUserProfileCommand(null, null, email, null, null, baseCurrencyCode, null, currentPassword);
         }
     }
 

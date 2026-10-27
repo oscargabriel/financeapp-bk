@@ -1,0 +1,45 @@
+info:
+  name: Idioma - celular de otro usuario
+  type: http
+  seq: 62
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/users/me"
+  body:
+    type: json
+    data: |-
+      {
+        "language": "en",
+        "phone": "+573001234567"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenIdioma}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "409"
+  scripts:
+    - type: tests
+      code: |-
+        test("un unico DUPLICATE_RESOURCE en phone", function() {
+          const errores = res.getBody().errors;
+          expect(errores).to.have.lengthOf(1);
+          expect(errores[0].code).to.equal("DUPLICATE_RESOURCE");
+          expect(errores[0].field).to.equal("phone");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Un parche rechazado no cambia el idioma ni renombra (FIN-188)
+
+  `+573001234567` es el `phone` de `prueba@`. El renombre va despues del UPDATE del usuario, y el 409
+  lo corta antes.

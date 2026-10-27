@@ -17,6 +17,7 @@ public record UserProfile(
         String phone,
         String baseCurrencyCode,
         String timezone,
+        Language language,
         boolean hasPassword,
         boolean googleLinked,
         boolean telegramLinked) {

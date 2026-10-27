@@ -11,6 +11,7 @@ import org.springframework.transaction.reactive.TransactionalOperator;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
+import com.oscargabriel.financeapp.core.domain.model.Language;
 import com.oscargabriel.financeapp.core.domain.model.SavedProfile;
 import com.oscargabriel.financeapp.core.domain.model.User;
 import com.oscargabriel.financeapp.core.domain.model.UserCredentials;
@@ -25,6 +26,12 @@ public class UserR2dbcAdapter implements UserRepositoryPort {
 
     /** Nombre del unico de phone en docs/database/schema.sql: renombrarlo alli manda el 409 a email. */
     private static final String INDICE_CELULAR = "ux_users_phone";
+
+    /**
+     * El renombre de las de respaldo choca con este unico solo si otra peticion crea la categoria entre
+     * el NOT EXISTS y el UPDATE: reintentar el parche la ve y conserva el nombre.
+     */
+    private static final String INDICE_NOMBRE_CATEGORIA = "ux_categories_user_name";
 
     private static final String EXISTE_EMAIL = """
             SELECT EXISTS (
@@ -86,7 +93,7 @@ public class UserR2dbcAdapter implements UserRepositoryPort {
      * TelegramChatR2dbcAdapter para el bot; si cambia aqui, cambia alli.
      */
     private static final String PERFIL_ACTIVO = """
-            SELECT id, email, first_name, last_name, phone, base_currency_code, timezone,
+            SELECT id, email, first_name, last_name, phone, base_currency_code, timezone, language,
                    password_hash IS NOT NULL AS has_password, google_sub IS NOT NULL AS google_linked,
                    telegram_chat_id IS NOT NULL
                        AND EXISTS (SELECT 1 FROM finance.registration_allowlist a WHERE a.entry = phone)
@@ -123,7 +130,7 @@ public class UserR2dbcAdapter implements UserRepositoryPort {
      * guardado con un phone sin admitir ya contaba como sin vincular, y no sale.
      */
     private static final String PERFIL_GUARDADO = """
-            RETURNING id, email, first_name, last_name, phone, base_currency_code, timezone,
+            RETURNING id, email, first_name, last_name, phone, base_currency_code, timezone, language,
                       password_hash IS NOT NULL AS has_password, google_sub IS NOT NULL AS google_linked,
                       telegram_chat_id IS NOT NULL
                           AND EXISTS (SELECT 1 FROM finance.registration_allowlist a WHERE a.entry = phone)
@@ -146,7 +153,8 @@ public class UserR2dbcAdapter implements UserRepositoryPort {
                    phone = :phone,
                    telegram_chat_id = CASE WHEN phone IS DISTINCT FROM :phone THEN NULL ELSE telegram_chat_id END,
                    base_currency_code = :baseCurrencyCode,
-                   timezone = :timezone
+                   timezone = :timezone,
+                   language = :language
              WHERE id = :id
                AND deleted_at IS NULL
                AND is_active
@@ -196,9 +204,9 @@ public class UserR2dbcAdapter implements UserRepositoryPort {
     private static final String INSERTAR_USUARIO = """
             INSERT INTO finance.users
                    (id, email, password_hash, first_name, last_name, phone, base_currency_code, timezone,
-                    google_sub)
+                    language, google_sub)
             VALUES (:id, :email, :passwordHash, :firstName, :lastName, :phone, :baseCurrencyCode, :timezone,
-                    :googleSub)
+                    :language, :googleSub)
             """;
 
     /**
@@ -212,6 +220,23 @@ public class UserR2dbcAdapter implements UserRepositoryPort {
             SELECT uuidv7(), :userId, d.name, d.applies_to, d.icon, d.color, d.sort_order, TRUE, d.is_fallback
               FROM finance.default_categories d
              WHERE d.is_active
+               AND d.language = :language
+            """;
+
+    /**
+     * Cada respaldo vivo toma el nombre de la de su tipo en la semilla del idioma nuevo, salvo la que
+     * choque con otra categoria viva del usuario: el choque se evita aqui y no capturando la violacion de
+     * ux_categories_user_name, que aborta la transaccion y con ella el cambio de idioma (FIN-188).
+     */
+    private static final String RENOMBRAR_RESPALDO = """
+            UPDATE finance.categories c
+               SET name = d.name
+              FROM finance.default_categories d
+             WHERE c.user_id = :userId AND c.is_fallback AND c.deleted_at IS NULL
+               AND d.is_fallback AND d.is_active AND d.language = :language AND d.applies_to = c.applies_to
+               AND NOT EXISTS (SELECT 1 FROM finance.categories o
+                                WHERE o.user_id = c.user_id AND o.deleted_at IS NULL AND o.id <> c.id
+                                  AND lower(o.name) = lower(d.name))
             """;
 
     private final DatabaseClient databaseClient;
@@ -303,19 +328,32 @@ public class UserR2dbcAdapter implements UserRepositoryPort {
     }
 
     @Override
-    public Mono<SavedProfile> updateProfile(UserProfile profile) {
+    public Mono<SavedProfile> updateProfile(UserProfile profile, boolean renameFallbacks) {
         DatabaseClient.GenericExecuteSpec sentencia = databaseClient.sql(ACTUALIZAR_PERFIL)
                 .bind("id", profile.id())
                 .bind("email", profile.email())
                 .bind("firstName", profile.firstName())
                 .bind("baseCurrencyCode", profile.baseCurrencyCode())
-                .bind("timezone", profile.timezone());
+                .bind("timezone", profile.timezone())
+                .bind("language", profile.language().code());
         sentencia = bindOpcional(sentencia, "lastName", profile.lastName());
         sentencia = bindOpcional(sentencia, "phone", profile.phone());
 
-        return sentencia.map((row, metadata) -> guardado(row))
-                .one()
+        Mono<SavedProfile> guardar = sentencia.map((row, metadata) -> guardado(row)).one();
+        if (renameFallbacks) {
+            guardar = guardar.flatMap(guardado -> renombrarRespaldo(profile).thenReturn(guardado))
+                    .as(transaccion::transactional);
+        }
+        return guardar
                 .onErrorMap(DataIntegrityViolationException.class, this::comoConflicto);
+    }
+
+    private Mono<Long> renombrarRespaldo(UserProfile profile) {
+        return databaseClient.sql(RENOMBRAR_RESPALDO)
+                .bind("userId", profile.id())
+                .bind("language", profile.language().code())
+                .fetch()
+                .rowsUpdated();
     }
 
     @Override
@@ -357,6 +395,7 @@ public class UserR2dbcAdapter implements UserRepositoryPort {
                 row.get("phone", String.class),
                 row.get("base_currency_code", String.class),
                 row.get("timezone", String.class),
+                Language.of(row.get("language", String.class)),
                 row.get("has_password", Boolean.class),
                 row.get("google_linked", Boolean.class),
                 row.get("telegram_linked", Boolean.class));
@@ -380,7 +419,8 @@ public class UserR2dbcAdapter implements UserRepositoryPort {
                 .bind("email", user.email())
                 .bind("firstName", user.firstName())
                 .bind("baseCurrencyCode", user.baseCurrencyCode())
-                .bind("timezone", user.timezone());
+                .bind("timezone", user.timezone())
+                .bind("language", user.language().code());
 
         sentencia = bindOpcional(sentencia, "passwordHash", user.passwordHash());
         sentencia = bindOpcional(sentencia, "lastName", user.lastName());
@@ -399,6 +439,7 @@ public class UserR2dbcAdapter implements UserRepositoryPort {
     private Mono<Long> copiarCategorias(User user) {
         return databaseClient.sql(COPIAR_CATEGORIAS)
                 .bind("userId", user.id())
+                .bind("language", user.language().code())
                 .fetch()
                 .rowsUpdated();
     }
@@ -414,6 +455,10 @@ public class UserR2dbcAdapter implements UserRepositoryPort {
         if (e.getMessage() != null && e.getMessage().contains(INDICE_CELULAR)) {
             return new DomainException(ErrorCategory.CONFLICT, ErrorCodes.DUPLICATE_RESOURCE,
                     "Ya hay una cuenta registrada con ese celular", "phone", e);
+        }
+        if (e.getMessage() != null && e.getMessage().contains(INDICE_NOMBRE_CATEGORIA)) {
+            return new DomainException(ErrorCategory.CONFLICT, ErrorCodes.DUPLICATE_RESOURCE,
+                    "Una categoria cambio mientras se cambiaba el idioma; vuelve a intentarlo", "language", e);
         }
         return new DomainException(ErrorCategory.CONFLICT, ErrorCodes.DUPLICATE_RESOURCE,
                 "Ya hay una cuenta registrada con ese correo", "email", e);

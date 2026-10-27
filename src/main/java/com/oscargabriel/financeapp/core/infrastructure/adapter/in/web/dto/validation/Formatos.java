@@ -38,6 +38,12 @@ public final class Formatos {
      */
     public static final String NO_EN_BLANCO = "^[\\s\\S]*\\S[\\s\\S]*$";
 
+    /**
+     * es o en en cualquier caja, sin espacios: solo el selector del front lo manda (FIN-188, decision 5).
+     * Acepta el blanco, como los demas formatos: lo rechaza NO_EN_BLANCO, y asi no salen dos errores.
+     */
+    public static final String IDIOMA = "^(?:(?i:es|en)|\\s*)$";
+
     private Formatos() {
     }
 }

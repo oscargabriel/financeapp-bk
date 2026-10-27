@@ -38,6 +38,7 @@ import com.oscargabriel.financeapp.core.domain.model.CreateInstallmentPurchaseCo
 import com.oscargabriel.financeapp.core.domain.model.GroupScope;
 import com.oscargabriel.financeapp.core.domain.model.InstallmentPurchase;
 import com.oscargabriel.financeapp.core.domain.model.InstallmentRef;
+import com.oscargabriel.financeapp.core.domain.model.Language;
 import com.oscargabriel.financeapp.core.domain.model.ScheduledInstallment;
 import com.oscargabriel.financeapp.core.domain.model.Transaction;
 import com.oscargabriel.financeapp.core.domain.model.TransactionOrigin;
@@ -556,7 +557,7 @@ class InstallmentPurchaseUseCaseTest {
                 .thenReturn(Flux.fromIterable(TransactionMother.categoriasDelUsuario()));
         lenient().when(monedas.findActive()).thenReturn(Flux.just(CurrencyMother.cop(), CurrencyMother.usd()));
         lenient().when(usuarios.findActiveProfile(USER_ID)).thenReturn(Mono.just(new UserProfile(USER_ID,
-                "ana@ejemplo.com", "Ana", null, null, "COP", "America/Bogota", true, false, false)));
+                "ana@ejemplo.com", "Ana", null, null, "COP", "America/Bogota", Language.ES, true, false, false)));
     }
 
     private InstallmentPurchaseUseCase useCase() {

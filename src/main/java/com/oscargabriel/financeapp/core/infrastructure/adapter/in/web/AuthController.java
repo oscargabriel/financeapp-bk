@@ -2,9 +2,11 @@ package com.oscargabriel.financeapp.core.infrastructure.adapter.in.web;
 
 import jakarta.validation.Valid;
 import lombok.AllArgsConstructor;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -29,8 +31,10 @@ public class AuthController {
 
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
-    public Mono<RegisterUserResponse> register(@Valid @RequestBody RegisterUserRequest request) {
-        return autenticacion.register(request.toCommand())
+    public Mono<RegisterUserResponse> register(
+            @Valid @RequestBody RegisterUserRequest request,
+            @RequestHeader(value = HttpHeaders.ACCEPT_LANGUAGE, required = false) String acceptLanguage) {
+        return autenticacion.register(request.toCommand(IdiomaPreferido.de(acceptLanguage)))
                 .map(RegisterUserResponse::from);
     }
 
@@ -43,8 +47,10 @@ public class AuthController {
     /** 201 como el alta, porque crea el usuario, pero con la sesion del login (FIN-52). */
     @PostMapping("/google/register")
     @ResponseStatus(HttpStatus.CREATED)
-    public Mono<TokenResponse> googleRegister(@Valid @RequestBody GoogleRegisterRequest request) {
-        return autenticacion.googleRegister(request.toCommand())
+    public Mono<TokenResponse> googleRegister(
+            @Valid @RequestBody GoogleRegisterRequest request,
+            @RequestHeader(value = HttpHeaders.ACCEPT_LANGUAGE, required = false) String acceptLanguage) {
+        return autenticacion.googleRegister(request.toCommand(IdiomaPreferido.de(acceptLanguage)))
                 .map(TokenResponse::from);
     }
 

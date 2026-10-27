@@ -1,0 +1,43 @@
+info:
+  name: Categorias del registrado con Google en ingles
+  type: http
+  seq: 39
+
+http:
+  method: GET
+  url: "{{baseUrl}}/categories"
+  auth:
+    type: bearer
+    token: "{{accessGoogleIngles}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        const nombres = function () {
+          return res.getBody().map(function (c) { return c.name; });
+        };
+
+        test("trae la semilla en ingles, con las dos de respaldo", function() {
+          const respaldo = res.getBody().filter(function (c) { return c.isFallback === true; });
+          expect(respaldo.map(function (c) { return c.name; })).to.have.members(["Other expenses", "Other income"]);
+          expect(nombres()).to.include("Groceries");
+        });
+
+        test("no trae la semilla en espanol", function() {
+          expect(nombres()).to.not.include("Mercado");
+          expect(nombres()).to.not.include("Otros gastos");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # La semilla copiada es la del idioma del alta con Google (FIN-188)

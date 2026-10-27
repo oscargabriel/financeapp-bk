@@ -1,0 +1,56 @@
+info:
+  name: Idioma - categorias tras pasar a espanol
+  type: http
+  seq: 56
+
+http:
+  method: GET
+  url: "{{baseUrl}}/categories"
+  auth:
+    type: bearer
+    token: "{{tokenIdioma}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        const nombres = function () {
+          return res.getBody().map(function (c) { return c.name; });
+        };
+        const porNombre = function (nombre) {
+          return res.getBody().find(function (c) { return c.name === nombre; });
+        };
+
+        test("el respaldo de gasto se renombra y conserva su id", function() {
+          const gasto = res.getBody().find(function (c) { return c.id === bru.getVar("idRespaldoGastoIdioma"); });
+          expect(gasto.name).to.equal("Otros gastos");
+          expect(gasto.isFallback).to.equal(true);
+        });
+
+        test("el respaldo de ingreso conserva su nombre porque otros ingresos esta viva", function() {
+          const ingreso = res.getBody().find(function (c) { return c.id === bru.getVar("idRespaldoIngresoIdioma"); });
+          expect(ingreso.name).to.equal("Other income");
+          expect(ingreso.isFallback).to.equal(true);
+          expect(porNombre("otros ingresos").id).to.equal(bru.getVar("idOtrosIngresosPropia"));
+        });
+
+        test("las demas no cambian y la borrada no cuenta", function() {
+          expect(nombres()).to.include("Groceries");
+          expect(nombres()).to.not.include("Other expenses");
+          expect(nombres().filter(function (n) { return n === "Otros gastos"; })).to.have.lengthOf(1);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Cambiar el idioma renombra las de respaldo (FIN-188)
+
+  La de gasto toma `Otros gastos` aunque hubo una borrada con ese nombre; la de ingreso choca con la viva `otros ingresos` y conserva el suyo.

@@ -3,6 +3,7 @@ package com.oscargabriel.financeapp.core.infrastructure.adapter.in.web.dto;
 import jakarta.validation.constraints.NotBlank;
 
 import com.oscargabriel.financeapp.core.domain.model.GoogleRegistrationCommand;
+import com.oscargabriel.financeapp.core.domain.model.Language;
 import com.oscargabriel.financeapp.core.infrastructure.adapter.in.web.dto.validation.ZonaIana;
 
 /**
@@ -17,7 +18,7 @@ public record GoogleRegisterRequest(
         @ZonaIana
         String timezone) {
 
-    public GoogleRegistrationCommand toCommand() {
-        return new GoogleRegistrationCommand(idToken, timezone);
+    public GoogleRegistrationCommand toCommand(Language language) {
+        return new GoogleRegistrationCommand(idToken, timezone, language);
     }
 }

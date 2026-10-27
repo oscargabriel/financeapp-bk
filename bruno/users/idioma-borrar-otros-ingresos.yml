@@ -1,0 +1,29 @@
+info:
+  name: Idioma - borrar otros ingresos
+  type: http
+  seq: 57
+
+http:
+  method: DELETE
+  url: "{{baseUrl}}/categories/{{idOtrosIngresosPropia}}"
+  auth:
+    type: bearer
+    token: "{{tokenIdioma}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "204"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Libera el nombre `otros ingresos` (FIN-188)
+
+  Sin la viva, un renombre de mas dejaria `Other income` como `Otros ingresos`: asi el siguiente
+  request distingue un no-op de un renombre.

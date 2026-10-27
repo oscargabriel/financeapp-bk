@@ -5,8 +5,19 @@ autenticación y errores— está en [generalidades.md](generalidades.md).
 
 ### `POST /api/auth/register`
 
-Crea un usuario y le copia las categorías por defecto. **Basic.** No inicia sesión: después hay que
-llamar a login.
+Crea un usuario y le copia las categorías por defecto, las de su idioma. **Basic.** No inicia
+sesión: después hay que llamar a login.
+
+**Idioma (FIN-188).** El usuario queda en el idioma que pide la cabecera `Accept-Language`, y las
+categorías copiadas son las de la semilla de ese idioma. Se admiten `es` y `en`: gana el de mayor
+peso `q` (`en-US,en;q=0.9,es;q=0.8` es `en`; `fr-FR,fr;q=0.9,en;q=0.5` también, porque `fr` no se
+admite; la región se ignora y `*` no cuenta). Sin cabecera, sin ninguno de los dos o con la cabecera
+mal formada (`en;q=abc`) el idioma es `es`, nunca un 400. Después se cambia con
+[`PATCH /users/me`](usuarios.md#patch-apiusersme).
+
+```
+Accept-Language: en-US,en;q=0.9,es;q=0.5
+```
 
 **Registro restringido (FA-103).** Solo se registran los correos de una lista de admitidos que
 mantiene a mano el dueño del servicio. No hay endpoint para consultarla ni para modificarla. Una
@@ -155,6 +166,9 @@ correo del usuario puede cambiar después sin que el login con Google deje de fu
 Crea un usuario **sin contraseña** con su cuenta de Google, le copia las categorías por defecto y le
 abre la sesión. **Basic.** Pasa por la misma lista de admitidos que
 [`POST /auth/register`](#post-apiauthregister).
+
+Toma el idioma de `Accept-Language` con la misma regla que ese alta (`es` por defecto), y las
+categorías copiadas son las de la semilla de ese idioma.
 
 **Cuerpo**
 

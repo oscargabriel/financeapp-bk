@@ -38,17 +38,21 @@ public record UpdateUserProfileRequest(
         @Pattern(regexp = Formatos.CODIGO_MONEDA, message = "La moneda debe ser un codigo de tres letras")
         String baseCurrencyCode,
 
+        @Pattern(regexp = Formatos.NO_EN_BLANCO, message = "El idioma no puede ir en blanco: para no cambiarlo, omitelo")
+        @Pattern(regexp = Formatos.IDIOMA, message = "El idioma debe ser es o en")
+        String language,
+
         /** Sin reglas de formato: solo se compara contra el hash, y solo si el correo cambia. */
         String currentPassword) {
 
     /** currentPassword no cuenta: sin un campo que cambiar, no hay nada que autorizar. */
     public boolean sinCambios() {
-        return Stream.of(firstName, lastName, email, phone, timezone, baseCurrencyCode)
+        return Stream.of(firstName, lastName, email, phone, timezone, baseCurrencyCode, language)
                 .allMatch(campo -> campo == null);
     }
 
     public UpdateUserProfileCommand toCommand() {
         return new UpdateUserProfileCommand(
-                firstName, lastName, email, phone, timezone, baseCurrencyCode, currentPassword);
+                firstName, lastName, email, phone, timezone, baseCurrencyCode, language, currentPassword);
     }
 }
