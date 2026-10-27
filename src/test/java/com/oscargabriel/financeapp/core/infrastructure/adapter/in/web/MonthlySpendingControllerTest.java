@@ -13,12 +13,12 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webflux.test.autoconfigure.WebFluxTest;
 import org.springframework.context.annotation.Import;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.test.web.reactive.server.SecurityMockServerConfigurers.JwtMutator;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.core.domain.port.in.GetMonthlySpendingPort;
 import com.oscargabriel.financeapp.compartido.infrastructure.config.JwtConfig;
@@ -178,7 +178,7 @@ class MonthlySpendingControllerTest {
     @Test
     void propagaConElFormatoEstandarElErrorDeRangoDelCasoDeUso() {
         when(getMonthlySpending.get(eq(MonthlySpendingMother.USER_ID), any(), any())).thenReturn(
-                Flux.error(new BadRequestException(HttpStatus.BAD_REQUEST, ErrorCodes.VALIDATION_ERROR,
+                Flux.error(new DomainException(ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR,
                         "El mes inicial es posterior al mes final", "from")));
 
         webTestClient.mutateWith(tokenDelUsuario()).get().uri(URI_BASE + "?from=2026-05&to=2026-01")

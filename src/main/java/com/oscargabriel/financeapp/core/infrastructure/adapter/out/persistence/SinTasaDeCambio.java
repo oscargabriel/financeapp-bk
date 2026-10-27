@@ -1,8 +1,7 @@
 package com.oscargabriel.financeapp.core.infrastructure.adapter.out.persistence;
 
-import org.springframework.http.HttpStatus;
-
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 
 import io.r2dbc.spi.R2dbcException;
@@ -22,7 +21,7 @@ final class SinTasaDeCambio {
     static Throwable traducir(Throwable error) {
         for (Throwable causa = error; causa != null; causa = causa.getCause()) {
             if (causa instanceof R2dbcException base && SQLSTATE.equals(base.getSqlState())) {
-                return new BadRequestException(HttpStatus.BAD_GATEWAY, ErrorCodes.EXTERNAL_SERVICE_ERROR,
+                return new DomainException(ErrorCategory.UPSTREAM_FAILURE, ErrorCodes.EXTERNAL_SERVICE_ERROR,
                         "No hay tasa de cambio para registrar el movimiento; intenta de nuevo", "server", error);
             }
         }

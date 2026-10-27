@@ -10,7 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
-import com.oscargabriel.financeapp.compartido.domain.exceptions.responses.ErrorDetail;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
 
 /**
  * Las fechas de una serie (FA-107): la primera es el primer dia pedido desde startDate, y las
@@ -62,8 +62,8 @@ public record RecurrenceRule(Frequency frequency, int interval, DayOfWeek dayOfW
      * eso el tope del intervalo depende de la frecuencia. En la edicion los dias heredados de la regla
      * guardada llegan ya en null si no aplican a la frecuencia resultante: solo el enviado es error.
      */
-    public static List<ErrorDetail> errores(Frequency frecuencia, int interval, DayOfWeek diaSemana, Integer diaMes) {
-        List<ErrorDetail> errores = new ArrayList<>();
+    public static List<DomainError> errores(Frequency frecuencia, int interval, DayOfWeek diaSemana, Integer diaMes) {
+        List<DomainError> errores = new ArrayList<>();
         boolean semanal = frecuencia == Frequency.WEEKLY;
         if (interval < 1) {
             errores.add(error("El intervalo es al menos 1", "interval"));
@@ -92,8 +92,8 @@ public record RecurrenceRule(Frequency frequency, int interval, DayOfWeek dayOfW
         return errores;
     }
 
-    private static ErrorDetail error(String descripcion, String campo) {
-        return ErrorDetail.of(ErrorCodes.VALIDATION_ERROR.getCode(), descripcion, campo);
+    private static DomainError error(String descripcion, String campo) {
+        return DomainError.of(ErrorCodes.VALIDATION_ERROR.getCode(), descripcion, campo);
     }
 
     private LocalDate enElMes(YearMonth mes) {

@@ -25,7 +25,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.compartido.infrastructure.adapter.in.web.UsuarioDelToken;
 import com.oscargabriel.financeapp.core.domain.model.Sharing;
@@ -90,7 +91,7 @@ public class TransactionController {
         return Mono.defer(() -> {
                     UUID movimiento = parseId(id);
                     if (parche.sinCambios()) {
-                        throw new BadRequestException(HttpStatus.BAD_REQUEST, ErrorCodes.VALIDATION_ERROR,
+                        throw new DomainException(ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR,
                                 "El parche no trae ningun campo para modificar", "body");
                     }
                     return movimientos.update(UsuarioDelToken.de(jwt), movimiento, parche.toCommand());
@@ -199,7 +200,7 @@ public class TransactionController {
             return Optional.empty();
         }
         if (valor.isBlank() || valor.length() > 255 || !CORREO.matcher(valor).matches()) {
-            throw new BadRequestException(HttpStatus.BAD_REQUEST, ErrorCodes.VALIDATION_ERROR,
+            throw new DomainException(ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR,
                     "El filtro debe ser un correo", "sharedBy");
         }
         return Optional.of(valor);
@@ -213,7 +214,7 @@ public class TransactionController {
         try {
             return UUID.fromString(valor);
         } catch (IllegalArgumentException e) {
-            throw new BadRequestException(HttpStatus.BAD_REQUEST, ErrorCodes.VALIDATION_ERROR, descripcion, campo, e);
+            throw new DomainException(ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR, descripcion, campo, e);
         }
     }
 }

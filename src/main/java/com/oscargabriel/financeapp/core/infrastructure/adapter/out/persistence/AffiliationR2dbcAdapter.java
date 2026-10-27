@@ -8,12 +8,12 @@ import java.util.UUID;
 
 import lombok.AllArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.http.HttpStatus;
 import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.r2dbc.core.DatabaseClient.GenericExecuteSpec;
 import org.springframework.stereotype.Component;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.core.domain.model.Affiliation;
 import com.oscargabriel.financeapp.core.domain.model.AffiliationDirection;
@@ -132,7 +132,7 @@ public class AffiliationR2dbcAdapter implements AffiliationRepositoryPort {
                 ? sentencia.bindNull("addresseeId", UUID.class)
                 : sentencia.bind("addresseeId", affiliation.addresseeId());
         return sentencia.fetch().rowsUpdated()
-                .onErrorMap(DataIntegrityViolationException.class, e -> new BadRequestException(HttpStatus.CONFLICT,
+                .onErrorMap(DataIntegrityViolationException.class, e -> new DomainException(ErrorCategory.CONFLICT,
                         ErrorCodes.DUPLICATE_RESOURCE, "Ya tienes una solicitud abierta o una afiliacion con esa persona",
                         "email", e))
                 .then();

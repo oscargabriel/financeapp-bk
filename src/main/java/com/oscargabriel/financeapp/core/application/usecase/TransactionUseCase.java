@@ -17,12 +17,12 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import lombok.AllArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
-import com.oscargabriel.financeapp.compartido.domain.exceptions.responses.ErrorDetail;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
 import com.oscargabriel.financeapp.core.domain.model.Account;
 import com.oscargabriel.financeapp.core.domain.model.ApprovalChoice;
 import com.oscargabriel.financeapp.core.domain.model.CreateTransactionCommand;
@@ -107,7 +107,7 @@ public class TransactionUseCase implements TransactionPort {
      * deben. Solo se consulta si el parche los cambia.
      */
     private Mono<Transaction> sinPartesPendientes(Transaction guardado, UpdateTransactionCommand parche) {
-        List<ErrorDetail> errores = new ArrayList<>();
+        List<DomainError> errores = new ArrayList<>();
         if (parche.amount() != null && parche.amount().compareTo(guardado.amount()) != 0) {
             errores.add(bloqueado("El monto no cambia mientras el gasto tenga partes pendientes", "amount"));
         }
@@ -117,12 +117,12 @@ public class TransactionUseCase implements TransactionPort {
         return errores.isEmpty()
                 ? Mono.just(guardado)
                 : repositorio.hasPendingShares(guardado.id()).flatMap(conPendientes -> conPendientes
-                        ? Mono.error(new BadRequestException(HttpStatus.CONFLICT, errores))
+                        ? Mono.error(new DomainException(ErrorCategory.CONFLICT, errores))
                         : Mono.just(guardado));
     }
 
-    private static ErrorDetail bloqueado(String descripcion, String campo) {
-        return ErrorDetail.of(ErrorCodes.INVALID_STATE.getCode(), descripcion, campo);
+    private static DomainError bloqueado(String descripcion, String campo) {
+        return DomainError.of(ErrorCodes.INVALID_STATE.getCode(), descripcion, campo);
     }
 
     /**
@@ -189,7 +189,7 @@ public class TransactionUseCase implements TransactionPort {
 
     /** Cambiar la cuenta o la categoria de un pendiente que ya las tiene sigue siendo un PATCH. */
     private static void sinEleccion(ApprovalChoice eleccion) {
-        List<ErrorDetail> errores = new ArrayList<>();
+        List<DomainError> errores = new ArrayList<>();
         if (eleccion.accountId() != null) {
             errores.add(ReferenciasDelUsuario.detalle("El pendiente ya tiene cuenta: se cambia con PATCH", "accountId"));
         }
@@ -208,7 +208,7 @@ public class TransactionUseCase implements TransactionPort {
      * error de categoryId.
      */
     private Mono<Transaction> conLaEleccion(UUID userId, Transaction pendiente, ApprovalChoice eleccion) {
-        List<ErrorDetail> faltan = new ArrayList<>();
+        List<DomainError> faltan = new ArrayList<>();
         if (vacio(eleccion.accountId())) {
             faltan.add(ReferenciasDelUsuario.detalle("La cuenta es obligatoria para aprobar un pendiente sin cuenta",
                     "accountId"));
@@ -239,7 +239,7 @@ public class TransactionUseCase implements TransactionPort {
      * borrador dice si falta convertir.
      */
     private static Borrador con(Transaction p, ApprovalChoice eleccion, ReferenciasDelUsuario referencias) {
-        List<ErrorDetail> errores = new ArrayList<>();
+        List<DomainError> errores = new ArrayList<>();
         UUID cuenta = referencias.cuentaPropia(eleccion.accountId(), "accountId", "La cuenta", errores);
         String elegida = vacio(eleccion.categoryId()) ? p.categoryId().toString() : eleccion.categoryId();
         UUID categoria = referencias.categoria(elegida, p.type(), "categoryId", errores);
@@ -278,9 +278,9 @@ public class TransactionUseCase implements TransactionPort {
         return valor == null || valor.isBlank();
     }
 
-    private static void rechazarSiHay(List<ErrorDetail> errores) {
+    private static void rechazarSiHay(List<DomainError> errores) {
         if (!errores.isEmpty()) {
-            throw new BadRequestException(HttpStatus.BAD_REQUEST, errores);
+            throw new DomainException(ErrorCategory.INVALID_INPUT, errores);
         }
     }
 
@@ -303,15 +303,15 @@ public class TransactionUseCase implements TransactionPort {
         return repositorio.findByIdsAndUser(ids, userId)
                 .collectMap(Transaction::id)
                 .flatMap(suyos -> {
-                    List<ErrorDetail> ausentes = erroresPorIndice(ids, i -> !suyos.containsKey(ids.get(i)),
+                    List<DomainError> ausentes = erroresPorIndice(ids, i -> !suyos.containsKey(ids.get(i)),
                             ErrorCodes.NOT_FOUND, "El movimiento no existe");
                     if (!ausentes.isEmpty()) {
-                        return Mono.error(new BadRequestException(HttpStatus.NOT_FOUND, ausentes));
+                        return Mono.error(new DomainException(ErrorCategory.NOT_FOUND, ausentes));
                     }
-                    List<ErrorDetail> confirmados = erroresPorIndice(ids, i -> confirmado(suyos, ids.get(i)),
+                    List<DomainError> confirmados = erroresPorIndice(ids, i -> confirmado(suyos, ids.get(i)),
                             ErrorCodes.INVALID_STATE, "El movimiento ya esta confirmado");
                     if (!confirmados.isEmpty()) {
-                        return Mono.error(new BadRequestException(HttpStatus.CONFLICT, confirmados));
+                        return Mono.error(new DomainException(ErrorCategory.CONFLICT, confirmados));
                     }
                     return conAccesoSiHayCompartidos(userId, ids, suyos)
                             .then(Mono.defer(() -> repositorio.deleteAllPending(ids, userId)));
@@ -348,13 +348,13 @@ public class TransactionUseCase implements TransactionPort {
      * Los compartidos del lote de un usuario FREE, cada uno con el rechazo por plan: no entran en la cuenta del saldo
      * de los que siguen (FIN-170). Sin compartidos no se consulta el plan.
      */
-    private Mono<Map<UUID, List<ErrorDetail>>> rechazadosPorPlan(UUID userId, List<Transaction> pendientes) {
+    private Mono<Map<UUID, List<DomainError>>> rechazadosPorPlan(UUID userId, List<Transaction> pendientes) {
         List<Transaction> compartidos = pendientes.stream().filter(Transaction::pendingShared).toList();
         if (compartidos.isEmpty()) {
             return Mono.just(Map.of());
         }
         return planes.effective(userId).map(plan -> {
-            Map<UUID, List<ErrorDetail>> rechazados = new HashMap<>();
+            Map<UUID, List<DomainError>> rechazados = new HashMap<>();
             if (!plan.daAccesoTotal()) {
                 compartidos.forEach(t -> rechazados.put(t.id(), List.of(AccesoTotal.detalle("plan"))));
             }
@@ -362,14 +362,14 @@ public class TransactionUseCase implements TransactionPort {
         });
     }
 
-    private static Map<UUID, List<ErrorDetail>> unir(Map<UUID, List<ErrorDetail>> porPlan,
-            Map<UUID, List<ErrorDetail>> porSaldo) {
-        Map<UUID, List<ErrorDetail>> todos = new HashMap<>(porPlan);
+    private static Map<UUID, List<DomainError>> unir(Map<UUID, List<DomainError>> porPlan,
+            Map<UUID, List<DomainError>> porSaldo) {
+        Map<UUID, List<DomainError>> todos = new HashMap<>(porPlan);
         todos.putAll(porSaldo);
         return todos;
     }
 
-    private Mono<Set<UUID>> confirmarAprobables(List<Transaction> pendientes, Map<UUID, List<ErrorDetail>> fallidos,
+    private Mono<Set<UUID>> confirmarAprobables(List<Transaction> pendientes, Map<UUID, List<DomainError>> fallidos,
             UUID userId) {
         List<UUID> aprobables = pendientes.stream().map(Transaction::id)
                 .filter(id -> !fallidos.containsKey(id))
@@ -380,7 +380,7 @@ public class TransactionUseCase implements TransactionPort {
     }
 
     private static PendingBatchApproval resultadoDelLote(List<UUID> ids, Map<UUID, Transaction> suyos,
-            Map<UUID, List<ErrorDetail>> fallidos, Set<UUID> confirmados) {
+            Map<UUID, List<DomainError>> fallidos, Set<UUID> confirmados) {
         List<Transaction> aprobados = new ArrayList<>();
         List<FailedApproval> noAprobados = new ArrayList<>();
         for (UUID id : ids) {
@@ -402,17 +402,17 @@ public class TransactionUseCase implements TransactionPort {
         return suyos.get(id).status() != TransactionStatus.PENDING;
     }
 
-    private static List<ErrorDetail> erroresPorIndice(List<UUID> ids, IntPredicate falla, ErrorCodes codigo,
+    private static List<DomainError> erroresPorIndice(List<UUID> ids, IntPredicate falla, ErrorCodes codigo,
             String descripcion) {
         return IntStream.range(0, ids.size())
                 .filter(falla)
-                .mapToObj(i -> ErrorDetail.of(codigo.getCode(), descripcion, "ids[" + i + "]"))
+                .mapToObj(i -> DomainError.of(codigo.getCode(), descripcion, "ids[" + i + "]"))
                 .toList();
     }
 
     /** La escritura condicionada borro menos: otro request aprobo o rechazo alguno en medio. */
-    private static BadRequestException loteCambiado() {
-        return new BadRequestException(HttpStatus.NOT_FOUND, List.of(ErrorDetail.of(ErrorCodes.NOT_FOUND.getCode(),
+    private static DomainException loteCambiado() {
+        return new DomainException(ErrorCategory.NOT_FOUND, List.of(DomainError.of(ErrorCodes.NOT_FOUND.getCode(),
                 "Algun movimiento del lote ya no esta pendiente", "ids")));
     }
 
@@ -472,7 +472,7 @@ public class TransactionUseCase implements TransactionPort {
      * 404 y del 409 del lote, que se deciden sin mirar el plan.
      */
     private Mono<Void> conAccesoSiHayCompartidos(UUID userId, List<UUID> ids, Map<UUID, Transaction> suyos) {
-        List<ErrorDetail> compartidos = IntStream.range(0, ids.size())
+        List<DomainError> compartidos = IntStream.range(0, ids.size())
                 .filter(i -> suyos.get(ids.get(i)).pendingShared())
                 .mapToObj(i -> AccesoTotal.detalle("ids[" + i + "]"))
                 .toList();
@@ -481,7 +481,7 @@ public class TransactionUseCase implements TransactionPort {
         }
         return planes.effective(userId)
                 .filter(plan -> !plan.daAccesoTotal())
-                .flatMap(plan -> Mono.<Void>error(new BadRequestException(HttpStatus.FORBIDDEN, compartidos)));
+                .flatMap(plan -> Mono.<Void>error(new DomainException(ErrorCategory.FORBIDDEN, compartidos)));
     }
 
     /** La escritura condicionada no afecto filas: otro request lo aprobo o lo borro en medio. */
@@ -492,27 +492,27 @@ public class TransactionUseCase implements TransactionPort {
     /** Lo que otra persona compartio con el usuario solo se aprueba o se rechaza (FIN-66). */
     private static Mono<Transaction> noCompartido(Transaction t) {
         return t.pendingShared()
-                ? Mono.error(new BadRequestException(HttpStatus.CONFLICT, List.of(ErrorDetail.of(
+                ? Mono.error(new DomainException(ErrorCategory.CONFLICT, List.of(DomainError.of(
                         ErrorCodes.INVALID_STATE.getCode(),
                         "Un pendiente compartido solo se aprueba o se rechaza", "status"))))
                 : Mono.just(t);
     }
 
     /** Inexistente y ajeno dan lo mismo: distinguirlos confirmaria que el id existe para otro usuario. */
-    private static BadRequestException noEncontrado() {
-        return new BadRequestException(HttpStatus.NOT_FOUND, List.of(noExiste()));
+    private static DomainException noEncontrado() {
+        return new DomainException(ErrorCategory.NOT_FOUND, List.of(noExiste()));
     }
 
-    private static ErrorDetail noExiste() {
-        return ErrorDetail.of(ErrorCodes.NOT_FOUND.getCode(), "El movimiento no existe", "id");
+    private static DomainError noExiste() {
+        return DomainError.of(ErrorCodes.NOT_FOUND.getCode(), "El movimiento no existe", "id");
     }
 
-    private static BadRequestException movimientoYaConfirmado() {
-        return new BadRequestException(HttpStatus.CONFLICT, List.of(yaConfirmado()));
+    private static DomainException movimientoYaConfirmado() {
+        return new DomainException(ErrorCategory.CONFLICT, List.of(yaConfirmado()));
     }
 
-    private static ErrorDetail yaConfirmado() {
-        return ErrorDetail.of(ErrorCodes.INVALID_STATE.getCode(), "El movimiento ya esta confirmado", "status");
+    private static DomainError yaConfirmado() {
+        return DomainError.of(ErrorCodes.INVALID_STATE.getCode(), "El movimiento ya esta confirmado", "status");
     }
 
     // ---- La lectura que confirmar y descartar un grupo comparten antes de escribir (FIN-58) ---------------------
@@ -533,13 +533,13 @@ public class TransactionUseCase implements TransactionPort {
                 });
     }
 
-    private static BadRequestException grupoNoEncontrado() {
-        return new BadRequestException(HttpStatus.NOT_FOUND, List.of(
-                ErrorDetail.of(ErrorCodes.NOT_FOUND.getCode(), "El grupo no existe", "groupId")));
+    private static DomainException grupoNoEncontrado() {
+        return new DomainException(ErrorCategory.NOT_FOUND, List.of(
+                DomainError.of(ErrorCodes.NOT_FOUND.getCode(), "El grupo no existe", "groupId")));
     }
 
-    private static BadRequestException grupoYaConfirmado() {
-        return new BadRequestException(HttpStatus.CONFLICT, List.of(ErrorDetail.of(
+    private static DomainException grupoYaConfirmado() {
+        return new DomainException(ErrorCategory.CONFLICT, List.of(DomainError.of(
                 ErrorCodes.INVALID_STATE.getCode(), "El grupo ya esta confirmado", "status")));
     }
 
@@ -547,7 +547,7 @@ public class TransactionUseCase implements TransactionPort {
     private static final class ParcheDeMovimiento {
 
         private final ReferenciasDelUsuario referencias;
-        private final List<ErrorDetail> errores = new ArrayList<>();
+        private final List<DomainError> errores = new ArrayList<>();
 
         ParcheDeMovimiento(ReferenciasDelUsuario referencias) {
             this.referencias = referencias;
@@ -586,7 +586,7 @@ public class TransactionUseCase implements TransactionPort {
             BigDecimal montoDestino = montoDestino(guardado, parche, tipo, destino);
 
             if (!errores.isEmpty()) {
-                throw new BadRequestException(HttpStatus.BAD_REQUEST, errores);
+                throw new DomainException(ErrorCategory.INVALID_INPUT, errores);
             }
             return new Transaction(guardado.id(), guardado.userId(), tipo, cuenta, destino, categoria,
                     parche.amount() == null ? guardado.amount() : parche.amount(), guardado.currencyCode(),

@@ -36,11 +36,11 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.http.HttpStatus;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
-import com.oscargabriel.financeapp.compartido.domain.exceptions.responses.ErrorDetail;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
 import com.oscargabriel.financeapp.core.domain.model.ReportedTransaction;
 import com.oscargabriel.financeapp.core.domain.model.TransactionReport.CategoryTotal;
 import com.oscargabriel.financeapp.core.domain.model.TransactionReport.TypeTotal;
@@ -199,10 +199,10 @@ class TransactionReportUseCaseTest {
         void unRangoInvertidoEsErrorDeValidacionEnFromSinConsultar() {
             StepVerifier.create(casoDeUso.transactions(USER_ID, HASTA, DESDE, Set.of(), Set.of(), Set.of()))
                     .expectErrorSatisfies(error -> {
-                        BadRequestException bre = (BadRequestException) error;
-                        assertThat(bre.getHttpStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
-                        assertThat(bre.getErrorResponse().getErrors())
-                                .extracting(ErrorDetail::getField, ErrorDetail::getCode)
+                        DomainException bre = (DomainException) error;
+                        assertThat(bre.getCategory()).isEqualTo(ErrorCategory.INVALID_INPUT);
+                        assertThat(bre.getErrors())
+                                .extracting(DomainError::field, DomainError::code)
                                 .containsExactly(tuple("from", ErrorCodes.VALIDATION_ERROR.getCode()));
                     })
                     .verify();
@@ -309,10 +309,10 @@ class TransactionReportUseCaseTest {
         private void verificaErrorEn(Mono<?> resultado, String campo) {
             StepVerifier.create(resultado)
                     .expectErrorSatisfies(error -> {
-                        BadRequestException bre = (BadRequestException) error;
-                        assertThat(bre.getHttpStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
-                        assertThat(bre.getErrorResponse().getErrors())
-                                .extracting(ErrorDetail::getField, ErrorDetail::getCode)
+                        DomainException bre = (DomainException) error;
+                        assertThat(bre.getCategory()).isEqualTo(ErrorCategory.INVALID_INPUT);
+                        assertThat(bre.getErrors())
+                                .extracting(DomainError::field, DomainError::code)
                                 .containsExactly(tuple(campo, ErrorCodes.VALIDATION_ERROR.getCode()));
                     })
                     .verify();

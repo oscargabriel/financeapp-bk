@@ -24,9 +24,9 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.http.HttpStatus;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.compartido.support.RelojFijo;
 import com.oscargabriel.financeapp.core.domain.model.ChangePasswordCommand;
@@ -115,7 +115,7 @@ class UserUseCaseTest {
             when(usuarios.findActiveProfile(UserMother.ID)).thenReturn(Mono.empty());
 
             StepVerifier.create(useCase().get(UserMother.ID))
-                    .verifyErrorSatisfies(error -> esperaError(error, 401, ErrorCodes.UNAUTHENTICATED, "authorization"));
+                    .verifyErrorSatisfies(error -> esperaError(error, ErrorCategory.UNAUTHENTICATED, ErrorCodes.UNAUTHENTICATED, "authorization"));
             verifyNoInteractions(planes);
         }
     }
@@ -241,7 +241,7 @@ class UserUseCaseTest {
             actualizacionPosible();
 
             StepVerifier.create(useCase().update(UserMother.ID, parche(null, null, CORREO_NUEVO, null, null, "  ")))
-                    .verifyErrorSatisfies(error -> esperaError(error, 400, ErrorCodes.VALIDATION_ERROR, "currentPassword"));
+                    .verifyErrorSatisfies(error -> esperaError(error, ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR, "currentPassword"));
 
             verify(usuarios, never()).updateProfile(any());
         }
@@ -253,7 +253,7 @@ class UserUseCaseTest {
             when(hasher.matches("noEsLaClave", UserMother.HASH)).thenReturn(false);
 
             StepVerifier.create(useCase().update(UserMother.ID, parche(null, null, CORREO_NUEVO, null, null, "noEsLaClave")))
-                    .verifyErrorSatisfies(error -> esperaError(error, 400, ErrorCodes.INVALID_CREDENTIALS, "currentPassword"));
+                    .verifyErrorSatisfies(error -> esperaError(error, ErrorCategory.INVALID_INPUT, ErrorCodes.INVALID_CREDENTIALS, "currentPassword"));
 
             verify(usuarios, never()).existsByEmailForOtherUser(anyString(), any());
             verify(usuarios, never()).updateProfile(any());
@@ -265,7 +265,7 @@ class UserUseCaseTest {
             actualizacionDeGoogle();
 
             StepVerifier.create(useCase().update(UserMother.ID, parche(null, null, CORREO_NUEVO, null, null, "cualquierClave1")))
-                    .verifyErrorSatisfies(error -> esperaError(error, 409, ErrorCodes.INVALID_STATE, "currentPassword"));
+                    .verifyErrorSatisfies(error -> esperaError(error, ErrorCategory.CONFLICT, ErrorCodes.INVALID_STATE, "currentPassword"));
 
             verifyNoInteractions(hasher);
             verify(usuarios, never()).existsByEmailForOtherUser(anyString(), any());
@@ -278,7 +278,7 @@ class UserUseCaseTest {
             actualizacionDeGoogle();
 
             StepVerifier.create(useCase().update(UserMother.ID, parche(null, null, CORREO_NUEVO, null, null, null)))
-                    .verifyErrorSatisfies(error -> esperaError(error, 409, ErrorCodes.INVALID_STATE, "currentPassword"));
+                    .verifyErrorSatisfies(error -> esperaError(error, ErrorCategory.CONFLICT, ErrorCodes.INVALID_STATE, "currentPassword"));
 
             verify(usuarios, never()).updateProfile(any());
         }
@@ -327,7 +327,7 @@ class UserUseCaseTest {
 
             StepVerifier.create(useCase().update(UserMother.ID,
                             parche(null, null, CORREO_NUEVO, null, null, UserMother.PASSWORD)))
-                    .verifyErrorSatisfies(error -> esperaError(error, 409, ErrorCodes.DUPLICATE_RESOURCE, "email"));
+                    .verifyErrorSatisfies(error -> esperaError(error, ErrorCategory.CONFLICT, ErrorCodes.DUPLICATE_RESOURCE, "email"));
 
             verify(usuarios, never()).updateProfile(any());
         }
@@ -337,7 +337,7 @@ class UserUseCaseTest {
             when(usuarios.findActiveProfile(UserMother.ID)).thenReturn(Mono.empty());
 
             StepVerifier.create(useCase().update(UserMother.ID, parche("Luisa", null, null, null, null, null)))
-                    .verifyErrorSatisfies(error -> esperaError(error, 401, ErrorCodes.UNAUTHENTICATED, "authorization"));
+                    .verifyErrorSatisfies(error -> esperaError(error, ErrorCategory.UNAUTHENTICATED, ErrorCodes.UNAUTHENTICATED, "authorization"));
 
             verify(usuarios, never()).updateProfile(any());
         }
@@ -389,7 +389,7 @@ class UserUseCaseTest {
 
             StepVerifier.create(useCase().update(UserMother.ID,
                             new UpdateUserProfileCommand("Otro", null, null, null, null, "XTS", null)))
-                    .verifyErrorSatisfies(error -> esperaError(error, 400, ErrorCodes.VALIDATION_ERROR, "baseCurrencyCode"));
+                    .verifyErrorSatisfies(error -> esperaError(error, ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR, "baseCurrencyCode"));
 
             verifyNoInteractions(tasas);
             verify(usuarios, never()).updateProfile(any());
@@ -399,13 +399,13 @@ class UserUseCaseTest {
         void sinNingunaTasaDeLaMonedaEsUn502SinGuardarNada() {
             actualizacionPosible();
             monedaActiva("MXN");
-            when(tasas.resolve("USD", "MXN", HOY)).thenReturn(Mono.error(new BadRequestException(HttpStatus.NOT_FOUND,
+            when(tasas.resolve("USD", "MXN", HOY)).thenReturn(Mono.error(new DomainException(ErrorCategory.NOT_FOUND,
                     ErrorCodes.NOT_FOUND, "No hay ninguna tasa de cambio de USD a MXN", "date")));
 
             StepVerifier.create(useCase().update(UserMother.ID,
                             new UpdateUserProfileCommand("Otro", null, null, null, null, "MXN", null)))
                     .verifyErrorSatisfies(error -> {
-                        esperaError(error, 502, ErrorCodes.EXTERNAL_SERVICE_ERROR, "server");
+                        esperaError(error, ErrorCategory.UPSTREAM_FAILURE, ErrorCodes.EXTERNAL_SERVICE_ERROR, "server");
                         assertThat(error.getMessage()).doesNotContainIgnoringCase("proveedor");
                     });
 
@@ -419,7 +419,7 @@ class UserUseCaseTest {
             when(monedas.exists("XTS")).thenReturn(Mono.just(false));
 
             StepVerifier.create(useCase().update(UserMother.ID, moneda("XTS", CORREO_NUEVO, "noEsLaClave")))
-                    .verifyErrorSatisfies(error -> esperaError(error, 400, ErrorCodes.VALIDATION_ERROR, "baseCurrencyCode"));
+                    .verifyErrorSatisfies(error -> esperaError(error, ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR, "baseCurrencyCode"));
 
             verifyNoInteractions(hasher);
             verify(usuarios, never()).findActiveCredentials(any());
@@ -433,7 +433,7 @@ class UserUseCaseTest {
             when(hasher.matches("noEsLaClave", UserMother.HASH)).thenReturn(false);
 
             StepVerifier.create(useCase().update(UserMother.ID, moneda("MXN", CORREO_NUEVO, "noEsLaClave")))
-                    .verifyErrorSatisfies(error -> esperaError(error, 400, ErrorCodes.INVALID_CREDENTIALS, "currentPassword"));
+                    .verifyErrorSatisfies(error -> esperaError(error, ErrorCategory.INVALID_INPUT, ErrorCodes.INVALID_CREDENTIALS, "currentPassword"));
 
             verifyNoInteractions(tasas);
             verify(usuarios, never()).updateProfile(any());
@@ -537,7 +537,7 @@ class UserUseCaseTest {
             when(usuarios.unlinkTelegram(UserMother.ID, false)).thenReturn(Mono.empty());
 
             StepVerifier.create(useCase().unlinkTelegram(UserMother.ID, false))
-                    .verifyErrorSatisfies(error -> esperaError(error, 401, ErrorCodes.UNAUTHENTICATED, "authorization"));
+                    .verifyErrorSatisfies(error -> esperaError(error, ErrorCategory.UNAUTHENTICATED, ErrorCodes.UNAUTHENTICATED, "authorization"));
             verifyNoInteractions(telegram, planes);
         }
 
@@ -581,7 +581,7 @@ class UserUseCaseTest {
             when(hasher.matches("noEsLaClave", UserMother.HASH)).thenReturn(false);
 
             StepVerifier.create(useCase().changePassword(UserMother.ID, new ChangePasswordCommand("noEsLaClave", NUEVA)))
-                    .verifyErrorSatisfies(error -> esperaError(error, 400, ErrorCodes.INVALID_CREDENTIALS, "currentPassword"));
+                    .verifyErrorSatisfies(error -> esperaError(error, ErrorCategory.INVALID_INPUT, ErrorCodes.INVALID_CREDENTIALS, "currentPassword"));
 
             verify(hasher, never()).hash(anyString());
             verify(usuarios, never()).updatePassword(any(), anyString());
@@ -594,7 +594,7 @@ class UserUseCaseTest {
 
             StepVerifier.create(useCase().changePassword(UserMother.ID,
                             new ChangePasswordCommand("cualquierClave1", NUEVA)))
-                    .verifyErrorSatisfies(error -> esperaError(error, 409, ErrorCodes.INVALID_STATE, "currentPassword"));
+                    .verifyErrorSatisfies(error -> esperaError(error, ErrorCategory.CONFLICT, ErrorCodes.INVALID_STATE, "currentPassword"));
 
             verify(hasher, never()).matches(anyString(), anyString());
             verify(usuarios, never()).updatePassword(any(), anyString());
@@ -606,7 +606,7 @@ class UserUseCaseTest {
 
             StepVerifier.create(useCase().changePassword(UserMother.ID,
                             new ChangePasswordCommand(UserMother.PASSWORD, NUEVA)))
-                    .verifyErrorSatisfies(error -> esperaError(error, 401, ErrorCodes.UNAUTHENTICATED, "authorization"));
+                    .verifyErrorSatisfies(error -> esperaError(error, ErrorCategory.UNAUTHENTICATED, ErrorCodes.UNAUTHENTICATED, "authorization"));
 
             verify(usuarios, never()).updatePassword(any(), anyString());
         }
@@ -640,7 +640,7 @@ class UserUseCaseTest {
             when(usuarios.findActiveCredentials(UserMother.ID)).thenReturn(Mono.empty());
 
             StepVerifier.create(useCase().setFirstPassword(UserMother.ID, DEFINICION))
-                    .verifyErrorSatisfies(error -> esperaError(error, 401, ErrorCodes.UNAUTHENTICATED, "authorization"));
+                    .verifyErrorSatisfies(error -> esperaError(error, ErrorCategory.UNAUTHENTICATED, ErrorCodes.UNAUTHENTICATED, "authorization"));
 
             verifyNoInteractions(google);
         }
@@ -651,7 +651,7 @@ class UserUseCaseTest {
             when(usuarios.findActiveCredentials(UserMother.ID)).thenReturn(Mono.just(UserMother.credenciales()));
 
             StepVerifier.create(useCase().setFirstPassword(UserMother.ID, DEFINICION))
-                    .verifyErrorSatisfies(error -> esperaError(error, 409, ErrorCodes.INVALID_STATE, "newPassword"));
+                    .verifyErrorSatisfies(error -> esperaError(error, ErrorCategory.CONFLICT, ErrorCodes.INVALID_STATE, "newPassword"));
 
             verifyNoInteractions(google, hasher);
         }
@@ -662,7 +662,7 @@ class UserUseCaseTest {
             when(google.verificar(GoogleMother.ID_TOKEN)).thenReturn(Mono.empty());
 
             StepVerifier.create(useCase().setFirstPassword(UserMother.ID, DEFINICION))
-                    .verifyErrorSatisfies(error -> esperaError(error, 400, ErrorCodes.INVALID_CREDENTIALS, "idToken"));
+                    .verifyErrorSatisfies(error -> esperaError(error, ErrorCategory.INVALID_INPUT, ErrorCodes.INVALID_CREDENTIALS, "idToken"));
 
             nadaSeGuardo();
         }
@@ -670,7 +670,7 @@ class UserUseCaseTest {
         /** El 502 lo arma el adapter: el caso de uso lo deja pasar tal cual. */
         @Test
         void googleNoDisponiblePasaTalCual() {
-            BadRequestException noDisponible = new BadRequestException(HttpStatus.BAD_GATEWAY,
+            DomainException noDisponible = new DomainException(ErrorCategory.UPSTREAM_FAILURE,
                     ErrorCodes.EXTERNAL_SERVICE_ERROR, "El servicio de Google no esta disponible", "idToken");
             sinContrasena();
             when(google.verificar(GoogleMother.ID_TOKEN)).thenReturn(Mono.error(noDisponible));
@@ -707,7 +707,7 @@ class UserUseCaseTest {
                     .thenReturn(Mono.just(GoogleMother.emitidaEn(RelojFijo.AHORA.plusSeconds(segundos))));
 
             StepVerifier.create(useCase().setFirstPassword(UserMother.ID, DEFINICION))
-                    .verifyErrorSatisfies(error -> esperaError(error, 400, ErrorCodes.INVALID_CREDENTIALS, "idToken"));
+                    .verifyErrorSatisfies(error -> esperaError(error, ErrorCategory.INVALID_INPUT, ErrorCodes.INVALID_CREDENTIALS, "idToken"));
 
             nadaSeGuardo();
         }
@@ -718,7 +718,7 @@ class UserUseCaseTest {
             when(google.verificar(GoogleMother.ID_TOKEN)).thenReturn(Mono.just(GoogleMother.emitidaEn(null)));
 
             StepVerifier.create(useCase().setFirstPassword(UserMother.ID, DEFINICION))
-                    .verifyErrorSatisfies(error -> esperaError(error, 400, ErrorCodes.INVALID_CREDENTIALS, "idToken"));
+                    .verifyErrorSatisfies(error -> esperaError(error, ErrorCategory.INVALID_INPUT, ErrorCodes.INVALID_CREDENTIALS, "idToken"));
 
             nadaSeGuardo();
         }
@@ -731,7 +731,7 @@ class UserUseCaseTest {
             when(google.verificar(GoogleMother.ID_TOKEN)).thenReturn(Mono.just(otraCuenta));
 
             StepVerifier.create(useCase().setFirstPassword(UserMother.ID, DEFINICION))
-                    .verifyErrorSatisfies(error -> esperaError(error, 400, ErrorCodes.INVALID_CREDENTIALS, "idToken"));
+                    .verifyErrorSatisfies(error -> esperaError(error, ErrorCategory.INVALID_INPUT, ErrorCodes.INVALID_CREDENTIALS, "idToken"));
 
             nadaSeGuardo();
         }
@@ -745,7 +745,7 @@ class UserUseCaseTest {
             when(usuarios.setFirstPassword(UserMother.ID, GoogleMother.SUB, HASH_NUEVO)).thenReturn(Mono.just(false));
 
             StepVerifier.create(useCase().setFirstPassword(UserMother.ID, DEFINICION))
-                    .verifyErrorSatisfies(error -> esperaError(error, 409, ErrorCodes.INVALID_STATE, "newPassword"));
+                    .verifyErrorSatisfies(error -> esperaError(error, ErrorCategory.CONFLICT, ErrorCodes.INVALID_STATE, "newPassword"));
         }
 
         private void sinContrasena() {
@@ -767,12 +767,12 @@ class UserUseCaseTest {
         return new UserUseCase(usuarios, hasher, google, monedas, tasas, telegram, planes, RELOJ);
     }
 
-    private static void esperaError(Throwable error, int status, ErrorCodes codigo, String campo) {
-        BadRequestException bre = (BadRequestException) error;
-        assertThat(bre.getHttpStatus().value()).isEqualTo(status);
-        assertThat(bre.getErrorResponse().getErrors()).singleElement().satisfies(detalle -> {
-            assertThat(detalle.getCode()).isEqualTo(codigo.getCode());
-            assertThat(detalle.getField()).isEqualTo(campo);
+    private static void esperaError(Throwable error, ErrorCategory categoria, ErrorCodes codigo, String campo) {
+        DomainException bre = (DomainException) error;
+        assertThat(bre.getCategory()).isEqualTo(categoria);
+        assertThat(bre.getErrors()).singleElement().satisfies(detalle -> {
+            assertThat(detalle.code()).isEqualTo(codigo.getCode());
+            assertThat(detalle.field()).isEqualTo(campo);
         });
     }
 }

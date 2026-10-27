@@ -9,11 +9,10 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 
-import org.springframework.http.HttpStatus;
-
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
-import com.oscargabriel.financeapp.compartido.domain.exceptions.responses.ErrorDetail;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
 import com.oscargabriel.financeapp.core.domain.model.Account;
 import com.oscargabriel.financeapp.core.domain.model.Category;
 import com.oscargabriel.financeapp.core.domain.model.CreateTransactionCommand;
@@ -68,7 +67,7 @@ final class TransactionBatchValidator {
     }
 
     List<Borrador> aBorradores(List<CreateTransactionCommand> lote) {
-        List<ErrorDetail> errores = new ArrayList<>();
+        List<DomainError> errores = new ArrayList<>();
         List<Borrador> borradores = new ArrayList<>(lote.size());
 
         for (int i = 0; i < lote.size(); i++) {
@@ -76,7 +75,7 @@ final class TransactionBatchValidator {
         }
 
         if (!errores.isEmpty()) {
-            throw new BadRequestException(HttpStatus.BAD_REQUEST, errores);
+            throw new DomainException(ErrorCategory.INVALID_INPUT, errores);
         }
         return borradores;
     }
@@ -89,7 +88,7 @@ final class TransactionBatchValidator {
      * El movimiento queda en la moneda de su cuenta (FA-51). Si llego en otra, o es una transferencia hacia una
      * cuenta de otra moneda sin destinationAmount, el borrador dice que falta convertir.
      */
-    private Borrador aBorrador(CreateTransactionCommand elemento, String indice, List<ErrorDetail> errores) {
+    private Borrador aBorrador(CreateTransactionCommand elemento, String indice, List<DomainError> errores) {
         int erroresPrevios = errores.size();
 
         TransactionType pedido = TransactionType.valueOf(elemento.type().trim().toUpperCase());
@@ -134,7 +133,7 @@ final class TransactionBatchValidator {
      * error de esa parte, que el usuario ya puede ver en su listado (FIN-170).
      */
     private List<Borrador.Destinatario> destinatarios(List<ShareCommand> partes, String indice,
-            List<ErrorDetail> errores) {
+            List<DomainError> errores) {
         List<Borrador.Destinatario> destinatarios = new ArrayList<>(partes.size());
         for (int j = 0; j < partes.size(); j++) {
             ShareCommand parte = partes.get(j);
@@ -144,7 +143,7 @@ final class TransactionBatchValidator {
                 errores.add(ReferenciasDelUsuario.detalle("La afiliacion no existe o no esta aceptada",
                         indice + ".shares[" + j + "].affiliationId"));
             } else if (sinAccesoTotal.contains(persona)) {
-                errores.add(ErrorDetail.of(ErrorCodes.FULL_ACCESS_REQUIRED.getCode(),
+                errores.add(DomainError.of(ErrorCodes.FULL_ACCESS_REQUIRED.getCode(),
                         "La persona de la afiliacion no tiene acceso total",
                         indice + ".shares[" + j + "].affiliationId"));
             } else {
@@ -167,7 +166,7 @@ final class TransactionBatchValidator {
     }
 
     /** Ausente es la moneda de la cuenta. El formato de 3 letras ya lo valido CreateTransactionRequest. */
-    private String monedaRecibida(String valor, String campo, List<ErrorDetail> errores) {
+    private String monedaRecibida(String valor, String campo, List<DomainError> errores) {
         if (valor == null || valor.isBlank()) {
             return null;
         }

@@ -10,7 +10,7 @@ public interface AssistantModelPort {
 
     /**
      * Nunca completa vacio. Si el modelo no responde, responde un error o algo que no se entiende,
-     * emite un BadRequestException 502 EXTERNAL_SERVICE_ERROR.
+     * emite una DomainException UPSTREAM_FAILURE con EXTERNAL_SERVICE_ERROR.
      */
     Mono<AssistantDecision> interpretar(AssistantMessage mensaje, AssistantContext contexto);
 }

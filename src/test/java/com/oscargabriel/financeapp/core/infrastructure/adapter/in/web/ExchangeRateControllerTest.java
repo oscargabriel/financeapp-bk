@@ -13,12 +13,12 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webflux.test.autoconfigure.WebFluxTest;
 import org.springframework.context.annotation.Import;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.test.web.reactive.server.SecurityMockServerConfigurers.JwtMutator;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.core.domain.model.ExchangeRate;
 import com.oscargabriel.financeapp.core.domain.port.in.ResolveExchangeRatePort;
@@ -64,7 +64,7 @@ class ExchangeRateControllerTest {
     @Test
     void propagaElErrorDelCasoDeUso() {
         when(resolveExchangeRate.resolve("USD", "COP", LocalDate.of(2000, 1, 1))).thenReturn(Mono.error(
-                new BadRequestException(HttpStatus.NOT_FOUND, ErrorCodes.NOT_FOUND, "No hay tasa", "date")));
+                new DomainException(ErrorCategory.NOT_FOUND, ErrorCodes.NOT_FOUND, "No hay tasa", "date")));
 
         webTestClient.mutateWith(tokenDelUsuario()).get()
                 .uri("/exchange-rates?from=USD&to=COP&date=2000-01-01")

@@ -41,11 +41,11 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.assertj.core.groups.Tuple;
-import org.springframework.http.HttpStatus;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
-import com.oscargabriel.financeapp.compartido.domain.exceptions.responses.ErrorDetail;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
 import com.oscargabriel.financeapp.core.domain.model.Category;
 import com.oscargabriel.financeapp.core.domain.model.CategoryScope;
 import com.oscargabriel.financeapp.core.domain.model.CreateTransactionCommand;
@@ -288,8 +288,8 @@ class CreateTransactionsUseCaseTest {
 
         StepVerifier.create(useCase().create(TransactionMother.USER_ID, TransactionOrigin.WEB,
                         TransactionStatus.CONFIRMED, List.of(transferencia)))
-                .expectErrorSatisfies(e -> assertThat(((BadRequestException) e).getErrorResponse().getErrors())
-                        .extracting(ErrorDetail::getField).containsExactly("[0].categoryId"))
+                .expectErrorSatisfies(e -> assertThat(((DomainException) e).getErrors())
+                        .extracting(DomainError::field).containsExactly("[0].categoryId"))
                 .verify();
         verify(repositorio, never()).saveAll(any(), any(), any());
     }
@@ -310,8 +310,8 @@ class CreateTransactionsUseCaseTest {
 
         StepVerifier.create(useCase().create(TransactionMother.USER_ID, TransactionOrigin.WEB,
                         TransactionStatus.CONFIRMED, lote))
-                .expectErrorSatisfies(e -> assertThat(((BadRequestException) e).getErrorResponse().getErrors())
-                        .extracting(ErrorDetail::getCode, ErrorDetail::getField)
+                .expectErrorSatisfies(e -> assertThat(((DomainException) e).getErrors())
+                        .extracting(DomainError::code, DomainError::field)
                         .containsExactly(Tuple.tuple("VALIDATION_ERROR", "[1].shares[1].affiliationId")))
                 .verify();
         verify(repositorio, never()).saveAll(any(), any(), any());
@@ -371,10 +371,10 @@ class CreateTransactionsUseCaseTest {
         StepVerifier.create(useCase().create(TransactionMother.USER_ID, TransactionOrigin.WEB,
                         TransactionStatus.CONFIRMED, List.of(gasto)))
                 .expectErrorSatisfies(e -> {
-                    BadRequestException rechazo = (BadRequestException) e;
-                    assertThat(rechazo.getHttpStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
-                    assertThat(rechazo.getErrorResponse().getErrors())
-                            .extracting(ErrorDetail::getCode, ErrorDetail::getField)
+                    DomainException rechazo = (DomainException) e;
+                    assertThat(rechazo.getCategory()).isEqualTo(ErrorCategory.INVALID_INPUT);
+                    assertThat(rechazo.getErrors())
+                            .extracting(DomainError::code, DomainError::field)
                             .containsExactly(Tuple.tuple(ErrorCodes.FULL_ACCESS_REQUIRED.getCode(),
                                     "[0].shares[1].affiliationId"));
                 })
@@ -392,8 +392,8 @@ class CreateTransactionsUseCaseTest {
 
         StepVerifier.create(useCase().create(TransactionMother.USER_ID, TransactionOrigin.WEB,
                         TransactionStatus.CONFIRMED, lote))
-                .expectErrorSatisfies(e -> assertThat(((BadRequestException) e).getErrorResponse().getErrors())
-                        .extracting(ErrorDetail::getCode, ErrorDetail::getField)
+                .expectErrorSatisfies(e -> assertThat(((DomainException) e).getErrors())
+                        .extracting(DomainError::code, DomainError::field)
                         .containsExactlyInAnyOrder(
                                 Tuple.tuple(ErrorCodes.FULL_ACCESS_REQUIRED.getCode(), "[0].shares[0].affiliationId"),
                                 Tuple.tuple(ErrorCodes.VALIDATION_ERROR.getCode(), "[1].accountId")))
@@ -416,11 +416,11 @@ class CreateTransactionsUseCaseTest {
     }
 
     private void esElRechazoPorPlan(Throwable e) {
-        BadRequestException rechazo = (BadRequestException) e;
-        assertThat(rechazo.getHttpStatus()).isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(rechazo.getErrorResponse().getErrors()).singleElement().satisfies(d -> {
-            assertThat(d.getCode()).isEqualTo(ErrorCodes.FULL_ACCESS_REQUIRED.getCode());
-            assertThat(d.getField()).isEqualTo("plan");
+        DomainException rechazo = (DomainException) e;
+        assertThat(rechazo.getCategory()).isEqualTo(ErrorCategory.FORBIDDEN);
+        assertThat(rechazo.getErrors()).singleElement().satisfies(d -> {
+            assertThat(d.code()).isEqualTo(ErrorCodes.FULL_ACCESS_REQUIRED.getCode());
+            assertThat(d.field()).isEqualTo("plan");
         });
     }
 
@@ -693,13 +693,13 @@ class CreateTransactionsUseCaseTest {
 
         StepVerifier.create(useCase().create(TransactionMother.USER_ID, TransactionOrigin.WEB, TransactionStatus.CONFIRMED, lote))
                 .expectErrorSatisfies(error -> {
-                    BadRequestException bre = (BadRequestException) error;
-                    assertThat(bre.getHttpStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
-                    assertThat(bre.getErrorResponse().getErrors())
-                            .extracting(ErrorDetail::getField)
+                    DomainException bre = (DomainException) error;
+                    assertThat(bre.getCategory()).isEqualTo(ErrorCategory.INVALID_INPUT);
+                    assertThat(bre.getErrors())
+                            .extracting(DomainError::field)
                             .containsExactly("[1]." + campo);
-                    assertThat(bre.getErrorResponse().getErrors())
-                            .extracting(ErrorDetail::getCode)
+                    assertThat(bre.getErrors())
+                            .extracting(DomainError::code)
                             .containsOnly(ErrorCodes.VALIDATION_ERROR.getCode());
                 })
                 .verify();
@@ -716,9 +716,9 @@ class CreateTransactionsUseCaseTest {
                 TransactionMother.unIngreso().categoryId(TransactionMother.MERCADO_ID.toString()).build());
 
         StepVerifier.create(useCase().create(TransactionMother.USER_ID, TransactionOrigin.WEB, TransactionStatus.CONFIRMED, lote))
-                .expectErrorSatisfies(error -> assertThat(((BadRequestException) error)
-                        .getErrorResponse().getErrors())
-                        .extracting(ErrorDetail::getField)
+                .expectErrorSatisfies(error -> assertThat(((DomainException) error)
+                        .getErrors())
+                        .extracting(DomainError::field)
                         .containsExactly("[1].accountId", "[2].destinationAccountId", "[3].categoryId"))
                 .verify();
 
@@ -788,7 +788,7 @@ class CreateTransactionsUseCaseTest {
     void noPideLaTasaDeHoySiElLoteEsInvalido() {
         StepVerifier.create(useCase().create(TransactionMother.USER_ID, TransactionOrigin.WEB, TransactionStatus.CONFIRMED,
                         List.of(TransactionMother.unGasto().occurredAt(null).accountId("no-es-un-uuid").build())))
-                .expectError(BadRequestException.class)
+                .expectError(DomainException.class)
                 .verify();
 
         verifyNoInteractions(tasas);
@@ -912,16 +912,16 @@ class CreateTransactionsUseCaseTest {
 
     @Test
     void sinNingunaTasaDelParRespondeElServicioExternoSinGuardarNada() {
-        when(tasas.resolve("COP", "USD", DIA)).thenReturn(Mono.error(new BadRequestException(HttpStatus.NOT_FOUND,
+        when(tasas.resolve("COP", "USD", DIA)).thenReturn(Mono.error(new DomainException(ErrorCategory.NOT_FOUND,
                 ErrorCodes.NOT_FOUND, "No hay ninguna tasa de cambio de COP a USD", "date")));
         CreateTransactionCommand gasto = TransactionMother.unGasto().accountId(TransactionMother.USD_ID.toString())
                 .currencyCode("COP").build();
 
         StepVerifier.create(useCase().create(TransactionMother.USER_ID, TransactionOrigin.WEB, TransactionStatus.CONFIRMED, List.of(gasto)))
                 .expectErrorSatisfies(error -> {
-                    BadRequestException bre = (BadRequestException) error;
-                    assertThat(bre.getHttpStatus()).isEqualTo(HttpStatus.BAD_GATEWAY);
-                    assertThat(bre.getErrorResponse().getErrors()).extracting(ErrorDetail::getCode, ErrorDetail::getField)
+                    DomainException bre = (DomainException) error;
+                    assertThat(bre.getCategory()).isEqualTo(ErrorCategory.UPSTREAM_FAILURE);
+                    assertThat(bre.getErrors()).extracting(DomainError::code, DomainError::field)
                             .containsExactly(Tuple.tuple(ErrorCodes.EXTERNAL_SERVICE_ERROR.getCode(), "server"));
                 })
                 .verify();
@@ -942,10 +942,10 @@ class CreateTransactionsUseCaseTest {
 
         StepVerifier.create(useCase().create(TransactionMother.USER_ID, TransactionOrigin.WEB, TransactionStatus.CONFIRMED, lote))
                 .expectErrorSatisfies(error -> {
-                    BadRequestException bre = (BadRequestException) error;
-                    assertThat(bre.getHttpStatus()).isEqualTo(HttpStatus.CONFLICT);
-                    assertThat(bre.getErrorResponse().getErrors())
-                            .extracting(ErrorDetail::getCode, ErrorDetail::getField, ErrorDetail::getDescription)
+                    DomainException bre = (DomainException) error;
+                    assertThat(bre.getCategory()).isEqualTo(ErrorCategory.CONFLICT);
+                    assertThat(bre.getErrors())
+                            .extracting(DomainError::code, DomainError::field, DomainError::description)
                             .containsExactly(Tuple.tuple(ErrorCodes.INSUFFICIENT_FUNDS.getCode(), "[1].amount",
                                     "Saldo insuficiente en Efectivo: quedaría en -100000 COP"));
                 })

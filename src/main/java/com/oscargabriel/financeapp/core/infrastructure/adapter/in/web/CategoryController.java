@@ -19,7 +19,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.compartido.infrastructure.adapter.in.web.UsuarioDelToken;
 import com.oscargabriel.financeapp.core.domain.model.CategoryScope;
@@ -63,7 +64,7 @@ public class CategoryController {
         return Mono.defer(() -> {
                     UUID categoria = parseId(id);
                     if (parche.sinCambios()) {
-                        throw new BadRequestException(HttpStatus.BAD_REQUEST, ErrorCodes.VALIDATION_ERROR,
+                        throw new DomainException(ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR,
                                 "El parche no trae ningun campo para modificar", "body");
                     }
                     return categorias.update(UsuarioDelToken.de(jwt), categoria, parche.toCommand());
@@ -82,7 +83,7 @@ public class CategoryController {
         try {
             return UUID.fromString(valor);
         } catch (IllegalArgumentException e) {
-            throw new BadRequestException(HttpStatus.BAD_REQUEST, ErrorCodes.VALIDATION_ERROR,
+            throw new DomainException(ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR,
                     "El id de la categoria debe ser un UUID", "id", e);
         }
     }
@@ -95,7 +96,7 @@ public class CategoryController {
         return Arrays.stream(CategoryScope.values())
                 .filter(scope -> scope.name().equals(valor))
                 .findFirst()
-                .orElseThrow(() -> new BadRequestException(HttpStatus.BAD_REQUEST, ErrorCodes.VALIDATION_ERROR,
+                .orElseThrow(() -> new DomainException(ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR,
                         "appliesTo debe ser EXPENSE, INCOME o BOTH", "appliesTo"));
     }
 }

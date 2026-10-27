@@ -23,7 +23,8 @@ import org.springframework.security.test.web.reactive.server.SecurityMockServerC
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.core.domain.model.ChangePasswordCommand;
 import com.oscargabriel.financeapp.core.domain.model.FirstPasswordCommand;
@@ -254,8 +255,8 @@ class UserControllerTest {
     /** 400 y no 401: un 401 haria que el front cerrara una sesion que sigue siendo valida. */
     @Test
     void laClaveActualEquivocadaSaleComo400() {
-        when(usuarios.changePassword(any(), any())).thenReturn(Mono.error(new BadRequestException(
-                HttpStatus.BAD_REQUEST, ErrorCodes.INVALID_CREDENTIALS, "La contrasena actual no es correcta",
+        when(usuarios.changePassword(any(), any())).thenReturn(Mono.error(new DomainException(
+                ErrorCategory.INVALID_INPUT, ErrorCodes.INVALID_CREDENTIALS, "La contrasena actual no es correcta",
                 "currentPassword")));
 
         webTestClient.mutateWith(tokenDelUsuario()).put().uri(URI_CLAVE)
@@ -326,13 +327,13 @@ class UserControllerTest {
     /** Los errores del caso de uso salen con su status: 400 y no 401 para el token (decision 3 de FIN-53). */
     @ParameterizedTest
     @CsvSource({
-        "BAD_REQUEST, INVALID_CREDENTIALS, idToken",
-        "CONFLICT, INVALID_STATE, newPassword",
-        "BAD_GATEWAY, EXTERNAL_SERVICE_ERROR, idToken"
+        "INVALID_INPUT, BAD_REQUEST, INVALID_CREDENTIALS, idToken",
+        "CONFLICT, CONFLICT, INVALID_STATE, newPassword",
+        "UPSTREAM_FAILURE, BAD_GATEWAY, EXTERNAL_SERVICE_ERROR, idToken"
     })
-    void losErroresDeLaPrimeraClaveSalenConSuStatus(HttpStatus status, ErrorCodes codigo, String campo) {
+    void losErroresDeLaPrimeraClaveSalenConSuStatus(ErrorCategory categoria, HttpStatus status, ErrorCodes codigo, String campo) {
         when(usuarios.setFirstPassword(any(), any())).thenReturn(Mono.error(
-                new BadRequestException(status, codigo, "rechazado", campo)));
+                new DomainException(categoria, codigo, "rechazado", campo)));
 
         webTestClient.mutateWith(tokenDelUsuario()).post().uri(URI_CLAVE)
                 .contentType(MediaType.APPLICATION_JSON)
@@ -385,8 +386,8 @@ class UserControllerTest {
 
     @Test
     void elUsuarioInactivoSaleComo401ConElFormatoDelProyecto() {
-        when(usuarios.get(UserMother.ID)).thenReturn(Mono.error(new BadRequestException(
-                HttpStatus.UNAUTHORIZED, ErrorCodes.UNAUTHENTICATED, "Autenticacion requerida", "authorization")));
+        when(usuarios.get(UserMother.ID)).thenReturn(Mono.error(new DomainException(
+                ErrorCategory.UNAUTHENTICATED, ErrorCodes.UNAUTHENTICATED, "Autenticacion requerida", "authorization")));
 
         webTestClient.mutateWith(tokenDelUsuario()).get().uri(URI_PERFIL)
                 .exchange()

@@ -4,10 +4,10 @@ import java.util.Map;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Profile;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.telegram.domain.model.RespuestaDelBot;
 import com.oscargabriel.financeapp.telegram.domain.port.out.BotDeTelegramPort;
@@ -46,7 +46,7 @@ public class StubTelegramBotAdapter implements BotDeTelegramPort {
     public Mono<byte[]> descargar(String fileId) {
         return Mono.justOrEmpty(ARCHIVOS.get(fileId))
                 .map(byte[]::clone)
-                .switchIfEmpty(Mono.error(() -> new BadRequestException(HttpStatus.BAD_GATEWAY,
+                .switchIfEmpty(Mono.error(() -> new DomainException(ErrorCategory.UPSTREAM_FAILURE,
                         ErrorCodes.EXTERNAL_SERVICE_ERROR, "Telegram no entrego el archivo", "server")));
     }
 

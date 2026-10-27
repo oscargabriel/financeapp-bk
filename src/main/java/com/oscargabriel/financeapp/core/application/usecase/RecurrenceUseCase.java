@@ -13,12 +13,12 @@ import java.util.Objects;
 import java.util.UUID;
 
 import lombok.AllArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
-import com.oscargabriel.financeapp.compartido.domain.exceptions.responses.ErrorDetail;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
 import com.oscargabriel.financeapp.core.domain.model.CreateRecurrenceCommand;
 import com.oscargabriel.financeapp.core.domain.model.Currency;
 import com.oscargabriel.financeapp.core.domain.model.Frequency;
@@ -115,11 +115,11 @@ public class RecurrenceUseCase implements RecurrencePort {
     /** La serie toma la moneda de su cuenta, que ya no cambia (FA-123). */
     private Nueva preparar(UUID userId, CreateRecurrenceCommand alta, ReferenciasDelUsuario referencias,
             Map<String, Currency> activas, ZoneId zona) {
-        List<ErrorDetail> errores = new ArrayList<>();
+        List<DomainError> errores = new ArrayList<>();
         UUID cuenta = referencias.cuentaEnMonedaActiva(alta.accountId(), "accountId", activas, errores);
         UUID categoria = referencias.categoria(alta.categoryId(), alta.type(), "categoryId", errores);
         if (!errores.isEmpty()) {
-            throw new BadRequestException(HttpStatus.BAD_REQUEST, errores);
+            throw new DomainException(ErrorCategory.INVALID_INPUT, errores);
         }
 
         Instant ahora = clock.instant();
@@ -161,8 +161,8 @@ public class RecurrenceUseCase implements RecurrencePort {
                 .orElse(null);
     }
 
-    private static BadRequestException invalido(String descripcion, String campo) {
-        return new BadRequestException(HttpStatus.BAD_REQUEST, ErrorCodes.VALIDATION_ERROR, descripcion, campo);
+    private static DomainException invalido(String descripcion, String campo) {
+        return new DomainException(ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR, descripcion, campo);
     }
 
     private static boolean sinProxima(RecurrenceView vista) {
@@ -196,9 +196,9 @@ public class RecurrenceUseCase implements RecurrencePort {
     }
 
     /** Inexistente, ajena y cancelada dan lo mismo: distinguirlas confirmaria que el id existe. */
-    private static BadRequestException noEncontrada() {
-        return new BadRequestException(HttpStatus.NOT_FOUND, List.of(
-                ErrorDetail.of(ErrorCodes.NOT_FOUND.getCode(), "La serie no existe", "id")));
+    private static DomainException noEncontrada() {
+        return new DomainException(ErrorCategory.NOT_FOUND, List.of(
+                DomainError.of(ErrorCodes.NOT_FOUND.getCode(), "La serie no existe", "id")));
     }
 
     private record Nueva(Recurrence serie, List<Transaction> ocurrencias, RecurrenceView vista) {
@@ -215,7 +215,7 @@ public class RecurrenceUseCase implements RecurrencePort {
         private final ReferenciasDelUsuario referencias;
         private final ZoneId zona;
         private final Instant ahora;
-        private final List<ErrorDetail> errores = new ArrayList<>();
+        private final List<DomainError> errores = new ArrayList<>();
 
         Edicion(ReferenciasDelUsuario referencias, ZoneId zona, Instant ahora) {
             this.referencias = referencias;
@@ -235,7 +235,7 @@ public class RecurrenceUseCase implements RecurrencePort {
             RecurrenceRule regla = regla(guardada.rule(), parche);
 
             if (!errores.isEmpty()) {
-                throw new BadRequestException(HttpStatus.BAD_REQUEST, errores);
+                throw new DomainException(ErrorCategory.INVALID_INPUT, errores);
             }
 
             RecurrenceTemplateChange cambios = new RecurrenceTemplateChange(cuenta, categoria, parche.amount(),

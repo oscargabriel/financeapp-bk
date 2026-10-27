@@ -7,10 +7,10 @@ import java.util.Set;
 import java.util.UUID;
 
 import lombok.AllArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.core.domain.model.Balance;
 import com.oscargabriel.financeapp.core.domain.model.TransactionReport;
@@ -69,7 +69,7 @@ public class TransactionReportUseCase implements TransactionReportPort {
         try {
             return new TransactionReportFilter(from, to, categoryIds, accountIds, types);
         } catch (IllegalArgumentException e) {
-            throw new BadRequestException(HttpStatus.BAD_REQUEST, ErrorCodes.VALIDATION_ERROR,
+            throw new DomainException(ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR,
                     e.getMessage(), "from", e);
         }
     }
@@ -92,8 +92,8 @@ public class TransactionReportUseCase implements TransactionReportPort {
         return new Rango(from, to);
     }
 
-    private static BadRequestException invalido(String mensaje, String campo) {
-        return new BadRequestException(HttpStatus.BAD_REQUEST, ErrorCodes.VALIDATION_ERROR, mensaje, campo);
+    private static DomainException invalido(String mensaje, String campo) {
+        return new DomainException(ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR, mensaje, campo);
     }
 
     private record Rango(LocalDate from, LocalDate to) {

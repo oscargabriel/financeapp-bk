@@ -28,11 +28,11 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.http.HttpStatus;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
-import com.oscargabriel.financeapp.compartido.domain.exceptions.responses.ErrorDetail;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
 import com.oscargabriel.financeapp.core.domain.model.Account;
 import com.oscargabriel.financeapp.core.domain.model.AccountType;
 import com.oscargabriel.financeapp.core.domain.model.CreateAccountCommand;
@@ -220,10 +220,10 @@ class AccountUseCaseTest {
 
             StepVerifier.create(useCase().create(AccountMother.USER_ID, alta("Ahorros", "SAVINGS", "USD")))
                     .expectErrorSatisfies(error -> {
-                        BadRequestException bre = (BadRequestException) error;
-                        assertThat(bre.getHttpStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
-                        assertThat(bre.getErrorResponse().getErrors())
-                                .extracting(ErrorDetail::getField)
+                        DomainException bre = (DomainException) error;
+                        assertThat(bre.getCategory()).isEqualTo(ErrorCategory.INVALID_INPUT);
+                        assertThat(bre.getErrors())
+                                .extracting(DomainError::field)
                                 .containsExactly("currencyCode");
                     })
                     .verify();
@@ -234,12 +234,12 @@ class AccountUseCaseTest {
         @Test
         void propagaElConflictoQueReportaElRepositorio() {
             when(monedas.exists(anyString())).thenReturn(Mono.just(true));
-            when(cuentas.create(any())).thenReturn(Mono.error(new BadRequestException(HttpStatus.CONFLICT,
+            when(cuentas.create(any())).thenReturn(Mono.error(new DomainException(ErrorCategory.CONFLICT,
                     ErrorCodes.DUPLICATE_RESOURCE, "Ya hay una cuenta con ese nombre", "name")));
 
             StepVerifier.create(useCase().create(AccountMother.USER_ID, AccountMother.altaEfectivo()))
-                    .expectErrorSatisfies(error -> assertThat(((BadRequestException) error).getHttpStatus())
-                            .isEqualTo(HttpStatus.CONFLICT))
+                    .expectErrorSatisfies(error -> assertThat(((DomainException) error).getCategory())
+                            .isEqualTo(ErrorCategory.CONFLICT))
                     .verify();
         }
 
@@ -352,7 +352,7 @@ class AccountUseCaseTest {
 
             StepVerifier.create(useCase().update(AccountMother.USER_ID, AccountMother.EFECTIVO_ID,
                             new UpdateAccountCommand(null, null, null, null, null, null, null, false, null)))
-                    .expectErrorSatisfies(error -> esError(error, HttpStatus.BAD_REQUEST, ErrorCodes.VALIDATION_ERROR,
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR,
                             "chargesSingleInstallmentInterest"))
                     .verify();
 
@@ -385,8 +385,8 @@ class AccountUseCaseTest {
             StepVerifier.create(useCase().update(AccountMother.USER_ID, AccountMother.EFECTIVO_ID,
                             new UpdateAccountCommand("Vieja", null, null, null, null, null, null, null, false)))
                     .expectErrorSatisfies(error -> {
-                        esError(error, HttpStatus.CONFLICT, ErrorCodes.RESOURCE_IN_USE, "isActive");
-                        assertThat(((BadRequestException) error).getErrorResponse().getErrors().getFirst().getDescription())
+                        esError(error, ErrorCategory.CONFLICT, ErrorCodes.RESOURCE_IN_USE, "isActive");
+                        assertThat(((DomainException) error).getErrors().getFirst().description())
                                 .contains("1 serie activa");
                     })
                     .verify();
@@ -401,8 +401,8 @@ class AccountUseCaseTest {
 
             StepVerifier.create(useCase().update(AccountMother.USER_ID, AccountMother.EFECTIVO_ID,
                             new UpdateAccountCommand(null, null, null, null, null, null, null, null, false)))
-                    .expectErrorSatisfies(error -> assertThat(((BadRequestException) error).getErrorResponse()
-                            .getErrors().getFirst().getDescription()).contains("3 series activas"))
+                    .expectErrorSatisfies(error -> assertThat(((DomainException) error)
+                            .getErrors().getFirst().description()).contains("3 series activas"))
                     .verify();
         }
 
@@ -484,7 +484,7 @@ class AccountUseCaseTest {
 
             StepVerifier.create(useCase().update(AccountMother.USER_ID, AccountMother.EFECTIVO_ID,
                             new UpdateAccountCommand("Bolsillo", null, null, null, null, null, null, null, null)))
-                    .expectErrorSatisfies(error -> esError(error, HttpStatus.NOT_FOUND, ErrorCodes.NOT_FOUND, "id"))
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.NOT_FOUND, ErrorCodes.NOT_FOUND, "id"))
                     .verify();
 
             verify(cuentas, never()).update(any(), any());
@@ -498,10 +498,10 @@ class AccountUseCaseTest {
                             new UpdateAccountCommand(null, "USD", null, new BigDecimal("1000000"), 3, 10,
                                     new BigDecimal("2"), null, null)))
                     .expectErrorSatisfies(error -> {
-                        BadRequestException bre = (BadRequestException) error;
-                        assertThat(bre.getHttpStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
-                        assertThat(bre.getErrorResponse().getErrors())
-                                .extracting(ErrorDetail::getCode, ErrorDetail::getField)
+                        DomainException bre = (DomainException) error;
+                        assertThat(bre.getCategory()).isEqualTo(ErrorCategory.INVALID_INPUT);
+                        assertThat(bre.getErrors())
+                                .extracting(DomainError::code, DomainError::field)
                                 .containsExactlyInAnyOrder(
                                         tuple(ErrorCodes.VALIDATION_ERROR.getCode(), "creditLimit"),
                                         tuple(ErrorCodes.VALIDATION_ERROR.getCode(), "statementDay"),
@@ -521,7 +521,7 @@ class AccountUseCaseTest {
 
             StepVerifier.create(useCase().update(AccountMother.USER_ID, AccountMother.EFECTIVO_ID,
                             new UpdateAccountCommand(null, null, null, null, null, null, new BigDecimal("2"), null, null)))
-                    .expectErrorSatisfies(error -> esError(error, HttpStatus.BAD_REQUEST, ErrorCodes.VALIDATION_ERROR,
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR,
                             "monthlyInterestRate"))
                     .verify();
 
@@ -535,7 +535,7 @@ class AccountUseCaseTest {
 
             StepVerifier.create(useCase().update(AccountMother.USER_ID, AccountMother.EFECTIVO_ID,
                             new UpdateAccountCommand(null, " xyz ", null, null, null, null, null, null, null)))
-                    .expectErrorSatisfies(error -> esError(error, HttpStatus.BAD_REQUEST, ErrorCodes.VALIDATION_ERROR,
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR,
                             "currencyCode"))
                     .verify();
 
@@ -552,7 +552,7 @@ class AccountUseCaseTest {
 
             StepVerifier.create(useCase().update(AccountMother.USER_ID, AccountMother.EFECTIVO_ID,
                             new UpdateAccountCommand("Otro", "USD", null, null, null, null, null, null, false)))
-                    .expectErrorSatisfies(error -> esError(error, HttpStatus.CONFLICT, ErrorCodes.RESOURCE_IN_USE,
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.CONFLICT, ErrorCodes.RESOURCE_IN_USE,
                             "currencyCode"))
                     .verify();
 
@@ -593,12 +593,12 @@ class AccountUseCaseTest {
         @Test
         void propagaElConflictoDeNombreQueReportaElRepositorio() {
             guardada(AccountMother.efectivo());
-            when(cuentas.update(any(), any())).thenReturn(Mono.error(new BadRequestException(HttpStatus.CONFLICT,
+            when(cuentas.update(any(), any())).thenReturn(Mono.error(new DomainException(ErrorCategory.CONFLICT,
                     ErrorCodes.DUPLICATE_RESOURCE, "Ya hay una cuenta con ese nombre", "name")));
 
             StepVerifier.create(useCase().update(AccountMother.USER_ID, AccountMother.EFECTIVO_ID,
                             new UpdateAccountCommand("Visa", null, null, null, null, null, null, null, null)))
-                    .expectErrorSatisfies(error -> esError(error, HttpStatus.CONFLICT, ErrorCodes.DUPLICATE_RESOURCE,
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.CONFLICT, ErrorCodes.DUPLICATE_RESOURCE,
                             "name"))
                     .verify();
         }
@@ -611,7 +611,7 @@ class AccountUseCaseTest {
 
             StepVerifier.create(useCase().update(AccountMother.USER_ID, AccountMother.EFECTIVO_ID,
                             new UpdateAccountCommand("Bolsillo", null, null, null, null, null, null, null, null)))
-                    .expectErrorSatisfies(error -> esError(error, HttpStatus.NOT_FOUND, ErrorCodes.NOT_FOUND, "id"))
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.NOT_FOUND, ErrorCodes.NOT_FOUND, "id"))
                     .verify();
         }
 
@@ -621,7 +621,7 @@ class AccountUseCaseTest {
 
             StepVerifier.create(useCase().update(AccountMother.USER_ID, AccountMother.EFECTIVO_ID,
                             new UpdateAccountCommand(null, null, new BigDecimal("-1"), null, null, null, null, null, null)))
-                    .expectErrorSatisfies(error -> esError(error, HttpStatus.BAD_REQUEST, ErrorCodes.VALIDATION_ERROR,
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR,
                             "initialBalance"))
                     .verify();
 
@@ -635,8 +635,8 @@ class AccountUseCaseTest {
             StepVerifier.create(useCase().update(AccountMother.USER_ID, AccountMother.EFECTIVO_ID,
                             new UpdateAccountCommand("Bolsillo", null, new BigDecimal("100000"), null, null, null, null, null, null)))
                     .expectErrorSatisfies(error -> {
-                        esError(error, HttpStatus.CONFLICT, ErrorCodes.INSUFFICIENT_FUNDS, "initialBalance");
-                        assertThat(((BadRequestException) error).getErrorResponse().getErrors().get(0).getDescription())
+                        esError(error, ErrorCategory.CONFLICT, ErrorCodes.INSUFFICIENT_FUNDS, "initialBalance");
+                        assertThat(((DomainException) error).getErrors().get(0).description())
                                 .isEqualTo("Saldo insuficiente en Efectivo: quedaría en -77500 COP");
                     })
                     .verify();
@@ -698,7 +698,7 @@ class AccountUseCaseTest {
                     .thenReturn(Mono.empty());
 
             StepVerifier.create(useCase().delete(AccountMother.USER_ID, AccountMother.CAJA_CHICA_ID))
-                    .expectErrorSatisfies(error -> esError(error, HttpStatus.NOT_FOUND, ErrorCodes.NOT_FOUND, "id"))
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.NOT_FOUND, ErrorCodes.NOT_FOUND, "id"))
                     .verify();
 
             verify(cuentas, never()).softDelete(any(), any());
@@ -709,7 +709,7 @@ class AccountUseCaseTest {
             guardada(AccountMother.efectivo());
 
             StepVerifier.create(useCase().delete(AccountMother.USER_ID, AccountMother.EFECTIVO_ID))
-                    .expectErrorSatisfies(error -> esError(error, HttpStatus.CONFLICT, ErrorCodes.RESOURCE_IN_USE,
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.CONFLICT, ErrorCodes.RESOURCE_IN_USE,
                             "currentBalance"))
                     .verify();
 
@@ -721,7 +721,7 @@ class AccountUseCaseTest {
             guardada(AccountMother.visa());
 
             StepVerifier.create(useCase().delete(AccountMother.USER_ID, AccountMother.VISA_ID))
-                    .expectErrorSatisfies(error -> esError(error, HttpStatus.CONFLICT, ErrorCodes.RESOURCE_IN_USE,
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.CONFLICT, ErrorCodes.RESOURCE_IN_USE,
                             "currentBalance"))
                     .verify();
 
@@ -735,8 +735,8 @@ class AccountUseCaseTest {
 
             StepVerifier.create(useCase().delete(AccountMother.USER_ID, AccountMother.CAJA_CHICA_ID))
                     .expectErrorSatisfies(error -> {
-                        esError(error, HttpStatus.CONFLICT, ErrorCodes.RESOURCE_IN_USE, "id");
-                        assertThat(((BadRequestException) error).getErrorResponse().getErrors().getFirst().getDescription())
+                        esError(error, ErrorCategory.CONFLICT, ErrorCodes.RESOURCE_IN_USE, "id");
+                        assertThat(((DomainException) error).getErrors().getFirst().description())
                                 .contains("1 movimiento programado");
                     })
                     .verify();
@@ -751,10 +751,10 @@ class AccountUseCaseTest {
 
             StepVerifier.create(useCase().delete(AccountMother.USER_ID, AccountMother.EFECTIVO_ID))
                     .expectErrorSatisfies(error -> {
-                        BadRequestException bre = (BadRequestException) error;
-                        assertThat(bre.getHttpStatus()).isEqualTo(HttpStatus.CONFLICT);
-                        assertThat(bre.getErrorResponse().getErrors())
-                                .extracting(ErrorDetail::getCode, ErrorDetail::getField)
+                        DomainException bre = (DomainException) error;
+                        assertThat(bre.getCategory()).isEqualTo(ErrorCategory.CONFLICT);
+                        assertThat(bre.getErrors())
+                                .extracting(DomainError::code, DomainError::field)
                                 .containsExactlyInAnyOrder(
                                         tuple(ErrorCodes.RESOURCE_IN_USE.getCode(), "currentBalance"),
                                         tuple(ErrorCodes.RESOURCE_IN_USE.getCode(), "id"));
@@ -773,7 +773,7 @@ class AccountUseCaseTest {
 
             StepVerifier.create(useCase().delete(AccountMother.USER_ID, AccountMother.CAJA_CHICA_ID))
                     .expectErrorSatisfies(error -> {
-                        esError(error, HttpStatus.CONFLICT, ErrorCodes.RESOURCE_IN_USE, "id");
+                        esError(error, ErrorCategory.CONFLICT, ErrorCodes.RESOURCE_IN_USE, "id");
                         assertThat(descripcion(error)).contains("1 serie activa", "1 movimiento programado");
                     })
                     .verify();
@@ -789,7 +789,7 @@ class AccountUseCaseTest {
 
             StepVerifier.create(useCase().delete(AccountMother.USER_ID, AccountMother.CAJA_CHICA_ID))
                     .expectErrorSatisfies(error -> {
-                        esError(error, HttpStatus.CONFLICT, ErrorCodes.RESOURCE_IN_USE, "id");
+                        esError(error, ErrorCategory.CONFLICT, ErrorCodes.RESOURCE_IN_USE, "id");
                         assertThat(descripcion(error)).contains("2 series activas").doesNotContain("programado");
                     })
                     .verify();
@@ -815,8 +815,8 @@ class AccountUseCaseTest {
             conSeries(AccountMother.EFECTIVO_ID, 1L);
 
             StepVerifier.create(useCase().delete(AccountMother.USER_ID, AccountMother.EFECTIVO_ID))
-                    .expectErrorSatisfies(error -> assertThat(((BadRequestException) error).getErrorResponse().getErrors())
-                            .extracting(ErrorDetail::getCode, ErrorDetail::getField)
+                    .expectErrorSatisfies(error -> assertThat(((DomainException) error).getErrors())
+                            .extracting(DomainError::code, DomainError::field)
                             .containsExactlyInAnyOrder(
                                     tuple(ErrorCodes.RESOURCE_IN_USE.getCode(), "currentBalance"),
                                     tuple(ErrorCodes.RESOURCE_IN_USE.getCode(), "id")))
@@ -832,7 +832,7 @@ class AccountUseCaseTest {
             when(cuentas.softDelete(AccountMother.CAJA_CHICA_ID, AccountMother.USER_ID)).thenReturn(Mono.just(false));
 
             StepVerifier.create(useCase().delete(AccountMother.USER_ID, AccountMother.CAJA_CHICA_ID))
-                    .expectErrorSatisfies(error -> esError(error, HttpStatus.NOT_FOUND, ErrorCodes.NOT_FOUND, "id"))
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.NOT_FOUND, ErrorCodes.NOT_FOUND, "id"))
                     .verify();
         }
 
@@ -852,9 +852,9 @@ class AccountUseCaseTest {
         }
 
         private static String descripcion(Throwable error) {
-            return ((BadRequestException) error).getErrorResponse().getErrors().stream()
-                    .filter(detalle -> "id".equals(detalle.getField()))
-                    .findFirst().orElseThrow().getDescription();
+            return ((DomainException) error).getErrors().stream()
+                    .filter(detalle -> "id".equals(detalle.field()))
+                    .findFirst().orElseThrow().description();
         }
     }
 
@@ -862,11 +862,11 @@ class AccountUseCaseTest {
         return new AccountUseCase(query, alDia, cuentas, monedas, series, RELOJ);
     }
 
-    private static void esError(Throwable error, HttpStatus status, ErrorCodes codigo, String campo) {
-        BadRequestException bre = (BadRequestException) error;
-        assertThat(bre.getHttpStatus()).isEqualTo(status);
-        assertThat(bre.getErrorResponse().getErrors())
-                .extracting(ErrorDetail::getCode, ErrorDetail::getField)
+    private static void esError(Throwable error, ErrorCategory categoria, ErrorCodes codigo, String campo) {
+        DomainException bre = (DomainException) error;
+        assertThat(bre.getCategory()).isEqualTo(categoria);
+        assertThat(bre.getErrors())
+                .extracting(DomainError::code, DomainError::field)
                 .containsExactly(tuple(codigo.getCode(), campo));
     }
 }

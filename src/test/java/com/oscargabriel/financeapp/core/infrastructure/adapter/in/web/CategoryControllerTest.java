@@ -21,9 +21,10 @@ import org.springframework.security.test.web.reactive.server.SecurityMockServerC
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
-import com.oscargabriel.financeapp.compartido.domain.exceptions.responses.ErrorDetail;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
 import com.oscargabriel.financeapp.core.domain.model.CategoryScope;
 import com.oscargabriel.financeapp.core.domain.model.CreateCategoryCommand;
 import com.oscargabriel.financeapp.core.domain.model.UpdateCategoryCommand;
@@ -247,7 +248,7 @@ class CategoryControllerTest {
     @Test
     void devuelve409CuandoElNombreYaLoUsaOtraCategoriaViva() {
         when(categorias.create(eq(CategoryMother.USER_ID), any()))
-                .thenReturn(Mono.error(new BadRequestException(HttpStatus.CONFLICT, ErrorCodes.DUPLICATE_RESOURCE,
+                .thenReturn(Mono.error(new DomainException(ErrorCategory.CONFLICT, ErrorCodes.DUPLICATE_RESOURCE,
                         "Ya hay una categoria con ese nombre", "name")));
 
         webTestClient.mutateWith(tokenDelUsuario()).post().uri(URI_BASE)
@@ -381,8 +382,8 @@ class CategoryControllerTest {
     @Test
     void devuelve404CuandoLaCategoriaNoEsDelUsuario() {
         when(categorias.update(eq(CategoryMother.USER_ID), eq(CategoryMother.PLANTAS_ID), any()))
-                .thenReturn(Mono.error(new BadRequestException(HttpStatus.NOT_FOUND, List.of(
-                        ErrorDetail.of(ErrorCodes.NOT_FOUND.getCode(), "La categoria no existe", "id")))));
+                .thenReturn(Mono.error(new DomainException(ErrorCategory.NOT_FOUND, List.of(
+                        DomainError.of(ErrorCodes.NOT_FOUND.getCode(), "La categoria no existe", "id")))));
 
         webTestClient.mutateWith(tokenDelUsuario()).patch().uri(URI_PLANTAS)
                 .contentType(MediaType.APPLICATION_JSON)
@@ -399,7 +400,7 @@ class CategoryControllerTest {
     @Test
     void devuelve409CuandoElNombreNuevoYaLoUsaOtraCategoria() {
         when(categorias.update(eq(CategoryMother.USER_ID), eq(CategoryMother.PLANTAS_ID), any()))
-                .thenReturn(Mono.error(new BadRequestException(HttpStatus.CONFLICT, ErrorCodes.DUPLICATE_RESOURCE,
+                .thenReturn(Mono.error(new DomainException(ErrorCategory.CONFLICT, ErrorCodes.DUPLICATE_RESOURCE,
                         "Ya hay una categoria con ese nombre", "name")));
 
         webTestClient.mutateWith(tokenDelUsuario()).patch().uri(URI_PLANTAS)
@@ -417,7 +418,7 @@ class CategoryControllerTest {
     @Test
     void devuelve409CuandoElAlcanceNoAdmiteLosMovimientosDeLaCategoria() {
         when(categorias.update(eq(CategoryMother.USER_ID), eq(CategoryMother.PLANTAS_ID), any()))
-                .thenReturn(Mono.error(new BadRequestException(HttpStatus.CONFLICT, ErrorCodes.RESOURCE_IN_USE,
+                .thenReturn(Mono.error(new DomainException(ErrorCategory.CONFLICT, ErrorCodes.RESOURCE_IN_USE,
                         "La categoria tiene movimientos de un tipo que el nuevo alcance no admite", "appliesTo")));
 
         webTestClient.mutateWith(tokenDelUsuario()).patch().uri(URI_PLANTAS)
@@ -435,7 +436,7 @@ class CategoryControllerTest {
     @Test
     void devuelve409AlRenombrarUnaDeRespaldo() {
         when(categorias.update(eq(CategoryMother.USER_ID), eq(CategoryMother.OTROS_GASTOS_ID), any()))
-                .thenReturn(Mono.error(new BadRequestException(HttpStatus.CONFLICT, ErrorCodes.INVALID_STATE,
+                .thenReturn(Mono.error(new DomainException(ErrorCategory.CONFLICT, ErrorCodes.INVALID_STATE,
                         "Una categoria de respaldo no cambia de nombre", "name")));
 
         webTestClient.mutateWith(tokenDelUsuario()).patch().uri(URI_BASE + "/" + CategoryMother.OTROS_GASTOS_ID)
@@ -490,8 +491,8 @@ class CategoryControllerTest {
     @Test
     void devuelve404AlBorrarUnaCategoriaQueNoEsDelUsuario() {
         when(categorias.delete(CategoryMother.USER_ID, CategoryMother.PLANTAS_ID))
-                .thenReturn(Mono.error(new BadRequestException(HttpStatus.NOT_FOUND, List.of(
-                        ErrorDetail.of(ErrorCodes.NOT_FOUND.getCode(), "La categoria no existe", "id")))));
+                .thenReturn(Mono.error(new DomainException(ErrorCategory.NOT_FOUND, List.of(
+                        DomainError.of(ErrorCodes.NOT_FOUND.getCode(), "La categoria no existe", "id")))));
 
         webTestClient.mutateWith(tokenDelUsuario()).delete().uri(URI_PLANTAS)
                 .exchange()
@@ -504,7 +505,7 @@ class CategoryControllerTest {
     @Test
     void devuelve409AlBorrarUnaDeRespaldo() {
         when(categorias.delete(CategoryMother.USER_ID, CategoryMother.OTROS_INGRESOS_ID))
-                .thenReturn(Mono.error(new BadRequestException(HttpStatus.CONFLICT, ErrorCodes.INVALID_STATE,
+                .thenReturn(Mono.error(new DomainException(ErrorCategory.CONFLICT, ErrorCodes.INVALID_STATE,
                         "Una categoria de respaldo no se borra", "id")));
 
         webTestClient.mutateWith(tokenDelUsuario()).delete().uri(URI_BASE + "/" + CategoryMother.OTROS_INGRESOS_ID)

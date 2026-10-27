@@ -11,7 +11,7 @@ public interface AccountRepositoryPort {
 
     /**
      * Inserta la cuenta y la devuelve como quedo en la base. Un nombre que ya usa otra cuenta no
-     * borrada del usuario sale como BadRequestException con 409.
+     * borrada del usuario sale como DomainException con categoria CONFLICT.
      */
     Mono<Account> create(NewAccount account);
 

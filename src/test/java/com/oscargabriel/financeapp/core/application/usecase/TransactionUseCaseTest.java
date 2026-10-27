@@ -54,11 +54,11 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.http.HttpStatus;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
-import com.oscargabriel.financeapp.compartido.domain.exceptions.responses.ErrorDetail;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
 import com.oscargabriel.financeapp.compartido.support.RelojFijo;
 import com.oscargabriel.financeapp.core.domain.model.Account;
 import com.oscargabriel.financeapp.core.domain.model.ApprovalChoice;
@@ -178,10 +178,10 @@ class TransactionUseCaseTest {
         private void rechazaEn(Mono<Transaction> resultado, String campo) {
             StepVerifier.create(resultado)
                     .expectErrorSatisfies(error -> {
-                        BadRequestException bre = (BadRequestException) error;
-                        assertThat(bre.getHttpStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
-                        assertThat(bre.getErrorResponse().getErrors())
-                                .extracting(ErrorDetail::getField, ErrorDetail::getCode)
+                        DomainException bre = (DomainException) error;
+                        assertThat(bre.getCategory()).isEqualTo(ErrorCategory.INVALID_INPUT);
+                        assertThat(bre.getErrors())
+                                .extracting(DomainError::field, DomainError::code)
                                 .containsExactly(tuple(campo,
                                         ErrorCodes.VALIDATION_ERROR.getCode()));
                     })
@@ -192,10 +192,10 @@ class TransactionUseCaseTest {
         private void respondeNoEncontrado(Mono<Transaction> resultado) {
             StepVerifier.create(resultado)
                     .expectErrorSatisfies(error -> {
-                        BadRequestException bre = (BadRequestException) error;
-                        assertThat(bre.getHttpStatus()).isEqualTo(HttpStatus.NOT_FOUND);
-                        assertThat(bre.getErrorResponse().getErrors())
-                                .extracting(ErrorDetail::getField, ErrorDetail::getCode)
+                        DomainException bre = (DomainException) error;
+                        assertThat(bre.getCategory()).isEqualTo(ErrorCategory.NOT_FOUND);
+                        assertThat(bre.getErrors())
+                                .extracting(DomainError::field, DomainError::code)
                                 .containsExactly(tuple("id",
                                         ErrorCodes.NOT_FOUND.getCode()));
                     })
@@ -439,9 +439,9 @@ class TransactionUseCaseTest {
         void reuneTodosLosErroresDelParche() {
             StepVerifier.create(modificarGasto(unParche().accountId(AJENA_ID.toString())
                             .destinationAccountId(DESTINO_ID.toString()).build()))
-                    .expectErrorSatisfies(error -> assertThat(((BadRequestException) error).getErrorResponse()
+                    .expectErrorSatisfies(error -> assertThat(((DomainException) error)
                             .getErrors())
-                            .extracting(ErrorDetail::getField)
+                            .extracting(DomainError::field)
                             .containsExactlyInAnyOrder("accountId", "destinationAccountId"))
                     .verify();
         }
@@ -480,10 +480,10 @@ class TransactionUseCaseTest {
         private void rechazaPorSaldo(Mono<Transaction> resultado, String descripcion) {
             StepVerifier.create(resultado)
                     .expectErrorSatisfies(error -> {
-                        BadRequestException bre = (BadRequestException) error;
-                        assertThat(bre.getHttpStatus()).isEqualTo(HttpStatus.CONFLICT);
-                        assertThat(bre.getErrorResponse().getErrors())
-                                .extracting(ErrorDetail::getCode, ErrorDetail::getField, ErrorDetail::getDescription)
+                        DomainException bre = (DomainException) error;
+                        assertThat(bre.getCategory()).isEqualTo(ErrorCategory.CONFLICT);
+                        assertThat(bre.getErrors())
+                                .extracting(DomainError::code, DomainError::field, DomainError::description)
                                 .containsExactly(tuple(ErrorCodes.INSUFFICIENT_FUNDS.getCode(), "amount", descripcion));
                     })
                     .verify();
@@ -553,10 +553,10 @@ class TransactionUseCaseTest {
         private void enConflictoEn(Mono<Transaction> resultado, String campo) {
             StepVerifier.create(resultado)
                     .expectErrorSatisfies(error -> {
-                        BadRequestException bre = (BadRequestException) error;
-                        assertThat(bre.getHttpStatus()).isEqualTo(HttpStatus.CONFLICT);
-                        assertThat(bre.getErrorResponse().getErrors())
-                                .extracting(ErrorDetail::getField, ErrorDetail::getCode)
+                        DomainException bre = (DomainException) error;
+                        assertThat(bre.getCategory()).isEqualTo(ErrorCategory.CONFLICT);
+                        assertThat(bre.getErrors())
+                                .extracting(DomainError::field, DomainError::code)
                                 .containsExactly(tuple(campo, ErrorCodes.INVALID_STATE.getCode()));
                     })
                     .verify();
@@ -614,10 +614,10 @@ class TransactionUseCaseTest {
         private void rechazaPorSaldo(UUID id, String descripcion) {
             StepVerifier.create(useCase().delete(USER_ID, id))
                     .expectErrorSatisfies(error -> {
-                        BadRequestException bre = (BadRequestException) error;
-                        assertThat(bre.getHttpStatus()).isEqualTo(HttpStatus.CONFLICT);
-                        assertThat(bre.getErrorResponse().getErrors())
-                                .extracting(ErrorDetail::getCode, ErrorDetail::getField, ErrorDetail::getDescription)
+                        DomainException bre = (DomainException) error;
+                        assertThat(bre.getCategory()).isEqualTo(ErrorCategory.CONFLICT);
+                        assertThat(bre.getErrors())
+                                .extracting(DomainError::code, DomainError::field, DomainError::description)
                                 .containsExactly(tuple(ErrorCodes.INSUFFICIENT_FUNDS.getCode(), "id", descripcion));
                     })
                     .verify();
@@ -646,10 +646,10 @@ class TransactionUseCaseTest {
 
             StepVerifier.create(useCase().delete(USER_ID, GASTO_GUARDADO_ID))
                     .expectErrorSatisfies(error -> {
-                        BadRequestException bre = (BadRequestException) error;
-                        assertThat(bre.getHttpStatus()).isEqualTo(HttpStatus.CONFLICT);
-                        assertThat(bre.getErrorResponse().getErrors())
-                                .extracting(ErrorDetail::getField, ErrorDetail::getCode)
+                        DomainException bre = (DomainException) error;
+                        assertThat(bre.getCategory()).isEqualTo(ErrorCategory.CONFLICT);
+                        assertThat(bre.getErrors())
+                                .extracting(DomainError::field, DomainError::code)
                                 .containsExactly(tuple("status", ErrorCodes.INVALID_STATE.getCode()));
                     })
                     .verify();
@@ -662,10 +662,10 @@ class TransactionUseCaseTest {
 
             StepVerifier.create(useCase().delete(USER_ID, GASTO_GUARDADO_ID))
                     .expectErrorSatisfies(error -> {
-                        BadRequestException bre = (BadRequestException) error;
-                        assertThat(bre.getHttpStatus()).isEqualTo(HttpStatus.NOT_FOUND);
-                        assertThat(bre.getErrorResponse().getErrors())
-                                .extracting(ErrorDetail::getField, ErrorDetail::getCode)
+                        DomainException bre = (DomainException) error;
+                        assertThat(bre.getCategory()).isEqualTo(ErrorCategory.NOT_FOUND);
+                        assertThat(bre.getErrors())
+                                .extracting(DomainError::field, DomainError::code)
                                 .containsExactly(tuple("id", ErrorCodes.NOT_FOUND.getCode()));
                     })
                     .verify();
@@ -679,8 +679,8 @@ class TransactionUseCaseTest {
             when(repositorio.deleteByIdAndUser(GASTO_GUARDADO_ID, USER_ID)).thenReturn(Mono.just(false));
 
             StepVerifier.create(useCase().delete(USER_ID, GASTO_GUARDADO_ID))
-                    .expectErrorSatisfies(error -> assertThat(((BadRequestException) error).getHttpStatus())
-                            .isEqualTo(HttpStatus.NOT_FOUND))
+                    .expectErrorSatisfies(error -> assertThat(((DomainException) error).getCategory())
+                            .isEqualTo(ErrorCategory.NOT_FOUND))
                     .verify();
         }
 
@@ -762,7 +762,7 @@ class TransactionUseCaseTest {
             conCuenta(AccountMother.efectivo(), pendiente.accountId());
 
             StepVerifier.create(useCase().approve(USER_ID, GASTO_GUARDADO_ID, ApprovalChoice.NONE))
-                    .expectErrorSatisfies(error -> esError(error, HttpStatus.CONFLICT, "categoryId",
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.CONFLICT, "categoryId",
                             ErrorCodes.INVALID_STATE))
                     .verify();
 
@@ -806,7 +806,7 @@ class TransactionUseCaseTest {
             when(repositorio.findByIdAndUser(GASTO_GUARDADO_ID, USER_ID)).thenReturn(Mono.empty());
 
             StepVerifier.create(useCase().approve(USER_ID, GASTO_GUARDADO_ID, ApprovalChoice.NONE))
-                    .expectErrorSatisfies(error -> esError(error, HttpStatus.NOT_FOUND, "id", ErrorCodes.NOT_FOUND))
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.NOT_FOUND, "id", ErrorCodes.NOT_FOUND))
                     .verify();
 
             verify(repositorio, never()).confirm(any(), any());
@@ -817,7 +817,7 @@ class TransactionUseCaseTest {
             when(repositorio.findByIdAndUser(GASTO_GUARDADO_ID, USER_ID)).thenReturn(Mono.just(unGastoGuardado()));
 
             StepVerifier.create(useCase().approve(USER_ID, GASTO_GUARDADO_ID, ApprovalChoice.NONE))
-                    .expectErrorSatisfies(error -> esError(error, HttpStatus.CONFLICT, "status",
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.CONFLICT, "status",
                             ErrorCodes.INVALID_STATE))
                     .verify();
 
@@ -832,7 +832,7 @@ class TransactionUseCaseTest {
             when(repositorio.confirm(GASTO_GUARDADO_ID, USER_ID)).thenReturn(Mono.just(false));
 
             StepVerifier.create(useCase().approve(USER_ID, GASTO_GUARDADO_ID, ApprovalChoice.NONE))
-                    .expectErrorSatisfies(error -> esError(error, HttpStatus.NOT_FOUND, "id", ErrorCodes.NOT_FOUND))
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.NOT_FOUND, "id", ErrorCodes.NOT_FOUND))
                     .verify();
         }
 
@@ -844,7 +844,7 @@ class TransactionUseCaseTest {
             conCuenta(inactiva, inactiva.id());
 
             StepVerifier.create(useCase().approve(USER_ID, GASTO_GUARDADO_ID, ApprovalChoice.NONE))
-                    .expectErrorSatisfies(error -> esError(error, HttpStatus.CONFLICT, "accountId",
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.CONFLICT, "accountId",
                             ErrorCodes.INVALID_STATE))
                     .verify();
 
@@ -856,7 +856,7 @@ class TransactionUseCaseTest {
             conTransferenciaPendiente(AccountMother.efectivo(), AccountMother.inactiva());
 
             StepVerifier.create(useCase().approve(USER_ID, TRANSFERENCIA_GUARDADA_ID, ApprovalChoice.NONE))
-                    .expectErrorSatisfies(error -> esError(error, HttpStatus.CONFLICT, "destinationAccountId",
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.CONFLICT, "destinationAccountId",
                             ErrorCodes.INVALID_STATE))
                     .verify();
 
@@ -869,10 +869,10 @@ class TransactionUseCaseTest {
 
             StepVerifier.create(useCase().approve(USER_ID, TRANSFERENCIA_GUARDADA_ID, ApprovalChoice.NONE))
                     .expectErrorSatisfies(error -> {
-                        BadRequestException bre = (BadRequestException) error;
-                        assertThat(bre.getHttpStatus()).isEqualTo(HttpStatus.CONFLICT);
-                        assertThat(bre.getErrorResponse().getErrors())
-                                .extracting(ErrorDetail::getField, ErrorDetail::getCode)
+                        DomainException bre = (DomainException) error;
+                        assertThat(bre.getCategory()).isEqualTo(ErrorCategory.CONFLICT);
+                        assertThat(bre.getErrors())
+                                .extracting(DomainError::field, DomainError::code)
                                 .containsExactlyInAnyOrder(
                                         tuple("accountId", ErrorCodes.INVALID_STATE.getCode()),
                                         tuple("destinationAccountId", ErrorCodes.INVALID_STATE.getCode()));
@@ -912,7 +912,7 @@ class TransactionUseCaseTest {
             conCuenta(AccountMother.nomina("100000"), NOMINA_ID);
 
             StepVerifier.create(useCase().approve(USER_ID, GASTO_GUARDADO_ID, ApprovalChoice.NONE))
-                    .expectErrorSatisfies(error -> esError(error, HttpStatus.CONFLICT, "amount",
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.CONFLICT, "amount",
                             ErrorCodes.INSUFFICIENT_FUNDS))
                     .verify();
 
@@ -928,7 +928,7 @@ class TransactionUseCaseTest {
             conCuenta(inactiva, inactiva.id());
 
             StepVerifier.create(useCase().approve(USER_ID, GASTO_GUARDADO_ID, ApprovalChoice.NONE))
-                    .expectErrorSatisfies(error -> esError(error, HttpStatus.CONFLICT, "accountId",
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.CONFLICT, "accountId",
                             ErrorCodes.INVALID_STATE))
                     .verify();
         }
@@ -964,10 +964,10 @@ class TransactionUseCaseTest {
 
             StepVerifier.create(useCase().approve(USER_ID, PARTE_PENDIENTE_ID, ApprovalChoice.NONE))
                     .expectErrorSatisfies(error -> {
-                        BadRequestException bre = (BadRequestException) error;
-                        assertThat(bre.getHttpStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
-                        assertThat(bre.getErrorResponse().getErrors())
-                                .extracting(ErrorDetail::getField, ErrorDetail::getCode)
+                        DomainException bre = (DomainException) error;
+                        assertThat(bre.getCategory()).isEqualTo(ErrorCategory.INVALID_INPUT);
+                        assertThat(bre.getErrors())
+                                .extracting(DomainError::field, DomainError::code)
                                 .containsExactlyInAnyOrder(
                                         tuple("accountId", ErrorCodes.VALIDATION_ERROR.getCode()),
                                         tuple("categoryId", ErrorCodes.VALIDATION_ERROR.getCode()));
@@ -982,10 +982,10 @@ class TransactionUseCaseTest {
         }
 
         private static void unSoloError(Throwable error, String campo) {
-            BadRequestException bre = (BadRequestException) error;
-            assertThat(bre.getHttpStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
-            assertThat(bre.getErrorResponse().getErrors())
-                    .extracting(ErrorDetail::getField, ErrorDetail::getCode)
+            DomainException bre = (DomainException) error;
+            assertThat(bre.getCategory()).isEqualTo(ErrorCategory.INVALID_INPUT);
+            assertThat(bre.getErrors())
+                    .extracting(DomainError::field, DomainError::code)
                     .containsExactly(tuple(campo, ErrorCodes.VALIDATION_ERROR.getCode()));
         }
 
@@ -1058,7 +1058,7 @@ class TransactionUseCaseTest {
                     .thenReturn(Mono.just(TransactionMother.unGastoPendiente()));
 
             StepVerifier.create(useCase().approve(USER_ID, GASTO_GUARDADO_ID, con(ORIGEN_ID, null)))
-                    .expectErrorSatisfies(error -> esError(error, HttpStatus.BAD_REQUEST, "accountId",
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.INVALID_INPUT, "accountId",
                             ErrorCodes.VALIDATION_ERROR))
                     .verify();
             verify(repositorio, never()).confirm(any(), any());
@@ -1069,7 +1069,7 @@ class TransactionUseCaseTest {
             conParte(parte("30000", "COP"));
 
             StepVerifier.create(useCase().approve(USER_ID, PARTE_PENDIENTE_ID, con(AJENA_ID, MERCADO_ID)))
-                    .expectErrorSatisfies(error -> esError(error, HttpStatus.BAD_REQUEST, "accountId",
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.INVALID_INPUT, "accountId",
                             ErrorCodes.VALIDATION_ERROR))
                     .verify();
             verify(repositorio, never()).payShare(any(), any());
@@ -1080,7 +1080,7 @@ class TransactionUseCaseTest {
             conParte(parte("30000", "COP"));
 
             StepVerifier.create(useCase().approve(USER_ID, PARTE_PENDIENTE_ID, con(ORIGEN_ID, SALARIO_ID)))
-                    .expectErrorSatisfies(error -> esError(error, HttpStatus.BAD_REQUEST, "categoryId",
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.INVALID_INPUT, "categoryId",
                             ErrorCodes.VALIDATION_ERROR))
                     .verify();
         }
@@ -1147,7 +1147,7 @@ class TransactionUseCaseTest {
             conParte(parte("2000000", "COP"));
 
             StepVerifier.create(useCase().approve(USER_ID, PARTE_PENDIENTE_ID, con(ORIGEN_ID, MERCADO_ID)))
-                    .expectErrorSatisfies(error -> esError(error, HttpStatus.CONFLICT, "amount",
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.CONFLICT, "amount",
                             ErrorCodes.INSUFFICIENT_FUNDS))
                     .verify();
             verify(repositorio, never()).payShare(any(), any());
@@ -1159,7 +1159,7 @@ class TransactionUseCaseTest {
             when(repositorio.payShare(any(), any())).thenReturn(Mono.just(false));
 
             StepVerifier.create(useCase().approve(USER_ID, PARTE_PENDIENTE_ID, con(ORIGEN_ID, MERCADO_ID)))
-                    .expectErrorSatisfies(error -> esError(error, HttpStatus.NOT_FOUND, "id", ErrorCodes.NOT_FOUND))
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.NOT_FOUND, "id", ErrorCodes.NOT_FOUND))
                     .verify();
         }
 
@@ -1216,7 +1216,7 @@ class TransactionUseCaseTest {
             when(repositorio.findByIdAndUser(GASTO_GUARDADO_ID, USER_ID)).thenReturn(Mono.empty());
 
             StepVerifier.create(useCase().reject(USER_ID, GASTO_GUARDADO_ID))
-                    .expectErrorSatisfies(error -> esError(error, HttpStatus.NOT_FOUND, "id", ErrorCodes.NOT_FOUND))
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.NOT_FOUND, "id", ErrorCodes.NOT_FOUND))
                     .verify();
 
             verify(repositorio, never()).deletePending(any(), any());
@@ -1227,7 +1227,7 @@ class TransactionUseCaseTest {
             when(repositorio.findByIdAndUser(GASTO_GUARDADO_ID, USER_ID)).thenReturn(Mono.just(unGastoGuardado()));
 
             StepVerifier.create(useCase().reject(USER_ID, GASTO_GUARDADO_ID))
-                    .expectErrorSatisfies(error -> esError(error, HttpStatus.CONFLICT, "status",
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.CONFLICT, "status",
                             ErrorCodes.INVALID_STATE))
                     .verify();
 
@@ -1241,7 +1241,7 @@ class TransactionUseCaseTest {
             when(repositorio.deletePending(GASTO_GUARDADO_ID, USER_ID)).thenReturn(Mono.just(false));
 
             StepVerifier.create(useCase().reject(USER_ID, GASTO_GUARDADO_ID))
-                    .expectErrorSatisfies(error -> esError(error, HttpStatus.NOT_FOUND, "id", ErrorCodes.NOT_FOUND))
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.NOT_FOUND, "id", ErrorCodes.NOT_FOUND))
                     .verify();
         }
     }
@@ -1269,7 +1269,7 @@ class TransactionUseCaseTest {
             when(repositorio.findByIdsAndUser(ids, USER_ID)).thenReturn(Flux.just(TransactionMother.unGastoPendiente()));
 
             StepVerifier.create(useCase().rejectBatch(USER_ID, ids))
-                    .expectErrorSatisfies(error -> esError(error, HttpStatus.NOT_FOUND, "ids[1]", ErrorCodes.NOT_FOUND))
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.NOT_FOUND, "ids[1]", ErrorCodes.NOT_FOUND))
                     .verify();
 
             verify(repositorio, never()).deleteAllPending(any(), any());
@@ -1282,7 +1282,7 @@ class TransactionUseCaseTest {
                     .thenReturn(Flux.just(unIngresoGuardado(), TransactionMother.unGastoPendiente()));
 
             StepVerifier.create(useCase().rejectBatch(USER_ID, ids))
-                    .expectErrorSatisfies(error -> esError(error, HttpStatus.CONFLICT, "ids[1]",
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.CONFLICT, "ids[1]",
                             ErrorCodes.INVALID_STATE))
                     .verify();
 
@@ -1295,7 +1295,7 @@ class TransactionUseCaseTest {
             when(repositorio.findByIdsAndUser(ids, USER_ID)).thenReturn(Flux.just(unIngresoGuardado()));
 
             StepVerifier.create(useCase().rejectBatch(USER_ID, ids))
-                    .expectErrorSatisfies(error -> esError(error, HttpStatus.NOT_FOUND, "ids[0]", ErrorCodes.NOT_FOUND))
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.NOT_FOUND, "ids[0]", ErrorCodes.NOT_FOUND))
                     .verify();
         }
 
@@ -1306,10 +1306,10 @@ class TransactionUseCaseTest {
 
             StepVerifier.create(useCase().rejectBatch(USER_ID, ids))
                     .expectErrorSatisfies(error -> {
-                        BadRequestException bre = (BadRequestException) error;
-                        assertThat(bre.getHttpStatus()).isEqualTo(HttpStatus.NOT_FOUND);
-                        assertThat(bre.getErrorResponse().getErrors())
-                                .extracting(ErrorDetail::getField, ErrorDetail::getCode)
+                        DomainException bre = (DomainException) error;
+                        assertThat(bre.getCategory()).isEqualTo(ErrorCategory.NOT_FOUND);
+                        assertThat(bre.getErrors())
+                                .extracting(DomainError::field, DomainError::code)
                                 .containsExactly(tuple("ids[0]", "NOT_FOUND"), tuple("ids[1]", "NOT_FOUND"),
                                         tuple("ids[2]", "NOT_FOUND"));
                     })
@@ -1323,7 +1323,7 @@ class TransactionUseCaseTest {
             when(repositorio.deleteAllPending(ids, USER_ID)).thenReturn(Mono.just(false));
 
             StepVerifier.create(useCase().rejectBatch(USER_ID, ids))
-                    .expectErrorSatisfies(error -> esError(error, HttpStatus.NOT_FOUND, "ids", ErrorCodes.NOT_FOUND))
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.NOT_FOUND, "ids", ErrorCodes.NOT_FOUND))
                     .verify();
         }
 
@@ -1415,7 +1415,7 @@ class TransactionUseCaseTest {
             StepVerifier.create(useCase().approveBatch(USER_ID, ids))
                     .assertNext(resultado -> assertThat(resultado.failed())
                             .flatExtracting(FailedApproval::errors)
-                            .extracting(ErrorDetail::getDescription)
+                            .extracting(DomainError::description)
                             .containsExactly("El movimiento no existe", "El movimiento ya esta confirmado"))
                     .verifyComplete();
         }
@@ -1483,7 +1483,7 @@ class TransactionUseCaseTest {
 
         private static List<Tuple> fallidos(PendingBatchApproval resultado) {
             return resultado.failed().stream()
-                    .flatMap(f -> f.errors().stream().map(e -> tuple(f.id(), e.getCode(), e.getField())))
+                    .flatMap(f -> f.errors().stream().map(e -> tuple(f.id(), e.code(), e.field())))
                     .toList();
         }
     }
@@ -1548,7 +1548,7 @@ class TransactionUseCaseTest {
             when(repositorio.findByGroup(GRUPO_ID, USER_ID)).thenReturn(Flux.empty());
 
             StepVerifier.create(useCase().approveGroup(USER_ID, GRUPO_ID))
-                    .expectErrorSatisfies(error -> esError(error, HttpStatus.NOT_FOUND, "groupId",
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.NOT_FOUND, "groupId",
                             ErrorCodes.NOT_FOUND))
                     .verify();
 
@@ -1561,7 +1561,7 @@ class TransactionUseCaseTest {
                     .thenReturn(Flux.just(TransactionMother.enGrupo(unGastoGuardado(), GRUPO_ID)));
 
             StepVerifier.create(useCase().approveGroup(USER_ID, GRUPO_ID))
-                    .expectErrorSatisfies(error -> esError(error, HttpStatus.CONFLICT, "status",
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.CONFLICT, "status",
                             ErrorCodes.INVALID_STATE))
                     .verify();
 
@@ -1575,7 +1575,7 @@ class TransactionUseCaseTest {
             when(repositorio.findByGroup(GRUPO_ID, USER_ID)).thenReturn(Flux.just(gasto, enInactiva));
 
             StepVerifier.create(useCase().approveGroup(USER_ID, GRUPO_ID))
-                    .expectErrorSatisfies(error -> esError(error, HttpStatus.CONFLICT, "[1].accountId",
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.CONFLICT, "[1].accountId",
                             ErrorCodes.INVALID_STATE))
                     .verify();
 
@@ -1589,7 +1589,7 @@ class TransactionUseCaseTest {
             when(repositorio.confirmAll(List.of(GASTO_GUARDADO_ID), USER_ID)).thenReturn(Mono.just(false));
 
             StepVerifier.create(useCase().approveGroup(USER_ID, GRUPO_ID))
-                    .expectErrorSatisfies(error -> esError(error, HttpStatus.NOT_FOUND, "groupId",
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.NOT_FOUND, "groupId",
                             ErrorCodes.NOT_FOUND))
                     .verify();
         }
@@ -1619,7 +1619,7 @@ class TransactionUseCaseTest {
             when(repositorio.findByGroup(GRUPO_ID, USER_ID)).thenReturn(Flux.empty());
 
             StepVerifier.create(useCase().rejectGroup(USER_ID, GRUPO_ID))
-                    .expectErrorSatisfies(error -> esError(error, HttpStatus.NOT_FOUND, "groupId",
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.NOT_FOUND, "groupId",
                             ErrorCodes.NOT_FOUND))
                     .verify();
 
@@ -1632,7 +1632,7 @@ class TransactionUseCaseTest {
                     .thenReturn(Flux.just(TransactionMother.enGrupo(unGastoGuardado(), GRUPO_ID)));
 
             StepVerifier.create(useCase().rejectGroup(USER_ID, GRUPO_ID))
-                    .expectErrorSatisfies(error -> esError(error, HttpStatus.CONFLICT, "status",
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.CONFLICT, "status",
                             ErrorCodes.INVALID_STATE))
                     .verify();
 
@@ -1645,7 +1645,7 @@ class TransactionUseCaseTest {
             when(repositorio.deletePendingIn(List.of(TRANSFERENCIA_GUARDADA_ID), USER_ID)).thenReturn(Mono.just(0L));
 
             StepVerifier.create(useCase().rejectGroup(USER_ID, GRUPO_ID))
-                    .expectErrorSatisfies(error -> esError(error, HttpStatus.NOT_FOUND, "groupId",
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.NOT_FOUND, "groupId",
                             ErrorCodes.NOT_FOUND))
                     .verify();
         }
@@ -1677,7 +1677,7 @@ class TransactionUseCaseTest {
 
         private static List<Tuple> fallidos(PendingBatchApproval resultado) {
             return resultado.failed().stream()
-                    .flatMap(f -> f.errors().stream().map(e -> tuple(f.id(), e.getCode(), e.getField())))
+                    .flatMap(f -> f.errors().stream().map(e -> tuple(f.id(), e.code(), e.field())))
                     .toList();
         }
 
@@ -1722,7 +1722,7 @@ class TransactionUseCaseTest {
             when(repositorio.findByIdAndUser(COMPARTIDO_ID, USER_ID)).thenReturn(Mono.just(compartido(COMPARTIDO_ID)));
 
             StepVerifier.create(useCase().approve(USER_ID, COMPARTIDO_ID, ApprovalChoice.NONE))
-                    .expectErrorSatisfies(error -> esError(error, HttpStatus.FORBIDDEN, "plan",
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.FORBIDDEN, "plan",
                             ErrorCodes.FULL_ACCESS_REQUIRED))
                     .verify();
 
@@ -1749,7 +1749,7 @@ class TransactionUseCaseTest {
             when(repositorio.findByIdAndUser(COMPARTIDO_ID, USER_ID)).thenReturn(Mono.just(compartido(COMPARTIDO_ID)));
 
             StepVerifier.create(useCase().reject(USER_ID, COMPARTIDO_ID))
-                    .expectErrorSatisfies(error -> esError(error, HttpStatus.FORBIDDEN, "plan",
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.FORBIDDEN, "plan",
                             ErrorCodes.FULL_ACCESS_REQUIRED))
                     .verify();
 
@@ -1773,7 +1773,7 @@ class TransactionUseCaseTest {
             when(repositorio.findByIdAndUser(AJENO_ID, USER_ID)).thenReturn(Mono.empty());
 
             StepVerifier.create(useCase().reject(USER_ID, AJENO_ID))
-                    .expectErrorSatisfies(error -> esError(error, HttpStatus.NOT_FOUND, "id", ErrorCodes.NOT_FOUND))
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.NOT_FOUND, "id", ErrorCodes.NOT_FOUND))
                     .verify();
 
             verifyNoInteractions(planes);
@@ -1789,10 +1789,10 @@ class TransactionUseCaseTest {
 
             StepVerifier.create(useCase().rejectBatch(USER_ID, ids))
                     .expectErrorSatisfies(error -> {
-                        BadRequestException bre = (BadRequestException) error;
-                        assertThat(bre.getHttpStatus()).isEqualTo(HttpStatus.FORBIDDEN);
-                        assertThat(bre.getErrorResponse().getErrors())
-                                .extracting(ErrorDetail::getField, ErrorDetail::getCode)
+                        DomainException bre = (DomainException) error;
+                        assertThat(bre.getCategory()).isEqualTo(ErrorCategory.FORBIDDEN);
+                        assertThat(bre.getErrors())
+                                .extracting(DomainError::field, DomainError::code)
                                 .containsExactly(
                                         tuple("ids[0]", ErrorCodes.FULL_ACCESS_REQUIRED.getCode()),
                                         tuple("ids[2]", ErrorCodes.FULL_ACCESS_REQUIRED.getCode()));
@@ -1809,7 +1809,7 @@ class TransactionUseCaseTest {
             when(repositorio.findByIdsAndUser(ids, USER_ID)).thenReturn(Flux.just(compartido(COMPARTIDO_ID)));
 
             StepVerifier.create(useCase().rejectBatch(USER_ID, ids))
-                    .expectErrorSatisfies(error -> esError(error, HttpStatus.NOT_FOUND, "ids[0]", ErrorCodes.NOT_FOUND))
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.NOT_FOUND, "ids[0]", ErrorCodes.NOT_FOUND))
                     .verify();
 
             verifyNoInteractions(planes);
@@ -1882,7 +1882,7 @@ class TransactionUseCaseTest {
             when(repositorio.findByGroup(GRUPO_ID, USER_ID)).thenReturn(Flux.just(compartido(COMPARTIDO_ID)));
 
             StepVerifier.create(useCase().approveGroup(USER_ID, GRUPO_ID))
-                    .expectErrorSatisfies(error -> esError(error, HttpStatus.FORBIDDEN, "plan",
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.FORBIDDEN, "plan",
                             ErrorCodes.FULL_ACCESS_REQUIRED))
                     .verify();
 
@@ -1896,7 +1896,7 @@ class TransactionUseCaseTest {
             when(repositorio.findByGroup(GRUPO_ID, USER_ID)).thenReturn(Flux.just(compartido(COMPARTIDO_ID)));
 
             StepVerifier.create(useCase().rejectGroup(USER_ID, GRUPO_ID))
-                    .expectErrorSatisfies(error -> esError(error, HttpStatus.FORBIDDEN, "plan",
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.FORBIDDEN, "plan",
                             ErrorCodes.FULL_ACCESS_REQUIRED))
                     .verify();
 
@@ -1983,11 +1983,11 @@ class TransactionUseCaseTest {
                 GRUPO_ID);
     }
 
-    private static void esError(Throwable error, HttpStatus status, String campo, ErrorCodes codigo) {
-        BadRequestException bre = (BadRequestException) error;
-        assertThat(bre.getHttpStatus()).isEqualTo(status);
-        assertThat(bre.getErrorResponse().getErrors())
-                .extracting(ErrorDetail::getField, ErrorDetail::getCode)
+    private static void esError(Throwable error, ErrorCategory categoria, String campo, ErrorCodes codigo) {
+        DomainException bre = (DomainException) error;
+        assertThat(bre.getCategory()).isEqualTo(categoria);
+        assertThat(bre.getErrors())
+                .extracting(DomainError::field, DomainError::code)
                 .containsExactly(tuple(campo, codigo.getCode()));
     }
 }

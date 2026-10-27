@@ -8,10 +8,10 @@ import java.util.UUID;
 
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.core.domain.model.ChangePasswordCommand;
 import com.oscargabriel.financeapp.core.domain.model.FirstPasswordCommand;
@@ -160,7 +160,7 @@ public class UserUseCase implements UserPort {
     private Mono<Void> monedaActiva(String moneda) {
         return monedas.exists(moneda)
                 .filter(Boolean::booleanValue)
-                .switchIfEmpty(Mono.error(() -> new BadRequestException(HttpStatus.BAD_REQUEST,
+                .switchIfEmpty(Mono.error(() -> new DomainException(ErrorCategory.INVALID_INPUT,
                         ErrorCodes.VALIDATION_ERROR, "La moneda no es una moneda activa del catalogo",
                         "baseCurrencyCode")))
                 .then();
@@ -179,8 +179,8 @@ public class UserUseCase implements UserPort {
 
     /** El mismo 502 que el alta de movimientos sin tasa (ConversorDeMontos): el proveedor no respondio. */
     private static Throwable sinTasa(Throwable error) {
-        return error instanceof BadRequestException e && e.getHttpStatus() == HttpStatus.NOT_FOUND
-                ? new BadRequestException(HttpStatus.BAD_GATEWAY, ErrorCodes.EXTERNAL_SERVICE_ERROR,
+        return error instanceof DomainException e && e.getCategory() == ErrorCategory.NOT_FOUND
+                ? new DomainException(ErrorCategory.UPSTREAM_FAILURE, ErrorCodes.EXTERNAL_SERVICE_ERROR,
                         "No hay tasa de cambio para la moneda nueva; intenta de nuevo", "server", error)
                 : error;
     }
@@ -194,7 +194,7 @@ public class UserUseCase implements UserPort {
         return usuarios.findActiveCredentials(userId)
                 .flatMap(UserUseCase::hashOSinContrasena)
                 .flatMap(hash -> claveActual == null || claveActual.isBlank()
-                        ? Mono.error(() -> new BadRequestException(HttpStatus.BAD_REQUEST,
+                        ? Mono.error(() -> new DomainException(ErrorCategory.INVALID_INPUT,
                                 ErrorCodes.VALIDATION_ERROR, "Para cambiar el correo hay que enviar la contrasena actual",
                                 "currentPassword"))
                         : Mono.just(hash))
@@ -202,7 +202,7 @@ public class UserUseCase implements UserPort {
                 .switchIfEmpty(Mono.error(UserUseCase::claveActualEquivocada))
                 .then(Mono.defer(() -> usuarios.existsByEmailForOtherUser(email, userId)))
                 .filter(existe -> !existe)
-                .switchIfEmpty(Mono.error(() -> new BadRequestException(HttpStatus.CONFLICT,
+                .switchIfEmpty(Mono.error(() -> new DomainException(ErrorCategory.CONFLICT,
                         ErrorCodes.DUPLICATE_RESOURCE, "Ya hay una cuenta registrada con ese correo", "email")))
                 .then();
     }
@@ -238,14 +238,14 @@ public class UserUseCase implements UserPort {
      * El usuario del token ya no esta activo. El mismo 401 y el mismo texto que UnauthenticatedEntryPoint
      * y UsuarioDelToken: para el cliente es una sesion que ya no vale.
      */
-    private static BadRequestException usuarioNoActivo() {
-        return new BadRequestException(HttpStatus.UNAUTHORIZED, ErrorCodes.UNAUTHENTICATED,
+    private static DomainException usuarioNoActivo() {
+        return new DomainException(ErrorCategory.UNAUTHENTICATED, ErrorCodes.UNAUTHENTICATED,
                 "Autenticacion requerida", "authorization");
     }
 
     /** 400 y no 401: el token es valido, y un 401 haria que el front cerrara la sesion. */
-    private static BadRequestException claveActualEquivocada() {
-        return new BadRequestException(HttpStatus.BAD_REQUEST, ErrorCodes.INVALID_CREDENTIALS,
+    private static DomainException claveActualEquivocada() {
+        return new DomainException(ErrorCategory.INVALID_INPUT, ErrorCodes.INVALID_CREDENTIALS,
                 "La contrasena actual no es correcta", "currentPassword");
     }
 
@@ -253,8 +253,8 @@ public class UserUseCase implements UserPort {
      * Un usuario registrado con Google no tiene contrasena que probar: la define primero con
      * POST /users/me/password (design.md de FIN-53, decision 4).
      */
-    private static BadRequestException sinContrasena() {
-        return new BadRequestException(HttpStatus.CONFLICT, ErrorCodes.INVALID_STATE,
+    private static DomainException sinContrasena() {
+        return new DomainException(ErrorCategory.CONFLICT, ErrorCodes.INVALID_STATE,
                 "El usuario no tiene contrasena: primero debe definirla", "currentPassword");
     }
 
@@ -269,8 +269,8 @@ public class UserUseCase implements UserPort {
     }
 
     /** La primera contrasena se define una vez; despues se cambia con la actual (FIN-53). */
-    private static BadRequestException yaTieneContrasena() {
-        return new BadRequestException(HttpStatus.CONFLICT, ErrorCodes.INVALID_STATE,
+    private static DomainException yaTieneContrasena() {
+        return new DomainException(ErrorCategory.CONFLICT, ErrorCodes.INVALID_STATE,
                 "El usuario ya tiene contrasena: cambiala con la actual", "newPassword");
     }
 
@@ -278,8 +278,8 @@ public class UserUseCase implements UserPort {
      * Invalido, fuera de la ventana de recencia o de otra cuenta Google: no dice cual. 400 y no 401,
      * por lo mismo que claveActualEquivocada (design.md de FIN-53, decision 3).
      */
-    private static BadRequestException tokenDeGoogleRechazado() {
-        return new BadRequestException(HttpStatus.BAD_REQUEST, ErrorCodes.INVALID_CREDENTIALS,
+    private static DomainException tokenDeGoogleRechazado() {
+        return new DomainException(ErrorCategory.INVALID_INPUT, ErrorCodes.INVALID_CREDENTIALS,
                 "El token de Google no es valido", "idToken");
     }
 }
