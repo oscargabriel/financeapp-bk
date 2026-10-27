@@ -29,6 +29,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
+import com.oscargabriel.financeapp.core.application.config.TasasProperties;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
 import com.oscargabriel.financeapp.core.domain.model.Currency;
 import com.oscargabriel.financeapp.core.domain.model.UsdRate;
@@ -60,7 +61,7 @@ class ResolveExchangeRateUseCaseTest {
     @BeforeEach
     void setUp() {
         casoDeUso = new ResolveExchangeRateUseCase(tasas, proveedor, monedas,
-                new ConsultasAlProveedor(RELOJ, Duration.ofHours(1)), RELOJ);
+                new ConsultasAlProveedor(RELOJ, new TasasProperties(Duration.ofHours(1))), RELOJ);
         lenient().when(monedas.exists(anyString())).thenReturn(Mono.just(true));
     }
 

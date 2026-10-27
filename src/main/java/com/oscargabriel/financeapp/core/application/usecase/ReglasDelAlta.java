@@ -1,14 +1,15 @@
 package com.oscargabriel.financeapp.core.application.usecase;
 
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
+import com.oscargabriel.financeapp.core.application.config.AdmitidosProperties;
 import com.oscargabriel.financeapp.core.domain.port.out.RegistrationAllowlistPort;
 import com.oscargabriel.financeapp.core.domain.port.out.UserRepositoryPort;
 
+import lombok.AllArgsConstructor;
 import reactor.core.publisher.Mono;
 
 /**
@@ -16,24 +17,16 @@ import reactor.core.publisher.Mono;
  * lista de admitidos y los dos rechazan un correo ya registrado, con los mismos errores.
  */
 @Component
+@AllArgsConstructor
 public class ReglasDelAlta {
 
     private final UserRepositoryPort usuarios;
     private final RegistrationAllowlistPort admitidos;
-    private final boolean restringido;
-
-    public ReglasDelAlta(
-            UserRepositoryPort usuarios,
-            RegistrationAllowlistPort admitidos,
-            @Value("${registro.admitidos.enabled}") boolean restringido) {
-        this.usuarios = usuarios;
-        this.admitidos = admitidos;
-        this.restringido = restringido;
-    }
+    private final AdmitidosProperties admitidosProperties;
 
     /** Va antes de emailDisponible: a un correo no admitido no se le dice si ya tiene cuenta. */
     public Mono<Void> emailAdmitido(String email) {
-        if (!restringido) {
+        if (!admitidosProperties.enabled()) {
             return Mono.empty();
         }
         return admitidos.isAllowed(email)

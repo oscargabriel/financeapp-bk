@@ -100,7 +100,7 @@ de los beans no se repiten entre módulos (Spring los registra por nombre simple
 
 ```
 domain/          model, port/in, port/out, exceptions   ← sin Spring (salvo Reactor)
-application/     usecase                                 ← implementa port/in, usa port/out
+application/     usecase, config                         ← implementa port/in, usa port/out
 infrastructure/  adapter/in/web, adapter/out/persistence, config
 ```
 
@@ -125,6 +125,10 @@ Los beans inyectan por constructor con `@AllArgsConstructor` sobre campos `priva
 constructor explícito solo con un `@Value`, un `@Qualifier` o algo que se construye con la
 dependencia (`TransactionalOperator.create(txManager)`). `Flux`/`Mono` en las firmas de los puertos
 del dominio es un acoplamiento aceptado.
+
+La configuración que lee `application/` llega como un record `@ConfigurationProperties` con
+`@Validated` en `application/config/` del módulo, uno por clase que lo consume, y la clase lo recibe
+por su `@AllArgsConstructor`; `@Value` queda para `infrastructure/`.
 
 ### Base path
 
@@ -216,9 +220,9 @@ necesita base ni Docker.
 - `DiagnosticoDeFallos` envuelve la excepción de cada test que falla en un `AssertionError`: léelo
   hasta el `Caused by`.
 - `src/test/resources/application.yaml` **reemplaza por completo** al de `main`: toda propiedad nueva
-  con `@Value` se replica ahí o el contexto revienta con `PlaceholderResolutionException`. Su R2DBC
-  apunta a `localhost:65535` a propósito y nada la sobrescribe: un test que hable con la base falla por
-  diseño.
+  con `@Value` o en un record `@ConfigurationProperties` se replica ahí o el contexto revienta con
+  `PlaceholderResolutionException`. Su R2DBC apunta a `localhost:65535` a propósito y nada la
+  sobrescribe: un test que hable con la base falla por diseño.
 - `CloudRunConfigTest` lee del disco el `application.yaml` de `main`: ahí se prueba la configuración
   de Cloud Run.
 

@@ -9,6 +9,8 @@ import java.time.ZoneId;
 
 import org.junit.jupiter.api.Test;
 
+import com.oscargabriel.financeapp.core.application.config.TasasProperties;
+
 class ConsultasAlProveedorTest {
 
     private static final ZoneId BOGOTA = ZoneId.of("America/Bogota");
@@ -16,7 +18,7 @@ class ConsultasAlProveedorTest {
 
     /** 10:00 del 10 de octubre en Bogota. */
     private final RelojMovible reloj = new RelojMovible(Instant.parse("2026-10-10T15:00:00Z"));
-    private final ConsultasAlProveedor consultas = new ConsultasAlProveedor(reloj, UNA_HORA);
+    private final ConsultasAlProveedor consultas = new ConsultasAlProveedor(reloj, new TasasProperties(UNA_HORA));
 
     @Test
     void sinIntentosSePuedeConsultar() {

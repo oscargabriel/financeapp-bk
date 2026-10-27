@@ -33,6 +33,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
+import com.oscargabriel.financeapp.core.application.config.AdmitidosProperties;
+import com.oscargabriel.financeapp.core.application.config.SesionProperties;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
 import com.oscargabriel.financeapp.core.domain.model.AccessToken;
 import com.oscargabriel.financeapp.core.domain.model.GoogleRegistrationCommand;
@@ -770,17 +772,18 @@ class AuthUseCaseTest {
     }
 
     private AuthUseCase useCase() {
-        return authUseCase(new ReglasDelAlta(usuarios, admitidos, true), aperturaDeSesion);
+        return authUseCase(new ReglasDelAlta(usuarios, admitidos, new AdmitidosProperties(true)), aperturaDeSesion);
     }
 
     private AuthUseCase useCaseSinRestriccion() {
-        return authUseCase(new ReglasDelAlta(usuarios, admitidos, false), aperturaDeSesion);
+        return authUseCase(new ReglasDelAlta(usuarios, admitidos, new AdmitidosProperties(false)), aperturaDeSesion);
     }
 
     /** El login con contrasena usa la apertura real; los de Google la mockean (design.md de FIN-129). */
     private AuthUseCase useCaseConAperturaReal() {
-        return authUseCase(new ReglasDelAlta(usuarios, admitidos, true),
-                new AperturaDeSesion(emisor, generador, sesiones, RELOJ, DURACION_DE_LA_SESION));
+        return authUseCase(new ReglasDelAlta(usuarios, admitidos, new AdmitidosProperties(true)),
+                new AperturaDeSesion(emisor, generador, sesiones, RELOJ,
+                        new SesionProperties(DURACION_DE_LA_SESION)));
     }
 
     private AuthUseCase authUseCase(ReglasDelAlta reglas, AperturaDeSesion apertura) {

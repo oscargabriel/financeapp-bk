@@ -12,7 +12,6 @@ import static com.oscargabriel.financeapp.ia.support.AsistenteMother.SALARIO_ID;
 import static com.oscargabriel.financeapp.ia.support.AsistenteMother.USER_ID;
 import static com.oscargabriel.financeapp.ia.support.AsistenteMother.unMovimiento;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -54,6 +53,7 @@ import org.mockito.quality.Strictness;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
+import com.oscargabriel.financeapp.ia.application.config.ConversacionProperties;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantBalance;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantChannel;
@@ -151,7 +151,7 @@ class AssistantUseCaseTest {
 
     private AssistantUseCase useCase() {
         return new AssistantUseCase(modelo, nombres, pendientes, series, reportes, saldos, conversaciones, RELOJ,
-                VENCE);
+                new ConversacionProperties(VENCE));
     }
 
     private void elModeloDecide(AssistantDecision decision) {
@@ -1042,15 +1042,6 @@ class AssistantUseCaseTest {
             verify(conversaciones, times(2)).find(USER_ID, canal);
             verify(conversaciones).save(eq(USER_ID), eq(canal), any());
             verify(conversaciones).delete(USER_ID, canal);
-        }
-
-        @ParameterizedTest
-        @ValueSource(strings = {"PT0S", "-PT1M"})
-        void unPlazoQueNoEsMayorQueCeroNoDejaConstruirlo(String plazo) {
-            assertThatThrownBy(() -> new AssistantUseCase(modelo, nombres, pendientes, series, reportes, saldos,
-                    conversaciones, RELOJ, Duration.parse(plazo)))
-                    .isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining("asistente.conversacion.vence tiene que ser mayor que cero");
         }
     }
 

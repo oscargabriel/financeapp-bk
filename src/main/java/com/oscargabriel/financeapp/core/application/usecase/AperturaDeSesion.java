@@ -5,9 +5,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import com.oscargabriel.financeapp.core.application.config.SesionProperties;
 import com.oscargabriel.financeapp.core.domain.model.NewRefreshToken;
 import com.oscargabriel.financeapp.core.domain.model.RefreshToken;
 import com.oscargabriel.financeapp.core.domain.model.SessionTokens;
@@ -16,6 +16,7 @@ import com.oscargabriel.financeapp.core.domain.port.out.RefreshTokenGeneratorPor
 import com.oscargabriel.financeapp.core.domain.port.out.SesionRepositoryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.TokenIssuerPort;
 
+import lombok.AllArgsConstructor;
 import reactor.core.publisher.Mono;
 
 /**
@@ -24,6 +25,7 @@ import reactor.core.publisher.Mono;
  * venzan igual.
  */
 @Component
+@AllArgsConstructor
 public class AperturaDeSesion {
 
     /**
@@ -36,23 +38,10 @@ public class AperturaDeSesion {
     private final RefreshTokenGeneratorPort generador;
     private final SesionRepositoryPort sesiones;
     private final Clock clock;
-    private final Duration duracionDeLaSesion;
-
-    public AperturaDeSesion(
-            TokenIssuerPort emisor,
-            RefreshTokenGeneratorPort generador,
-            SesionRepositoryPort sesiones,
-            Clock clock,
-            @Value("${spring.security.jwt.refresh-expiration}") Duration duracionDeLaSesion) {
-        this.emisor = emisor;
-        this.generador = generador;
-        this.sesiones = sesiones;
-        this.clock = clock;
-        this.duracionDeLaSesion = duracionDeLaSesion;
-    }
+    private final SesionProperties sesion;
 
     /**
-     * Abre una familia nueva de refresh tokens que vence a las {@code duracionDeLaSesion} de abrirla.
+     * Abre una familia nueva de refresh tokens que vence a las {@code refreshExpiration} de abrirla.
      * La base guarda el hash; el valor solo viaja en la respuesta. Antes borra las sesiones de todos los
      * usuarios vencidas hace mas de {@link #RETENCION_TRAS_VENCER}; si eso falla, no abre la sesion.
      */
@@ -66,14 +55,14 @@ public class AperturaDeSesion {
                     UuidV7.from(ahora),
                     generador.hash(refresh),
                     tokenVersion,
-                    ahora.plus(duracionDeLaSesion),
+                    ahora.plus(sesion.refreshExpiration()),
                     ahora);
 
             return sesiones.borrarVencidas(ahora.minus(RETENCION_TRAS_VENCER))
                     .then(Mono.defer(() -> sesiones.abrir(fila)))
                     .then(Mono.fromSupplier(() -> new SessionTokens(
                             emisor.issueFor(userId, tokenVersion),
-                            new RefreshToken(refresh, duracionDeLaSesion))));
+                            new RefreshToken(refresh, sesion.refreshExpiration()))));
         });
     }
 }
