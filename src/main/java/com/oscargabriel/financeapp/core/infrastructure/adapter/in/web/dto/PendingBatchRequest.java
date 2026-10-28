@@ -18,6 +18,9 @@ import com.oscargabriel.financeapp.core.infrastructure.adapter.in.web.dto.valida
 public record PendingBatchRequest(
 
         @NotNull(message = "error.validacion.ids-obligatorios")
+        // El tope de 100 acota la memoria del lote: aprobar y rechazar lo juntan entero en el caso de uso
+        // (PendingApprovalUseCase.approveBatch: collectMap de findByIdsAndUser y collect(toSet()) de
+        // confirmPendingIn) y lo mandan como un solo arreglo a ANY(:ids).
         @Size(min = 1, max = 100, message = "error.validacion.lote-ids-tamano")
         @SinRepetidos
         List<@NotBlank(message = "error.validacion.id-obligatorio")

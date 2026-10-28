@@ -28,7 +28,7 @@ import com.oscargabriel.financeapp.core.domain.model.TransactionType;
  * Acumula los errores de todos los elementos, cada uno con su indice ([3].amount), para que quien
  * carga el JSON lo corrija en una sola pasada.
  */
-final class TransactionBatchValidator {
+final class ValidacionDelLote {
 
     private final UUID userId;
     private final ReferenciasDelUsuario referencias;
@@ -52,7 +52,7 @@ final class TransactionBatchValidator {
     /** Las personas de las partes que no tienen acceso total (FIN-170): no se les puede compartir. */
     private final Set<UUID> sinAccesoTotal;
 
-    TransactionBatchValidator(UUID userId, Map<UUID, Account> cuentas, Map<UUID, Category> categorias,
+    ValidacionDelLote(UUID userId, Map<UUID, Account> cuentas, Map<UUID, Category> categorias,
             Map<String, Currency> monedas, Map<UUID, UUID> afiliadas, Set<UUID> sinAccesoTotal, Supplier<UUID> ids,
             Instant ahora, TransactionOrigin origen, TransactionStatus estado) {
         this.userId = userId;

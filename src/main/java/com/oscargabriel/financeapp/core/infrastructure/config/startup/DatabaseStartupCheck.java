@@ -46,6 +46,9 @@ public class DatabaseStartupCheck implements SmartInitializingSingleton {
     @Override
     public void afterSingletonsInstantiated() {
         try {
+            // El block() es a proposito: corre en el hilo del refresh del contexto, no en uno de Reactor, y el
+            // arranque tiene que esperar la respuesta antes de que Netty abra el puerto. No se ejerce en la suite
+            // (startup.db-check.enabled esta apagado), asi que BlockHound no lo ve.
             // defer: sin el, retryWhen se resuscribe al mismo Mono y nunca vuelve a pedir conexion.
             Mono.defer(databaseHealthCheck::ping)
                     .timeout(timeout)

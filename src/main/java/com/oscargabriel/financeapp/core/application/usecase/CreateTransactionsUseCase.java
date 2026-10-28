@@ -99,7 +99,7 @@ public class CreateTransactionsUseCase implements CreateTransactionsPort {
             Iterator<UUID> ids = idsCrecientes(lote.size());
             return Mono.zip(suyas, vivas, activas, afiliadas)
                     .flatMap(referencias -> {
-                        List<Borrador> borradores = new TransactionBatchValidator(userId, referencias.getT1(),
+                        List<Borrador> borradores = new ValidacionDelLote(userId, referencias.getT1(),
                                 referencias.getT2(), referencias.getT3(), referencias.getT4().aceptadas(),
                                 referencias.getT4().gratis(), ids::next, ahora, origen, estado).aBorradores(lote);
                         return convertir(borradores, referencias.getT3())
@@ -130,7 +130,7 @@ public class CreateTransactionsUseCase implements CreateTransactionsPort {
         Set<UUID> personas = lote.stream()
                 .flatMap(e -> e.shares().stream())
                 .map(ShareCommand::affiliationId)
-                .map(TransactionBatchValidator::uuid)
+                .map(ValidacionDelLote::uuid)
                 .filter(afiliacion -> afiliacion != null)
                 .map(aceptadas::get)
                 .filter(persona -> persona != null)
