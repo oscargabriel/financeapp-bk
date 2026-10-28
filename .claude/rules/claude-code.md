@@ -48,8 +48,8 @@ cambio. Lo propio del proyecto va en `openspec/config.yaml`, en `AGENTS.md` y en
 ## superpowers está apagado en este repo
 
 `.claude/settings.json` lo desactiva con `enabledPlugins` mientras se prueba el flujo con OpenSpec:
-los dos traen su propio paso de diseño y habría dos dueños de la misma decisión. En este repo eso
-reemplaza la regla global de hacer brainstorming antes de una feature: el diseño se hace en el
+los dos traen su propio paso de diseño y habría dos dueños de la misma decisión. Como prevé la
+regla global, aquí OpenSpec reemplaza las skills de proceso y el plan mode: el diseño se hace en el
 change. La ejecución la cubren las skills del proyecto: `java-testing` (TDD por capa),
 `java-debugging`, `verificar` y las de dominio que cada grupo de `tasks.md` nombra (tabla de
 `references/proponer.md` de `tareas-jira`).
@@ -70,8 +70,8 @@ Ninguna etapa pide cambiar el modelo ni el esfuerzo a mano (`/model`, `/effort`)
 entorno solo rige los subagentes sin `model` propio, como los de `code-review`: el frontmatter de
 `aplicador`, `verificador` y `probador` tiene precedencia sobre ella.
 
-`aplicador`, `verificar` y `probador` son las excepciones explícitas a la regla global de no delegar en
-subagentes. `verificar` solo corre comandos y devuelve conteos, así que Opus no paga en contexto las
+`aplicador`, `verificar` y `probador` delegan por diseño; esta es la razón que pide la regla global
+de subagentes. `verificar` solo corre comandos y devuelve conteos, así que Opus no paga en contexto las
 salidas de Gradle y Bruno. `aplicador` implementa un tramo con el change como única entrada y
 devuelve un reporte: sus turnos de edición y de tests no se acumulan en la sesión principal, que
 guarda el contexto del change, decide sobre desvíos y descubrimientos, y verifica entre tramos.

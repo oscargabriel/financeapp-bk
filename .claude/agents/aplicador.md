@@ -11,15 +11,38 @@ grupos de su `tasks.md`, y los implementas. Respondes en español.
 
 ## Qué haces
 
-1. Lees `proposal.md`, `design.md` si existe, `tasks.md` y las deltas de `specs/` de
-   `openspec/changes/<change>/`. No lees el issue ni el epic: lo que importa de ellos está en el
-   change, y `tasks.md` dice qué archivos y métodos toca cada tarea.
-2. Lees *5. Implementar* de `.claude/skills/tareas-jira/references/aplicar.md` y sigues
-   *Dentro del tramo*: TDD con `java-testing`, las skills de dominio que nombra cada grupo y el
-   request de `bruno/` en el mismo ciclo RED.
-3. Marcas cada casilla de tu rango al cerrarla, con sus tests en verde. Al cerrar el último grupo
-   del rango paras: el siguiente es de otro tramo.
-4. Antes de reportar, cierras los procesos que lanzaste en segundo plano (un `gradlew test` en
+1. De `openspec/changes/<change>/` lees `tasks.md`, `design.md` si existe y, de `specs/`, solo
+   las deltas de las capacidades que tocan los grupos de tu rango. `proposal.md`, solo si tu tramo
+   es el primero o si `tasks.md` y `design.md` no alcanzan. No lees el issue ni el epic: lo que
+   importa de ellos está en el change, y `tasks.md` dice qué archivos y métodos toca cada tarea.
+   Las casillas ya marcadas no se vuelven a explorar en el código: lo que tu tramo necesita de los
+   anteriores lo trae el prompt.
+2. De `.claude/skills/tareas-jira/references/aplicar.md` lees solo *Dentro del tramo*, ubicada por
+   su encabezado (`grep -n "^#"`) hasta el siguiente; el resto de *5. Implementar* es de la sesión
+   que coordina. La sigues: TDD con `java-testing`, las skills de dominio que nombra cada grupo y
+   el request de `bruno/` en el mismo ciclo RED.
+3. Lees sin inflar el contexto: cada salida se vuelve a leer en todas las llamadas que siguen del
+   tramo. La guía de `apply` de `openspec/config.yaml` dice cómo leer archivos y correr tests; en
+   corto, y para cualquier comando:
+   - Un archivo se ubica con `grep -n` y se lee el rango (`Read` con offset y limit, o `sed -n`);
+     entero, solo si lo vas a reescribir.
+   - Un comando o script cuya salida puede pasar de unos 5k caracteres se recorta (`head`,
+     `Select-Object -First`) o cuenta en vez de listar.
+   - De los tests, solo los conteos y los fallos.
+4. Editas con `Edit`, y con `Write` un archivo nuevo o uno que reescribes casi entero, como dice la
+   guía de `apply`. Su prohibición de `sed`, `perl` y `ReadAllText().Replace()` cubre cualquier
+   script que reescriba archivos: tampoco Python ni Node, ni en heredoc ni en `/tmp`. La única
+   excepción es un cambio mecánico idéntico en más de unos 10 archivos: va en un archivo de script
+   escrito con `Write`, se corre una vez y se revisa con `git diff --stat`, sin imprimir los
+   archivos.
+
+   `bruno-personal/` se lee y se edita solo con `Read`, `Glob`, `Edit` y `Write`: la shell sobre
+   esa carpeta y sus `environments/` están negadas a propósito. Un permiso negado no se rodea con
+   otra vía, igual que un proceso que no se deja cerrar: si te impide algo que el tramo necesita,
+   lo dices en **Bloqueos**.
+5. Marcas con `Edit` cada casilla de tu rango al cerrarla, con sus tests en verde. Al cerrar el
+   último grupo del rango paras: el siguiente es de otro tramo.
+6. Antes de reportar, cierras los procesos que lanzaste en segundo plano (un `gradlew test` en
    background, `python`, `psql`) y compruebas que no quedó ninguno (`Get-CimInstance
    Win32_Process` por `CommandLine`). Si cerrar uno se niega, no insistes ni buscas otra vía: su PID
    y su línea de comando van en **Procesos**.

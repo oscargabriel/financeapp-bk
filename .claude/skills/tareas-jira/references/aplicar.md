@@ -41,8 +41,11 @@ tests quedan en el subagente; aquí quedan el change y las decisiones sobre lo q
    más de lo que ahorra. El corte sirve para verificar temprano y no pasar de ~60 turnos por tramo.
 2. Por cada tramo, `Agent` con `subagent_type: aplicador` y un prompt con el change y el rango
    («fin-<n>-<slug>, grupos 4 a 6»). Si el tramo toca `bruno/`, el prompt lleva también lo que dice
-   la memoria `convencion-coleccion-bruno`: el subagente no carga las memorias de la sesión. Un
-   tramo a la vez, nunca en paralelo: comparten el working tree y `tasks.md`.
+   la memoria `convencion-coleccion-bruno`: el subagente no carga las memorias de la sesión. Desde
+   el segundo tramo, lleva además en 2 a 4 líneas, sacadas de los reportes anteriores, lo que
+   dejaron los tramos previos y este usa (clases o archivos creados, nombres de claves o códigos):
+   así el aplicador no lo redescubre. Un tramo a la vez, nunca en paralelo: comparten el working
+   tree y `tasks.md`.
 3. Con el reporte:
    - **Bloqueos**: si el diseño no alcanza, esta sesión corrige el change con `/opsx:update` y
      relanza el tramo; sigue desde la primera casilla sin marcar.
