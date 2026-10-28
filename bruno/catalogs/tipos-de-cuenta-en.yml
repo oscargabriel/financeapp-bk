@@ -1,0 +1,41 @@
+info:
+  name: Tipos de cuenta - usuario en ingles
+  type: http
+  seq: 14
+
+http:
+  method: GET
+  url: "{{baseUrl}}/catalogs/account-types"
+  auth:
+    type: bearer
+    token: "{{tokenCatalogosEn}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        test("los seis tipos con su etiqueta en ingles y los mismos codigos", function() {
+          expect(res.getBody()).to.deep.equal([
+            { code: "CASH", description: "Cash" },
+            { code: "DEBIT", description: "Debit account" },
+            { code: "CREDIT", description: "Credit card" },
+            { code: "SAVINGS", description: "Savings account" },
+            { code: "INVESTMENT", description: "Investment" },
+            { code: "OTHER", description: "Other" }
+          ]);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # GET /api/catalogs/account-types con un usuario en ingles (FIN-191)
+
+  El idioma lo manda el `language` guardado del usuario. `code` no cambia.
