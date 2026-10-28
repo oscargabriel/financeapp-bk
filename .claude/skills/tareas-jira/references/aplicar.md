@@ -17,6 +17,14 @@ igual para seguir un change que quedó a medias. Desde aquí, esta sesión coord
    issue completo, ni el epic, ni el código explorado: lo que importa de ellos ya quedó en el
    change, y `tasks.md` dice qué archivos y métodos toca cada tarea.
 4. Si `tasks.md` tiene casillas marcadas, se sigue desde la primera sin marcar.
+5. Con `tasks.md` se revisa qué va a necesitar el change del entorno del usuario —Docker Desktop
+   abierto, un update de `docs/database/update/` aplicado a mano, un puerto libre, un servicio
+   externo— y se le pide todo junto antes de lanzar el primer tramo, no al llegar a la casilla:
+   una casilla que espera al usuario deja la sesión parada a mitad del tramo.
+
+Todo comando que el usuario tenga que copiar (los `!` que corre en esta sesión, como el de cerrar
+procesos) va solo en su propio bloque de código, sin nada detrás: al final de una frase se copia
+con el punto y falla.
 
 ## 5. Implementar
 

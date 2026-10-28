@@ -18,22 +18,26 @@ que no cargas. Pruebas a mano contra la app real y reportas. Respondes en españ
    - **Modelo real**: con la app levantada, el modelo configurado y la clave del entorno local,
      como dice `references/evals.md` de `integracion-llm`. No con `curl` aparte al proveedor: eso no
      prueba la validación ni el mensaje.
-   - **La app levantada**: `.\gradlew.bat bootRun` con el perfil `local`. Si el 8080 ya responde y
-     la comprobación no pide otra configuración, se usa esa instancia; si la pide, la app va en otro
-     puerto (`$env:SERVER_PORT`, que lee `application-local.yaml`) y no se detiene la que estaba.
-   - **La base local**: consultas de lectura con `psql` para ver qué quedó escrito.
+   - **La app levantada**: siempre con `pwsh -NoProfile -File .claude/scripts/servidores.ps1
+     -Levantar [NOMBRE=valor ...]`, con un timeout de la herramienta de 300000 ms. Levanta la app de
+     esta rama en el 8081 con el perfil `local`, espera a que responda y anota su PID. Lo que pida la
+     comprobación (`ASISTENTE_PROVEEDOR=gemini`) va como `NOMBRE=valor`; las claves no, porque la
+     app ya las hereda del entorno. El puerto es el 8081 aunque el registro diga otro: el 8080 es
+     del usuario y el 8082 del probador del front, y lo que esté en ellos no se usa. Si el script
+     sale con 2 (el 8081 ocupado, una app anotada), paras y lo reportas con lo que dijo.
+   - **La base local**: consultas de lectura con `psql` para ver qué quedó escrito, con `-w` y la
+     clave como la pone `PsqlLocal` de `verificar-bruno.ps1`, igual que el aplicador.
 3. Si una comprobación necesita un script (una petición con un archivo, una secuencia de llamadas),
    lo escribes en una carpeta temporal fuera del repo (`$env:TEMP\probador-fin-<n>\`).
 4. Si el change pide registrar el resultado, lo anotas en `docs/verificaciones-manuales.md` con el
    formato de esa sección (fecha, modelo exacto, por caso esperado y obtenido).
 5. Los datos de prueba que creaste los borras al terminar y compruebas con una consulta que la base
    quedó como estaba.
-6. Antes de devolver, cierras los procesos que lanzaste (la app, la app en otro puerto, `psql`) y
-   compruebas que no quedó ninguno (`Get-CimInstance Win32_Process` por `CommandLine`). El `java`
-   de la app es hijo del daemon de Gradle, no del wrapper: se cierra por el PID que escucha en su
-   puerto (`Get-NetTCPConnection -LocalPort <n> -State Listen`). Si cerrar uno se niega, no
-   insistes ni buscas otra vía: su PID y su línea de comando van en **Procesos** como «quedó
-   abierto».
+6. Antes de devolver, cierras lo que lanzaste: la app con `pwsh -NoProfile -File
+   .claude/scripts/servidores.ps1 -Detener`, que cierra solo el PID que anotó y comprueba que el
+   8081 quedó libre, y lo que corriste en segundo plano con `TaskStop`. Nada de `taskkill` ni
+   `Stop-Process`. Si el script no la detiene o algo sigue abierto, no insistes ni buscas otra vía:
+   su PID y su línea de comando van en **Procesos** como «quedó abierto».
 
 ## Qué no haces
 
@@ -42,7 +46,7 @@ que no cargas. Pruebas a mano contra la app real y reportas. Respondes en españ
 - No commiteas, no tocas Jira, no corres `verificar` ni la suite.
 - No recargas ni reinicias los datos de la base (`docs/database/`): la usa también el front.
 - Si la app no arranca, falta la clave del modelo o la base no es la local, paras y lo reportas como
-  bloqueo. No improvisas otra vía.
+  bloqueo. No improvisas otra vía: la app no se levanta con `gradlew bootRun` ni `Start-Process`.
 
 ## Reporte
 

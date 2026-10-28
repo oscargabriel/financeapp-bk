@@ -36,7 +36,7 @@ comprueba los saldos y la apaga:
 
 ```powershell
 pwsh -NoProfile -File .claude/scripts/verificar-bruno.ps1 -RecargarDatos
-pwsh -NoProfile -File .claude/scripts/verificar-bruno.ps1 -RecargarDatos -Puerto 8081   # con otra app en el 8080
+pwsh -NoProfile -File .claude/scripts/verificar-bruno.ps1 -RecargarDatos -Puerto 8083   # el suyo ocupado: uno libre fuera de la tabla de Puertos
 ```
 
 - Arranca la app con `ASISTENTE_`, `TASAS_`, `GOOGLE_` y `TELEGRAM_PROVEEDOR=stub`: contra una app
@@ -50,6 +50,19 @@ pwsh -NoProfile -File .claude/scripts/verificar-bruno.ps1 -RecargarDatos -Puerto
   puerto se sobrescriben **las dos** variables, `baseUrl` y `host`.
 
 Los comandos de `bru` y el porqué de cada código: [docs/verificacion.md](docs/verificacion.md).
+
+**Puertos.** Cada quien que levanta la app tiene el suyo, para no chocar con el usuario ni entre
+sesiones. Un agente no usa ni cierra lo que esté en un puerto ajeno:
+
+| Puerto | De quién | Cómo se levanta |
+|---|---|---|
+| 8080 y 4200 | El usuario (IntelliJ, `bootRun` o `ng serve` a mano) | A mano; ningún agente los usa |
+| 8081 | Los agentes de este repo | `verificar-bruno.ps1`, que corrido por un agente (`CLAUDECODE=1`) usa el 8081 si no recibe `-Puerto`; y `servidores.ps1 -Levantar` / `-Detener` para el `probador` |
+| 8082 y 4201 | El `probador` de financeapp-fr | Su `servidores.ps1`, con el back desde el worktree `../financeapp-bk-probador` en `origin/dev`, nunca desde este working tree |
+
+`servidores.ps1` anota el PID que escucha en `build/servidores/estado.json` y `-Detener` cierra
+solo ese: los agentes no tienen permiso para `taskkill` ni `Stop-Process`. Los registros viejos de
+`docs/verificaciones-manuales.md` que levantan la app en el 8082 se corren ahora en el 8081.
 
 `bruno-personal/` es una segunda colección, **ignorada por git**, para el uso real contra Neon; no
 tiene tests. **Todo cambio de un endpoint que toque `bruno/` se replica también ahí** (ruta, cuerpo,

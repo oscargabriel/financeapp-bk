@@ -46,11 +46,12 @@ No levantes la app a mano ni corras `bru run` suelto para verificar: si en el pu
 apuntando a Neon, la colección y la recarga de `test-data.sql` escriben en producción (FA-61). El
 script se detiene con código 2 antes de tocar nada si:
 
-- **El puerto de `bruno/environments/local.yml` está ocupado.** Nunca matar el proceso que lo
-  ocupa: suele ser la app que usa el front o la del IDE. Vuelve a correr una vez con
-  `-Puerto 8081` (o con otro puerto libre): la app de la rama levanta ahí y `bru` recibe `host` y
-  `baseUrl` con ese puerto. En el reporte, di el PID y el proceso del puerto ocupado. Con `-Puerto`
-  no pases `host=` ni `baseUrl=`: el script se detiene con código 2.
+- **El puerto está ocupado.** Corrido por un agente, el script usa el 8081 (la tabla de *Puertos*
+  de `AGENTS.md`): ahí la app de la rama levanta y `bru` recibe `host` y `baseUrl` con ese puerto.
+  Nunca matar el proceso que lo ocupa: suele ser la app de otra sesión de este repo. Vuelve a correr
+  una vez con `-Puerto 8083` (o con otro libre fuera de esa tabla; nunca el 8080, el 8082, el 4200
+  ni el 4201). En el reporte, di el PID y el proceso del puerto ocupado. No pases `host=` ni
+  `baseUrl=`: el puerto ya los fija y el script se detiene con código 2.
 - **La base resuelta no es `localhost/financeapp`.** Mira `application-local.yaml` junto con las
   variables `DB_*` y `SPRING_R2DBC_URL` de la terminal. Reporta cuál variable o línea apunta a
   otra parte; no las limpies ni edites el archivo.

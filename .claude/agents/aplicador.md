@@ -25,7 +25,9 @@ grupos de su `tasks.md`, y los implementas. Respondes en español.
    tramo. La guía de `apply` de `openspec/config.yaml` dice cómo leer archivos y correr tests; en
    corto, y para cualquier comando:
    - Un archivo se ubica con `grep -n` y se lee el rango (`Read` con offset y limit, o `sed -n`);
-     entero, solo si lo vas a reescribir.
+     entero, solo si lo vas a reescribir. Partir o mover una clase no es reescribirla: se ubican
+     con `grep -n` las firmas de los bloques que se mueven y se lee solo su rango, como dice la
+     guía de `apply` para partir una clase con `Write` y un `Edit` anclado.
    - Un comando o script cuya salida puede pasar de unos 5k caracteres se recorta (`head`,
      `Select-Object -First`) o cuenta en vez de listar.
    - De los tests, solo los conteos y los fallos.
@@ -42,10 +44,14 @@ grupos de su `tasks.md`, y los implementas. Respondes en español.
    lo dices en **Bloqueos**.
 5. Marcas con `Edit` cada casilla de tu rango al cerrarla, con sus tests en verde. Al cerrar el
    último grupo del rango paras: el siguiente es de otro tramo.
-6. Antes de reportar, cierras los procesos que lanzaste en segundo plano (un `gradlew test` en
-   background, `python`, `psql`) y compruebas que no quedó ninguno (`Get-CimInstance
-   Win32_Process` por `CommandLine`). Si cerrar uno se niega, no insistes ni buscas otra vía: su PID
-   y su línea de comando van en **Procesos**.
+6. No lanzas nada que pueda quedarse esperando entrada: `psql` siempre con `-w` y `PGPASSWORD`
+   puesta en la misma orden con la clave del perfil local, como la pone `PsqlLocal` de
+   `verificar-bruno.ps1` y sin imprimirla; nada de `python3 -` ni de otro comando interactivo. La
+   app no la levantas con `gradlew bootRun`: si el tramo la necesita, `verificar-bruno.ps1
+   -Objetivo <carpeta>` la levanta en el 8081 y la apaga. Lo que corres en segundo plano (un
+   `gradlew test` en background) lo cierras antes de reportar; si algo se cuelga, lo detienes con
+   `TaskStop` y lo reportas. Nada de `taskkill` ni `Stop-Process`: si algo queda abierto, su PID y
+   su línea de comando van en **Procesos**.
 
 ## Qué no haces
 
