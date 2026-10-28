@@ -51,10 +51,10 @@ que el handler global pueda ver, así que su cuerpo lo escribe `UnauthenticatedE
 el formato de error, hay que tocar `WebExceptionHandler` y `UnauthenticatedEntryPoint`.
 
 Ese 401 no dice nunca por qué falló la autenticación: el motivo va al log. `WWW-Authenticate` sale
-como el esquema pelado —`Basic` o `Bearer` según la cadena, sin `realm`— porque el entry point de
-Spring publicaría ahí el detalle técnico como `error_description`. El esquema es un parámetro del
-constructor y `SecurityConfig` crea una instancia por cadena, por eso la clase no es un
-`@Component`.
+como el esquema pelado —`Basic`, `Bearer` o `Telegram` según la cadena, sin `realm`— porque el
+entry point de Spring publicaría ahí el detalle técnico como `error_description`. El esquema es un
+parámetro del constructor y `SecurityConfig` crea una instancia por cadena, por eso la clase no es
+un `@Component`.
 
 Lo que ve el cliente está en [`docs/api/generalidades.md`](api/generalidades.md#el-401).
 
