@@ -7,7 +7,7 @@ import org.springframework.stereotype.Component;
 
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
-import com.oscargabriel.financeapp.core.domain.port.in.TransactionPort;
+import com.oscargabriel.financeapp.core.domain.port.in.PendingApprovalPort;
 import com.oscargabriel.financeapp.telegram.domain.exceptions.GrupoYaNoPendienteException;
 import com.oscargabriel.financeapp.telegram.domain.port.out.GruposDelBotPort;
 
@@ -21,7 +21,7 @@ import reactor.core.publisher.Mono;
 @AllArgsConstructor
 public class GruposDelBotAdapter implements GruposDelBotPort {
 
-    private final TransactionPort transacciones;
+    private final PendingApprovalPort transacciones;
 
     @Override
     public Mono<Integer> confirmar(UUID usuario, UUID grupo) {
