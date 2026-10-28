@@ -16,6 +16,7 @@ import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import com.oscargabriel.financeapp.compartido.support.TextoEnEspanol;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
@@ -149,7 +150,7 @@ class AprobacionDePendientesTest {
 
             assertThat(fallidos).containsOnlyKeys(segundo.id());
             assertThat(fallidos.get(segundo.id()))
-                    .extracting(DomainError::field, DomainError::code, DomainError::description)
+                    .extracting(DomainError::field, DomainError::code, TextoEnEspanol::es)
                     .containsExactly(tuple("amount", ErrorCodes.INSUFFICIENT_FUNDS.getCode(),
                             "Saldo insuficiente en Ahorros: quedaría en -40000 COP"));
         }

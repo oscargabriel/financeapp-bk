@@ -109,6 +109,19 @@ class TelegramWebhookIT {
     }
 
     @Test
+    void conSecretoEquivocadoYAcceptLanguageEnElTextoSaleEnIngles() {
+        update(TelegramMother.cabeceraConSecretoEquivocado().andThen(headers -> headers.set(HttpHeaders.ACCEPT_LANGUAGE, "en")),
+                TelegramMother.mensajeDeTexto())
+                .expectStatus().isUnauthorized()
+                .expectBody()
+                .jsonPath("$.errors[0].code").isEqualTo("UNAUTHENTICATED")
+                .jsonPath("$.errors[0].description").isEqualTo("Authentication required")
+                .jsonPath("$.errors[0].field").isEqualTo("authorization");
+
+        verifyNoInteractions(bot);
+    }
+
+    @Test
     void conUnSecretoVacioDevuelve401() {
         esUn401DelWebhook(update(headers -> headers.set(TelegramMother.CABECERA, ""),
                 TelegramMother.mensajeDeTexto()));
@@ -231,6 +244,22 @@ class TelegramWebhookIT {
                 .jsonPath("$.errors.length()").isEqualTo(1)
                 .jsonPath("$.errors[0].code").isEqualTo("VALIDATION_ERROR")
                 .jsonPath("$.errors[0].field").isEqualTo("updateId");
+
+        verifyNoInteractions(bot, chats);
+    }
+
+    @Test
+    void unUpdateSinUpdateIdSaleEnEspanolPorDefectoYEnInglesConAcceptLanguage() {
+        update(TelegramMother.cabecera(), TelegramMother.sinUpdateId())
+                .expectStatus().isBadRequest()
+                .expectBody()
+                .jsonPath("$.errors[0].description").isEqualTo("El update no trae su update_id");
+
+        update(TelegramMother.cabecera().andThen(headers -> headers.set(HttpHeaders.ACCEPT_LANGUAGE, "en")),
+                TelegramMother.sinUpdateId())
+                .expectStatus().isBadRequest()
+                .expectBody()
+                .jsonPath("$.errors[0].description").isEqualTo("The update has no update_id");
 
         verifyNoInteractions(bot, chats);
     }

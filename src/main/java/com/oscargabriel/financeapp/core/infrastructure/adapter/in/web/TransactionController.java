@@ -24,10 +24,12 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ServerWebExchange;
 
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
+import com.oscargabriel.financeapp.compartido.domain.port.out.TextoDeErrorPort;
 import com.oscargabriel.financeapp.compartido.infrastructure.adapter.in.web.UsuarioDelToken;
 import com.oscargabriel.financeapp.core.domain.model.Sharing;
 import com.oscargabriel.financeapp.core.domain.model.Transaction;
@@ -63,6 +65,7 @@ public class TransactionController {
     private final TransactionPort movimientos;
     private final DescribeSharingPort compartido;
     private final Clock clock;
+    private final TextoDeErrorPort textos;
 
     /**
      * Mono de la lista y no Flux: transmitir el Flux mandaria el 201 y los primeros elementos antes de
@@ -76,8 +79,8 @@ public class TransactionController {
     public Mono<List<TransactionResponse>> create(
             @AuthenticationPrincipal Jwt jwt,
             @RequestBody
-            @Size(min = 1, max = TOPE_LOTE, message = "El lote debe tener entre 1 y " + TOPE_LOTE + " movimientos")
-            List<@NotNull(message = "El elemento no puede ser nulo") @Valid CreateTransactionRequest> lote) {
+            @Size(min = 1, max = TOPE_LOTE, message = "error.validacion.lote-movimientos-tamano")
+            List<@NotNull(message = "error.validacion.elemento-nulo") @Valid CreateTransactionRequest> lote) {
         return Flux.defer(() -> movimientos.create(UsuarioDelToken.de(jwt), TransactionOrigin.WEB,
                         TransactionStatus.CONFIRMED, lote.stream().map(CreateTransactionRequest::toCommand).toList()))
                 .as(movimientos -> responder(jwt, movimientos));
@@ -92,7 +95,7 @@ public class TransactionController {
                     UUID movimiento = parseId(id);
                     if (parche.sinCambios()) {
                         throw new DomainException(ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR,
-                                "El parche no trae ningun campo para modificar", "body");
+                                "error.validacion.parche-vacio", "body");
                     }
                     return movimientos.update(UsuarioDelToken.de(jwt), movimiento, parche.toCommand());
                 })
@@ -130,12 +133,15 @@ public class TransactionController {
      * errores de cada id dentro del cuerpo. No choca con /{id}/approve: Spring prefiere el segmento literal.
      */
     @PostMapping("/pending/approve")
-    public Mono<ApprovePendingBatchResponse> approveBatch(@AuthenticationPrincipal Jwt jwt,
+    public Mono<ApprovePendingBatchResponse> approveBatch(@AuthenticationPrincipal Jwt jwt, ServerWebExchange exchange,
             @Valid @RequestBody PendingBatchRequest lote) {
         return Mono.defer(() -> movimientos.approveBatch(UsuarioDelToken.de(jwt), lote.toIds()))
                 .flatMap(resultado -> responder(jwt, Flux.fromIterable(resultado.approved()))
                         .map(aprobados -> new ApprovePendingBatchResponse(aprobados,
-                                resultado.failed().stream().map(FailedApprovalResponse::from).toList())));
+                                resultado.failed().stream()
+                                        .map(fallido -> FailedApprovalResponse.from(fallido, textos,
+                                                exchange.getLocaleContext().getLocale()))
+                                        .toList())));
     }
 
     /**
@@ -192,7 +198,7 @@ public class TransactionController {
 
     /** A mano y no como UUID de Spring: su conversion fallida saldria como JSON_PARSING_ERROR del cuerpo. */
     private static UUID parseId(String valor) {
-        return uuid(valor, "El id del movimiento debe ser un UUID", "id");
+        return uuid(valor, "error.validacion.id-movimiento-uuid", "id");
     }
 
     private static Optional<String> parseSharedBy(String valor) {
@@ -201,13 +207,13 @@ public class TransactionController {
         }
         if (valor.isBlank() || valor.length() > 255 || !CORREO.matcher(valor).matches()) {
             throw new DomainException(ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR,
-                    "El filtro debe ser un correo", "sharedBy");
+                    "error.validacion.filtro-correo", "sharedBy");
         }
         return Optional.of(valor);
     }
 
     private static UUID parseGroupId(String valor) {
-        return uuid(valor, "El id del grupo debe ser un UUID", "groupId");
+        return uuid(valor, "error.validacion.id-grupo-uuid", "groupId");
     }
 
     private static UUID uuid(String valor, String descripcion, String campo) {

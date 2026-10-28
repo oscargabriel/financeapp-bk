@@ -67,7 +67,7 @@ public class InstallmentPurchaseController {
                     UUID compra = parseId(id);
                     if (parche.sinCambios()) {
                         throw new DomainException(ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR,
-                                "El parche no trae ningun campo para modificar, ademas del alcance", "body");
+                                "error.validacion.parche-vacio-con-alcance", "body");
                     }
                     return compras.update(UsuarioDelToken.de(jwt), compra, parche.toCommand());
                 })
@@ -87,7 +87,7 @@ public class InstallmentPurchaseController {
             return UUID.fromString(valor);
         } catch (IllegalArgumentException e) {
             throw new DomainException(ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR,
-                    "El id de la compra debe ser un UUID", "id", e);
+                    "error.validacion.id-compra-uuid", "id", e);
         }
     }
 }

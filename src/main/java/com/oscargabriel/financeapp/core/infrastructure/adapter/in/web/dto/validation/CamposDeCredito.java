@@ -25,7 +25,7 @@ import com.oscargabriel.financeapp.core.infrastructure.adapter.in.web.dto.Create
 @Constraint(validatedBy = CamposDeCredito.Validador.class)
 public @interface CamposDeCredito {
 
-    String message() default "Los campos de credito no corresponden al tipo de cuenta";
+    String message() default "error.validacion.campos-credito";
 
     Class<?>[] groups() default {};
 
@@ -50,13 +50,13 @@ public @interface CamposDeCredito {
             boolean valido = true;
             BigDecimal limite = cuenta.creditLimit();
             if (limite != null && (limite.signum() <= 0 || !Montos.cabe(limite))) {
-                valido = error(context, "creditLimit", "El cupo debe ser mayor que cero y" + Montos.FUERA_DE_RANGO);
+                valido = error(context, "creditLimit", "error.validacion.cupo-positivo-formato");
             }
             if (!esDiaDelMes(cuenta.statementDay())) {
-                valido = error(context, "statementDay", "El dia de corte debe estar entre 1 y 31");
+                valido = error(context, "statementDay", "error.validacion.dia-corte-rango");
             }
             if (!esDiaDelMes(cuenta.paymentDueDay())) {
-                valido = error(context, "paymentDueDay", "El dia de pago debe estar entre 1 y 31");
+                valido = error(context, "paymentDueDay", "error.validacion.dia-pago-rango");
             }
             BigDecimal tasa = cuenta.monthlyInterestRate();
             if (tasa != null && !Tasas.cabe(tasa)) {
@@ -68,20 +68,20 @@ public @interface CamposDeCredito {
         private static boolean ausentes(CreateAccountRequest cuenta, ConstraintValidatorContext context) {
             boolean valido = true;
             if (cuenta.creditLimit() != null) {
-                valido = error(context, "creditLimit", "Solo una cuenta CREDIT tiene cupo");
+                valido = error(context, "creditLimit", "error.cuenta.cupo-solo-credito");
             }
             if (cuenta.statementDay() != null) {
-                valido = error(context, "statementDay", "Solo una cuenta CREDIT tiene dia de corte");
+                valido = error(context, "statementDay", "error.cuenta.corte-solo-credito");
             }
             if (cuenta.paymentDueDay() != null) {
-                valido = error(context, "paymentDueDay", "Solo una cuenta CREDIT tiene dia de pago");
+                valido = error(context, "paymentDueDay", "error.cuenta.pago-solo-credito");
             }
             if (cuenta.monthlyInterestRate() != null) {
-                valido = error(context, "monthlyInterestRate", "Solo una cuenta CREDIT tiene tasa de interes");
+                valido = error(context, "monthlyInterestRate", "error.cuenta.tasa-solo-credito");
             }
             if (cuenta.chargesSingleInstallmentInterest() != null) {
                 valido = error(context, "chargesSingleInstallmentInterest",
-                        "Solo una cuenta CREDIT cobra interes en las compras a 1 cuota");
+                        "error.cuenta.interes-una-cuota-solo-credito");
             }
             return valido;
         }

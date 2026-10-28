@@ -58,9 +58,9 @@ public class TransactionReportController {
                         UsuarioDelToken.de(jwt),
                         parseDay(from, "from"),
                         parseDay(to, "to"),
-                        parseAll(categoryIds, "categoryId", "Cada categoryId debe ser un UUID", UUID::fromString),
-                        parseAll(accountIds, "accountId", "Cada accountId debe ser un UUID", UUID::fromString),
-                        parseAll(types, "type", "El tipo debe ser EXPENSE, INCOME o TRANSFER",
+                        parseAll(categoryIds, "categoryId", "error.validacion.category-id-uuid", UUID::fromString),
+                        parseAll(accountIds, "accountId", "error.validacion.account-id-uuid", UUID::fromString),
+                        parseAll(types, "type", "error.validacion.tipo-movimiento-valores",
                                 v -> TransactionType.valueOf(v.toUpperCase(Locale.ROOT)))))
                 .flatMap(reporte -> compartido.describe(UsuarioDelToken.de(jwt),
                                 reporte.transactions().stream().map(ReportedTransaction::id).toList())
@@ -84,7 +84,7 @@ public class TransactionReportController {
 
     private static LocalDate parseDay(String valor, String campo) {
         if (valor == null || valor.isBlank()) {
-            throw invalido("La fecha es obligatoria, en formato YYYY-MM-DD", campo, null);
+            throw invalido("error.validacion.fecha-obligatoria-formato", campo, null);
         }
         try {
             if (!FORMATO_DIA.matcher(valor).matches()) {
@@ -92,7 +92,7 @@ public class TransactionReportController {
             }
             return LocalDate.parse(valor);
         } catch (DateTimeParseException e) {
-            throw invalido("La fecha debe ser un dia existente en formato YYYY-MM-DD", campo, e);
+            throw invalido("error.validacion.fecha-dia-existente", campo, e);
         }
     }
 

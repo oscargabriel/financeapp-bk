@@ -1,0 +1,37 @@
+info:
+  name: Errores - cambiar el idioma a espanol
+  type: http
+  seq: 11
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/users/me"
+  body:
+    type: json
+    data: |-
+      {
+        "language": "es"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenErrores}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.language
+      operator: eq
+      value: es
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # El cambio de idioma rige desde la peticion siguiente (FIN-189)
+
+  Se usa el mismo access token: el decoder lee el idioma de la base en cada request.

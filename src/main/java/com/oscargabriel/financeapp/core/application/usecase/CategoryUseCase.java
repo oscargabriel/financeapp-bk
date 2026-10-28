@@ -82,15 +82,13 @@ public class CategoryUseCase implements CategoryPort {
                 .switchIfEmpty(Mono.error(CategoryUseCase::noEncontrada))
                 .flatMap(guardada -> guardada.isFallback()
                         ? Mono.<Long>error(new DomainException(ErrorCategory.CONFLICT, ErrorCodes.INVALID_STATE,
-                                "Una categoria de respaldo no se borra", "id"))
+                                "error.categoria.respaldo-no-se-borra", "id"))
                         : series.countActiveByCategory(categoryId, userId))
                 .flatMap(activas -> activas == 0
                         ? categorias.softDelete(categoryId, userId)
-                        : Mono.error(new DomainException(ErrorCategory.CONFLICT, ErrorCodes.RESOURCE_IN_USE,
-                                "La categoria la usa" + (activas == 1 ? " " : "n ")
-                                        + AccountUseCase.seriesActivas(activas)
-                                        + ": cancelalas o cambiales la categoria antes de borrarla",
-                                "id")))
+                        : Mono.error(new DomainException(ErrorCategory.CONFLICT, List.of(
+                                DomainError.of(ErrorCodes.RESOURCE_IN_USE.getCode(),
+                                        "error.categoria.en-uso-por-series", "id", activas)))))
                 .flatMap(borrada -> borrada
                         ? Mono.<Void>empty()
                         : Mono.error(noEncontrada()));
@@ -130,11 +128,11 @@ public class CategoryUseCase implements CategoryPort {
         List<DomainError> errores = new ArrayList<>();
         if (!resultante.name().equals(guardada.name())) {
             errores.add(DomainError.of(ErrorCodes.INVALID_STATE.getCode(),
-                    "Una categoria de respaldo no cambia de nombre", "name"));
+                    "error.categoria.respaldo-nombre", "name"));
         }
         if (resultante.appliesTo() != guardada.appliesTo()) {
             errores.add(DomainError.of(ErrorCodes.INVALID_STATE.getCode(),
-                    "Una categoria de respaldo no cambia de tipo", "appliesTo"));
+                    "error.categoria.respaldo-tipo", "appliesTo"));
         }
         return errores;
     }
@@ -152,13 +150,13 @@ public class CategoryUseCase implements CategoryPort {
                 .filter(tiene -> !tiene)
                 .switchIfEmpty(Mono.error(() -> new DomainException(ErrorCategory.CONFLICT,
                         ErrorCodes.RESOURCE_IN_USE,
-                        "La categoria tiene movimientos de un tipo que el nuevo alcance no admite", "appliesTo")))
+                        "error.categoria.alcance-con-movimientos", "appliesTo")))
                 .then();
     }
 
     /** Inexistente, borrada y ajena dan lo mismo: distinguirlas confirmaria que el id existe. */
     private static DomainException noEncontrada() {
         return new DomainException(ErrorCategory.NOT_FOUND, List.of(
-                DomainError.of(ErrorCodes.NOT_FOUND.getCode(), "La categoria no existe", "id")));
+                DomainError.of(ErrorCodes.NOT_FOUND.getCode(), "error.categoria.no-existe", "id")));
     }
 }

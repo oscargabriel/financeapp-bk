@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import org.junit.jupiter.api.Test;
 import org.springframework.r2dbc.UncategorizedR2dbcException;
 
+import com.oscargabriel.financeapp.compartido.support.TextoEnEspanol;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
@@ -28,7 +29,7 @@ class SinTasaDeCambioTest {
         assertThat(bre.getErrors()).singleElement().satisfies(detalle -> {
             assertThat(detalle.code()).isEqualTo(ErrorCodes.EXTERNAL_SERVICE_ERROR.getCode());
             assertThat(detalle.field()).isEqualTo("server");
-            assertThat(detalle.description()).doesNotContain("USD→EUR", "INSERT", "FX001");
+            assertThat(TextoEnEspanol.es(detalle)).doesNotContain("USD→EUR", "INSERT", "FX001");
         });
     }
 

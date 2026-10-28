@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.junit.jupiter.api.Test;
 
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ArgumentoInvalidoException;
+
 class LanguageTest {
 
     @Test
@@ -21,6 +23,10 @@ class LanguageTest {
 
     @Test
     void unValorDesconocidoLanzaIllegalArgument() {
-        assertThatThrownBy(() -> Language.of("fr")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Language.of("fr"))
+                .isInstanceOfSatisfying(ArgumentoInvalidoException.class, e -> {
+                    assertThat(e.clave()).isEqualTo("error.idioma.no-admitido");
+                    assertThat(e.argumentos()).containsExactly("fr");
+                });
     }
 }

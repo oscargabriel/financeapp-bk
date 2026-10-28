@@ -42,9 +42,9 @@ import tools.jackson.databind.json.JsonMapper;
 @Slf4j
 public class TelegramBotApiAdapter implements BotDeTelegramPort {
 
-    private static final String NO_ENVIADO = "Telegram no recibio el mensaje del bot";
+    private static final String NO_ENVIADO = "error.telegram.no-enviado";
 
-    private static final String NO_DESCARGADO = "Telegram no entrego el archivo";
+    private static final String NO_DESCARGADO = "error.telegram.no-descargado";
 
     /**
      * El file_path lo devuelve Telegram y va pegado a la ruta: solo caracteres de ruta y nada de .., para que

@@ -29,50 +29,50 @@ import com.oscargabriel.financeapp.core.infrastructure.adapter.in.web.dto.valida
 @ReglasDeSerie
 public record CreateRecurrenceRequest(
 
-        @NotBlank(message = "El tipo es obligatorio")
-        @ValorDeEnum(value = TransactionType.class, message = "El tipo debe ser EXPENSE o INCOME")
+        @NotBlank(message = "error.validacion.tipo-obligatorio")
+        @ValorDeEnum(value = TransactionType.class, message = "error.validacion.tipo-serie-valores")
         String type,
 
-        @NotBlank(message = "La cuenta es obligatoria")
+        @NotBlank(message = "error.validacion.cuenta-obligatoria")
         String accountId,
 
-        @NotBlank(message = "La categoria es obligatoria")
+        @NotBlank(message = "error.validacion.categoria-obligatoria")
         String categoryId,
 
-        @NotNull(message = "El monto es obligatorio")
-        @Positive(message = "El monto debe ser mayor que cero: el signo lo da el tipo")
-        @MontoNumeric(message = "El monto admite hasta 4 decimales y menos de 14 digitos enteros")
+        @NotNull(message = "error.validacion.monto-obligatorio")
+        @Positive(message = "error.validacion.monto-positivo-signo-por-tipo")
+        @MontoNumeric(message = "error.validacion.monto-formato")
         BigDecimal amount,
 
-        @NotBlank(message = "La descripcion es obligatoria")
-        @Size(max = 255, message = "La descripcion no puede superar los 255 caracteres")
+        @NotBlank(message = "error.validacion.descripcion-obligatoria")
+        @Size(max = 255, message = "error.validacion.descripcion-max-255")
         String description,
 
-        @NotBlank(message = "La frecuencia es obligatoria")
-        @ValorDeEnum(value = Frequency.class, message = "La frecuencia debe ser WEEKLY o MONTHLY")
+        @NotBlank(message = "error.validacion.frecuencia-obligatoria")
+        @ValorDeEnum(value = Frequency.class, message = "error.validacion.frecuencia-valores")
         String frequency,
 
         /** Opcional: sin el, cada semana o cada mes. */
         Integer interval,
 
-        @ValorDeEnum(value = DayOfWeek.class, message = "El dia de la semana debe ser MONDAY a SUNDAY, en ingles")
+        @ValorDeEnum(value = DayOfWeek.class, message = "error.validacion.dia-semana-valores")
         String dayOfWeek,
 
         Integer dayOfMonth,
 
-        @NotBlank(message = "La fecha de inicio es obligatoria")
+        @NotBlank(message = "error.validacion.fecha-inicio-obligatoria")
         @Fecha
         String startDate,
 
         @Fecha
         String endDate,
 
-        @Min(value = 1, message = "Las repeticiones van de 1 a 500")
-        @Max(value = 500, message = "Las repeticiones van de 1 a 500")
+        @Min(value = 1, message = "error.validacion.repeticiones-rango")
+        @Max(value = 500, message = "error.validacion.repeticiones-rango")
         Integer occurrences,
 
         /** Solo para rechazarlo: compartir junto con Repetir esta fuera de alcance (FIN-66). Sin el, Jackson lo ignoraria. */
-        @Size(max = 0, message = "Una serie no se comparte")
+        @Size(max = 0, message = "error.validacion.serie-no-se-comparte")
         List<ShareRequest> shares) {
 
     /** Sin interval, cada semana o cada mes. */

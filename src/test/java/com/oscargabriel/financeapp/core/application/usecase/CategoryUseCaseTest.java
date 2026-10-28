@@ -22,6 +22,7 @@ import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import com.oscargabriel.financeapp.compartido.support.TextoEnEspanol;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
@@ -497,8 +498,7 @@ class CategoryUseCaseTest {
             StepVerifier.create(useCase().delete(CategoryMother.USER_ID, CategoryMother.PLANTAS_ID))
                     .expectErrorSatisfies(error -> {
                         esError(error, ErrorCategory.CONFLICT, ErrorCodes.RESOURCE_IN_USE, "id");
-                        assertThat(((DomainException) error).getErrors().getFirst()
-                                .description()).contains("1 serie activa");
+                        assertThat(TextoEnEspanol.es(((DomainException) error).getErrors().getFirst())).contains("1 serie activa");
                     })
                     .verify();
 

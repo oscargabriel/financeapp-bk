@@ -258,6 +258,6 @@ public class AccountR2dbcAdapter implements AccountQueryPort, AccountRepositoryP
      */
     private static DomainException comoConflicto(DuplicateKeyException e) {
         return new DomainException(ErrorCategory.CONFLICT, ErrorCodes.DUPLICATE_RESOURCE,
-                "Ya hay una cuenta con ese nombre", "name", e);
+                "error.cuenta.nombre-repetido", "name", e);
     }
 }

@@ -21,7 +21,7 @@ import jakarta.validation.Payload;
 @Constraint(validatedBy = ZonaIana.Validador.class)
 public @interface ZonaIana {
 
-    String message() default "La zona horaria no es una zona IANA conocida";
+    String message() default "error.validacion.zona-horaria-iana";
 
     Class<?>[] groups() default {};
 

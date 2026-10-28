@@ -23,32 +23,32 @@ import com.oscargabriel.financeapp.core.infrastructure.adapter.in.web.dto.valida
  */
 public record CreateInstallmentPurchaseRequest(
 
-        @NotBlank(message = "La cuenta es obligatoria")
+        @NotBlank(message = "error.validacion.cuenta-obligatoria")
         String accountId,
 
-        @NotBlank(message = "La categoria es obligatoria")
+        @NotBlank(message = "error.validacion.categoria-obligatoria")
         String categoryId,
 
-        @NotNull(message = "El monto es obligatorio")
-        @Positive(message = "El monto debe ser mayor que cero")
-        @MontoNumeric(message = "El monto admite hasta 4 decimales y menos de 14 digitos enteros")
+        @NotNull(message = "error.validacion.monto-obligatorio")
+        @Positive(message = "error.validacion.monto-positivo")
+        @MontoNumeric(message = "error.validacion.monto-formato")
         BigDecimal amount,
 
-        @NotBlank(message = "La descripcion es obligatoria")
-        @Size(max = 255, message = "La descripcion no puede superar los 255 caracteres")
+        @NotBlank(message = "error.validacion.descripcion-obligatoria")
+        @Size(max = 255, message = "error.validacion.descripcion-max-255")
         String description,
 
-        @NotBlank(message = "La fecha de compra es obligatoria")
+        @NotBlank(message = "error.validacion.fecha-compra-obligatoria")
         @Fecha
         String purchaseDate,
 
-        @NotNull(message = "El numero de cuotas es obligatorio")
-        @Min(value = 1, message = "Las cuotas van de 1 a " + InstallmentPlan.MAXIMO)
-        @Max(value = InstallmentPlan.MAXIMO, message = "Las cuotas van de 1 a " + InstallmentPlan.MAXIMO)
+        @NotNull(message = "error.validacion.cuotas-obligatorio")
+        @Min(value = 1, message = "error.validacion.cuotas-rango")
+        @Max(value = InstallmentPlan.MAXIMO, message = "error.validacion.cuotas-rango")
         Integer installmentCount,
 
         /** Solo para rechazarlo: compartir junto con una compra en cuotas esta fuera de alcance (FIN-66). Sin el, Jackson lo ignoraria. */
-        @Size(max = 0, message = "Una compra en cuotas no se comparte")
+        @Size(max = 0, message = "error.validacion.compra-cuotas-no-se-comparte")
         List<ShareRequest> shares) {
 
     /** Solo se llama con el cuerpo ya validado. */

@@ -183,6 +183,6 @@ public class CategoryR2dbcAdapter implements CategoryQueryPort, CategoryReposito
      */
     private static DomainException comoConflicto(DuplicateKeyException e) {
         return new DomainException(ErrorCategory.CONFLICT, ErrorCodes.DUPLICATE_RESOURCE,
-                "Ya hay una categoria con ese nombre", "name", e);
+                "error.categoria.nombre-repetido", "name", e);
     }
 }

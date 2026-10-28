@@ -3,12 +3,15 @@ package com.oscargabriel.financeapp.core.application.usecase;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ArgumentoInvalidoException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
@@ -68,9 +71,8 @@ public class TransactionReportUseCase implements TransactionReportPort {
             Set<UUID> accountIds, Set<TransactionType> types) {
         try {
             return new TransactionReportFilter(from, to, categoryIds, accountIds, types);
-        } catch (IllegalArgumentException e) {
-            throw new DomainException(ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR,
-                    e.getMessage(), "from", e);
+        } catch (ArgumentoInvalidoException e) {
+            throw DomainException.de(ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR, "from", e);
         }
     }
 
@@ -81,19 +83,20 @@ public class TransactionReportUseCase implements TransactionReportPort {
             return new Rango(mes.atDay(1), mes.atEndOfMonth());
         }
         if (to == null) {
-            throw invalido("Si se envia from, to es obligatoria", "to");
+            throw invalido("error.reporte.to-obligatoria", "to");
         }
         if (from == null) {
-            throw invalido("Si se envia to, from es obligatoria", "from");
+            throw invalido("error.reporte.from-obligatoria", "from");
         }
         if (from.isAfter(to)) {
-            throw invalido("La fecha inicial (" + from + ") es posterior a la fecha final (" + to + ")", "from");
+            throw invalido("error.reporte.fecha-inicial-posterior", "from", from, to);
         }
         return new Rango(from, to);
     }
 
-    private static DomainException invalido(String mensaje, String campo) {
-        return new DomainException(ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR, mensaje, campo);
+    private static DomainException invalido(String clave, String campo, Object... argumentos) {
+        return new DomainException(ErrorCategory.INVALID_INPUT, List.of(
+                DomainError.of(ErrorCodes.VALIDATION_ERROR.getCode(), clave, campo, argumentos)));
     }
 
     private record Rango(LocalDate from, LocalDate to) {

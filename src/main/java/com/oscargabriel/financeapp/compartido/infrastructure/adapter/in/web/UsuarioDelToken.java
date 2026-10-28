@@ -27,7 +27,7 @@ public final class UsuarioDelToken {
             return UUID.fromString(jwt.getSubject());
         } catch (IllegalArgumentException e) {
             throw new DomainException(ErrorCategory.UNAUTHENTICATED, ErrorCodes.UNAUTHENTICATED,
-                    "Autenticacion requerida", "authorization", e);
+                    "error.autenticacion.requerida", "authorization", e);
         }
     }
 }

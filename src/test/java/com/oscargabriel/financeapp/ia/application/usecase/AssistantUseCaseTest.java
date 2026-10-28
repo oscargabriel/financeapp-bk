@@ -53,6 +53,7 @@ import org.mockito.quality.Strictness;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
+import com.oscargabriel.financeapp.compartido.support.TextosReales;
 import com.oscargabriel.financeapp.ia.application.config.ConversacionProperties;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantBalance;
@@ -151,7 +152,7 @@ class AssistantUseCaseTest {
 
     private AssistantUseCase useCase() {
         return new AssistantUseCase(modelo, nombres, pendientes, series, reportes, saldos, conversaciones, RELOJ,
-                new ConversacionProperties(VENCE));
+                new ConversacionProperties(VENCE), TextosReales.puerto());
     }
 
     private void elModeloDecide(AssistantDecision decision) {
@@ -508,11 +509,11 @@ class AssistantUseCaseTest {
         void loQueRechazaElAltaPideAclaracionConSuMensaje() {
             when(pendientes.register(eq(USER_ID), any(), any()))
                     .thenReturn(Mono.error(new DomainException(ErrorCategory.INVALID_INPUT, List.of(DomainError.of(
-                            ErrorCodes.VALIDATION_ERROR.getCode(), "La cuenta esta desactivada", "[0].accountId")))));
+                            ErrorCodes.VALIDATION_ERROR.getCode(), "error.cuenta.desactivada", "[0].accountId")))));
             elModeloDecide(gasto("20000", "Ahorros USD", "Mercado", "Almuerzo", null));
 
             StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT,MENSAJE))
-                    .assertNext(r -> esAclaracion(r, "La cuenta esta desactivada"))
+                    .assertNext(r -> esAclaracion(r, "No pude completar lo que pediste: La cuenta esta desactivada."))
                     .verifyComplete();
         }
 
@@ -988,7 +989,7 @@ class AssistantUseCaseTest {
         void laAclaracionDeUnRechazoDelAltaTambienGuarda() {
             when(pendientes.register(eq(USER_ID), any(), any()))
                     .thenReturn(Mono.error(new DomainException(ErrorCategory.INVALID_INPUT, List.of(DomainError.of(
-                            ErrorCodes.VALIDATION_ERROR.getCode(), "La cuenta esta desactivada", "[0].accountId")))));
+                            ErrorCodes.VALIDATION_ERROR.getCode(), "error.cuenta.desactivada", "[0].accountId")))));
             AssistantDecision.CrearMovimiento rechazado = gasto("20000", "Ahorros USD", "Mercado", "Almuerzo", null);
             elModeloDecide(rechazado);
 

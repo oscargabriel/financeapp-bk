@@ -2,9 +2,11 @@
 package com.oscargabriel.financeapp.compartido.infrastructure.adapter.in.web;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Stream;
 
+import org.springframework.boot.autoconfigure.context.MessageSourceAutoConfiguration;
 import org.springframework.boot.autoconfigure.web.WebProperties;
 import org.springframework.boot.webflux.autoconfigure.error.AbstractErrorWebExceptionHandler;
 import org.springframework.boot.webflux.error.ErrorAttributes;
@@ -33,11 +35,15 @@ import org.springframework.web.reactive.function.server.ServerResponse;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.server.ServerWebInputException;
 
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ArgumentoInvalidoException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
+import com.oscargabriel.financeapp.compartido.domain.port.out.TextoDeErrorPort;
 import com.oscargabriel.financeapp.compartido.infrastructure.adapter.in.web.dto.ErrorDetail;
 import com.oscargabriel.financeapp.compartido.infrastructure.adapter.in.web.dto.ErrorResponse;
+import com.oscargabriel.financeapp.compartido.infrastructure.adapter.out.TextoDeErrorMessageSourceAdapter;
+import com.oscargabriel.financeapp.compartido.infrastructure.config.IdiomaConfig;
 import com.oscargabriel.financeapp.compartido.infrastructure.config.ResourcesWebPropertiesConfig;
 
 import lombok.extern.slf4j.Slf4j;
@@ -48,30 +54,37 @@ import tools.jackson.databind.ObjectMapper;
 /**
  * Handler global de errores para WebFlux — la alternativa reactiva a @ControllerAdvice, que es
  * servlet-only. Todos los errores salen con el mismo JSON: {"errors":[{code, description, field}]}.
+ * El dominio y las constraints traen la clave de cada texto; aqui se resuelven en el idioma de la
+ * peticion (exchange.getLocaleContext(), ver IdiomaDeLaPeticion).
  *
  * Para agregar un tipo de excepcion: un case nuevo en el switch, SIEMPRE antes del default y
  * antes de su supertipo (el switch de patrones no admite un subtipo dominado).
  *
- * El @Import trae el bean WebProperties.Resources que exige el constructor: @WebFluxTest registra
- * este handler pero no las @Configuration del proyecto, y sin el import cada slice web tendria que
- * acordarse de importarlo.
+ * El @Import trae lo que exige el constructor: el bean WebProperties.Resources, los textos por
+ * idioma y el resolver de idioma. @WebFluxTest registra este handler pero no las @Configuration
+ * del proyecto, y sin el import cada slice web tendria que acordarse de importarlos.
  */
 @Component
-@Import(ResourcesWebPropertiesConfig.class)
+@Import({ResourcesWebPropertiesConfig.class, MessageSourceAutoConfiguration.class, IdiomaConfig.class,
+        TextoDeErrorMessageSourceAdapter.class})
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @Slf4j
 public class WebExceptionHandler extends AbstractErrorWebExceptionHandler {
 
     private final ObjectMapper objectMapper;
 
+    private final TextoDeErrorPort textos;
+
     public WebExceptionHandler(ErrorAttributes errorAttributes,
             WebProperties.Resources resources,
             ApplicationContext applicationContext,
             ServerCodecConfigurer configurer,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            TextoDeErrorPort textos) {
         super(errorAttributes, resources, applicationContext);
         setMessageWriters(configurer.getWriters());
         this.objectMapper = objectMapper;
+        this.textos = textos;
     }
 
     @Override
@@ -81,70 +94,84 @@ public class WebExceptionHandler extends AbstractErrorWebExceptionHandler {
 
     private Mono<ServerResponse> renderErrorResponse(ServerRequest request) {
         Throwable ex = getError(request);
+        Locale idioma = request.exchange().getLocaleContext().getLocale();
 
         return switch (ex) {
-            case DomainException de -> respond(cuerpoDe(de), statusDe(de.getCategory()));
+            case DomainException de -> respond(cuerpoDe(de, idioma), statusDe(de.getCategory()), idioma);
 
             case WebExchangeBindException bindEx -> {
                 List<ErrorDetail> errors = bindEx.getBindingResult().getAllErrors().stream()
                         .map(err -> err instanceof FieldError fe
-                                ? ErrorDetail.of(ErrorCodes.VALIDATION_ERROR.getCode(),
-                                        fe.getDefaultMessage(), fe.getField())
-                                : ErrorDetail.of(ErrorCodes.VALIDATION_ERROR.getCode(),
-                                        err.getDefaultMessage(), "unknown"))
+                                ? validacion(fe.getDefaultMessage(), fe.getField(), idioma)
+                                : validacion(err.getDefaultMessage(), "unknown", idioma))
                         .toList();
-                yield respond(new ErrorResponse(errors), HttpStatus.BAD_REQUEST);
+                yield respond(new ErrorResponse(errors), HttpStatus.BAD_REQUEST, idioma);
             }
 
             // Validacion de metodo: constraints sobre el parametro, como el lote de movimientos.
             // Debe ir antes de ResponseStatusException, que es su supertipo.
             case HandlerMethodValidationException hmve ->
-                    respond(new ErrorResponse(detallesDe(hmve)), HttpStatus.BAD_REQUEST);
+                    respond(new ErrorResponse(detallesDe(hmve, idioma)), HttpStatus.BAD_REQUEST, idioma);
 
+            // El reason de Spring es texto tecnico en ingles y filtra detalle del parser: solo va al log.
             case ServerWebInputException swie -> {
-                String description = swie.getReason() != null && !swie.getReason().isBlank()
-                        ? swie.getReason()
-                        : "Cuerpo de la peticion invalido";
-                yield respond(single(ErrorCodes.JSON_PARSING_ERROR, description, "body"),
-                        HttpStatus.BAD_REQUEST);
+                log.warn("Cuerpo o parametro ilegible: {}", swie.getReason());
+                yield respond(single(ErrorCodes.JSON_PARSING_ERROR, "error.peticion.cuerpo-invalido", "body", idioma),
+                        HttpStatus.BAD_REQUEST, idioma);
             }
 
             case NumberFormatException nfe -> {
                 log.warn("Formato numerico invalido: {}", nfe.getMessage());
                 yield respond(single(ErrorCodes.INVALID_NUMBER_FORMAT,
-                        "Formato numerico invalido", "parameter"), HttpStatus.BAD_REQUEST);
+                        "error.peticion.numero-invalido", "parameter", idioma), HttpStatus.BAD_REQUEST, idioma);
             }
 
-            case IllegalArgumentException iae -> respond(
-                    single(ErrorCodes.INVALID_ARGUMENT, iae.getMessage(), "parameter"),
-                    HttpStatus.BAD_REQUEST);
+            case IllegalArgumentException iae ->
+                    respond(argumentoInvalido(iae, idioma), HttpStatus.BAD_REQUEST, idioma);
 
             // Debe ir despues de ServerWebInputException, que es su subtipo.
             case ResponseStatusException rse -> {
                 HttpStatusCode status = rse.getStatusCode();
                 if (status.value() == HttpStatus.NOT_FOUND.value()) {
-                    yield respond(single(ErrorCodes.NOT_FOUND, "Recurso no encontrado", "request"),
-                            HttpStatus.NOT_FOUND);
+                    yield respond(single(ErrorCodes.NOT_FOUND, "error.peticion.recurso-no-encontrado", "request", idioma),
+                            HttpStatus.NOT_FOUND, idioma);
                 }
                 // El codec corta el cuerpo al pasar spring.codec.max-in-memory-size, antes de que
                 // exista un DTO que validar: el cliente tiene que saber que es el tamano y no el contenido.
                 if (status.value() == HttpStatus.CONTENT_TOO_LARGE.value()) {
                     yield respond(single(ErrorCodes.PAYLOAD_TOO_LARGE,
-                            "El cuerpo supera el tamano maximo permitido; parte el lote en envios mas pequenos",
-                            "body"), HttpStatus.CONTENT_TOO_LARGE);
+                            "error.peticion.cuerpo-grande", "body", idioma), HttpStatus.CONTENT_TOO_LARGE, idioma);
                 }
                 log.warn("Peticion rechazada con status={}: {}", status.value(), rse.getReason());
                 yield respond(single(ErrorCodes.VALIDATION_ERROR,
-                        "La peticion no pudo ser procesada", "request"), HttpStatus.valueOf(status.value()));
+                        "error.peticion.no-procesada", "request", idioma), HttpStatus.valueOf(status.value()), idioma);
             }
 
             // Agregar casos nuevos arriba de este default.
             default -> {
                 log.error("Excepcion no manejada: {}", ex.getMessage(), ex);
                 yield respond(single(ErrorCodes.INTERNAL_SERVER_ERROR,
-                        "Ocurrio un error inesperado", "server"), HttpStatus.INTERNAL_SERVER_ERROR);
+                        "error.servidor.inesperado", "server", idioma), HttpStatus.INTERNAL_SERVER_ERROR, idioma);
             }
         };
+    }
+
+    /**
+     * Las IllegalArgumentException del dominio llevan una clave como mensaje. Una sin clave conocida
+     * (de una libreria, o un texto que quedo sin convertir) sale generica y su mensaje va al log.
+     */
+    private ErrorResponse argumentoInvalido(IllegalArgumentException iae, Locale idioma) {
+        String mensaje = iae.getMessage();
+        if (mensaje != null) {
+            List<Object> argumentos = iae instanceof ArgumentoInvalidoException a ? a.argumentos() : List.of();
+            String texto = textos.texto(mensaje, argumentos, idioma);
+            if (!texto.equals(mensaje)) {
+                return new ErrorResponse(List.of(
+                        ErrorDetail.of(ErrorCodes.INVALID_ARGUMENT.getCode(), texto, "parameter")));
+            }
+        }
+        log.warn("Argumento invalido sin texto conocido: {}", mensaje);
+        return single(ErrorCodes.INVALID_ARGUMENT, "error.peticion.argumento-invalido", "parameter", idioma);
     }
 
     private static HttpStatus statusDe(ErrorCategory categoria) {
@@ -158,21 +185,22 @@ public class WebExceptionHandler extends AbstractErrorWebExceptionHandler {
         };
     }
 
-    private static ErrorResponse cuerpoDe(DomainException ex) {
-        return new ErrorResponse(ex.getErrors().stream().map(ErrorDetail::from).toList());
+    private ErrorResponse cuerpoDe(DomainException ex, Locale idioma) {
+        return new ErrorResponse(ex.getErrors().stream()
+                .map(error -> ErrorDetail.from(error, textos, idioma)).toList());
     }
 
     /**
      * Si falla el parametro completo, como el tamano del lote, se reporta solo eso: los errores de sus
      * elementos serian cientos de entradas por un unico problema, y el lote se rechaza igual.
      */
-    private static List<ErrorDetail> detallesDe(HandlerMethodValidationException ex) {
+    private List<ErrorDetail> detallesDe(HandlerMethodValidationException ex, Locale idioma) {
         List<ParameterValidationResult> resultados = ex.getParameterValidationResults();
         List<ParameterValidationResult> completos = resultados.stream()
                 .filter(resultado -> resultado.getContainerIndex() == null)
                 .toList();
         return (completos.isEmpty() ? resultados : completos).stream()
-                .flatMap(WebExceptionHandler::detallesDe)
+                .flatMap(resultado -> detallesDe(resultado, idioma))
                 .toList();
     }
 
@@ -181,32 +209,35 @@ public class WebExceptionHandler extends AbstractErrorWebExceptionHandler {
      * elemento entero, si es nulo, como [3]. Lo que se valida sobre el parametro completo sale como
      * body si es el cuerpo, o con el nombre del parametro.
      */
-    private static Stream<ErrorDetail> detallesDe(ParameterValidationResult resultado) {
+    private Stream<ErrorDetail> detallesDe(ParameterValidationResult resultado, Locale idioma) {
         Integer indice = resultado.getContainerIndex();
         String elemento = indice == null ? null : "[" + indice + "]";
         if (resultado instanceof ParameterErrors errores) {
             return errores.getAllErrors().stream().map(error -> validacion(error.getDefaultMessage(),
-                    error instanceof FieldError fe ? prefijo(elemento) + fe.getField() : elemento));
+                    error instanceof FieldError fe ? prefijo(elemento) + fe.getField() : elemento, idioma));
         }
         MethodParameter parametro = resultado.getMethodParameter();
         String campo = elemento != null ? elemento
                 : parametro.hasParameterAnnotation(RequestBody.class) ? "body" : parametro.getParameterName();
-        return resultado.getResolvableErrors().stream().map(error -> validacion(error.getDefaultMessage(), campo));
+        return resultado.getResolvableErrors().stream()
+                .map(error -> validacion(error.getDefaultMessage(), campo, idioma));
     }
 
     private static String prefijo(String elemento) {
         return elemento == null ? "" : elemento + ".";
     }
 
-    private static ErrorDetail validacion(String description, String field) {
-        return ErrorDetail.of(ErrorCodes.VALIDATION_ERROR.getCode(), description, field);
+    /** El mensaje de una constraint es la clave del texto: se resuelve en el idioma de la peticion. */
+    private ErrorDetail validacion(String clave, String field, Locale idioma) {
+        return ErrorDetail.of(ErrorCodes.VALIDATION_ERROR.getCode(), textos.texto(clave, List.of(), idioma), field);
     }
 
-    private static ErrorResponse single(ErrorCodes code, String description, String field) {
-        return new ErrorResponse(List.of(ErrorDetail.of(code.getCode(), description, field)));
+    private ErrorResponse single(ErrorCodes code, String clave, String field, Locale idioma) {
+        return new ErrorResponse(List.of(
+                ErrorDetail.of(code.getCode(), textos.texto(clave, List.of(), idioma), field)));
     }
 
-    private Mono<ServerResponse> respond(ErrorResponse errorResponse, HttpStatus status) {
+    private Mono<ServerResponse> respond(ErrorResponse errorResponse, HttpStatus status, Locale idioma) {
         return Mono.fromCallable(() -> objectMapper.writeValueAsString(errorResponse))
                 .subscribeOn(Schedulers.boundedElastic())
                 .flatMap(body -> ServerResponse.status(status)
@@ -219,7 +250,7 @@ public class WebExceptionHandler extends AbstractErrorWebExceptionHandler {
                             .body(BodyInserters.fromValue(
                                     Map.of("errors", List.of(Map.of(
                                             "code", ErrorCodes.INTERNAL_SERVER_ERROR.getCode(),
-                                            "description", "Ocurrio un error inesperado",
+                                            "description", textos.texto("error.servidor.inesperado", List.of(), idioma),
                                             "field", "server")))));
                 });
     }

@@ -7,6 +7,7 @@ import java.util.UUID;
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ArgumentoInvalidoException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
@@ -41,9 +42,8 @@ public class GetMonthlySpendingUseCase implements GetMonthlySpendingPort {
     private MonthRange resolveRange(YearMonth from, YearMonth to) {
         try {
             return MonthRange.resolve(from, to, YearMonth.now(clock));
-        } catch (IllegalArgumentException e) {
-            throw new DomainException(ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR,
-                    e.getMessage(), "from", e);
+        } catch (ArgumentoInvalidoException e) {
+            throw DomainException.de(ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR, "from", e);
         }
     }
 }

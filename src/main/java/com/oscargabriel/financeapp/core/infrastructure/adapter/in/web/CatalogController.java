@@ -71,6 +71,6 @@ public class CatalogController {
                 .filter(scope -> scope.name().equals(valor))
                 .findFirst()
                 .orElseThrow(() -> new DomainException(ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR,
-                        "appliesTo debe ser EXPENSE, INCOME o BOTH", "appliesTo"));
+                        "error.validacion.alcance-categoria-valores", "appliesTo"));
     }
 }

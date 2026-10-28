@@ -24,34 +24,34 @@ import com.oscargabriel.financeapp.core.infrastructure.adapter.in.web.dto.valida
  */
 public record UpdateRecurrenceRequest(
 
-        @NotBlank(message = "El alcance es obligatorio: FUTURE o ALL")
-        @ValorDeEnum(value = GroupScope.class, message = "El alcance debe ser FUTURE o ALL")
+        @NotBlank(message = "error.validacion.alcance-obligatorio")
+        @ValorDeEnum(value = GroupScope.class, message = "error.validacion.alcance-valores")
         String scope,
 
         String accountId,
 
         String categoryId,
 
-        @Positive(message = "El monto debe ser mayor que cero: el signo lo da el tipo")
-        @MontoNumeric(message = "El monto admite hasta 4 decimales y menos de 14 digitos enteros")
+        @Positive(message = "error.validacion.monto-positivo-signo-por-tipo")
+        @MontoNumeric(message = "error.validacion.monto-formato")
         BigDecimal amount,
 
         @Pattern(regexp = Formatos.NO_EN_BLANCO,
-                message = "La descripcion no puede ir en blanco: para no cambiarla, omitela")
-        @Size(max = 255, message = "La descripcion no puede superar los 255 caracteres")
+                message = "error.validacion.descripcion-en-blanco")
+        @Size(max = 255, message = "error.validacion.descripcion-max-255")
         String description,
 
-        @ValorDeEnum(value = Frequency.class, message = "La frecuencia debe ser WEEKLY o MONTHLY")
+        @ValorDeEnum(value = Frequency.class, message = "error.validacion.frecuencia-valores")
         String frequency,
 
-        @Min(value = 1, message = "El intervalo es al menos 1")
+        @Min(value = 1, message = "error.serie.intervalo-minimo")
         Integer interval,
 
-        @ValorDeEnum(value = DayOfWeek.class, message = "El dia de la semana debe ser MONDAY a SUNDAY, en ingles")
+        @ValorDeEnum(value = DayOfWeek.class, message = "error.validacion.dia-semana-valores")
         String dayOfWeek,
 
-        @Min(value = 1, message = "El dia del mes va de 1 a 31")
-        @Max(value = 31, message = "El dia del mes va de 1 a 31")
+        @Min(value = 1, message = "error.serie.dia-mes-rango")
+        @Max(value = 31, message = "error.serie.dia-mes-rango")
         Integer dayOfMonth) {
 
     /** Un parche que solo trae el alcance se rechaza en el controlador, antes de leer la serie. */

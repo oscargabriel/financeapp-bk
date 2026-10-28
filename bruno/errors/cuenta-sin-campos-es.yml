@@ -1,0 +1,44 @@
+info:
+  name: Errores - cuenta sin campos en espanol
+  type: http
+  seq: 12
+
+http:
+  method: POST
+  url: "{{baseUrl}}/accounts"
+  body:
+    type: json
+    data: |-
+      {}
+  auth:
+    type: bearer
+    token: "{{tokenErrores}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "400"
+  scripts:
+    - type: tests
+      code: |-
+        test("VALIDATION_ERROR por name, type y currencyCode, con el texto esperado", function() {
+          const errores = res.getBody().errors.map(e => [e.code, e.field, e.description]);
+          expect(errores).to.have.length(3);
+          expect(errores).to.deep.include.members([
+            ["VALIDATION_ERROR", "name", "El nombre es obligatorio"],
+            ["VALIDATION_ERROR", "type", "El tipo es obligatorio"],
+            ["VALIDATION_ERROR", "currencyCode", "La moneda es obligatoria"]
+          ]);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Cuerpo vacio tras cambiar el idioma a es (FIN-189)
+
+  Mismo token que antes del PATCH: la description sale en espanol.

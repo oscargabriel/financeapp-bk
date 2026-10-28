@@ -65,7 +65,7 @@ public class CategoryController {
                     UUID categoria = parseId(id);
                     if (parche.sinCambios()) {
                         throw new DomainException(ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR,
-                                "El parche no trae ningun campo para modificar", "body");
+                                "error.validacion.parche-vacio", "body");
                     }
                     return categorias.update(UsuarioDelToken.de(jwt), categoria, parche.toCommand());
                 })
@@ -84,7 +84,7 @@ public class CategoryController {
             return UUID.fromString(valor);
         } catch (IllegalArgumentException e) {
             throw new DomainException(ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR,
-                    "El id de la categoria debe ser un UUID", "id", e);
+                    "error.validacion.id-categoria-uuid", "id", e);
         }
     }
 
@@ -97,6 +97,6 @@ public class CategoryController {
                 .filter(scope -> scope.name().equals(valor))
                 .findFirst()
                 .orElseThrow(() -> new DomainException(ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR,
-                        "appliesTo debe ser EXPENSE, INCOME o BOTH", "appliesTo"));
+                        "error.validacion.alcance-categoria-valores", "appliesTo"));
     }
 }

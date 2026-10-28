@@ -123,8 +123,7 @@ final class SaldoNoNegativo {
         Account guardada = cuentas.get(cuenta);
         String saldo = guardada.currentBalance().add(cambio).stripTrailingZeros().toPlainString();
         return DomainError.of(ErrorCodes.INSUFFICIENT_FUNDS.getCode(),
-                "Saldo insuficiente en " + guardada.name() + ": quedaría en " + saldo + " " + guardada.currencyCode(),
-                campo);
+                "error.saldo.insuficiente", campo, guardada.name(), saldo, guardada.currencyCode());
     }
 
     private static void rechazarSiHay(List<DomainError> errores) {

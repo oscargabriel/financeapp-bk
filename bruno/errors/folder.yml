@@ -1,0 +1,17 @@
+info:
+  name: Errors
+  type: folder
+  seq: 25
+
+request:
+  auth: inherit
+
+docs: |
+  # Idioma de la description de los errores (FIN-189)
+
+  Con Bearer valido manda el `language` guardado del usuario; sin el, `Accept-Language` reducido a
+  `es` o `en`, con `es` por defecto. `code` y `field` no cambian.
+
+  La carpeta registra su propio usuario en ingles (`errores-<timestamp>@bruno.local`, con
+  `Accept-Language: en-US,...`) y guarda su token en `tokenErrores`. Los requests van en orden.
+  `test-data.sql` limpia el dominio `@bruno.local` completo.

@@ -47,7 +47,7 @@ public class StubTelegramBotAdapter implements BotDeTelegramPort {
         return Mono.justOrEmpty(ARCHIVOS.get(fileId))
                 .map(byte[]::clone)
                 .switchIfEmpty(Mono.error(() -> new DomainException(ErrorCategory.UPSTREAM_FAILURE,
-                        ErrorCodes.EXTERNAL_SERVICE_ERROR, "Telegram no entrego el archivo", "server")));
+                        ErrorCodes.EXTERNAL_SERVICE_ERROR, "error.telegram.no-descargado", "server")));
     }
 
     @Override

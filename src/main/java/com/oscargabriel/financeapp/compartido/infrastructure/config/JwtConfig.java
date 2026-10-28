@@ -40,6 +40,12 @@ public class JwtConfig {
     public static final String CLAIM_VERSION_DE_SESION = "sv";
 
     /**
+     * El idioma guardado del usuario, que el decoder agrega al Jwt que entrega (FIN-189). Nunca
+     * viene del token firmado: lo pone el decoder con lo que leyo de la base.
+     */
+    public static final String CLAIM_IDIOMA = "idioma";
+
+    /**
      * Fallar al construir el bean deja el contexto abajo en el arranque. Sin esta comprobacion, un
      * secreto corto pasaria el despliegue y reventaria como 500 en el primer login.
      */
@@ -90,9 +96,22 @@ public class JwtConfig {
         if (!(jwt.getClaims().get(CLAIM_VERSION_DE_SESION) instanceof Number version)) {
             return Mono.error(new BadJwtException("El token no trae la version de sesion"));
         }
-        return sesiones.abierta(usuario, version.longValue())
-                .filter(Boolean::booleanValue)
-                .map(abierta -> jwt)
+        return sesiones.idiomaDeLaSesion(usuario, version.longValue())
+                .map(idioma -> conIdioma(jwt, idioma))
                 .switchIfEmpty(Mono.error(() -> new BadJwtException("La sesion del token ya no esta abierta")));
+    }
+
+    /**
+     * El idioma sale de la base y pisa el claim homonimo que traiga el token: un cliente no elige su
+     * idioma metiendolo en un token.
+     */
+    private static Jwt conIdioma(Jwt jwt, String idioma) {
+        return Jwt.withTokenValue(jwt.getTokenValue())
+                .headers(cabeceras -> cabeceras.putAll(jwt.getHeaders()))
+                .claims(claims -> {
+                    claims.putAll(jwt.getClaims());
+                    claims.put(CLAIM_IDIOMA, idioma);
+                })
+                .build();
     }
 }

@@ -191,7 +191,10 @@ class StubAssistantAdapterTest {
     void argumentosQueNoSonJsonSonUn502() {
         StepVerifier.create(stub.interpretar(AssistantMessage.deTexto("crear_movimiento {no es json"), CONTEXTO))
                 .verifyErrorSatisfies(error -> assertThat(error).isInstanceOfSatisfying(DomainException.class,
-                        bre -> assertThat(bre.getCategory()).isEqualTo(ErrorCategory.UPSTREAM_FAILURE)));
+                        bre -> {
+                            assertThat(bre.getCategory()).isEqualTo(ErrorCategory.UPSTREAM_FAILURE);
+                            assertThat(bre.getErrors().getFirst().clave()).isEqualTo("error.asistente.no-disponible");
+                        }));
     }
 
     /** El conversor de Boot, que en la app lee "20s" como Duration y el runner no trae. */

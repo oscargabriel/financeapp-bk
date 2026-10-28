@@ -29,6 +29,7 @@ import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import com.oscargabriel.financeapp.compartido.support.TextoEnEspanol;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
@@ -386,7 +387,7 @@ class AccountUseCaseTest {
                             new UpdateAccountCommand("Vieja", null, null, null, null, null, null, null, false)))
                     .expectErrorSatisfies(error -> {
                         esError(error, ErrorCategory.CONFLICT, ErrorCodes.RESOURCE_IN_USE, "isActive");
-                        assertThat(((DomainException) error).getErrors().getFirst().description())
+                        assertThat(TextoEnEspanol.es(((DomainException) error).getErrors().getFirst()))
                                 .contains("1 serie activa");
                     })
                     .verify();
@@ -401,8 +402,8 @@ class AccountUseCaseTest {
 
             StepVerifier.create(useCase().update(AccountMother.USER_ID, AccountMother.EFECTIVO_ID,
                             new UpdateAccountCommand(null, null, null, null, null, null, null, null, false)))
-                    .expectErrorSatisfies(error -> assertThat(((DomainException) error)
-                            .getErrors().getFirst().description()).contains("3 series activas"))
+                    .expectErrorSatisfies(error -> assertThat(TextoEnEspanol.es(((DomainException) error)
+                            .getErrors().getFirst())).contains("3 series activas"))
                     .verify();
         }
 
@@ -636,7 +637,7 @@ class AccountUseCaseTest {
                             new UpdateAccountCommand("Bolsillo", null, new BigDecimal("100000"), null, null, null, null, null, null)))
                     .expectErrorSatisfies(error -> {
                         esError(error, ErrorCategory.CONFLICT, ErrorCodes.INSUFFICIENT_FUNDS, "initialBalance");
-                        assertThat(((DomainException) error).getErrors().get(0).description())
+                        assertThat(TextoEnEspanol.es(((DomainException) error).getErrors().get(0)))
                                 .isEqualTo("Saldo insuficiente en Efectivo: quedaría en -77500 COP");
                     })
                     .verify();
@@ -736,7 +737,7 @@ class AccountUseCaseTest {
             StepVerifier.create(useCase().delete(AccountMother.USER_ID, AccountMother.CAJA_CHICA_ID))
                     .expectErrorSatisfies(error -> {
                         esError(error, ErrorCategory.CONFLICT, ErrorCodes.RESOURCE_IN_USE, "id");
-                        assertThat(((DomainException) error).getErrors().getFirst().description())
+                        assertThat(TextoEnEspanol.es(((DomainException) error).getErrors().getFirst()))
                                 .contains("1 movimiento programado");
                     })
                     .verify();
@@ -854,7 +855,7 @@ class AccountUseCaseTest {
         private static String descripcion(Throwable error) {
             return ((DomainException) error).getErrors().stream()
                     .filter(detalle -> "id".equals(detalle.field()))
-                    .findFirst().orElseThrow().description();
+                    .findFirst().map(TextoEnEspanol::es).orElseThrow();
         }
     }
 

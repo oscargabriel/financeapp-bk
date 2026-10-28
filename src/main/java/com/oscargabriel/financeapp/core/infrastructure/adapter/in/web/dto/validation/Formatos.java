@@ -26,8 +26,7 @@ public final class Formatos {
     public static final String CELULAR = "^\\s*(\\+[1-9][0-9]{6,14})?\\s*$";
 
     /** Compartido por el alta y el parche del perfil, que validan el mismo campo. */
-    public static final String MENSAJE_CELULAR = "El celular va en formato internacional: + e indicativo,"
-            + " de 7 a 15 digitos en total, sin espacios ni separadores";
+    public static final String MENSAJE_CELULAR = "error.validacion.celular-formato";
 
     /** Vacio, o al menos 8 caracteres de cualquier tipo, espacios incluidos. */
     public static final String AL_MENOS_8 = "^\\s*$|^[\\s\\S]{8,}$";

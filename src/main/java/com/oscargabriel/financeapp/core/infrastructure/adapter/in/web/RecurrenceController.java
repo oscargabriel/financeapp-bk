@@ -58,7 +58,7 @@ public class RecurrenceController {
                     UUID serie = parseId(id);
                     if (parche.sinCambios()) {
                         throw new DomainException(ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR,
-                                "El parche no trae ningun campo para modificar, ademas del alcance", "body");
+                                "error.validacion.parche-vacio-con-alcance", "body");
                     }
                     return series.update(UsuarioDelToken.de(jwt), serie, parche.toCommand());
                 })
@@ -78,7 +78,7 @@ public class RecurrenceController {
             return UUID.fromString(valor);
         } catch (IllegalArgumentException e) {
             throw new DomainException(ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR,
-                    "El id de la serie debe ser un UUID", "id", e);
+                    "error.validacion.id-serie-uuid", "id", e);
         }
     }
 }

@@ -18,25 +18,23 @@ import reactor.core.publisher.Mono;
 @AllArgsConstructor
 public class SesionDelTokenR2dbcAdapter implements SesionDelTokenPort {
 
-    private static final String SESION_ABIERTA = """
-            SELECT EXISTS (
-                SELECT 1
-                  FROM finance.users
-                 WHERE id = :id
-                   AND deleted_at IS NULL
-                   AND is_active
-                   AND token_version = :version
-            )
+    private static final String IDIOMA_DE_LA_SESION = """
+            SELECT language
+              FROM finance.users
+             WHERE id = :id
+               AND deleted_at IS NULL
+               AND is_active
+               AND token_version = :version
             """;
 
     private final DatabaseClient databaseClient;
 
     @Override
-    public Mono<Boolean> abierta(UUID userId, long version) {
-        return databaseClient.sql(SESION_ABIERTA)
+    public Mono<String> idiomaDeLaSesion(UUID userId, long version) {
+        return databaseClient.sql(IDIOMA_DE_LA_SESION)
                 .bind("id", userId)
                 .bind("version", version)
-                .map((row, metadata) -> row.get(0, Boolean.class))
+                .map((row, metadata) -> row.get(0, String.class))
                 .one();
     }
 }

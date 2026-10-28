@@ -55,6 +55,7 @@ import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import com.oscargabriel.financeapp.compartido.support.TextoEnEspanol;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
@@ -483,7 +484,7 @@ class TransactionUseCaseTest {
                         DomainException bre = (DomainException) error;
                         assertThat(bre.getCategory()).isEqualTo(ErrorCategory.CONFLICT);
                         assertThat(bre.getErrors())
-                                .extracting(DomainError::code, DomainError::field, DomainError::description)
+                                .extracting(DomainError::code, DomainError::field, TextoEnEspanol::es)
                                 .containsExactly(tuple(ErrorCodes.INSUFFICIENT_FUNDS.getCode(), "amount", descripcion));
                     })
                     .verify();
@@ -617,7 +618,7 @@ class TransactionUseCaseTest {
                         DomainException bre = (DomainException) error;
                         assertThat(bre.getCategory()).isEqualTo(ErrorCategory.CONFLICT);
                         assertThat(bre.getErrors())
-                                .extracting(DomainError::code, DomainError::field, DomainError::description)
+                                .extracting(DomainError::code, DomainError::field, TextoEnEspanol::es)
                                 .containsExactly(tuple(ErrorCodes.INSUFFICIENT_FUNDS.getCode(), "id", descripcion));
                     })
                     .verify();
@@ -1415,7 +1416,7 @@ class TransactionUseCaseTest {
             StepVerifier.create(useCase().approveBatch(USER_ID, ids))
                     .assertNext(resultado -> assertThat(resultado.failed())
                             .flatExtracting(FailedApproval::errors)
-                            .extracting(DomainError::description)
+                            .extracting(TextoEnEspanol::es)
                             .containsExactly("El movimiento no existe", "El movimiento ya esta confirmado"))
                     .verifyComplete();
         }

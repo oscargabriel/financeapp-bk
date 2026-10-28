@@ -129,7 +129,7 @@ public class AffiliationUseCase implements AffiliationPort {
     private Mono<AffiliationView> enviar(UUID userId, String correo, UUID destinatario) {
         if (userId.equals(destinatario)) {
             return Mono.error(new DomainException(ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR,
-                    "No puedes enviarte una solicitud a ti mismo", "email"));
+                    "error.afiliacion.a-ti-mismo", "email"));
         }
         return afiliaciones.existsOpenVisible(userId, correo, destinatario)
                 .flatMap(existe -> existe
@@ -150,31 +150,31 @@ public class AffiliationUseCase implements AffiliationPort {
 
     private static DomainException duplicada() {
         return new DomainException(ErrorCategory.CONFLICT, ErrorCodes.DUPLICATE_RESOURCE,
-                "Ya tienes una solicitud abierta o una afiliacion con esa persona", "email");
+                "error.afiliacion.duplicada", "email");
     }
 
     private static DomainException solicitudNoEncontrada() {
         return new DomainException(ErrorCategory.NOT_FOUND, ErrorCodes.NOT_FOUND,
-                "La solicitud de afiliacion no existe", "id");
+                "error.afiliacion.solicitud-no-existe", "id");
     }
 
     private static DomainException accionInvalida(AffiliationAction action) {
         return new DomainException(ErrorCategory.CONFLICT, ErrorCodes.INVALID_STATE,
                 switch (action) {
-                    case ACCEPT -> "Solo quien recibe una solicitud abierta puede aceptarla";
-                    case REJECT -> "Solo quien recibe una solicitud abierta puede rechazarla";
-                    case CANCEL -> "Solo quien envia una solicitud abierta puede cancelarla";
-                    case UNLINK -> "Solo se puede desvincular una afiliacion aceptada";
+                    case ACCEPT -> "error.afiliacion.aceptar-invalido";
+                    case REJECT -> "error.afiliacion.rechazar-invalido";
+                    case CANCEL -> "error.afiliacion.cancelar-invalido";
+                    case UNLINK -> "error.afiliacion.desvincular-invalido";
                 }, "status");
     }
 
     private static DomainException afiliacionNoEncontrada() {
         return new DomainException(ErrorCategory.NOT_FOUND, ErrorCodes.NOT_FOUND,
-                "La afiliacion no existe", "id");
+                "error.afiliacion.no-existe", "id");
     }
 
     private static DomainException sinPartes() {
         return new DomainException(ErrorCategory.CONFLICT, ErrorCodes.INVALID_STATE,
-                "Solo hay partes con una afiliacion aceptada o desvinculada", "status");
+                "error.afiliacion.sin-partes", "status");
     }
 }

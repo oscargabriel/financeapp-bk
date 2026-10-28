@@ -32,7 +32,7 @@ import tools.jackson.databind.ObjectMapper;
 @Slf4j
 public class ExchangeRateApiAdapter implements ExchangeRateProviderPort {
 
-    private static final String NO_DISPONIBLE = "El proveedor de tasas de cambio no esta disponible";
+    private static final String NO_DISPONIBLE = "error.tasa.proveedor-no-disponible";
 
     /** NUMERIC(20,10) de exchange_rates: diez digitos enteros como mucho. */
     private static final BigDecimal TOPE = BigDecimal.TEN.pow(10);

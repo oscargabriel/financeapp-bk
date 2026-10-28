@@ -85,8 +85,12 @@ class StubTelegramBotAdapterTest {
         StepVerifier.create(new StubTelegramBotAdapter().descargar("otro"))
                 .verifyErrorSatisfies(error -> assertThat(error)
                         .isInstanceOfSatisfying(DomainException.class, e ->
-                                assertThat(e.getErrors().getFirst().code())
-                                        .isEqualTo(ErrorCodes.EXTERNAL_SERVICE_ERROR.name())));
+                                {
+                                    assertThat(e.getErrors().getFirst().code())
+                                            .isEqualTo(ErrorCodes.EXTERNAL_SERVICE_ERROR.name());
+                                    assertThat(e.getErrors().getFirst().clave())
+                                            .isEqualTo("error.telegram.no-descargado");
+                                }));
     }
 
     @Test

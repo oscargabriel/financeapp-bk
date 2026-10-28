@@ -33,7 +33,7 @@ public class ReglasDelAlta {
                 .filter(Boolean::booleanValue)
                 .switchIfEmpty(Mono.error(() -> new DomainException(ErrorCategory.FORBIDDEN,
                         ErrorCodes.REGISTRATION_NOT_ALLOWED,
-                        "El correo no esta admitido para registrarse", "email")))
+                        "error.alta.correo-no-admitido", "email")))
                 .then();
     }
 
@@ -46,6 +46,6 @@ public class ReglasDelAlta {
 
     static DomainException yaRegistrado() {
         return new DomainException(ErrorCategory.CONFLICT, ErrorCodes.DUPLICATE_RESOURCE,
-                "Ya hay una cuenta registrada con ese correo", "email");
+                "error.alta.correo-registrado", "email");
     }
 }

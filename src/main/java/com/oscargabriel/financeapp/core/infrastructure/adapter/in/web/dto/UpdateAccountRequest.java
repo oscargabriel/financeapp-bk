@@ -26,27 +26,27 @@ import com.oscargabriel.financeapp.core.infrastructure.adapter.in.web.dto.valida
  */
 public record UpdateAccountRequest(
 
-        @Pattern(regexp = Formatos.NO_EN_BLANCO, message = "El nombre no puede ir en blanco: para no cambiarlo, omitelo")
-        @Size(max = 80, message = "El nombre no puede superar los 80 caracteres")
+        @Pattern(regexp = Formatos.NO_EN_BLANCO, message = "error.validacion.nombre-en-blanco")
+        @Size(max = 80, message = "error.validacion.nombre-max-80")
         String name,
 
-        @Pattern(regexp = Formatos.NO_EN_BLANCO, message = "La moneda no puede ir en blanco: para no cambiarla, omitela")
-        @Pattern(regexp = Formatos.CODIGO_MONEDA, message = "La moneda debe ser un codigo de tres letras")
+        @Pattern(regexp = Formatos.NO_EN_BLANCO, message = "error.validacion.moneda-en-blanco")
+        @Pattern(regexp = Formatos.CODIGO_MONEDA, message = "error.validacion.moneda-formato")
         String currencyCode,
 
-        @MontoNumeric(message = "El saldo inicial admite hasta 4 decimales y menos de 14 digitos enteros")
+        @MontoNumeric(message = "error.validacion.saldo-inicial-formato")
         BigDecimal initialBalance,
 
-        @Positive(message = "El cupo debe ser mayor que cero")
-        @MontoNumeric(message = "El cupo admite hasta 4 decimales y menos de 14 digitos enteros")
+        @Positive(message = "error.validacion.cupo-positivo")
+        @MontoNumeric(message = "error.validacion.cupo-formato")
         BigDecimal creditLimit,
 
-        @Min(value = 1, message = "El dia de corte debe estar entre 1 y 31")
-        @Max(value = 31, message = "El dia de corte debe estar entre 1 y 31")
+        @Min(value = 1, message = "error.validacion.dia-corte-rango")
+        @Max(value = 31, message = "error.validacion.dia-corte-rango")
         Integer statementDay,
 
-        @Min(value = 1, message = "El dia de pago debe estar entre 1 y 31")
-        @Max(value = 31, message = "El dia de pago debe estar entre 1 y 31")
+        @Min(value = 1, message = "error.validacion.dia-pago-rango")
+        @Max(value = 31, message = "error.validacion.dia-pago-rango")
         Integer paymentDueDay,
 
         @TasaMensual
@@ -54,10 +54,10 @@ public record UpdateAccountRequest(
 
         Boolean chargesSingleInstallmentInterest,
 
-        @Null(message = "El saldo vigente lo calcula el sistema; para corregirlo, cambia initialBalance")
+        @Null(message = "error.validacion.saldo-vigente-calculado-corregir")
         BigDecimal currentBalance,
 
-        @Null(message = "El tipo de una cuenta no se puede cambiar")
+        @Null(message = "error.validacion.tipo-cuenta-inmutable")
         String type,
 
         Boolean isActive) {

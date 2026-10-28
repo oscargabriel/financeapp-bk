@@ -6,6 +6,7 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
+import com.oscargabriel.financeapp.compartido.support.TextoEnEspanol;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
@@ -50,7 +51,7 @@ class AccesoTotalTest {
         assertThat(rechazo.getErrors()).singleElement().satisfies(d -> {
             assertThat(d.code()).isEqualTo("FULL_ACCESS_REQUIRED");
             assertThat(d.field()).isEqualTo("ids[1]");
-            assertThat(d.description()).isEqualTo("Requiere acceso total");
+            assertThat(TextoEnEspanol.es(d)).isEqualTo("Requiere acceso total");
         });
     }
 

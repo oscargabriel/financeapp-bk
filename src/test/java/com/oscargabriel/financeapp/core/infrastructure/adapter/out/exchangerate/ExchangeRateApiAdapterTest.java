@@ -13,6 +13,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 
+import com.oscargabriel.financeapp.compartido.support.TextoEnEspanol;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
@@ -179,7 +180,7 @@ class ExchangeRateApiAdapterTest {
         assertThat(bre.getCategory()).isEqualTo(ErrorCategory.UPSTREAM_FAILURE);
         assertThat(bre.getErrors()).singleElement().satisfies(detalle -> {
             assertThat(detalle.code()).isEqualTo(ErrorCodes.EXTERNAL_SERVICE_ERROR.getCode());
-            assertThat(detalle.description()).doesNotContain("detalle interno");
+            assertThat(TextoEnEspanol.es(detalle)).doesNotContain("detalle interno");
         });
     }
 }

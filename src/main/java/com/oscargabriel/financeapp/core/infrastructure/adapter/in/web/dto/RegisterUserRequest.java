@@ -18,24 +18,24 @@ import com.oscargabriel.financeapp.core.infrastructure.adapter.in.web.dto.valida
  */
 public record RegisterUserRequest(
 
-        @NotBlank(message = "El correo es obligatorio")
-        @Size(max = 255, message = "El correo no tiene un formato valido")
-        @Pattern(regexp = Formatos.EMAIL, message = "El correo no tiene un formato valido")
+        @NotBlank(message = "error.validacion.correo-obligatorio")
+        @Size(max = 255, message = "error.validacion.correo-formato")
+        @Pattern(regexp = Formatos.EMAIL, message = "error.validacion.correo-formato")
         String email,
 
-        @NotBlank(message = "La contrasena es obligatoria")
-        @Pattern(regexp = Formatos.AL_MENOS_8, message = "La contrasena debe tener al menos 8 caracteres")
-        @MaxBytesUtf8(value = 72, message = "La contrasena no puede superar los 72 bytes")
+        @NotBlank(message = "error.validacion.clave-obligatoria")
+        @Pattern(regexp = Formatos.AL_MENOS_8, message = "error.validacion.clave-minimo-8")
+        @MaxBytesUtf8(value = 72, message = "error.validacion.clave-maximo-72-bytes")
         String password,
 
-        @NotBlank(message = "El nombre es obligatorio")
-        @Size(max = 100, message = "El nombre no puede superar los 100 caracteres")
+        @NotBlank(message = "error.validacion.nombre-obligatorio")
+        @Size(max = 100, message = "error.validacion.nombre-max-100")
         String firstName,
 
-        @Size(max = 100, message = "El apellido no puede superar los 100 caracteres")
+        @Size(max = 100, message = "error.validacion.apellido-max-100")
         String lastName,
 
-        @Pattern(regexp = Formatos.CODIGO_MONEDA, message = "La moneda debe ser un codigo de tres letras")
+        @Pattern(regexp = Formatos.CODIGO_MONEDA, message = "error.validacion.moneda-formato")
         String baseCurrencyCode,
 
         @ZonaIana

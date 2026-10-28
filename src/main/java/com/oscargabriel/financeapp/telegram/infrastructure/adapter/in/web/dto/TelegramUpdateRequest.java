@@ -23,7 +23,7 @@ import jakarta.validation.constraints.NotNull;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record TelegramUpdateRequest(
 
-        @NotNull(message = "El update no trae su update_id")
+        @NotNull(message = "error.telegram.update-sin-id")
         @JsonProperty("update_id")
         Long updateId,
 
@@ -88,7 +88,7 @@ public record TelegramUpdateRequest(
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record Message(
 
-            @NotNull(message = "El mensaje no trae el chat")
+            @NotNull(message = "error.telegram.mensaje-sin-chat")
             @Valid
             Chat chat,
 
@@ -110,7 +110,7 @@ public record TelegramUpdateRequest(
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record Chat(
 
-            @NotNull(message = "El chat no trae su id")
+            @NotNull(message = "error.telegram.chat-sin-id")
             Long id,
 
             String type) {
@@ -164,7 +164,7 @@ public record TelegramUpdateRequest(
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record CallbackQuery(
 
-            @NotNull(message = "El boton no trae su id")
+            @NotNull(message = "error.telegram.boton-sin-id")
             String id,
 
             CallbackMessage message,

@@ -30,6 +30,7 @@ import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import com.oscargabriel.financeapp.compartido.support.TextoEnEspanol;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
@@ -417,8 +418,8 @@ class AuthUseCaseTest {
 
             assertThat(sinUsuario.getCategory()).isEqualTo(claveMala.getCategory());
             assertThat(detalle(sinUsuario).code()).isEqualTo(detalle(claveMala).code());
-            assertThat(detalle(sinUsuario).description())
-                    .isEqualTo(detalle(claveMala).description());
+            assertThat(TextoEnEspanol.es(detalle(sinUsuario)))
+                    .isEqualTo(TextoEnEspanol.es(detalle(claveMala)));
             assertThat(detalle(sinUsuario).field()).isEqualTo(detalle(claveMala).field());
         }
 
@@ -767,7 +768,7 @@ class AuthUseCaseTest {
                         assertThat(rechazo.getCategory()).isEqualTo(ErrorCategory.UNAUTHENTICATED);
                         assertThat(detalle.code()).isEqualTo(ErrorCodes.UNAUTHENTICATED.getCode());
                         assertThat(detalle.field()).isEqualTo("refreshToken");
-                        assertThat(detalle.description()).isEqualTo("Autenticacion requerida");
+                        assertThat(TextoEnEspanol.es(detalle)).isEqualTo("Autenticacion requerida");
                     });
 
             verify(sesiones).revocarSesionDe("hash-viejo", AHORA);

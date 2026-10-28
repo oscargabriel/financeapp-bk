@@ -49,7 +49,7 @@ public class StubAssistantAdapter implements AssistantModelPort {
             return Mono.just(new AssistantDecision.SinFuncion());
         }
         return Mono.fromCallable(() -> decision(mensaje.texto().strip(), contexto)).onErrorMap(e -> new DomainException(ErrorCategory.UPSTREAM_FAILURE, ErrorCodes.EXTERNAL_SERVICE_ERROR,
-                "El asistente no esta disponible en este momento; intenta de nuevo", "server", e));
+                "error.asistente.no-disponible", "server", e));
     }
 
     private AssistantDecision decision(String texto, AssistantContext contexto) {

@@ -16,6 +16,7 @@ import org.springframework.http.codec.multipart.FilePartEvent;
 import org.springframework.http.codec.multipart.FormPartEvent;
 import org.springframework.http.codec.multipart.PartEvent;
 
+import com.oscargabriel.financeapp.compartido.support.TextoEnEspanol;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
@@ -86,7 +87,8 @@ class LectorDeMensajeMultipartTest {
                     assertThat(bre.getErrors()).singleElement().satisfies(detalle -> {
                         assertThat(detalle.code()).isEqualTo(ErrorCodes.VALIDATION_ERROR.getCode());
                         assertThat(detalle.field()).isEqualTo(campo);
-                        descripcion.accept(detalle.description());
+                        assertThat(detalle.clave()).startsWith("error.asistente.");
+                        descripcion.accept(TextoEnEspanol.es(detalle));
                     });
                 }));
     }
