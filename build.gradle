@@ -36,13 +36,24 @@ dependencies {
 	testImplementation 'org.springframework.boot:spring-boot-starter-data-r2dbc-test'
 	testImplementation 'org.springframework.boot:spring-boot-starter-security-test'
 	testImplementation 'org.springframework.boot:spring-boot-starter-webflux-test'
+	// Version fija: el BOM de Spring Boot no gestiona ArchUnit.
+	testImplementation 'com.tngtech.archunit:archunit:1.5.1'
+	// Version fija: el BOM de Spring Boot no gestiona BlockHound. Las dos piezas van en la misma.
+	def blockhound = '1.0.18.RELEASE'
+	testImplementation "io.projectreactor.tools:blockhound:${blockhound}"
 	testCompileOnly 'org.projectlombok:lombok'
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+	// Instala BlockHound al empezar la corrida, para todos los tests.
+	testRuntimeOnly "io.projectreactor.tools:blockhound-junit-platform:${blockhound}"
 	testAnnotationProcessor 'org.projectlombok:lombok'
 }
 
 tasks.named('test') {
 	useJUnitPlatform()
+	// BlockHound redefine clases del JDK para agregarles las comprobaciones: desde JDK 13 exige
+	// AllowRedefinitionToAddDeleteMethods. ByteBuddy se adjunta en caliente y JDK 21+ lo advierte
+	// salvo con EnableDynamicAgentLoading.
+	jvmArgs '-XX:+AllowRedefinitionToAddDeleteMethods', '-XX:+EnableDynamicAgentLoading'
 	// FIN-143: con el formato corto, el log de Cloud Build solo traia la linea del fallo, sin stack
 	// ni causas. Con 'full' sale el diagnostico de DiagnosticoDeFallos y la cadena Caused by completa.
 	testLogging {

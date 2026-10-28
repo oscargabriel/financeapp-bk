@@ -79,9 +79,11 @@ Un solo proyecto de Gradle y un solo `src/main/resources`. Los módulos son paqu
 
 Un módulo de negocio **no importa nada de otro**: lo que necesita lo declara como puerto de salida
 propio, y el adaptador que lo cumple, llamando a un puerto de entrada del otro, vive en `puente/`
-([Módulos y puentes](docs/arquitectura.md#módulos-y-puentes)). **Es una convención que nada
-verifica**: un import cruzado es un error de revisión. Los puentes solo traducen; una decisión es de
-un módulo.
+([Módulos y puentes](docs/arquitectura.md#módulos-y-puentes)). **`ArquitecturaTest` lo hace
+cumplir** con las reglas de `ReglasDeArquitectura`: los módulos, `domain/` sin Spring y
+`application/` sin su capa web, y un port de entrada por controller, con los tipos admitidos en
+`PERMITIDOS`. Nombra los módulos uno por uno: un módulo nuevo se agrega ahí. Los puentes solo
+traducen; una decisión es de un módulo.
 
 **El plan efectivo (`FREE`, `COURTESY` o `PAID`) lo resuelve solo `ResolvePlanPort` del core.**
 Nadie copia la regla en SQL ni la calcula; el módulo que lo necesite lo pide con un puerto de salida
@@ -222,6 +224,10 @@ necesita base ni Docker.
 - Cada test va en el paquete de la clase que prueba; un `*IT`, en el paquete web del módulo.
 - `DiagnosticoDeFallos` envuelve la excepción de cada test que falla en un `AssertionError`: léelo
   hasta el `Caused by`.
+- BlockHound corre en toda la suite: una llamada bloqueante en un hilo de Reactor sale como 500 o
+  `BlockingOperationError`. Las permitidas, cada una con su motivo, están en `BloqueosPermitidos`.
+  `SecureRandom` solo bloquea en Linux (lee `/dev/urandom`): pasa en Windows y falla en el CI o en
+  el `docker build`.
 - `src/test/resources/application.yaml` **reemplaza por completo** al de `main`: toda propiedad nueva
   con `@Value` o en un record `@ConfigurationProperties` se replica ahí o el contexto revienta con
   `PlaceholderResolutionException`. Su R2DBC apunta a `localhost:65535` a propósito y nada la

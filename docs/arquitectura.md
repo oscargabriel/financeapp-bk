@@ -21,9 +21,9 @@ Qué conecta cada puente:
 - **`ia` con el core.** Lo que el asistente necesita del core lo declara `ia` como puerto de salida
   y lo cumple un adapter de `puente/`.
 
-Es una convención: nada la verifica. Se decidió así en FA-149; FA-148 la hacía cumplir con
-subproyectos de Gradle. Un import de `core` o de `ia` dentro de `telegram`, o entre `core` e `ia`, es
-un error de revisión. Los puentes solo traducen; si uno empieza a decidir algo, esa regla es de un
+FA-148 la hacía cumplir con subproyectos de Gradle y FA-149 la dejó como convención; desde FIN-185
+la verifica `ArquitecturaTest` (ArchUnit) dentro de la suite. Un import de `core` o de `ia` dentro
+de `telegram`, o entre `core` e `ia`, hace fallar el build. Los puentes solo traducen; si uno empieza a decidir algo, esa regla es de un
 módulo.
 
 ## El plan
