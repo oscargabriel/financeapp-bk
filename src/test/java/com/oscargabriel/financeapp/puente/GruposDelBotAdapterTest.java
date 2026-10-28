@@ -16,7 +16,7 @@ import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
 import com.oscargabriel.financeapp.core.domain.model.Transaction;
-import com.oscargabriel.financeapp.core.domain.port.in.TransactionPort;
+import com.oscargabriel.financeapp.core.domain.port.in.PendingApprovalPort;
 import com.oscargabriel.financeapp.telegram.domain.exceptions.GrupoYaNoPendienteException;
 
 import reactor.core.publisher.Flux;
@@ -30,7 +30,7 @@ class GruposDelBotAdapterTest {
     private static final UUID GRUPO = UUID.fromString("71000000-0000-7000-8000-000000000001");
 
     @Mock
-    private TransactionPort transacciones;
+    private PendingApprovalPort transacciones;
 
     @Mock
     private Transaction confirmado;
