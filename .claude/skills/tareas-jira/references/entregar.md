@@ -15,7 +15,7 @@ llamada a `entregar.ps1`; antes se preparan tres archivos.
    el issue `Frontend` con ese delta. Los enlaces y el issue `Frontend` que salgan van en la sección
    `## Contrato` del cuerpo del PR.
 3. **Riesgo.** Con `git diff dev...HEAD` y lo que queda sin commit, decidir la línea de riesgo según
-   *Riesgo* (abajo). Si nombra un ítem, correr la skill `code-review` sobre la rama antes del
+   *Riesgo* (abajo). Si nombra un ítem, correr `code-review high` sobre la rama antes del
    script: los hallazgos confirmados se corrigen en **una** tanda, se vuelve a `verificar` y la
    revisión no se repite. Lo que quede abierto va en `## Riesgo` del PR, para que el usuario lo vea
    al revisar. Con `Riesgo: ninguno` no hay revisión.
