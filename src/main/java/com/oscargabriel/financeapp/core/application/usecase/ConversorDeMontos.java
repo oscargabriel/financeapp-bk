@@ -66,7 +66,7 @@ final class ConversorDeMontos {
     private static Throwable sinTasa(Throwable error) {
         return error instanceof DomainException e && e.getCategory() == ErrorCategory.NOT_FOUND
                 ? new DomainException(ErrorCategory.UPSTREAM_FAILURE, ErrorCodes.EXTERNAL_SERVICE_ERROR,
-                        "No hay tasa de cambio para convertir el movimiento; intenta de nuevo", "server", error)
+                        "error.tasa.sin-tasa-para-convertir", "server", error)
                 : error;
     }
 }

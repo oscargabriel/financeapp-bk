@@ -31,6 +31,7 @@ import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import com.oscargabriel.financeapp.compartido.support.TextoEnEspanol;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
@@ -264,7 +265,8 @@ class InstallmentPurchaseUseCaseTest {
                         assertThat(e).isInstanceOf(DomainException.class);
                         DomainException rechazo = (DomainException) e;
                         assertThat(rechazo.getCategory()).isEqualTo(ErrorCategory.INVALID_INPUT);
-                        errores.accept(rechazo.getErrors());
+                        errores.accept(rechazo.getErrors().stream()
+                                .map(d -> DomainError.of(d.code(), TextoEnEspanol.es(d), d.field())).toList());
                     })
                     .verify();
         }
@@ -542,7 +544,7 @@ class InstallmentPurchaseUseCaseTest {
                     .expectErrorSatisfies(e -> {
                         DomainException rechazo = (DomainException) e;
                         assertThat(rechazo.getCategory()).isEqualTo(ErrorCategory.NOT_FOUND);
-                        assertThat(rechazo.getErrors().getFirst().description())
+                        assertThat(TextoEnEspanol.es(rechazo.getErrors().getFirst()))
                                 .isEqualTo("La compra no existe");
                     })
                     .verify();

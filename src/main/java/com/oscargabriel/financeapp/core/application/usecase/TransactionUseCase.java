@@ -109,10 +109,10 @@ public class TransactionUseCase implements TransactionPort {
     private Mono<Transaction> sinPartesPendientes(Transaction guardado, UpdateTransactionCommand parche) {
         List<DomainError> errores = new ArrayList<>();
         if (parche.amount() != null && parche.amount().compareTo(guardado.amount()) != 0) {
-            errores.add(bloqueado("El monto no cambia mientras el gasto tenga partes pendientes", "amount"));
+            errores.add(bloqueado("error.movimiento.monto-con-partes", "amount"));
         }
         if (parche.type() != null && TransactionType.valueOf(parche.type().trim().toUpperCase()) != guardado.type()) {
-            errores.add(bloqueado("El tipo no cambia mientras el gasto tenga partes pendientes", "type"));
+            errores.add(bloqueado("error.movimiento.tipo-con-partes", "type"));
         }
         return errores.isEmpty()
                 ? Mono.just(guardado)
@@ -121,8 +121,8 @@ public class TransactionUseCase implements TransactionPort {
                         : Mono.just(guardado));
     }
 
-    private static DomainError bloqueado(String descripcion, String campo) {
-        return DomainError.of(ErrorCodes.INVALID_STATE.getCode(), descripcion, campo);
+    private static DomainError bloqueado(String clave, String campo) {
+        return DomainError.of(ErrorCodes.INVALID_STATE.getCode(), clave, campo);
     }
 
     /**
@@ -191,10 +191,10 @@ public class TransactionUseCase implements TransactionPort {
     private static void sinEleccion(ApprovalChoice eleccion) {
         List<DomainError> errores = new ArrayList<>();
         if (eleccion.accountId() != null) {
-            errores.add(ReferenciasDelUsuario.detalle("El pendiente ya tiene cuenta: se cambia con PATCH", "accountId"));
+            errores.add(ReferenciasDelUsuario.detalle("error.movimiento.pendiente-con-cuenta", "accountId"));
         }
         if (eleccion.categoryId() != null) {
-            errores.add(ReferenciasDelUsuario.detalle("El pendiente ya tiene categoria: se cambia con PATCH",
+            errores.add(ReferenciasDelUsuario.detalle("error.movimiento.pendiente-con-categoria",
                     "categoryId"));
         }
         rechazarSiHay(errores);
@@ -210,12 +210,12 @@ public class TransactionUseCase implements TransactionPort {
     private Mono<Transaction> conLaEleccion(UUID userId, Transaction pendiente, ApprovalChoice eleccion) {
         List<DomainError> faltan = new ArrayList<>();
         if (vacio(eleccion.accountId())) {
-            faltan.add(ReferenciasDelUsuario.detalle("La cuenta es obligatoria para aprobar un pendiente sin cuenta",
+            faltan.add(ReferenciasDelUsuario.detalle("error.movimiento.aprobar-sin-cuenta",
                     "accountId"));
         }
         if (pendiente.categoryId() == null && vacio(eleccion.categoryId())) {
             faltan.add(ReferenciasDelUsuario.detalle(
-                    "La categoria es obligatoria para aprobar un pendiente sin categoria", "categoryId"));
+                    "error.movimiento.aprobar-sin-categoria", "categoryId"));
         }
         rechazarSiHay(faltan);
         Instant ahora = clock.instant();
@@ -240,7 +240,7 @@ public class TransactionUseCase implements TransactionPort {
      */
     private static Borrador con(Transaction p, ApprovalChoice eleccion, ReferenciasDelUsuario referencias) {
         List<DomainError> errores = new ArrayList<>();
-        UUID cuenta = referencias.cuentaPropia(eleccion.accountId(), "accountId", "La cuenta", errores);
+        UUID cuenta = referencias.cuentaPropia(eleccion.accountId(), "accountId", false, errores);
         String elegida = vacio(eleccion.categoryId()) ? p.categoryId().toString() : eleccion.categoryId();
         UUID categoria = referencias.categoria(elegida, p.type(), "categoryId", errores);
         rechazarSiHay(errores);
@@ -304,12 +304,12 @@ public class TransactionUseCase implements TransactionPort {
                 .collectMap(Transaction::id)
                 .flatMap(suyos -> {
                     List<DomainError> ausentes = erroresPorIndice(ids, i -> !suyos.containsKey(ids.get(i)),
-                            ErrorCodes.NOT_FOUND, "El movimiento no existe");
+                            ErrorCodes.NOT_FOUND, "error.movimiento.no-existe");
                     if (!ausentes.isEmpty()) {
                         return Mono.error(new DomainException(ErrorCategory.NOT_FOUND, ausentes));
                     }
                     List<DomainError> confirmados = erroresPorIndice(ids, i -> confirmado(suyos, ids.get(i)),
-                            ErrorCodes.INVALID_STATE, "El movimiento ya esta confirmado");
+                            ErrorCodes.INVALID_STATE, "error.movimiento.ya-confirmado");
                     if (!confirmados.isEmpty()) {
                         return Mono.error(new DomainException(ErrorCategory.CONFLICT, confirmados));
                     }
@@ -403,17 +403,17 @@ public class TransactionUseCase implements TransactionPort {
     }
 
     private static List<DomainError> erroresPorIndice(List<UUID> ids, IntPredicate falla, ErrorCodes codigo,
-            String descripcion) {
+            String clave) {
         return IntStream.range(0, ids.size())
                 .filter(falla)
-                .mapToObj(i -> DomainError.of(codigo.getCode(), descripcion, "ids[" + i + "]"))
+                .mapToObj(i -> DomainError.of(codigo.getCode(), clave, "ids[" + i + "]"))
                 .toList();
     }
 
     /** La escritura condicionada borro menos: otro request aprobo o rechazo alguno en medio. */
     private static DomainException loteCambiado() {
         return new DomainException(ErrorCategory.NOT_FOUND, List.of(DomainError.of(ErrorCodes.NOT_FOUND.getCode(),
-                "Algun movimiento del lote ya no esta pendiente", "ids")));
+                "error.movimiento.lote-cambiado", "ids")));
     }
 
     /**
@@ -494,7 +494,7 @@ public class TransactionUseCase implements TransactionPort {
         return t.pendingShared()
                 ? Mono.error(new DomainException(ErrorCategory.CONFLICT, List.of(DomainError.of(
                         ErrorCodes.INVALID_STATE.getCode(),
-                        "Un pendiente compartido solo se aprueba o se rechaza", "status"))))
+                        "error.movimiento.compartido-solo-aprobar-o-rechazar", "status"))))
                 : Mono.just(t);
     }
 
@@ -504,7 +504,7 @@ public class TransactionUseCase implements TransactionPort {
     }
 
     private static DomainError noExiste() {
-        return DomainError.of(ErrorCodes.NOT_FOUND.getCode(), "El movimiento no existe", "id");
+        return DomainError.of(ErrorCodes.NOT_FOUND.getCode(), "error.movimiento.no-existe", "id");
     }
 
     private static DomainException movimientoYaConfirmado() {
@@ -512,7 +512,7 @@ public class TransactionUseCase implements TransactionPort {
     }
 
     private static DomainError yaConfirmado() {
-        return DomainError.of(ErrorCodes.INVALID_STATE.getCode(), "El movimiento ya esta confirmado", "status");
+        return DomainError.of(ErrorCodes.INVALID_STATE.getCode(), "error.movimiento.ya-confirmado", "status");
     }
 
     // ---- La lectura que confirmar y descartar un grupo comparten antes de escribir (FIN-58) ---------------------
@@ -535,12 +535,12 @@ public class TransactionUseCase implements TransactionPort {
 
     private static DomainException grupoNoEncontrado() {
         return new DomainException(ErrorCategory.NOT_FOUND, List.of(
-                DomainError.of(ErrorCodes.NOT_FOUND.getCode(), "El grupo no existe", "groupId")));
+                DomainError.of(ErrorCodes.NOT_FOUND.getCode(), "error.movimiento.grupo-no-existe", "groupId")));
     }
 
     private static DomainException grupoYaConfirmado() {
         return new DomainException(ErrorCategory.CONFLICT, List.of(DomainError.of(
-                ErrorCodes.INVALID_STATE.getCode(), "El grupo ya esta confirmado", "status")));
+                ErrorCodes.INVALID_STATE.getCode(), "error.movimiento.grupo-confirmado", "status")));
     }
 
     /** Aplica un parche sobre un movimiento guardado y acumula todos sus errores antes de lanzar. */
@@ -559,7 +559,7 @@ public class TransactionUseCase implements TransactionPort {
                     : TransactionType.valueOf(parche.type().trim().toUpperCase());
             UUID cuenta = parche.accountId() == null
                     ? guardado.accountId()
-                    : referencias.cuentaPropia(parche.accountId(), "accountId", "La cuenta", errores);
+                    : referencias.cuentaPropia(parche.accountId(), "accountId", false, errores);
 
             UUID destino;
             UUID categoria;
@@ -567,21 +567,21 @@ public class TransactionUseCase implements TransactionPort {
                 destino = destino(guardado, parche, cuenta);
                 categoria = null;
                 if (parche.categoryId() != null) {
-                    errores.add(ReferenciasDelUsuario.detalle("Una transferencia no lleva categoria", "categoryId"));
+                    errores.add(ReferenciasDelUsuario.detalle("error.movimiento.transferencia-sin-categoria", "categoryId"));
                 }
             } else {
                 destino = null;
                 categoria = categoria(guardado, parche, tipo);
                 if (parche.destinationAccountId() != null) {
-                    errores.add(ReferenciasDelUsuario.detalle("Solo una transferencia lleva cuenta destino",
+                    errores.add(ReferenciasDelUsuario.detalle("error.movimiento.destino-solo-transferencia",
                             "destinationAccountId"));
                 }
             }
 
             if (parche.accountId() != null && cuenta != null
                     && !referencias.moneda(cuenta).equals(guardado.currencyCode())) {
-                errores.add(ReferenciasDelUsuario.detalle("La cuenta tiene que estar en " + guardado.currencyCode()
-                        + ", la moneda del movimiento", "accountId"));
+                errores.add(ReferenciasDelUsuario.detalle("error.movimiento.cuenta-en-moneda", "accountId",
+                        guardado.currencyCode()));
             }
             BigDecimal montoDestino = montoDestino(guardado, parche, tipo, destino);
 
@@ -613,7 +613,7 @@ public class TransactionUseCase implements TransactionPort {
             if (!entreMonedas) {
                 if (parche.destinationAmount() != null) {
                     errores.add(ReferenciasDelUsuario.detalle(
-                            "El monto de destino solo aplica a una transferencia entre cuentas de monedas distintas",
+                            "error.movimiento.monto-destino-solo-transferencia-entre-monedas",
                             "destinationAmount"));
                 }
                 return null;
@@ -626,7 +626,7 @@ public class TransactionUseCase implements TransactionPort {
                 return guardado.destinationAmount();
             }
             errores.add(ReferenciasDelUsuario.detalle(
-                    "Una transferencia entre cuentas de monedas distintas necesita destinationAmount",
+                    "error.movimiento.transferencia-sin-monto-destino",
                     "destinationAmount"));
             return null;
         }
@@ -636,15 +636,15 @@ public class TransactionUseCase implements TransactionPort {
             UUID destino;
             if (parche.destinationAccountId() != null) {
                 destino = referencias.cuentaPropia(parche.destinationAccountId(), "destinationAccountId",
-                        "La cuenta destino", errores);
+                        true, errores);
             } else if (guardado.destinationAccountId() != null) {
                 destino = guardado.destinationAccountId();
             } else {
-                errores.add(ReferenciasDelUsuario.detalle("La cuenta destino es obligatoria", "destinationAccountId"));
+                errores.add(ReferenciasDelUsuario.detalle("error.movimiento.destino-obligatorio", "destinationAccountId"));
                 return null;
             }
             if (destino != null && destino.equals(cuenta)) {
-                errores.add(ReferenciasDelUsuario.detalle("La cuenta destino tiene que ser distinta de la de origen",
+                errores.add(ReferenciasDelUsuario.detalle("error.movimiento.destino-distinto-del-origen",
                         "destinationAccountId"));
             }
             return destino;
@@ -659,7 +659,7 @@ public class TransactionUseCase implements TransactionPort {
                 return referencias.categoria(parche.categoryId(), tipo, "categoryId", errores);
             }
             if (guardado.categoryId() == null) {
-                errores.add(ReferenciasDelUsuario.detalle("La categoria es obligatoria en un gasto o un ingreso",
+                errores.add(ReferenciasDelUsuario.detalle("error.movimiento.categoria-obligatoria",
                         "categoryId"));
                 return null;
             }

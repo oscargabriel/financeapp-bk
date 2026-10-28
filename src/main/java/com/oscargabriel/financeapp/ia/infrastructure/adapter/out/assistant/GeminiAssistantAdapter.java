@@ -52,7 +52,7 @@ import tools.jackson.databind.ObjectMapper;
 public class GeminiAssistantAdapter implements AssistantModelPort {
 
     private static final Duration ESPERA_REINTENTO = Duration.ofMillis(500);
-    private static final String NO_DISPONIBLE = "El asistente no esta disponible en este momento; intenta de nuevo";
+    private static final String NO_DISPONIBLE = "error.asistente.no-disponible";
 
     private final WebClient webClient;
     private final String model;

@@ -17,20 +17,20 @@ import com.oscargabriel.financeapp.core.infrastructure.adapter.in.web.dto.valida
  */
 public record UpdateCategoryRequest(
 
-        @Pattern(regexp = Formatos.NO_EN_BLANCO, message = "El nombre no puede ir en blanco: para no cambiarlo, omitelo")
-        @Size(max = 60, message = "El nombre no puede superar los 60 caracteres")
+        @Pattern(regexp = Formatos.NO_EN_BLANCO, message = "error.validacion.nombre-en-blanco")
+        @Size(max = 60, message = "error.validacion.nombre-max-60")
         String name,
 
-        @Pattern(regexp = Formatos.NO_EN_BLANCO, message = "appliesTo no puede ir en blanco: para no cambiarlo, omitelo")
-        @ValorDeEnum(value = CategoryScope.class, message = "appliesTo debe ser EXPENSE, INCOME o BOTH")
+        @Pattern(regexp = Formatos.NO_EN_BLANCO, message = "error.validacion.alcance-categoria-en-blanco")
+        @ValorDeEnum(value = CategoryScope.class, message = "error.validacion.alcance-categoria-valores")
         String appliesTo,
 
-        @Pattern(regexp = Formatos.NO_EN_BLANCO, message = "El icono no puede ir en blanco: para no cambiarlo, omitelo")
-        @Size(max = 40, message = "El icono no puede superar los 40 caracteres")
+        @Pattern(regexp = Formatos.NO_EN_BLANCO, message = "error.validacion.icono-en-blanco")
+        @Size(max = 40, message = "error.validacion.icono-max-40")
         String icon,
 
-        @Pattern(regexp = Formatos.NO_EN_BLANCO, message = "El color no puede ir en blanco: para no cambiarlo, omitelo")
-        @Pattern(regexp = Formatos.COLOR_HEX, message = "El color debe tener la forma #RRGGBB")
+        @Pattern(regexp = Formatos.NO_EN_BLANCO, message = "error.validacion.color-en-blanco")
+        @Pattern(regexp = Formatos.COLOR_HEX, message = "error.validacion.color-formato")
         String color) {
 
     /** Un parche que no cambia nada se rechaza en el controlador, antes de leer la categoria. */

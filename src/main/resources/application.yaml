@@ -30,6 +30,11 @@ spring:
     base-path: ${SERVER_BASE_PATH:/api}
   codec:
     max-in-memory-size: 1MB
+  # Los textos de error por idioma (FIN-189). Sin el fallback al idioma de la maquina, "es" cae en
+  # messages.properties y no en el de quien corre la JVM.
+  messages:
+    basename: messages
+    fallback-to-system-locale: false
   lifecycle:
     timeout-per-shutdown-phase: 20s
   r2dbc:

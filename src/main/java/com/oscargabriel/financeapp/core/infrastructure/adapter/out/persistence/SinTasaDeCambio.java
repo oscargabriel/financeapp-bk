@@ -22,7 +22,7 @@ final class SinTasaDeCambio {
         for (Throwable causa = error; causa != null; causa = causa.getCause()) {
             if (causa instanceof R2dbcException base && SQLSTATE.equals(base.getSqlState())) {
                 return new DomainException(ErrorCategory.UPSTREAM_FAILURE, ErrorCodes.EXTERNAL_SERVICE_ERROR,
-                        "No hay tasa de cambio para registrar el movimiento; intenta de nuevo", "server", error);
+                        "error.tasa.sin-tasa-para-registrar", "server", error);
             }
         }
         return error;

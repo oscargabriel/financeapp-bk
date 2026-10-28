@@ -92,6 +92,6 @@ public class GoogleIdTokenVerifierAdapter implements GoogleIdTokenVerifierPort {
     private static DomainException noDisponible(Throwable e) {
         log.warn("No se pudieron obtener las llaves de Google: {}", e.getClass().getSimpleName());
         return new DomainException(ErrorCategory.UPSTREAM_FAILURE, ErrorCodes.EXTERNAL_SERVICE_ERROR,
-                "El servicio de Google no esta disponible", "idToken", e);
+                "error.auth.google-no-disponible", "idToken", e);
     }
 }

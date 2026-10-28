@@ -7,9 +7,6 @@ final class Montos {
 
     static final int DECIMALES_MAXIMOS = 4;
 
-    static final String FUERA_DE_RANGO = " admite hasta " + DECIMALES_MAXIMOS
-            + " decimales y menos de 14 digitos enteros";
-
     private static final BigDecimal TOPE = new BigDecimal("100000000000000");
 
     private Montos() {

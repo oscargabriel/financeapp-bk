@@ -63,7 +63,7 @@ public class AccountController {
                     UUID cuenta = parseId(id);
                     if (parche.sinCambios()) {
                         throw new DomainException(ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR,
-                                "El parche no trae ningun campo para modificar", "body");
+                                "error.validacion.parche-vacio", "body");
                     }
                     return cuentas.update(UsuarioDelToken.de(jwt), cuenta, parche.toCommand());
                 })
@@ -82,7 +82,7 @@ public class AccountController {
             return UUID.fromString(valor);
         } catch (IllegalArgumentException e) {
             throw new DomainException(ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR,
-                    "El id de la cuenta debe ser un UUID", "id", e);
+                    "error.validacion.id-cuenta-uuid", "id", e);
         }
     }
 
@@ -95,6 +95,6 @@ public class AccountController {
             return true;
         }
         throw new DomainException(ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR,
-                "includeInactive debe ser true o false", "includeInactive");
+                "error.validacion.include-inactive-booleano", "includeInactive");
     }
 }

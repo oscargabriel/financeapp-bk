@@ -11,7 +11,8 @@ import reactor.core.publisher.Mono;
 /**
  * Para los tests web: el decoder necesita el puerto de la sesion para construirse, y un IT con
  * TokenMother lo consultaria contra una base que la suite no tiene. Primary porque en un IT convive
- * con el adapter R2DBC real. Que la sesion cierre la prueban JwtConfigTest y JwtSecurityIT.
+ * con el adapter R2DBC real. Devuelve "es", el idioma de la sesion. Que la sesion cierre la prueban
+ * JwtConfigTest y JwtSecurityIT.
  */
 @TestConfiguration
 public class SesionSiempreAbierta {
@@ -19,6 +20,6 @@ public class SesionSiempreAbierta {
     @Bean
     @Primary
     SesionDelTokenPort sesionDelTokenPort() {
-        return (usuario, version) -> Mono.just(true);
+        return (usuario, version) -> Mono.just("es");
     }
 }

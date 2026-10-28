@@ -159,7 +159,7 @@ public class InstallmentPurchaseUseCase implements InstallmentPurchasePort {
     /** Inexistente, ajena y cancelada dan lo mismo: distinguirlas confirmaria que el id existe. */
     private static DomainException noEncontrada() {
         return new DomainException(ErrorCategory.NOT_FOUND, List.of(
-                DomainError.of(ErrorCodes.NOT_FOUND.getCode(), "La compra no existe", "id")));
+                DomainError.of(ErrorCodes.NOT_FOUND.getCode(), "error.compra.no-existe", "id")));
     }
 
     /**
@@ -188,7 +188,7 @@ public class InstallmentPurchaseUseCase implements InstallmentPurchasePort {
                 capitalMinimo(compra, moneda, errores);
             }
             if (compra.purchaseDate().isAfter(LocalDate.ofInstant(ahora, zona))) {
-                errores.add(ReferenciasDelUsuario.detalle("La fecha de compra no puede ser futura", "purchaseDate"));
+                errores.add(ReferenciasDelUsuario.detalle("error.compra.fecha-futura", "purchaseDate"));
             }
             if (!errores.isEmpty()) {
                 throw new DomainException(ErrorCategory.INVALID_INPUT, errores);
@@ -208,8 +208,8 @@ public class InstallmentPurchaseUseCase implements InstallmentPurchasePort {
                 List<DomainError> errores) {
             BigDecimal unidad = BigDecimal.ONE.movePointLeft(moneda.decimalPlaces());
             if (compra.amount().compareTo(unidad.multiply(BigDecimal.valueOf(compra.installmentCount()))) < 0) {
-                errores.add(ReferenciasDelUsuario.detalle("El monto tiene que alcanzar para al menos "
-                        + unidad.toPlainString() + " " + moneda.code() + " de capital por cuota", "amount"));
+                errores.add(ReferenciasDelUsuario.detalle("error.compra.monto-minimo", "amount",
+                        unidad.toPlainString(), moneda.code()));
             }
         }
 

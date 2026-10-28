@@ -7,6 +7,8 @@ import java.time.YearMonth;
 
 import org.junit.jupiter.api.Test;
 
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ArgumentoInvalidoException;
+
 class MonthRangeTest {
 
     private static final YearMonth MES_ACTUAL = YearMonth.of(2026, 9);
@@ -54,7 +56,10 @@ class MonthRangeTest {
     @Test
     void rechazaElRangoCuandoElInicioEsPosteriorAlFin() {
         assertThatThrownBy(() -> MonthRange.resolve(YearMonth.of(2026, 10), YearMonth.of(2026, 9), MES_ACTUAL))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOfSatisfying(ArgumentoInvalidoException.class, e -> {
+                    assertThat(e.clave()).isEqualTo("error.rango.mes-inicial-posterior");
+                    assertThat(e.argumentos()).containsExactly(YearMonth.of(2026, 10), YearMonth.of(2026, 9));
+                });
     }
 
     @Test

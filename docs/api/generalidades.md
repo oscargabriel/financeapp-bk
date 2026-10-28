@@ -141,7 +141,9 @@ Todos los errores salen con la misma forma:
 ```
 
 - `code` es estable y es lo que el cliente debe usar para decidir qué hacer.
-- `description` es texto para mostrar o registrar. Puede cambiar de redacción y no debe compararse.
+- `description` es texto para mostrar o registrar, en español o en inglés (ver
+  [El idioma de `description`](#el-idioma-de-description)). Puede cambiar de redacción y no debe
+  compararse.
 - `field` dice dónde está el problema: el nombre del campo, `[3].amount` para el elemento 3 de un
   lote, o un valor genérico (`body`, `request`, `authorization`, `server`).
 - Las validaciones **acumulan**: un 400 trae todos los campos inválidos a la vez, no solo el
@@ -166,6 +168,20 @@ Todos los errores salen con la misma forma:
 | 500 | `INTERNAL_SERVER_ERROR` | Error inesperado. Nunca trae detalle técnico |
 | 502 | `EXTERNAL_SERVICE_ERROR` | El modelo del asistente falló o no respondió a tiempo (`field`: `server`). Ver [`POST /api/assistant/messages`](asistente.md#post-apiassistantmessages). También al registrar o modificar un movimiento, o al cambiar la moneda base en `PATCH /api/users/me`, cuando la moneda no tiene ninguna tasa de cambio guardada y el proveedor no respondió: no se guardó nada y se puede reintentar. Y en el registro y el login con Google cuando no se pudieron obtener las llaves de Google (`field`: `idToken`) |
 | 503 | — | Solo en `/status`, cuando la base no responde (ver su sección) |
+
+### El idioma de `description`
+
+Solo `description` cambia de idioma; `code`, `field` y la forma de la respuesta son los mismos en los dos.
+
+- **Con un Bearer válido** sale en el idioma guardado del usuario (`language` de
+  [`GET /users/me`](usuarios.md), `es` o `en`). `Accept-Language` no lo cambia: el usuario ya eligió.
+- **Sin un Bearer válido** (rutas Basic, el webhook de Telegram, cualquier 401) sale según
+  `Accept-Language`: `en` si lo pide (`en`, `en-US`, …) y `es` en cualquier otro caso, también si falta,
+  está mal formada o pide otro idioma (`fr-FR`).
+- Un `PATCH /users/me` con el idioma nuevo rige desde la siguiente petición.
+- El `JSON_PARSING_ERROR` sale siempre con un texto fijo ("Cuerpo de la peticion invalido" / "Invalid
+  request body"): no copia el motivo técnico del parser, que es texto en inglés sin traducir.
+- El `message` de las respuestas 200 del asistente no sigue esta regla: sigue en español.
 
 ### Saldo no negativo
 

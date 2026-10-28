@@ -24,20 +24,20 @@ import com.oscargabriel.financeapp.core.infrastructure.adapter.in.web.dto.valida
 @SaldoInicialSegunElTipo
 public record CreateAccountRequest(
 
-        @NotBlank(message = "El nombre es obligatorio")
-        @Size(max = 80, message = "El nombre no puede superar los 80 caracteres")
+        @NotBlank(message = "error.validacion.nombre-obligatorio")
+        @Size(max = 80, message = "error.validacion.nombre-max-80")
         String name,
 
-        @NotBlank(message = "El tipo es obligatorio")
+        @NotBlank(message = "error.validacion.tipo-obligatorio")
         @ValorDeEnum(value = AccountType.class,
-                message = "El tipo debe ser uno de CASH, DEBIT, CREDIT, SAVINGS, INVESTMENT u OTHER")
+                message = "error.validacion.tipo-cuenta-valores")
         String type,
 
-        @NotBlank(message = "La moneda es obligatoria")
-        @Pattern(regexp = Formatos.CODIGO_MONEDA, message = "La moneda debe ser un codigo de tres letras")
+        @NotBlank(message = "error.validacion.moneda-obligatoria")
+        @Pattern(regexp = Formatos.CODIGO_MONEDA, message = "error.validacion.moneda-formato")
         String currencyCode,
 
-        @MontoNumeric(message = "El saldo inicial admite hasta 4 decimales y menos de 14 digitos enteros")
+        @MontoNumeric(message = "error.validacion.saldo-inicial-formato")
         BigDecimal initialBalance,
 
         BigDecimal creditLimit,
@@ -50,7 +50,7 @@ public record CreateAccountRequest(
 
         Boolean chargesSingleInstallmentInterest,
 
-        @Null(message = "El saldo vigente lo calcula el sistema; envia initialBalance")
+        @Null(message = "error.validacion.saldo-vigente-calculado")
         BigDecimal currentBalance) {
 
     public CreateAccountCommand toCommand() {

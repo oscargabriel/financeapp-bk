@@ -28,7 +28,7 @@ import com.oscargabriel.financeapp.core.infrastructure.adapter.in.web.dto.ShareR
 @Constraint(validatedBy = ReglasDePartes.Validador.class)
 public @interface ReglasDePartes {
 
-    String message() default "Las partes no corresponden al movimiento";
+    String message() default "error.validacion.partes";
 
     Class<?>[] groups() default {};
 
@@ -54,22 +54,22 @@ public @interface ReglasDePartes {
 
         private static String error(TransactionType tipo, BigDecimal total, List<ShareRequest> partes) {
             if (tipo == TransactionType.INCOME) {
-                return "Un ingreso no se comparte";
+                return "error.validacion.ingreso-no-se-comparte";
             }
             List<String> afiliaciones = partes.stream().filter(Objects::nonNull).map(ShareRequest::affiliationId)
                     .filter(Objects::nonNull).map(String::trim).toList();
             if (afiliaciones.stream().distinct().count() < afiliaciones.size()) {
-                return "Cada persona va una sola vez";
+                return "error.validacion.persona-repetida";
             }
             if (total == null || partes.stream().anyMatch(p -> p == null || p.amount() == null)) {
                 return null;
             }
             BigDecimal suma = partes.stream().map(ShareRequest::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
             if (tipo == TransactionType.EXPENSE && suma.compareTo(total) > 0) {
-                return "Las partes suman mas que el total del gasto";
+                return "error.validacion.partes-exceden-gasto";
             }
             if (tipo == TransactionType.TRANSFER && suma.compareTo(total) != 0) {
-                return "Las partes de una transferencia tienen que sumar el total";
+                return "error.validacion.partes-transferencia-suma";
             }
             return null;
         }

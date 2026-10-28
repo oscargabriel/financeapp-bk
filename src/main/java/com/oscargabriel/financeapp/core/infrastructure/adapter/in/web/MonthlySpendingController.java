@@ -51,7 +51,7 @@ public class MonthlySpendingController {
             return YearMonth.parse(valor);
         } catch (DateTimeParseException e) {
             throw new DomainException(ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR,
-                    "El mes debe venir en formato YYYY-MM", campo, e);
+                    "error.validacion.mes-formato", campo, e);
         }
     }
 }

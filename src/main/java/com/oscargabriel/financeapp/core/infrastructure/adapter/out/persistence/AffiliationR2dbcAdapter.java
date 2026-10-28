@@ -133,7 +133,7 @@ public class AffiliationR2dbcAdapter implements AffiliationRepositoryPort {
                 : sentencia.bind("addresseeId", affiliation.addresseeId());
         return sentencia.fetch().rowsUpdated()
                 .onErrorMap(DataIntegrityViolationException.class, e -> new DomainException(ErrorCategory.CONFLICT,
-                        ErrorCodes.DUPLICATE_RESOURCE, "Ya tienes una solicitud abierta o una afiliacion con esa persona",
+                        ErrorCodes.DUPLICATE_RESOURCE, "error.afiliacion.duplicada",
                         "email", e))
                 .then();
     }

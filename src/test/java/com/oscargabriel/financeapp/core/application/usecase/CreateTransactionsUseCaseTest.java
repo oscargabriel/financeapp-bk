@@ -42,6 +42,7 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.assertj.core.groups.Tuple;
 
+import com.oscargabriel.financeapp.compartido.support.TextoEnEspanol;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
@@ -945,7 +946,7 @@ class CreateTransactionsUseCaseTest {
                     DomainException bre = (DomainException) error;
                     assertThat(bre.getCategory()).isEqualTo(ErrorCategory.CONFLICT);
                     assertThat(bre.getErrors())
-                            .extracting(DomainError::code, DomainError::field, DomainError::description)
+                            .extracting(DomainError::code, DomainError::field, TextoEnEspanol::es)
                             .containsExactly(Tuple.tuple(ErrorCodes.INSUFFICIENT_FUNDS.getCode(), "[1].amount",
                                     "Saldo insuficiente en Efectivo: quedaría en -100000 COP"));
                 })

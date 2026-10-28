@@ -93,7 +93,7 @@ public class AffiliationController {
             return UUID.fromString(valor);
         } catch (IllegalArgumentException e) {
             throw new DomainException(ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR,
-                    "El id de la afiliacion debe ser un UUID", "id", e);
+                    "error.validacion.id-afiliacion-uuid", "id", e);
         }
     }
 }

@@ -166,7 +166,7 @@ public class AuthUseCase implements AuthPort {
                 .filter(Boolean::booleanValue)
                 .switchIfEmpty(Mono.error(() -> new DomainException(ErrorCategory.INVALID_INPUT,
                         ErrorCodes.VALIDATION_ERROR,
-                        "La moneda no existe en el catalogo", "baseCurrencyCode")))
+                        "error.auth.moneda-no-existe", "baseCurrencyCode")))
                 .then();
     }
 
@@ -177,7 +177,7 @@ public class AuthUseCase implements AuthPort {
 
     private static DomainException credencialesInvalidas() {
         return new DomainException(ErrorCategory.UNAUTHENTICATED, ErrorCodes.INVALID_CREDENTIALS,
-                "Correo o contrasena incorrectos", "credentials");
+                "error.auth.credenciales-incorrectas", "credentials");
     }
 
     /** Pasa si el usuario cambio su correo despues de registrarse con este mismo Google. */
@@ -224,17 +224,17 @@ public class AuthUseCase implements AuthPort {
      */
     private static DomainException tokenInvalido() {
         return new DomainException(ErrorCategory.UNAUTHENTICATED, ErrorCodes.INVALID_CREDENTIALS,
-                "El token de Google no es valido", "idToken");
+                "error.auth.token-google-invalido", "idToken");
     }
 
     private static DomainException sinCuenta() {
         return new DomainException(ErrorCategory.NOT_FOUND, ErrorCodes.ACCOUNT_NOT_REGISTERED,
-                "No hay una cuenta registrada con esta cuenta de Google", "idToken");
+                "error.auth.google-sin-cuenta", "idToken");
     }
 
     private static DomainException vinculadoAOtraCuenta() {
         return new DomainException(ErrorCategory.CONFLICT, ErrorCodes.DUPLICATE_RESOURCE,
-                "El correo ya esta vinculado a otra cuenta de Google", "email");
+                "error.auth.correo-vinculado", "email");
     }
 
     /**
@@ -243,6 +243,6 @@ public class AuthUseCase implements AuthPort {
      */
     private static DomainException refreshInvalido() {
         return new DomainException(ErrorCategory.UNAUTHENTICATED, ErrorCodes.UNAUTHENTICATED,
-                "Autenticacion requerida", "refreshToken");
+                "error.autenticacion.requerida", "refreshToken");
     }
 }

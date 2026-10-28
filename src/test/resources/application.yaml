@@ -8,6 +8,9 @@ spring:
     name: financeapp-bk
   webflux:
     base-path: /api
+  messages:
+    basename: messages
+    fallback-to-system-locale: false
   r2dbc:
     # Puerto sin escucha a proposito: la suite nunca depende de un PostgreSQL y StatusIT
     # verifica de forma determinista el camino "postgres DOWN".

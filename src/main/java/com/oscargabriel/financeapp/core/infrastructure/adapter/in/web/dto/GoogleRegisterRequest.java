@@ -12,7 +12,7 @@ import com.oscargabriel.financeapp.core.infrastructure.adapter.in.web.dto.valida
  */
 public record GoogleRegisterRequest(
 
-        @NotBlank(message = "El token de Google es obligatorio")
+        @NotBlank(message = "error.validacion.token-google-obligatorio")
         String idToken,
 
         @ZonaIana

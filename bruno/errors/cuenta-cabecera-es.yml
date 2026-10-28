@@ -1,0 +1,47 @@
+info:
+  name: Errores - cuenta sin campos, cabecera es no gana
+  type: http
+  seq: 10
+
+http:
+  method: POST
+  url: "{{baseUrl}}/accounts"
+  headers:
+    - name: Accept-Language
+      value: "es"
+  body:
+    type: json
+    data: |-
+      {}
+  auth:
+    type: bearer
+    token: "{{tokenErrores}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "400"
+  scripts:
+    - type: tests
+      code: |-
+        test("VALIDATION_ERROR por name, type y currencyCode, con el texto esperado", function() {
+          const errores = res.getBody().errors.map(e => [e.code, e.field, e.description]);
+          expect(errores).to.have.length(3);
+          expect(errores).to.deep.include.members([
+            ["VALIDATION_ERROR", "name", "Name is required"],
+            ["VALIDATION_ERROR", "type", "Type is required"],
+            ["VALIDATION_ERROR", "currencyCode", "Currency is required"]
+          ]);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # El idioma guardado gana a Accept-Language (FIN-189)
+
+  El usuario es `en` y pide `Accept-Language: es`: los textos siguen en ingles.

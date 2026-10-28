@@ -36,6 +36,8 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.server.ServerWebInputException;
 
+import com.oscargabriel.financeapp.compartido.support.TextosReales;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ArgumentoInvalidoException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
@@ -112,10 +114,67 @@ class WebExceptionHandlerTest {
     }
 
     @Test
-    void reportaUnIllegalArgumentExceptionConSuMensaje() {
-        StepVerifier.create(manejar(new IllegalArgumentException("El mes debe tener el formato yyyy-MM")))
+    void unIllegalArgumentExceptionConUnaClaveConocidaSaleConSuTexto() {
+        StepVerifier.create(manejar(new IllegalArgumentException("error.peticion.numero-invalido")))
                 .assertNext(respuesta -> unico(respuesta, HttpStatus.BAD_REQUEST, ErrorDetail.of(
-                        "INVALID_ARGUMENT", "El mes debe tener el formato yyyy-MM", "parameter")))
+                        "INVALID_ARGUMENT", "Formato numerico invalido", "parameter")))
+                .verifyComplete();
+    }
+
+    @Test
+    void unIllegalArgumentExceptionConUnaClaveConocidaSaleEnElIdiomaDeLaPeticion() {
+        StepVerifier.create(manejarEn(new IllegalArgumentException("error.peticion.numero-invalido"), "en"))
+                .assertNext(respuesta -> unico(respuesta, HttpStatus.BAD_REQUEST, ErrorDetail.of(
+                        "INVALID_ARGUMENT", "Invalid number format", "parameter")))
+                .verifyComplete();
+    }
+
+    @Test
+    void unArgumentoInvalidoConArgumentosSaleConSuTextoCompleto() {
+        StepVerifier.create(manejarEn(new ArgumentoInvalidoException("error.idioma.no-admitido", "fr"), "en"))
+                .assertNext(respuesta -> unico(respuesta, HttpStatus.BAD_REQUEST, ErrorDetail.of(
+                        "INVALID_ARGUMENT", "Unsupported language: fr", "parameter")))
+                .verifyComplete();
+    }
+
+    @Test
+    void unIllegalArgumentExceptionSinClaveSaleGenericoYSinSuMensaje() {
+        StepVerifier.create(manejarEn(new IllegalArgumentException("Index 4 out of bounds for length 2"), "en"))
+                .assertNext(respuesta -> {
+                    unico(respuesta, HttpStatus.BAD_REQUEST,
+                            ErrorDetail.of("INVALID_ARGUMENT", "Invalid argument", "parameter"));
+                    assertThat(respuesta.cuerpo()).doesNotContain("Index 4");
+                })
+                .verifyComplete();
+    }
+
+    @Test
+    void unIllegalArgumentExceptionSinMensajeSaleGenerico() {
+        StepVerifier.create(manejar(new IllegalArgumentException()))
+                .assertNext(respuesta -> unico(respuesta, HttpStatus.BAD_REQUEST,
+                        ErrorDetail.of("INVALID_ARGUMENT", "Argumento invalido", "parameter")))
+                .verifyComplete();
+    }
+
+    @Test
+    void unaDomainExceptionSaleEnIngles() {
+        var ex = new DomainException(ErrorCategory.NOT_FOUND, ErrorCodes.NOT_FOUND,
+                "error.peticion.recurso-no-encontrado", "id");
+
+        StepVerifier.create(manejarEn(ex, "en-US,en;q=0.9"))
+                .assertNext(respuesta -> unico(respuesta, HttpStatus.NOT_FOUND,
+                        ErrorDetail.of("NOT_FOUND", "Resource not found", "id")))
+                .verifyComplete();
+    }
+
+    @Test
+    void unaCabeceraDeOtroIdiomaSaleEnEspanol() {
+        var ex = new DomainException(ErrorCategory.NOT_FOUND, ErrorCodes.NOT_FOUND,
+                "error.peticion.recurso-no-encontrado", "id");
+
+        StepVerifier.create(manejarEn(ex, "fr-FR"))
+                .assertNext(respuesta -> unico(respuesta, HttpStatus.NOT_FOUND,
+                        ErrorDetail.of("NOT_FOUND", "Recurso no encontrado", "id")))
                 .verifyComplete();
     }
 
@@ -123,10 +182,24 @@ class WebExceptionHandlerTest {
     class ServerWebInput {
 
         @Test
-        void usaElReasonComoDescripcionCuandoLoTiene() {
+        void noPublicaElReasonDeSpringSinoElTextoFijo() {
             StepVerifier.create(manejar(new ServerWebInputException("Falta el cuerpo")))
-                    .assertNext(respuesta -> unico(respuesta, HttpStatus.BAD_REQUEST,
-                            ErrorDetail.of("JSON_PARSING_ERROR", "Falta el cuerpo", "body")))
+                    .assertNext(respuesta -> {
+                        unico(respuesta, HttpStatus.BAD_REQUEST, ErrorDetail.of(
+                                "JSON_PARSING_ERROR", "Cuerpo de la peticion invalido", "body"));
+                        assertThat(respuesta.cuerpo()).doesNotContain("Falta el cuerpo");
+                    })
+                    .verifyComplete();
+        }
+
+        @Test
+        void elTextoFijoSaleEnIngles() {
+            StepVerifier.create(manejarEn(new ServerWebInputException("JSON decoding error: Unexpected token"), "en"))
+                    .assertNext(respuesta -> {
+                        unico(respuesta, HttpStatus.BAD_REQUEST, ErrorDetail.of(
+                                "JSON_PARSING_ERROR", "Invalid request body", "body"));
+                        assertThat(respuesta.cuerpo()).doesNotContain("Unexpected token");
+                    })
                     .verifyComplete();
         }
 
@@ -185,6 +258,17 @@ class WebExceptionHandlerTest {
                 .assertNext(respuesta -> {
                     unico(respuesta, HttpStatus.INTERNAL_SERVER_ERROR,
                             ErrorDetail.of("INTERNAL_SERVER_ERROR", "Ocurrio un error inesperado", "server"));
+                    assertThat(respuesta.cuerpo()).doesNotContain("finance.users");
+                })
+                .verifyComplete();
+    }
+
+    @Test
+    void unaExcepcionNoManejadaSaleComo500GenericoEnInglesSinElMensajeOriginal() {
+        StepVerifier.create(manejarEn(new IllegalStateException("relation finance.users does not exist"), "en"))
+                .assertNext(respuesta -> {
+                    unico(respuesta, HttpStatus.INTERNAL_SERVER_ERROR,
+                            ErrorDetail.of("INTERNAL_SERVER_ERROR", "An unexpected error occurred", "server"));
                     assertThat(respuesta.cuerpo()).doesNotContain("finance.users");
                 })
                 .verifyComplete();
@@ -331,11 +415,23 @@ class WebExceptionHandlerTest {
     }
 
     private Mono<Respuesta> manejar(Throwable ex) {
-        return manejar(handler, ex);
+        return manejar(handler, ex, null);
+    }
+
+    private Mono<Respuesta> manejarEn(Throwable ex, String acceptLanguage) {
+        return manejar(handler, ex, acceptLanguage);
     }
 
     private static Mono<Respuesta> manejar(WebExceptionHandler handler, Throwable ex) {
-        var exchange = MockServerWebExchange.from(MockServerHttpRequest.post("/api/transactions").build());
+        return manejar(handler, ex, null);
+    }
+
+    private static Mono<Respuesta> manejar(WebExceptionHandler handler, Throwable ex, String acceptLanguage) {
+        MockServerHttpRequest.BodyBuilder peticion = MockServerHttpRequest.post("/api/transactions");
+        if (acceptLanguage != null) {
+            peticion.header("Accept-Language", acceptLanguage);
+        }
+        var exchange = MockServerWebExchange.from(peticion.build());
         return handler.handle(exchange, ex)
                 .then(Mono.defer(() -> exchange.getResponse().getBodyAsString()))
                 .map(cuerpo -> new Respuesta(exchange.getResponse().getStatusCode(), errores(cuerpo), cuerpo));
@@ -344,7 +440,7 @@ class WebExceptionHandlerTest {
     private static WebExceptionHandler handler(ObjectMapper objectMapper) throws Exception {
         ServerCodecConfigurer configurer = ServerCodecConfigurer.create();
         var handler = new WebExceptionHandler(new DefaultErrorAttributes(), new WebProperties.Resources(),
-                new StaticApplicationContext(), configurer, objectMapper);
+                new StaticApplicationContext(), configurer, objectMapper, TextosReales.puerto());
         handler.setMessageReaders(configurer.getReaders());
         handler.afterPropertiesSet();
         return handler;

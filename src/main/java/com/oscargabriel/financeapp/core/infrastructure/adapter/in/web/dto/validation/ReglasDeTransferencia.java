@@ -25,7 +25,7 @@ import com.oscargabriel.financeapp.core.infrastructure.adapter.in.web.dto.Create
 @Constraint(validatedBy = ReglasDeTransferencia.Validador.class)
 public @interface ReglasDeTransferencia {
 
-    String message() default "La cuenta destino o la categoria no corresponden al tipo de movimiento";
+    String message() default "error.validacion.transferencia-campos";
 
     Class<?>[] groups() default {};
 
@@ -57,13 +57,13 @@ public @interface ReglasDeTransferencia {
                 ConstraintValidatorContext context) {
             boolean valido = true;
             if (movimiento.destinationAccountId() != null) {
-                valido = error(context, "destinationAccountId", "Una transferencia compartida no lleva cuenta destino");
+                valido = error(context, "destinationAccountId", "error.validacion.transferencia-compartida-sin-destino");
             }
             if (movimiento.destinationAmount() != null) {
-                valido = error(context, "destinationAmount", "Una transferencia compartida no lleva monto de destino");
+                valido = error(context, "destinationAmount", "error.validacion.transferencia-compartida-sin-monto-destino");
             }
             if (vacio(movimiento.categoryId())) {
-                valido = error(context, "categoryId", "Una transferencia compartida lleva una categoria de gasto");
+                valido = error(context, "categoryId", "error.validacion.transferencia-compartida-categoria-gasto");
             }
             return valido;
         }
@@ -72,14 +72,14 @@ public @interface ReglasDeTransferencia {
             boolean valido = true;
             String destino = movimiento.destinationAccountId();
             if (vacio(destino)) {
-                valido = error(context, "destinationAccountId", "La cuenta destino es obligatoria");
+                valido = error(context, "destinationAccountId", "error.movimiento.destino-obligatorio");
             } else if (!vacio(movimiento.accountId())
                     && destino.trim().equalsIgnoreCase(movimiento.accountId().trim())) {
                 valido = error(context, "destinationAccountId",
-                        "La cuenta destino tiene que ser distinta de la de origen");
+                        "error.movimiento.destino-distinto-del-origen");
             }
             if (movimiento.categoryId() != null) {
-                valido = error(context, "categoryId", "Una transferencia no lleva categoria");
+                valido = error(context, "categoryId", "error.movimiento.transferencia-sin-categoria");
             }
             return valido;
         }
@@ -87,13 +87,13 @@ public @interface ReglasDeTransferencia {
         private static boolean gastoOIngreso(CreateTransactionRequest movimiento, ConstraintValidatorContext context) {
             boolean valido = true;
             if (movimiento.destinationAccountId() != null) {
-                valido = error(context, "destinationAccountId", "Solo una transferencia lleva cuenta destino");
+                valido = error(context, "destinationAccountId", "error.movimiento.destino-solo-transferencia");
             }
             if (movimiento.destinationAmount() != null) {
-                valido = error(context, "destinationAmount", "Solo una transferencia lleva monto de destino");
+                valido = error(context, "destinationAmount", "error.validacion.solo-transferencia-monto-destino");
             }
             if (vacio(movimiento.categoryId())) {
-                valido = error(context, "categoryId", "La categoria es obligatoria en un gasto o un ingreso");
+                valido = error(context, "categoryId", "error.movimiento.categoria-obligatoria");
             }
             return valido;
         }

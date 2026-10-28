@@ -57,7 +57,7 @@ public class ExchangeRateController {
             }
             return LocalDate.parse(valor);
         } catch (DateTimeParseException e) {
-            throw invalido("La fecha debe ser un dia existente en formato YYYY-MM-DD", "date", e);
+            throw invalido("error.validacion.fecha-dia-existente", "date", e);
         }
     }
 

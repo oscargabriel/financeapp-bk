@@ -15,20 +15,20 @@ import com.oscargabriel.financeapp.core.infrastructure.adapter.in.web.dto.valida
  */
 public record CreateCategoryRequest(
 
-        @NotBlank(message = "El nombre es obligatorio")
-        @Size(max = 60, message = "El nombre no puede superar los 60 caracteres")
+        @NotBlank(message = "error.validacion.nombre-obligatorio")
+        @Size(max = 60, message = "error.validacion.nombre-max-60")
         String name,
 
-        @NotBlank(message = "appliesTo es obligatorio")
-        @ValorDeEnum(value = CategoryScope.class, message = "appliesTo debe ser EXPENSE, INCOME o BOTH")
+        @NotBlank(message = "error.validacion.alcance-categoria-obligatorio")
+        @ValorDeEnum(value = CategoryScope.class, message = "error.validacion.alcance-categoria-valores")
         String appliesTo,
 
-        @NotBlank(message = "El icono es obligatorio")
-        @Size(max = 40, message = "El icono no puede superar los 40 caracteres")
+        @NotBlank(message = "error.validacion.icono-obligatorio")
+        @Size(max = 40, message = "error.validacion.icono-max-40")
         String icon,
 
-        @NotBlank(message = "El color es obligatorio")
-        @Pattern(regexp = Formatos.COLOR_HEX, message = "El color debe tener la forma #RRGGBB")
+        @NotBlank(message = "error.validacion.color-obligatorio")
+        @Pattern(regexp = Formatos.COLOR_HEX, message = "error.validacion.color-formato")
         String color) {
 
     public CreateCategoryCommand toCommand() {

@@ -35,6 +35,7 @@ import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import com.oscargabriel.financeapp.compartido.support.TextoEnEspanol;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
@@ -175,7 +176,7 @@ class RecurrenceUseCaseTest {
 
             StepVerifier.create(useCase().create(USER_ID, alta))
                     .verifyErrorSatisfies(e -> assertThat(errores(e))
-                            .extracting(DomainError::field, DomainError::description)
+                            .extracting(DomainError::field, TextoEnEspanol::es)
                             .containsExactly(tuple("accountId", "La cuenta no existe")));
 
             verify(series, never()).save(any(), anyList());
@@ -205,7 +206,7 @@ class RecurrenceUseCaseTest {
 
             StepVerifier.create(useCase().create(USER_ID, alta))
                     .verifyErrorSatisfies(e -> assertThat(errores(e))
-                            .extracting(DomainError::field, DomainError::description)
+                            .extracting(DomainError::field, TextoEnEspanol::es)
                             .containsExactly(tuple("accountId", "La moneda de la cuenta no esta activa")));
 
             verify(series, never()).save(any(), anyList());
@@ -393,7 +394,7 @@ class RecurrenceUseCaseTest {
             StepVerifier.create(useCase().update(USER_ID, SERIE_ID, unParche(GroupScope.ALL)
                             .accountId(TransactionMother.USD_ID.toString()).build()))
                     .verifyErrorSatisfies(e -> assertThat(((DomainException) e).getErrors())
-                            .extracting(DomainError::field, DomainError::description)
+                            .extracting(DomainError::field, TextoEnEspanol::es)
                             .containsExactly(tuple("accountId",
                                     "La cuenta tiene que estar en COP, la moneda de la serie")));
 
@@ -407,7 +408,7 @@ class RecurrenceUseCaseTest {
             StepVerifier.create(useCase().update(USER_ID, SERIE_ID, unParche(GroupScope.ALL)
                             .accountId(TransactionMother.DESTINO_ID.toString()).build()))
                     .verifyErrorSatisfies(e -> assertThat(((DomainException) e).getErrors())
-                            .extracting(DomainError::field, DomainError::description)
+                            .extracting(DomainError::field, TextoEnEspanol::es)
                             .containsExactly(tuple("accountId",
                                     "La cuenta tiene que estar en USD, la moneda de la serie")));
 

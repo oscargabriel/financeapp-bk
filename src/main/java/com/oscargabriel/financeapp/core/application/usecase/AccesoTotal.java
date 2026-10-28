@@ -35,6 +35,6 @@ final class AccesoTotal {
 
     /** El error de un solo field, para el lote que reporta varios (un 403 con un error por id, o un fallido). */
     static DomainError detalle(String field) {
-        return DomainError.of(ErrorCodes.FULL_ACCESS_REQUIRED.getCode(), "Requiere acceso total", field);
+        return DomainError.of(ErrorCodes.FULL_ACCESS_REQUIRED.getCode(), "error.acceso.total-requerido", field);
     }
 }

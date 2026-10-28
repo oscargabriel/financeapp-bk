@@ -51,12 +51,38 @@ class JwtConfigTest {
 
     @Test
     void elDecoderAceptaUnTokenPropioConLaSesionAbierta() {
-        when(sesiones.abierta(TokenMother.USUARIO, TokenMother.VERSION_DE_SESION))
-                .thenReturn(Mono.just(true));
+        when(sesiones.idiomaDeLaSesion(TokenMother.USUARIO, TokenMother.VERSION_DE_SESION))
+                .thenReturn(Mono.just("es"));
 
         StepVerifier.create(decoder().decode(TokenMother.valido()))
                 .assertNext(jwt -> assertThat(jwt.getSubject())
                         .isEqualTo(TokenMother.USUARIO.toString()))
+                .verifyComplete();
+    }
+
+    @Test
+    void elDecoderEntregaElIdiomaGuardadoDelUsuarioComoClaim() {
+        when(sesiones.idiomaDeLaSesion(TokenMother.USUARIO, TokenMother.VERSION_DE_SESION))
+                .thenReturn(Mono.just("en"));
+
+        StepVerifier.create(decoder().decode(TokenMother.valido()))
+                .assertNext(jwt -> {
+                    assertThat(jwt.getClaimAsString(JwtConfig.CLAIM_IDIOMA)).isEqualTo("en");
+                    assertThat(jwt.getSubject()).isEqualTo(TokenMother.USUARIO.toString());
+                    assertThat(jwt.getClaims()).containsEntry(JwtConfig.CLAIM_VERSION_DE_SESION, 0L);
+                    assertThat(jwt.getExpiresAt()).isNotNull();
+                })
+                .verifyComplete();
+    }
+
+    /** Un cliente no elige su idioma metiendolo en un token firmado: manda lo que dice la base. */
+    @Test
+    void elIdiomaDeLaBasePisaElClaimQueTraigaElToken() {
+        when(sesiones.idiomaDeLaSesion(TokenMother.USUARIO, TokenMother.VERSION_DE_SESION))
+                .thenReturn(Mono.just("es"));
+
+        StepVerifier.create(decoder().decode(TokenMother.conIdiomaPropio("en")))
+                .assertNext(jwt -> assertThat(jwt.getClaimAsString(JwtConfig.CLAIM_IDIOMA)).isEqualTo("es"))
                 .verifyComplete();
     }
 
@@ -86,8 +112,8 @@ class JwtConfigTest {
      */
     @Test
     void elDecoderRechazaUnTokenDeUnaSesionCerrada() {
-        when(sesiones.abierta(TokenMother.USUARIO, TokenMother.VERSION_DE_SESION))
-                .thenReturn(Mono.just(false));
+        when(sesiones.idiomaDeLaSesion(TokenMother.USUARIO, TokenMother.VERSION_DE_SESION))
+                .thenReturn(Mono.empty());
 
         StepVerifier.create(decoder().decode(TokenMother.valido()))
                 .verifyError(BadJwtException.class);

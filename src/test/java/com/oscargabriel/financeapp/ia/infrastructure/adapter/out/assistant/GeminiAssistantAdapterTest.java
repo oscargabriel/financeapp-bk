@@ -643,6 +643,7 @@ class GeminiAssistantAdapterTest {
         assertThat(bre.getErrors()).singleElement().satisfies(detalle -> {
             assertThat(detalle.code()).isEqualTo(ErrorCodes.EXTERNAL_SERVICE_ERROR.getCode());
             assertThat(detalle.field()).isEqualTo("server");
+            assertThat(detalle.clave()).isEqualTo("error.asistente.no-disponible");
         });
     }
 }

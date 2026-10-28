@@ -1,0 +1,37 @@
+info:
+  name: Errores - cuenta inexistente en ingles
+  type: http
+  seq: 8
+
+http:
+  method: DELETE
+  url: "{{baseUrl}}/accounts/0199a1c0-0000-7000-8000-000000000001"
+  auth:
+    type: bearer
+    token: "{{tokenErrores}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "404"
+    - expression: res.body.errors[0].code
+      operator: eq
+      value: NOT_FOUND
+    - expression: res.body.errors[0].field
+      operator: eq
+      value: id
+    - expression: res.body.errors[0].description
+      operator: eq
+      value: The account does not exist
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Borrar una cuenta que no existe, con el usuario en ingles (FIN-189)
+
+  Con Bearer manda el idioma guardado del usuario (`en`), sin cabecera. Inexistente y ajena dan lo mismo.

@@ -24,8 +24,8 @@ import com.oscargabriel.financeapp.core.infrastructure.adapter.in.web.dto.valida
  */
 public record UpdateTransactionRequest(
 
-        @ValorDeEnum(value = TransactionType.class, message = "El tipo debe ser EXPENSE, INCOME o TRANSFER")
-        @Pattern(regexp = Formatos.NO_EN_BLANCO, message = "El tipo no puede ir en blanco: para no cambiarlo, omitelo")
+        @ValorDeEnum(value = TransactionType.class, message = "error.validacion.tipo-movimiento-valores")
+        @Pattern(regexp = Formatos.NO_EN_BLANCO, message = "error.validacion.tipo-en-blanco")
         String type,
 
         String accountId,
@@ -34,23 +34,23 @@ public record UpdateTransactionRequest(
 
         String categoryId,
 
-        @Positive(message = "El monto debe ser mayor que cero: el signo lo da el tipo")
-        @MontoNumeric(message = "El monto admite hasta 4 decimales y menos de 14 digitos enteros")
+        @Positive(message = "error.validacion.monto-positivo-signo-por-tipo")
+        @MontoNumeric(message = "error.validacion.monto-formato")
         BigDecimal amount,
 
         @Pattern(regexp = Formatos.NO_EN_BLANCO,
-                message = "La descripcion no puede ir en blanco: para no cambiarla, omitela")
-        @Size(max = 255, message = "La descripcion no puede superar los 255 caracteres")
+                message = "error.validacion.descripcion-en-blanco")
+        @Size(max = 255, message = "error.validacion.descripcion-max-255")
         String description,
 
         /** En blanco no es "ahora", como en el alta: en un parche no hay instante que poner por defecto. */
         @FechaConOffset
-        @Pattern(regexp = Formatos.NO_EN_BLANCO, message = "La fecha no puede ir en blanco: para no cambiarla, omitela")
+        @Pattern(regexp = Formatos.NO_EN_BLANCO, message = "error.validacion.fecha-en-blanco")
         String occurredAt,
 
         /** Solo en una transferencia entre monedas distintas: el ajuste del destino convertido (FA-51). */
-        @Positive(message = "El monto de destino debe ser mayor que cero")
-        @MontoNumeric(message = "El monto de destino admite hasta 4 decimales y menos de 14 digitos enteros")
+        @Positive(message = "error.validacion.monto-destino-positivo")
+        @MontoNumeric(message = "error.validacion.monto-destino-formato")
         BigDecimal destinationAmount) {
 
     /** Un parche que no cambia nada se rechaza en el controlador, antes de leer el movimiento. */

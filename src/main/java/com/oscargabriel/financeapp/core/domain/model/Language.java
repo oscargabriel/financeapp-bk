@@ -1,5 +1,7 @@
 package com.oscargabriel.financeapp.core.domain.model;
 
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ArgumentoInvalidoException;
+
 /** El idioma del usuario: el que elige para la app y con el que se copia su semilla de categorias (FIN-188). */
 public enum Language {
     ES("es"),
@@ -23,6 +25,6 @@ public enum Language {
                 return language;
             }
         }
-        throw new IllegalArgumentException("Idioma no admitido: " + value);
+        throw new ArgumentoInvalidoException("error.idioma.no-admitido", value);
     }
 }

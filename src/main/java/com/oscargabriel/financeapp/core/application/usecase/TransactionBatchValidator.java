@@ -95,10 +95,10 @@ final class TransactionBatchValidator {
         // Una transferencia compartida va a otras personas, no a una cuenta propia: queda como gasto (FIN-66).
         boolean transferenciaCompartida = pedido == TransactionType.TRANSFER && !elemento.shares().isEmpty();
         TransactionType tipo = transferenciaCompartida ? TransactionType.EXPENSE : pedido;
-        UUID cuenta = referencias.cuentaPropia(elemento.accountId(), indice + ".accountId", "La cuenta", errores);
+        UUID cuenta = referencias.cuentaPropia(elemento.accountId(), indice + ".accountId", false, errores);
         UUID destino = tipo == TransactionType.TRANSFER
                 ? referencias.cuentaPropia(elemento.destinationAccountId(), indice + ".destinationAccountId",
-                        "La cuenta destino", errores)
+                        true, errores)
                 : null;
         UUID categoria = tipo == TransactionType.TRANSFER
                 ? null
@@ -110,7 +110,7 @@ final class TransactionBatchValidator {
                 && !referencias.moneda(cuenta).equals(referencias.moneda(destino));
         if (cuenta != null && destino != null && !entreMonedas && elemento.destinationAmount() != null) {
             errores.add(ReferenciasDelUsuario.detalle(
-                    "El monto de destino solo aplica entre cuentas de monedas distintas", indice + ".destinationAmount"));
+                    "error.movimiento.monto-destino-solo-entre-monedas", indice + ".destinationAmount"));
         }
 
         if (errores.size() > erroresPrevios) {
@@ -140,11 +140,11 @@ final class TransactionBatchValidator {
             UUID afiliacion = uuid(parte.affiliationId());
             UUID persona = afiliacion == null ? null : afiliadas.get(afiliacion);
             if (persona == null) {
-                errores.add(ReferenciasDelUsuario.detalle("La afiliacion no existe o no esta aceptada",
+                errores.add(ReferenciasDelUsuario.detalle("error.afiliacion.no-aceptada",
                         indice + ".shares[" + j + "].affiliationId"));
             } else if (sinAccesoTotal.contains(persona)) {
                 errores.add(DomainError.of(ErrorCodes.FULL_ACCESS_REQUIRED.getCode(),
-                        "La persona de la afiliacion no tiene acceso total",
+                        "error.afiliacion.persona-sin-acceso-total",
                         indice + ".shares[" + j + "].affiliationId"));
             } else {
                 destinatarios.add(new Borrador.Destinatario(persona, parte.amount()));
@@ -172,7 +172,7 @@ final class TransactionBatchValidator {
         }
         String codigo = valor.trim().toUpperCase();
         if (!monedas.containsKey(codigo)) {
-            errores.add(ReferenciasDelUsuario.detalle("La moneda no es una moneda activa del catalogo", campo));
+            errores.add(ReferenciasDelUsuario.detalle("error.moneda.no-activa", campo));
             return null;
         }
         return codigo;

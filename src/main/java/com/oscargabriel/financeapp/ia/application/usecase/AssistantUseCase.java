@@ -21,8 +21,8 @@ import java.util.stream.IntStream;
 import org.springframework.stereotype.Service;
 
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
-import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
+import com.oscargabriel.financeapp.compartido.domain.port.out.TextoDeErrorPort;
 import com.oscargabriel.financeapp.ia.application.config.ConversacionProperties;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantBalance;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantChannel;
@@ -74,6 +74,7 @@ public class AssistantUseCase implements AssistantPort {
     private static final int MAX_DESCRIPCION = 255;
     private static final int MAX_DECIMALES = 4;
     private static final int MAX_ENTEROS = 13;
+    private static final Locale ESPANOL = Locale.of("es");
     private static final Locale COLOMBIA = Locale.forLanguageTag("es-CO");
     private static final String AMBAS_FECHAS = "Indica las dos fechas del rango, o ninguna para el mes en curso.";
 
@@ -86,6 +87,7 @@ public class AssistantUseCase implements AssistantPort {
     private final ConversationPort conversaciones;
     private final Clock clock;
     private final ConversacionProperties conversacion;
+    private final TextoDeErrorPort textos;
 
     @Override
     public Mono<AssistantReply> atender(UUID userId, AssistantChannel canal, AssistantMessage mensaje) {
@@ -363,9 +365,11 @@ public class AssistantUseCase implements AssistantPort {
         return e instanceof DomainException bre && bre.getCategory() == ErrorCategory.INVALID_INPUT;
     }
 
-    private static String descripciones(Throwable e) {
+    /** El 200 del asistente sigue en espanol (design.md de FIN-189, decision 8): no sigue el idioma del usuario. */
+    private String descripciones(Throwable e) {
         return "No pude completar lo que pediste: " + ((DomainException) e).getErrors()
-                .stream().map(DomainError::description).collect(Collectors.joining("; ")) + ".";
+                .stream().map(error -> textos.texto(error.clave(), error.argumentos(), ESPANOL))
+                .collect(Collectors.joining("; ")) + ".";
     }
 
     private record Rango(LocalDate desde, LocalDate hasta) {

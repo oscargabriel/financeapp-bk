@@ -9,6 +9,9 @@ import java.util.List;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ArgumentoInvalidoException;
+import com.oscargabriel.financeapp.compartido.support.TextoEnEspanol;
+
 class AssistantMessageTest {
 
     private static final byte[] JPEG = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 0x00};
@@ -28,13 +31,19 @@ class AssistantMessageTest {
         @Test
         void rechazaUnByteSobreElTope() {
             assertThatThrownBy(() -> new AssistantFile(AssistantFileType.JPEG, new byte[AssistantFile.TOPE_BYTES + 1]))
-                    .isInstanceOf(IllegalArgumentException.class);
+                    .isInstanceOfSatisfying(ArgumentoInvalidoException.class, e -> {
+                        assertThat(e.clave()).isEqualTo("error.asistente.archivo-tamano");
+                        assertThat(e.argumentos()).containsExactly(AssistantFile.TOPE_BYTES);
+                        assertThat(TextoEnEspanol.es(e.clave(), e.argumentos().toArray()))
+                                .isEqualTo("El archivo tiene que tener entre 1 byte y 5242880 bytes");
+                    });
         }
 
         @Test
         void rechazaUnArchivoVacio() {
             assertThatThrownBy(() -> new AssistantFile(AssistantFileType.JPEG, new byte[0]))
-                    .isInstanceOf(IllegalArgumentException.class);
+                    .isInstanceOfSatisfying(ArgumentoInvalidoException.class,
+                            e -> assertThat(e.clave()).isEqualTo("error.asistente.archivo-tamano"));
         }
 
         @Test
@@ -89,7 +98,8 @@ class AssistantMessageTest {
         @Test
         void rechazaUnMensajeSinTextoNiArchivo() {
             assertThatThrownBy(() -> new AssistantMessage(null, List.of()))
-                    .isInstanceOf(IllegalArgumentException.class);
+                    .isInstanceOfSatisfying(ArgumentoInvalidoException.class,
+                            e -> assertThat(e.clave()).isEqualTo("error.asistente.mensaje-vacio"));
         }
 
         @Test
@@ -102,7 +112,8 @@ class AssistantMessageTest {
             AssistantFile archivo = new AssistantFile(AssistantFileType.JPEG, JPEG);
 
             assertThatThrownBy(() -> new AssistantMessage("  ", List.of(archivo)))
-                    .isInstanceOf(IllegalArgumentException.class);
+                    .isInstanceOfSatisfying(ArgumentoInvalidoException.class,
+                            e -> assertThat(e.clave()).isEqualTo("error.asistente.texto-en-blanco"));
         }
 
         @Test
@@ -110,7 +121,8 @@ class AssistantMessageTest {
             AssistantFile audio = new AssistantFile(AssistantFileType.OGG, OGG);
 
             assertThatThrownBy(() -> new AssistantMessage(null, List.of(audio, audio)))
-                    .isInstanceOf(IllegalArgumentException.class);
+                    .isInstanceOfSatisfying(ArgumentoInvalidoException.class,
+                            e -> assertThat(e.clave()).isEqualTo("error.asistente.audio-repetido"));
         }
 
         @Test
@@ -129,7 +141,10 @@ class AssistantMessageTest {
             AssistantFile unByte = new AssistantFile(AssistantFileType.JPEG, new byte[1]);
 
             assertThatThrownBy(() -> new AssistantMessage(null, List.of(cincoMegas, cincoMegas, unByte)))
-                    .isInstanceOf(IllegalArgumentException.class);
+                    .isInstanceOfSatisfying(ArgumentoInvalidoException.class, e -> {
+                        assertThat(e.clave()).isEqualTo("error.asistente.total-bytes");
+                        assertThat(e.argumentos()).containsExactly(AssistantMessage.TOPE_TOTAL_BYTES);
+                    });
         }
 
         @Test

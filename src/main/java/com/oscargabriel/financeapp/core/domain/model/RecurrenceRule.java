@@ -66,34 +66,34 @@ public record RecurrenceRule(Frequency frequency, int interval, DayOfWeek dayOfW
         List<DomainError> errores = new ArrayList<>();
         boolean semanal = frecuencia == Frequency.WEEKLY;
         if (interval < 1) {
-            errores.add(error("El intervalo es al menos 1", "interval"));
+            errores.add(error("error.serie.intervalo-minimo", "interval"));
         } else if (semanal && interval > 52) {
-            errores.add(error("Una serie semanal se repite como mucho cada 52 semanas", "interval"));
+            errores.add(error("error.serie.semanal-intervalo-maximo", "interval"));
         } else if (!semanal && interval > 12) {
-            errores.add(error("Una serie mensual se repite como mucho cada 12 meses: anual es 12", "interval"));
+            errores.add(error("error.serie.mensual-intervalo-maximo", "interval"));
         }
         if (semanal) {
             if (diaSemana == null) {
-                errores.add(error("Una serie semanal necesita dayOfWeek", "dayOfWeek"));
+                errores.add(error("error.serie.semanal-sin-dia-semana", "dayOfWeek"));
             }
             if (diaMes != null) {
-                errores.add(error("Solo una serie mensual lleva dayOfMonth", "dayOfMonth"));
+                errores.add(error("error.serie.dia-mes-solo-mensual", "dayOfMonth"));
             }
         } else {
             if (diaMes == null) {
-                errores.add(error("Una serie mensual necesita dayOfMonth", "dayOfMonth"));
+                errores.add(error("error.serie.mensual-sin-dia-mes", "dayOfMonth"));
             } else if (diaMes < 1 || diaMes > 31) {
-                errores.add(error("El dia del mes va de 1 a 31", "dayOfMonth"));
+                errores.add(error("error.serie.dia-mes-rango", "dayOfMonth"));
             }
             if (diaSemana != null) {
-                errores.add(error("Solo una serie semanal lleva dayOfWeek", "dayOfWeek"));
+                errores.add(error("error.serie.dia-semana-solo-semanal", "dayOfWeek"));
             }
         }
         return errores;
     }
 
-    private static DomainError error(String descripcion, String campo) {
-        return DomainError.of(ErrorCodes.VALIDATION_ERROR.getCode(), descripcion, campo);
+    private static DomainError error(String clave, String campo) {
+        return DomainError.of(ErrorCodes.VALIDATION_ERROR.getCode(), clave, campo);
     }
 
     private LocalDate enElMes(YearMonth mes) {

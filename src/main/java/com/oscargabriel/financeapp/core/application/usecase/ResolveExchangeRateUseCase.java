@@ -8,6 +8,7 @@ import java.util.List;
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
@@ -56,7 +57,8 @@ public class ResolveExchangeRateUseCase implements ResolveExchangeRatePort {
         return monedas.exists(moneda)
                 .filter(Boolean::booleanValue)
                 .switchIfEmpty(Mono.error(() -> new DomainException(ErrorCategory.INVALID_INPUT,
-                        ErrorCodes.VALIDATION_ERROR, campo + " no es una moneda activa del catalogo", campo)))
+                        List.of(DomainError.of(ErrorCodes.VALIDATION_ERROR.getCode(),
+                                "error.tasa.moneda-no-activa", campo, campo)))))
                 .then();
     }
 
@@ -66,8 +68,8 @@ public class ResolveExchangeRateUseCase implements ResolveExchangeRatePort {
         return alDia
                 .then(Mono.defer(() -> Mono.zip(pata(from, date), pata(to, date))))
                 .map(patas -> ExchangeRate.cruzada(date, patas.getT1(), patas.getT2()))
-                .switchIfEmpty(Mono.error(() -> new DomainException(ErrorCategory.NOT_FOUND, ErrorCodes.NOT_FOUND,
-                        "No hay ninguna tasa de cambio de " + from + " a " + to, "date")));
+                .switchIfEmpty(Mono.error(() -> new DomainException(ErrorCategory.NOT_FOUND,
+                        List.of(DomainError.of(ErrorCodes.NOT_FOUND.getCode(), "error.tasa.sin-tasa", "date", from, to)))));
     }
 
     private Mono<UsdRate> pata(String moneda, LocalDate date) {

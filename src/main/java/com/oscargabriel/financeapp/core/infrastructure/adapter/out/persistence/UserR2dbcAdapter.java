@@ -454,13 +454,13 @@ public class UserR2dbcAdapter implements UserRepositoryPort {
     private DomainException comoConflicto(DataIntegrityViolationException e) {
         if (e.getMessage() != null && e.getMessage().contains(INDICE_CELULAR)) {
             return new DomainException(ErrorCategory.CONFLICT, ErrorCodes.DUPLICATE_RESOURCE,
-                    "Ya hay una cuenta registrada con ese celular", "phone", e);
+                    "error.usuario.celular-registrado", "phone", e);
         }
         if (e.getMessage() != null && e.getMessage().contains(INDICE_NOMBRE_CATEGORIA)) {
             return new DomainException(ErrorCategory.CONFLICT, ErrorCodes.DUPLICATE_RESOURCE,
-                    "Una categoria cambio mientras se cambiaba el idioma; vuelve a intentarlo", "language", e);
+                    "error.usuario.categoria-cambio-con-idioma", "language", e);
         }
         return new DomainException(ErrorCategory.CONFLICT, ErrorCodes.DUPLICATE_RESOURCE,
-                "Ya hay una cuenta registrada con ese correo", "email", e);
+                "error.alta.correo-registrado", "email", e);
     }
 }

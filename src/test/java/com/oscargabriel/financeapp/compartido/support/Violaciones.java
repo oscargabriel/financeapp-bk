@@ -11,7 +11,8 @@ import jakarta.validation.Validator;
 
 /**
  * Valida un request con Bean Validation fuera de Spring y agrupa los mensajes por campo, que es como
- * los reporta el WebExceptionHandler. El orden de las violaciones no esta garantizado: por eso mapa.
+ * los reporta el WebExceptionHandler. El mensaje de cada violacion es una clave: se resuelve en espanol
+ * (FIN-189). El orden de las violaciones no esta garantizado: por eso mapa.
  */
 public final class Violaciones {
 
@@ -25,6 +26,6 @@ public final class Violaciones {
                 .collect(Collectors.groupingBy(
                         (ConstraintViolation<Object> v) -> v.getPropertyPath().toString(),
                         TreeMap::new,
-                        Collectors.mapping(ConstraintViolation::getMessage, Collectors.toList())));
+                        Collectors.mapping(v -> TextoEnEspanol.es(v.getMessage()), Collectors.toList())));
     }
 }

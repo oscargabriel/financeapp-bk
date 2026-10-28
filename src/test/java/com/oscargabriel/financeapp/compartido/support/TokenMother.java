@@ -59,6 +59,15 @@ public final class TokenMother {
                 .build(), SECRETO);
     }
 
+    /** Valido, pero con un claim idioma que un cliente se puso solo: el decoder tiene que pisarlo (FIN-189). */
+    public static String conIdiomaPropio(String idioma) {
+        return firmado(base(EMISOR, USUARIO.toString())
+                .expirationTime(Date.from(Instant.now().plus(1, ChronoUnit.HOURS)))
+                .claim("sv", VERSION_DE_SESION)
+                .claim("idioma", idioma)
+                .build(), SECRETO);
+    }
+
     /** Valido en todo menos el subject, que no es un UUID y no identifica a nadie. */
     public static String conSujetoQueNoEsUuid() {
         return firmado(base(EMISOR, "no-es-un-uuid")

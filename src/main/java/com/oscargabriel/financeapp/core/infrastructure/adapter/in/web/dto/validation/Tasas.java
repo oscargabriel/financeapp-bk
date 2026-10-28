@@ -9,7 +9,7 @@ import java.math.BigDecimal;
  */
 final class Tasas {
 
-    static final String FUERA_DE_RANGO = "La tasa de interes mensual va de 0 a 10, en porcentaje y con hasta 4 decimales";
+    static final String FUERA_DE_RANGO = "error.validacion.tasa-mensual-rango";
 
     private static final BigDecimal TOPE = BigDecimal.TEN;
 

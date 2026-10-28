@@ -26,6 +26,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import com.oscargabriel.financeapp.compartido.support.TextoEnEspanol;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
@@ -198,7 +199,7 @@ class ResolveExchangeRateUseCaseTest {
                 .expectErrorSatisfies(error -> {
                     esError(error, ErrorCategory.NOT_FOUND, ErrorCodes.NOT_FOUND, "date");
                     assertThat(((DomainException) error).getErrors())
-                            .extracting(DomainError::description)
+                            .extracting(TextoEnEspanol::es)
                             .noneMatch(descripcion -> descripcion.contains("caido"));
                 })
                 .verify();

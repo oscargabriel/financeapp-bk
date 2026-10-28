@@ -50,7 +50,7 @@ public class UserController {
         return Mono.defer(() -> {
                     if (parche.sinCambios()) {
                         throw new DomainException(ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR,
-                                "El parche no trae ningun campo para modificar", "body");
+                                "error.validacion.parche-vacio", "body");
                     }
                     return usuarios.update(UsuarioDelToken.de(jwt), parche.toCommand());
                 })
@@ -74,7 +74,7 @@ public class UserController {
             return true;
         }
         throw new DomainException(ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR,
-                "removePhone debe ser true o false", "removePhone");
+                "error.validacion.remove-phone-booleano", "removePhone");
     }
 
     /** PUT porque reemplaza el valor entero, y no es parte del recurso que devuelve el GET. */
