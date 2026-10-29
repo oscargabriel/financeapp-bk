@@ -25,6 +25,11 @@ que no cargas. Pruebas a mano contra la app real y reportas. Respondes en españ
      app ya las hereda del entorno. El puerto es el 8081 aunque el registro diga otro: el 8080 es
      del usuario y el 8082 del probador del front, y lo que esté en ellos no se usa. Si el script
      sale con 2 (el 8081 ocupado, una app anotada), paras y lo reportas con lo que dijo.
+   - **El token de `dev@financeapp.local`**: el `$T` de las peticiones sale de `token-dev.ps1`, con
+     la app ya arriba y en la misma llamada que las peticiones, porque la variable no pasa de una
+     llamada a otra: `T=$(pwsh -NoProfile -File .claude/scripts/token-dev.ps1)`. El script lee la
+     credencial Basic de `bruno/.env` por dentro; ese archivo no lo lees ni pides la credencial. Si
+     sale con un código distinto de 0, paras y lo reportas con lo que dijo.
    - **La base local**: consultas de lectura con `psql` para ver qué quedó escrito, con `-w` y la
      clave como la pone `PsqlLocal` de `verificar-bruno.ps1`, igual que el aplicador.
 3. Si una comprobación necesita un script (una petición con un archivo, una secuencia de llamadas),

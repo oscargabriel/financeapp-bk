@@ -156,7 +156,9 @@ El discriminador es una sola pregunta:
   tipo correspondiente, prioridad `Medium` salvo que sea un bug o una urgencia, y bajo
   `## Contexto` **por qué surgió y en qué issue apareció**. El epic es el de la tarea en curso,
   también cuando el issue es del otro repo o es un bug. Si de verdad es de otro tema, se usa el epic
-  de ese tema; si ninguno encaja, se pregunta, porque este repo no crea epics. Sus dependencias
+  de ese tema; si ninguno encaja, el issue no se crea, porque este repo no crea epics: va como
+  viñeta de **Pendiente para ti** (*En chat* de `entregar.md`) para `crear-tareas` de la raíz,
+  igual que un hallazgo de revisión. Sus dependencias
   se resuelven con *Dependencias y orden* antes de crearlo: haber surgido del issue en curso no es
   una dependencia.
 - **No** —el código no compila, la suite no pasa, el endpoint queda roto sin eso— es parte del issue

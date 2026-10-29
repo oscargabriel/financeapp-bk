@@ -17,8 +17,8 @@ llamada a `entregar.ps1`; antes se preparan tres archivos.
 3. **Riesgo.** Con `git diff dev...HEAD` y lo que queda sin commit, decidir la línea de riesgo según
    *Riesgo* (abajo). Si nombra un ítem, correr `code-review high` sobre la rama antes del
    script: los hallazgos confirmados se corrigen en **una** tanda, se vuelve a `verificar` y la
-   revisión no se repite. Lo que quede abierto va en `## Riesgo` del PR, para que el usuario lo vea
-   al revisar. Con `Riesgo: ninguno` no hay revisión.
+   revisión no se repite. Lo que quede abierto va en `## Riesgo` del PR y, además, en un issue
+   nuevo (ver *En chat*): en el PR solo, nadie lo retoma. Con `Riesgo: ninguno` no hay revisión.
 4. Escribir en el scratchpad:
    - `commit.txt`: el mensaje del commit. La primera línea es `FIN-<n> <qué entrega>` y es también
      el título del PR; al final, las líneas de atribución que pida la sesión.
@@ -134,5 +134,17 @@ pwsh -NoProfile -File ../.claude/scripts/jira.ps1 comentar FIN-<n> -Archivo <scr
 
 ## En chat
 
-El enlace del issue y el del PR, en una línea. La evidencia ya está en los dos y no se vuelve a
-redactar. Después, una segunda línea: la siguiente tarea va en una sesión nueva (`/clear`).
+En este orden, y nada después de la línea de `/clear`: lo que va debajo, el usuario no lo lee.
+
+1. El enlace del issue y el del PR, en una línea. La evidencia ya está en los dos y no se vuelve a
+   redactar.
+2. Lo que el usuario tiene que hacer o decidir, en un bloque `**Pendiente para ti (N)**` con una
+   viñeta por punto: cambios que quedaron sin commit, hallazgos de revisión no corregidos,
+   verificaciones que no se pudieron hacer, acciones en Cloud Run o GitHub, problemas fuera del
+   alcance que no tienen issue. Si no hay ninguno, en su lugar va `Sin pendientes.`: sin esa línea
+   no se distingue «nada pendiente» de un olvido.
+3. Última línea: la siguiente tarea va en una sesión nueva (`/clear`).
+
+Un hallazgo de revisión no corregido sale como issue nuevo con *Descubrimientos* (paso 10 de
+`aplicar.md`), y su viñeta lleva la clave. Si ningún epic encaja, su viñeta lo deja para
+`crear-tareas` de la raíz, con lo necesario para crear el issue.
