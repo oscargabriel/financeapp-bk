@@ -181,7 +181,9 @@ Solo `description` cambia de idioma; `code`, `field` y la forma de la respuesta 
 - Un `PATCH /users/me` con el idioma nuevo rige desde la siguiente petición.
 - El `JSON_PARSING_ERROR` sale siempre con un texto fijo ("Cuerpo de la peticion invalido" / "Invalid
   request body"): no copia el motivo técnico del parser, que es texto en inglés sin traducir.
-- El `message` de las respuestas 200 del asistente no sigue esta regla: sigue en español.
+- El `message` de las respuestas 200 del asistente sale siempre en el idioma guardado del usuario:
+  ni `Accept-Language` ni el idioma en que escribe el mensaje lo cambian, y los montos van en su
+  formato ([`POST /assistant/messages`](asistente.md#post-apiassistantmessages)).
 
 ### Saldo no negativo
 
