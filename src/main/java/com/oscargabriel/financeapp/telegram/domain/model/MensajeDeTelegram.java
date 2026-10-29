@@ -6,10 +6,10 @@ import java.util.Optional;
  * Un mensaje que llego al bot: a que chat responder, si es privado, quien lo escribio y el contacto que
  * comparte, si trae uno (FIN-60). {@code texto} es el text o el pie de foto, y {@code archivo} la foto, la
  * nota de voz o el audio (FIN-61). {@code remitenteId}, {@code contacto}, {@code texto} y {@code archivo}
- * pueden ser nulos.
+ * pueden ser nulos. {@code codigoDeIdioma} es el language_code del remitente, nulo si no llega (FIN-201).
  */
 public record MensajeDeTelegram(long chatId, boolean privado, Long remitenteId, Contacto contacto, String texto,
-        ArchivoDeTelegram archivo) implements EventoDeTelegram {
+        ArchivoDeTelegram archivo, String codigoDeIdioma) implements EventoDeTelegram {
 
     private static final String START = "/start";
 

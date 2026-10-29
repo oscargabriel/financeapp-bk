@@ -103,7 +103,7 @@ public class UserUseCase implements UserPort {
         if (guardado.unlinkedChatId() == null) {
             return Mono.just(guardado.profile());
         }
-        return telegram.unlinked(userId, guardado.unlinkedChatId())
+        return telegram.unlinked(userId, guardado.unlinkedChatId(), guardado.profile().language())
                 .onErrorResume(error -> {
                     log.warn("No se pudo avisar la desvinculacion de Telegram: {}", error.getClass().getSimpleName());
                     return Mono.empty();

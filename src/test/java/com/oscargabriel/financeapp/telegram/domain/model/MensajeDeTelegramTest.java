@@ -2,6 +2,8 @@ package com.oscargabriel.financeapp.telegram.domain.model;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.Locale;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
@@ -58,6 +60,29 @@ class MensajeDeTelegramTest {
     @ValueSource(strings = {"", "   "})
     void sinTextoArchivoNiContactoNoTieneContenido(String texto) {
         assertThat(TelegramMother.texto(texto).sinContenido()).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"en-US", "EN", "en", "En-gb"})
+    void unCodigoQueEmpiezaPorEnEsIngles(String codigo) {
+        assertThat(TelegramMother.texto("hola", codigo).idiomaDeTelegram()).isEqualTo(Locale.of("en"));
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"pt-BR", "", "e", "es", "fr-en"})
+    void cualquierOtroCodigoOSinCodigoEsEspanol(String codigo) {
+        assertThat(TelegramMother.texto("hola", codigo).idiomaDeTelegram()).isEqualTo(Locale.of("es"));
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"en-US", "EN", "en", "pt-BR", ""})
+    void elBotonSigueLaMismaReglaDeIdioma(String codigo) {
+        Locale esperado = codigo != null && codigo.toLowerCase().startsWith("en") ? Locale.of("en") : Locale.of("es");
+
+        assertThat(TelegramMother.pulsar("confirmar:x", codigo).idiomaDeTelegram()).isEqualTo(esperado);
+        assertThat(TelegramMother.pulsar("confirmar:x", codigo).codigoDeIdioma()).isEqualTo(codigo);
     }
 
     @Test

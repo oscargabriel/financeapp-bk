@@ -54,12 +54,6 @@ public class TelegramBotApiAdapter implements BotDeTelegramPort {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
-    /** request_contact comparte el contacto propio del que toca el boton, y solo funciona en chats privados. */
-    private static final Map<String, Object> PEDIR_CONTACTO = Map.of(
-            "keyboard", List.of(List.of(Map.of("text", "Compartir mi número", "request_contact", true))),
-            "one_time_keyboard", true,
-            "resize_keyboard", true);
-
     private static final Map<String, Object> QUITAR = Map.of("remove_keyboard", true);
 
     private static final Map<String, Object> SIN_BOTONES = Map.of("inline_keyboard", List.of());
@@ -133,18 +127,21 @@ public class TelegramBotApiAdapter implements BotDeTelegramPort {
         cuerpo.put("chat_id", chatId);
         cuerpo.put("text", respuesta.texto());
         switch (respuesta.teclado()) {
-            case TecladoDelBot.PedirContacto p -> cuerpo.put("reply_markup", PEDIR_CONTACTO);
+            case TecladoDelBot.PedirContacto p -> cuerpo.put("reply_markup", Map.of(
+                    "keyboard", List.of(List.of(Map.of("text", p.compartir(), "request_contact", true))),
+                    "one_time_keyboard", true,
+                    "resize_keyboard", true));
             case TecladoDelBot.Quitar q -> cuerpo.put("reply_markup", QUITAR);
             case TecladoDelBot.Ninguno n -> { }
             case TecladoDelBot.ConfirmarODescartar botones -> cuerpo.put("reply_markup", Map.of(
                     "inline_keyboard", List.of(List.of(
-                            Map.of("text", "Confirmar", "callback_data", botones.datosDeConfirmar()),
-                            Map.of("text", "Descartar", "callback_data", botones.datosDeDescartar())))));
+                            Map.of("text", botones.confirmar(), "callback_data", botones.datosDeConfirmar()),
+                            Map.of("text", botones.descartar(), "callback_data", botones.datosDeDescartar())))));
             case TecladoDelBot.ConfirmarDesvinculacion c -> cuerpo.put("reply_markup", Map.of(
                     "inline_keyboard", List.of(List.of(
-                            Map.of("text", "Desvincular", "callback_data",
+                            Map.of("text", c.desvincular(), "callback_data",
                                     TecladoDelBot.ConfirmarDesvinculacion.DESVINCULAR),
-                            Map.of("text", "Cancelar", "callback_data",
+                            Map.of("text", c.cancelar(), "callback_data",
                                     TecladoDelBot.ConfirmarDesvinculacion.CANCELAR)))));
         }
         return cuerpo;

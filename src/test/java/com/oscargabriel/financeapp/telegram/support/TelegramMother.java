@@ -3,6 +3,7 @@ package com.oscargabriel.financeapp.telegram.support;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.function.Consumer;
 
@@ -37,24 +38,43 @@ public final class TelegramMother {
     private TelegramMother() {
     }
 
+    /** Ana, con idioma espanol. */
     public static UsuarioDelBot ana() {
+        return ana("es");
+    }
+
+    public static UsuarioDelBot anaEn() {
+        return ana("en");
+    }
+
+    private static UsuarioDelBot ana(String idioma) {
         return new UsuarioDelBot(UUID.fromString("10000000-0000-7000-8000-000000000006"), "Ana",
-                ZoneId.of("America/Bogota"));
+                ZoneId.of("America/Bogota"), Locale.of(idioma));
     }
 
     /** Un mensaje del chat privado CHAT, cuyo remitente es el mismo CHAT, con o sin contacto. */
     public static MensajeDeTelegram privado(MensajeDeTelegram.Contacto contacto) {
-        return new MensajeDeTelegram(CHAT, true, CHAT, contacto, null, null);
+        return privado(contacto, null);
+    }
+
+    /** Como privado(contacto), con el language_code de quien escribe. */
+    public static MensajeDeTelegram privado(MensajeDeTelegram.Contacto contacto, String codigoDeIdioma) {
+        return new MensajeDeTelegram(CHAT, true, CHAT, contacto, null, null, codigoDeIdioma);
     }
 
     /** Un mensaje del chat privado CHAT con solo texto. */
     public static MensajeDeTelegram texto(String texto) {
-        return new MensajeDeTelegram(CHAT, true, CHAT, null, texto, null);
+        return texto(texto, null);
+    }
+
+    /** Como texto(texto), con el language_code de quien escribe. */
+    public static MensajeDeTelegram texto(String texto, String codigoDeIdioma) {
+        return new MensajeDeTelegram(CHAT, true, CHAT, null, texto, null, codigoDeIdioma);
     }
 
     /** Un mensaje del chat privado CHAT con un archivo y su pie, que puede ser nulo. */
     public static MensajeDeTelegram conArchivo(String pie, ArchivoDeTelegram archivo) {
-        return new MensajeDeTelegram(CHAT, true, CHAT, null, pie, archivo);
+        return new MensajeDeTelegram(CHAT, true, CHAT, null, pie, archivo, null);
     }
 
     /** Un gasto de 45000 COP en Billetera, categoria Mercado, el 17-10-2026 a las 22:00 de Bogota (ya 18 en UTC). */
@@ -78,21 +98,34 @@ public final class TelegramMother {
 
     /** El toque de un boton del mensaje 55 del chat privado CHAT. */
     public static BotonDeTelegram pulsar(String datos) {
-        return new BotonDeTelegram("cb-1", CHAT, true, 55L, datos);
+        return pulsar(datos, null);
+    }
+
+    /** Como pulsar(datos), con el language_code de quien lo toca. */
+    public static BotonDeTelegram pulsar(String datos, String codigoDeIdioma) {
+        return new BotonDeTelegram("cb-1", CHAT, true, 55L, datos, codigoDeIdioma);
     }
 
     /** El toque de un boton cuyo mensaje Telegram ya no entrega. */
     public static BotonDeTelegram pulsarSinMensaje(String datos) {
-        return new BotonDeTelegram("cb-1", null, false, null, datos);
+        return new BotonDeTelegram("cb-1", null, false, null, datos, null);
     }
 
     public static BotonDeTelegram pulsarEnGrupo(String datos) {
-        return new BotonDeTelegram("cb-1", GRUPO, false, 55L, datos);
+        return pulsarEnGrupo(datos, null);
+    }
+
+    public static BotonDeTelegram pulsarEnGrupo(String datos, String codigoDeIdioma) {
+        return new BotonDeTelegram("cb-1", GRUPO, false, 55L, datos, codigoDeIdioma);
     }
 
     /** Un mensaje del grupo GRUPO, escrito por CHAT. */
     public static MensajeDeTelegram deGrupo(MensajeDeTelegram.Contacto contacto) {
-        return new MensajeDeTelegram(GRUPO, false, CHAT, contacto, null, null);
+        return deGrupo(contacto, null);
+    }
+
+    public static MensajeDeTelegram deGrupo(MensajeDeTelegram.Contacto contacto, String codigoDeIdioma) {
+        return new MensajeDeTelegram(GRUPO, false, CHAT, contacto, null, null, codigoDeIdioma);
     }
 
     /** El contacto del propio remitente CHAT. */
@@ -114,6 +147,42 @@ public final class TelegramMother {
                  "from":{"id":%d,"is_bot":false,"first_name":"Prueba"},
                  "chat":{"id":%d,"type":"private","first_name":"Prueba"},"text":"hola"}}"""
                 .formatted(CHAT, CHAT);
+    }
+
+    /** Un texto cuyo remitente trae el language_code dado. */
+    public static String mensajeDeTextoConIdioma(String codigoDeIdioma) {
+        return """
+                {"update_id":10020,"message":{"message_id":1,"date":1791590401,
+                 "from":{"id":%d,"is_bot":false,"first_name":"Prueba","language_code":"%s"},
+                 "chat":{"id":%d,"type":"private","first_name":"Prueba"},"text":"hola"}}"""
+                .formatted(CHAT, codigoDeIdioma, CHAT);
+    }
+
+    /** El toque de un boton cuyo from trae el language_code dado. */
+    public static String botonConIdioma(String datos, String codigoDeIdioma) {
+        return """
+                {"update_id":10021,"callback_query":{"id":"cb-1","chat_instance":"x",
+                 "from":{"id":%d,"is_bot":false,"first_name":"Ana","language_code":"%s"},
+                 "message":{"message_id":50,"date":1791590401,"chat":{"id":%d,"type":"private"}},
+                 "data":"%s"}}"""
+                .formatted(CHAT, codigoDeIdioma, CHAT, datos);
+    }
+
+    /** Un texto cuyo mensaje no trae from. */
+    public static String sinFrom() {
+        return """
+                {"update_id":10022,"message":{"message_id":1,"date":1791590401,
+                 "chat":{"id":%d,"type":"private"},"text":"hola"}}"""
+                .formatted(CHAT);
+    }
+
+    /** Un boton cuyo callback_query no trae from. */
+    public static String botonSinFrom() {
+        return """
+                {"update_id":10023,"callback_query":{"id":"cb-1","chat_instance":"x",
+                 "message":{"message_id":50,"date":1791590401,"chat":{"id":%d,"type":"private"}},
+                 "data":"confirmar:abc"}}"""
+                .formatted(CHAT);
     }
 
     /** Una foto: el mensaje llega sin text ni contacto. */

@@ -172,13 +172,28 @@ class UserUseCaseTest {
         void cambiarElCelularAvisaConElChatAnterior() {
             when(usuarios.findActiveProfile(UserMother.ID)).thenReturn(Mono.just(UserMother.unPerfilConTelegram()));
             when(usuarios.updateProfile(any(), anyBoolean())).thenReturn(Mono.just(new SavedProfile(UserMother.unPerfil(), CHAT)));
-            when(telegram.unlinked(UserMother.ID, CHAT)).thenReturn(Mono.empty());
+            when(telegram.unlinked(UserMother.ID, CHAT, Language.ES)).thenReturn(Mono.empty());
 
             StepVerifier.create(useCase().update(UserMother.ID, parche(null, null, null, "+573109876543", null, null)))
                     .expectNext(conPlan())
                     .verifyComplete();
 
-            verify(telegram).unlinked(UserMother.ID, CHAT);
+            verify(telegram).unlinked(UserMother.ID, CHAT, Language.ES);
+        }
+
+        @Test
+        void cambiarElCelularYElIdiomaEnElMismoParcheAvisaEnElIdiomaNuevo() {
+            when(usuarios.findActiveProfile(UserMother.ID)).thenReturn(Mono.just(UserMother.unPerfilConTelegram()));
+            when(usuarios.updateProfile(any(), anyBoolean()))
+                    .thenReturn(Mono.just(new SavedProfile(UserMother.unPerfilEnIngles(), CHAT)));
+            when(telegram.unlinked(UserMother.ID, CHAT, Language.EN)).thenReturn(Mono.empty());
+
+            StepVerifier.create(useCase().update(UserMother.ID,
+                            new UpdateUserProfileCommand(null, null, null, "+573109876543", null, null, "en", null)))
+                    .expectNextCount(1)
+                    .verifyComplete();
+
+            verify(telegram).unlinked(UserMother.ID, CHAT, Language.EN);
         }
 
         @Test
@@ -196,7 +211,7 @@ class UserUseCaseTest {
         void unAvisoFallidoNoCambiaElPerfilDevuelto() {
             when(usuarios.findActiveProfile(UserMother.ID)).thenReturn(Mono.just(UserMother.unPerfilConTelegram()));
             when(usuarios.updateProfile(any(), anyBoolean())).thenReturn(Mono.just(new SavedProfile(UserMother.unPerfil(), CHAT)));
-            when(telegram.unlinked(UserMother.ID, CHAT)).thenReturn(Mono.error(new IllegalStateException("telegram")));
+            when(telegram.unlinked(UserMother.ID, CHAT, Language.ES)).thenReturn(Mono.error(new IllegalStateException("telegram")));
 
             StepVerifier.create(useCase().update(UserMother.ID, parche(null, null, null, "+573109876543", null, null)))
                     .expectNext(conPlan())
@@ -543,13 +558,13 @@ class UserUseCaseTest {
         @Test
         void desvincularAvisaConElChatQueSeLimpio() {
             when(usuarios.unlinkTelegram(UserMother.ID, true)).thenReturn(Mono.just(new SavedProfile(UserMother.unPerfil(), CHAT)));
-            when(telegram.unlinked(UserMother.ID, CHAT)).thenReturn(Mono.empty());
+            when(telegram.unlinked(UserMother.ID, CHAT, Language.ES)).thenReturn(Mono.empty());
 
             StepVerifier.create(useCase().unlinkTelegram(UserMother.ID, true))
                     .expectNext(conPlan())
                     .verifyComplete();
 
-            verify(telegram).unlinked(UserMother.ID, CHAT);
+            verify(telegram).unlinked(UserMother.ID, CHAT, Language.ES);
         }
 
         @Test
@@ -566,14 +581,14 @@ class UserUseCaseTest {
         @Test
         void unUsuarioGratisConChatVinculadoDesvinculaYAvisaSinError() {
             when(usuarios.unlinkTelegram(UserMother.ID, true)).thenReturn(Mono.just(new SavedProfile(UserMother.unPerfil(), CHAT)));
-            when(telegram.unlinked(UserMother.ID, CHAT)).thenReturn(Mono.empty());
+            when(telegram.unlinked(UserMother.ID, CHAT, Language.ES)).thenReturn(Mono.empty());
             when(planes.effective(UserMother.ID)).thenReturn(Mono.just(Plan.FREE));
 
             StepVerifier.create(useCase().unlinkTelegram(UserMother.ID, true))
                     .expectNext(new ProfileWithPlan(UserMother.unPerfil(), Plan.FREE))
                     .verifyComplete();
 
-            verify(telegram).unlinked(UserMother.ID, CHAT);
+            verify(telegram).unlinked(UserMother.ID, CHAT, Language.ES);
         }
 
         @Test
@@ -599,7 +614,7 @@ class UserUseCaseTest {
         @Test
         void unAvisoFallidoNoCambiaElPerfilDevuelto() {
             when(usuarios.unlinkTelegram(UserMother.ID, false)).thenReturn(Mono.just(new SavedProfile(UserMother.unPerfil(), CHAT)));
-            when(telegram.unlinked(UserMother.ID, CHAT)).thenReturn(Mono.error(new IllegalStateException("telegram")));
+            when(telegram.unlinked(UserMother.ID, CHAT, Language.ES)).thenReturn(Mono.error(new IllegalStateException("telegram")));
 
             StepVerifier.create(useCase().unlinkTelegram(UserMother.ID, false))
                     .expectNext(conPlan())
