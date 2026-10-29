@@ -25,22 +25,27 @@ justo la decisión que se revirtió el 14-09-2026.
 ### Camino 1 — la base responde: arranca limpio
 
 `startup.db-check.enabled` ya vale `true` por defecto, así que basta con levantar la aplicación
-contra el PostgreSQL local:
+contra el PostgreSQL local, con el script que la deja en el 8081 y escribe su log en
+`build/servidores/back.log`:
 
 ```powershell
-.\gradlew.bat bootRun
+pwsh -NoProfile -File .claude/scripts/servidores.ps1 -Levantar
 ```
 
-Salida esperada — **el chequeo no dice nada cuando pasa**, su silencio es la señal:
+Salida esperada en `build/servidores/back.log` — **el chequeo no dice nada cuando pasa**, su silencio
+es la señal:
 
 ```
-... INFO  o.s.b.reactor.netty.NettyWebServer [] - Netty started on port 8080 (http)
+... INFO  o.s.b.reactor.netty.NettyWebServer [] - Netty started on port 8081 (http)
 ... INFO  c.o.f.FinanceappBkApplication [] - Started FinanceappBkApplication in 3.374 seconds
 ```
 
 Ni una línea de `DatabaseStartupCheck`. Si aparece un `WARN` de ese logger, la base tardó en
 responder pero el arranque siguió adelante; si aparece un `ERROR`, no se llegó a arrancar y esto es
 el camino 2.
+
+Al terminar, `pwsh -NoProfile -File .claude/scripts/servidores.ps1 -Detener` apaga la app y deja el
+puerto libre.
 
 ### Camino 2 — la base no responde: aborta sin abrir el puerto
 
@@ -50,20 +55,21 @@ variable `DB_PORT` del `application.yaml` base no se lee y el intento de usarla 
 base real sin avisar.
 
 ```powershell
-$env:SPRING_R2DBC_URL = "r2dbc:postgresql://localhost:65535/financeapp"
-.\gradlew.bat bootRun
-Remove-Item Env:\SPRING_R2DBC_URL
+pwsh -NoProfile -File .claude/scripts/servidores.ps1 -Levantar SPRING_R2DBC_URL=r2dbc:postgresql://localhost:65535/financeapp
 ```
 
-Salida esperada — cuatro reintentos con backoff creciente y el quinto intento aborta, unos 13
-segundos en total:
+La variable vive solo en el proceso del script. La app aborta, así que el script sale con código 3 y
+no anota nada en `build/servidores/estado.json`: no hay `-Detener` que correr.
+
+Salida esperada en `build/servidores/back.log` — cuatro reintentos con backoff creciente y el quinto
+intento aborta, unos 13 segundos en total:
 
 ```
-... WARN  c.o.f.i.c.s.DatabaseStartupCheck [] - Verificacion de arranque fallida (intento 1 de 5): org.springframework.dao.DataAccessResourceFailureException: Failed to obtain R2DBC Connection
-... WARN  c.o.f.i.c.s.DatabaseStartupCheck [] - Verificacion de arranque fallida (intento 2 de 5): ...
-... WARN  c.o.f.i.c.s.DatabaseStartupCheck [] - Verificacion de arranque fallida (intento 3 de 5): ...
-... WARN  c.o.f.i.c.s.DatabaseStartupCheck [] - Verificacion de arranque fallida (intento 4 de 5): ...
-... ERROR c.o.f.i.c.s.DatabaseStartupCheck [] - Arranque abortado: postgres no respondio tras 5 intentos
+... WARN  c.o.f.c.i.c.s.DatabaseStartupCheck [] - Verificacion de arranque fallida (intento 1 de 5): org.springframework.dao.DataAccessResourceFailureException: Failed to obtain R2DBC Connection
+... WARN  c.o.f.c.i.c.s.DatabaseStartupCheck [] - Verificacion de arranque fallida (intento 2 de 5): ...
+... WARN  c.o.f.c.i.c.s.DatabaseStartupCheck [] - Verificacion de arranque fallida (intento 3 de 5): ...
+... WARN  c.o.f.c.i.c.s.DatabaseStartupCheck [] - Verificacion de arranque fallida (intento 4 de 5): ...
+... ERROR c.o.f.c.i.c.s.DatabaseStartupCheck [] - Arranque abortado: postgres no respondio tras 5 intentos
 ... WARN  o.s.b...ApplicationContext [] - Exception encountered during context initialization - cancelling refresh attempt: java.lang.IllegalStateException: Arranque abortado: el servicio postgres no respondio tras 5 intentos
 BUILD FAILED
 ```
@@ -74,7 +80,7 @@ Lo que hay que comprobar, en este orden:
    es el que falla definitivamente y sale por el `catch`.
 2. Los tiempos entre warns crecen — aproximadamente 1s, 2s, 4s y 8s con jitter. Si salen los cinco
    seguidos sin pausa, `initial-backoff` no se está leyendo.
-3. **No aparece `Netty started on port 8080`.** Es el punto de toda la verificación: el puerto no
+3. **No aparece `Netty started on port 8081`.** Es el punto de toda la verificación: el puerto no
    llega a abrirse, así que no hay ventana en la que la aplicación acepte tráfico sin base.
 4. El `IllegalStateException` dice el servicio y el número de intentos, y **no arrastra la causa**:
    el detalle del driver se queda en el log y no sube al mensaje.
@@ -126,19 +132,22 @@ El recibo dice a propósito «TARJETA DEBITO»: la cuenta no puede salir de ahí
 
 ### La corrida
 
-Levantar la app de la rama con Gemini real (el perfil `local` ya trae la clave), en un puerto
-libre:
+Levantar la app de la rama con Gemini real (el perfil `local` ya trae la clave); el script la deja
+en el 8081 y su log queda en `build/servidores/back.log`:
 
 ```powershell
-$env:SPRING_PROFILES_ACTIVE = 'local'; $env:SERVER_PORT = '8082'; $env:ASISTENTE_PROVEEDOR = 'gemini'
-.\gradlew.bat bootRun
+pwsh -NoProfile -File .claude/scripts/servidores.ps1 -Levantar ASISTENTE_PROVEEDOR=gemini
 ```
+
+La app se apaga con `pwsh -NoProfile -File .claude/scripts/servidores.ps1 -Detener` al terminar las
+corridas que la reutilizan. «El log de la app» de esta sección y de las siguientes es
+`build/servidores/back.log`.
 
 Desde Git Bash, con el token de `dev@financeapp.local` (`POST /api/auth/login` con la credencial
 Basic de `bruno/.env`), que tiene las cuentas `Nequi` y la categoría `Restaurantes`:
 
 ```bash
-cd build/verificacion-fin-57; U=http://localhost:8082/api/assistant/messages
+cd build/verificacion-fin-57; U=http://localhost:8081/api/assistant/messages
 curl -s -w "\n%{time_total}s\n" -H "Authorization: Bearer $T" -F "file=@nota.wav;type=audio/wav" $U
 curl -s -w "\n%{time_total}s\n" -H "Authorization: Bearer $T" -F "file=@recibo.png;type=image/png" $U
 curl -s -w "\n%{time_total}s\n" -H "Authorization: Bearer $T" -F "file=@recibo.png;type=image/png" -F "data=con la Nequi" $U
@@ -314,7 +323,7 @@ foreach ($n in 'nota', 'nota-dos', 'nota-tres') {
 `build/verificacion-fin-113`:
 
 ```bash
-U=http://localhost:8082/api/assistant/messages; C=(-s -w "\n%{time_total}s\n" -H "Authorization: Bearer $T")
+U=http://localhost:8081/api/assistant/messages; C=(-s -w "\n%{time_total}s\n" -H "Authorization: Bearer $T")
 curl "${C[@]}" -F "file=@nota.webm;type=audio/webm" $U
 curl "${C[@]}" -F "file=@nota.m4a;type=audio/mp4" $U
 curl "${C[@]}" -F "data=con la Nequi" -F "file=@recibo-1.png;type=image/png" -F "file=@recibo-2.png;type=image/png" -F "file=@recibo-3.png;type=image/png" $U
@@ -389,12 +398,13 @@ foreach ($nombre in $recibos.Keys) {
 `recibo-parcial.png` no trae a propósito el postre de 4.500 que sí suma su total: es el «Otros».
 `recibo-super.png` se copia también a `bruno-personal/asistente/archivos/recibo-productos.png`.
 
-**La corrida.** La app como en *La corrida* de arriba, con `GEMINI_TIMEOUT=30s` como el servicio.
+**La corrida.** La app como en *La corrida* de arriba, con `GEMINI_TIMEOUT=30s` como el servicio,
+que se pasa como otra variable de `-Levantar` (`-Levantar ASISTENTE_PROVEEDOR=gemini GEMINI_TIMEOUT=30s`).
 Desde Git Bash, en `build/verificacion-fin-137`, el «sin texto» al final, porque deja una aclaración
 pendiente que el envío siguiente respondería (FIN-136):
 
 ```bash
-U=http://localhost:8082/api/assistant/messages; C=(-s -w "\n%{time_total}s\n" -H "Authorization: Bearer $T")
+U=http://localhost:8081/api/assistant/messages; C=(-s -w "\n%{time_total}s\n" -H "Authorization: Bearer $T")
 curl "${C[@]}" -F "data=con la Nequi" -F "file=@recibo-1.png;type=image/png" $U
 curl "${C[@]}" -F "data=con la Nequi" -F "file=@recibo-super.png;type=image/png" $U
 curl "${C[@]}" -F "data=con la Nequi" -F "file=@recibo-parcial.png;type=image/png" $U
@@ -439,12 +449,12 @@ como «de nequi» y que una consulta le haga olvidar el gasto anterior solo se v
 `GeminiAssistantAdapter` o el modelo (`GEMINI_MODEL`).** Verificado por última vez el 18-10-2026
 con `gemini-3.1-flash-lite`.
 
-Con la app levantada como en *La corrida* de arriba (puerto 8082, `ASISTENTE_PROVEEDOR=gemini`), la
+Con la app levantada como en *La corrida* de arriba (puerto 8081, `ASISTENTE_PROVEEDOR=gemini`), la
 tabla `finance.assistant_conversations` creada en la base local y el token de `dev@financeapp.local`
 en `$T`, desde Git Bash:
 
 ```bash
-U=http://localhost:8082/api/assistant/messages
+U=http://localhost:8081/api/assistant/messages
 m() { curl -s -w "\n%{time_total}s\n" -H "Authorization: Bearer $T" -H "Content-Type: application/json" \
   -d "{\"data\":\"$1\"}" $U; }
 m "almuerzo 20 mil"; m "de nequi"
@@ -478,7 +488,7 @@ modelo real. **Correr esto al tocar la regla 4 de `asistente/instrucciones.txt`,
 `categoria` en `funciones.json` o el modelo (`GEMINI_MODEL`).** Verificado por última vez el
 20-10-2026 con `gemini-3.1-flash-lite`.
 
-Con la app levantada como en *La corrida* de arriba (puerto 8082, `ASISTENTE_PROVEEDOR=gemini`) y la
+Con la app levantada como en *La corrida* de arriba (puerto 8081, `ASISTENTE_PROVEEDOR=gemini`) y la
 función `m` de *La respuesta a una aclaración contra Gemini*, con el token de `dev@financeapp.local`:
 
 ```bash
@@ -509,7 +519,7 @@ resolviéndose, solo se ve con el modelo real. **Correr esto al tocar la regla 3
 `asistente/instrucciones.txt`, la descripción de `cuenta` o `cuenta_dicha` en `funciones.json` o el
 modelo (`GEMINI_MODEL`).** Verificado por última vez el 23-10-2026 con `gemini-3.1-flash-lite`.
 
-Con la app levantada como en *La corrida* de arriba (puerto 8082, `ASISTENTE_PROVEEDOR=gemini`) y la
+Con la app levantada como en *La corrida* de arriba (puerto 8081, `ASISTENTE_PROVEEDOR=gemini`) y la
 función `m` de *La respuesta a una aclaración contra Gemini*, con el token de `dev@financeapp.local`:
 
 ```bash
@@ -547,15 +557,25 @@ al cambiar el modelo (`GEMINI_MODEL`).** Verificado por última vez el 24-10-202
 `gemini-3.5-flash-lite`.
 
 El jar empaqueta el `application-local.yaml` que haya en disco: al cambiarlo, volver a correr
-`.\gradlew.bat bootJar` antes de la corrida. Con el jar de la rama, el perfil `local`, el puerto 8082,
+`.\gradlew.bat bootJar` antes de la corrida. Con el jar de la rama, el perfil `local`, el puerto 8081,
 `ASISTENTE_PROVEEDOR=gemini` y el token de `dev@financeapp.local` en `$T`, tres ciclos de:
 
-1. Levantar la app con `java -jar build/libs/financeapp-bk-0.0.1-SNAPSHOT.jar`, para que el primer
-   envío vaya en frío.
+1. Levantar la app con el jar, para que el primer envío vaya en frío:
+
+   ```powershell
+   $env:SPRING_PROFILES_ACTIVE = 'local'; $env:SERVER_PORT = '8081'; $env:ASISTENTE_PROVEEDOR = 'gemini'
+   java -jar build/libs/financeapp-bk-0.0.1-SNAPSHOT.jar
+   ```
+
 2. Mandar tres veces, con la función `m` de *La respuesta a una aclaración contra Gemini*,
    `m "Gaste 20mil en la sex Shop con visa gold"`.
-3. Apagarla matando el proceso que escucha en 8082 (`netstat -ano | grep ':8082 '` y
-   `taskkill //PID <pid> //F`), no el `java` lanzado: el de `javapath` es un lanzador.
+
+3. Apagarla, cerrando el proceso que escucha en el 8081, no el `java` lanzado: el de `javapath` es
+   un lanzador. Este paso lo corre el usuario; un agente no cierra procesos:
+
+   ```powershell
+   Get-NetTCPConnection -LocalPort 8081 -State Listen | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }
+   ```
 
 Después, un ciclo igual con `GEMINI_MODEL=gemini-3.1-flash-lite`, para ver en el log
 `se reintenta`. Lo esperado es que ningún primer envío dé 502, y que cada respuesta sea
@@ -593,17 +613,16 @@ imagen contra Gemini*.** Todavía no se ha corrido: FIN-61 cerró con la verific
 1. Un bot de prueba creado con @BotFather, distinto del de producción: su token va en
    `TELEGRAM_BOT_TOKEN`, y `TELEGRAM_WEBHOOK_SECRET` es un texto propio de 32 a 256 caracteres
    `A-Za-z0-9_-`.
-2. La app de la rama con Telegram y Gemini reales, en un puerto libre:
+2. La app de la rama con Telegram y Gemini reales, en el 8081. El token y el secreto se definen en la
+   terminal y no como argumentos, que quedarían en la línea de comandos del proceso:
 
    ```powershell
-   $env:SPRING_PROFILES_ACTIVE = 'local'; $env:SERVER_PORT = '8082'
-   $env:ASISTENTE_PROVEEDOR = 'gemini'; $env:TELEGRAM_PROVEEDOR = 'telegram'
    $env:TELEGRAM_BOT_TOKEN = '<token>'; $env:TELEGRAM_WEBHOOK_SECRET = '<secreto>'
-   .\gradlew.bat bootRun
+   pwsh -NoProfile -File .claude/scripts/servidores.ps1 -Levantar ASISTENTE_PROVEEDOR=gemini TELEGRAM_PROVEEDOR=telegram
    ```
 
-3. Un túnel HTTPS hacia el 8082 (Telegram solo entrega a HTTPS), por ejemplo
-   `cloudflared tunnel --url http://localhost:8082`, y el webhook apuntando a él:
+3. Un túnel HTTPS hacia el 8081 (Telegram solo entrega a HTTPS), por ejemplo
+   `cloudflared tunnel --url http://localhost:8081`, y el webhook apuntando a él:
 
    ```bash
    curl -s "https://api.telegram.org/bot$TOKEN/setWebhook" \
@@ -648,5 +667,7 @@ Las dos dan 200, pero llega un solo registro al chat y Pendientes gana un solo m
 ### Al terminar
 
 `deleteWebhook` del bot de prueba, quitar el número de `finance.registration_allowlist` y descartar
-en la web lo que haya quedado pendiente. En el log de la app, buscar el texto de la nota, el del
+en la web lo que haya quedado pendiente. Apagar la app con
+`pwsh -NoProfile -File .claude/scripts/servidores.ps1 -Detener`. En el log de la app
+(`build/servidores/back.log`), buscar el texto de la nota, el del
 recibo, el token del bot y el número de celular: ninguno debe dar una línea.
