@@ -30,6 +30,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.IntStream;
@@ -80,6 +81,7 @@ import com.oscargabriel.financeapp.ia.domain.model.UserCategory;
 import com.oscargabriel.financeapp.ia.domain.port.out.AssistantModelPort;
 import com.oscargabriel.financeapp.ia.domain.port.out.BalanceQueryPort;
 import com.oscargabriel.financeapp.ia.domain.port.out.ConversationPort;
+import com.oscargabriel.financeapp.ia.domain.port.out.LanguageQueryPort;
 import com.oscargabriel.financeapp.ia.domain.port.out.NamesQueryPort;
 import com.oscargabriel.financeapp.ia.domain.port.out.PendingMovementPort;
 import com.oscargabriel.financeapp.ia.domain.port.out.ReportQueryPort;
@@ -94,6 +96,8 @@ import reactor.test.StepVerifier;
 @MockitoSettings(strictness = Strictness.LENIENT)
 class AssistantUseCaseTest {
 
+    private static final String NO_SOPORTADO_ES = "Solo puedo registrar un gasto, un ingreso o una transferencia, y "
+            + "consultar tus movimientos o tu saldo.";
     private static final String TEXTO = "lo que escribio el usuario";
     private static final AssistantMessage MENSAJE = AssistantMessage.deTexto(TEXTO);
     private static final Instant AHORA = Instant.parse("2026-10-08T15:00:00Z");
@@ -107,6 +111,9 @@ class AssistantUseCaseTest {
 
     @Mock
     private NamesQueryPort nombres;
+
+    @Mock
+    private LanguageQueryPort idiomas;
 
     @Mock
     private PendingMovementPort pendientes;
@@ -135,6 +142,7 @@ class AssistantUseCaseTest {
     void escenario() {
         when(nombres.findActiveAccounts(USER_ID)).thenReturn(Flux.fromIterable(AsistenteMother.cuentas()));
         when(nombres.findLiveCategories(USER_ID)).thenAnswer(invocacion -> Flux.fromIterable(categoriasDelUsuario));
+        when(idiomas.findLanguage(USER_ID)).thenReturn(Mono.just(Locale.of("es")));
         when(pendientes.register(eq(USER_ID), any(), any())).thenAnswer(invocacion -> Mono.just(registrados(
                 invocacion.<List<NewMovement>>getArgument(2).size())));
         when(series.catchUp(USER_ID)).thenReturn(Mono.empty());
@@ -151,7 +159,7 @@ class AssistantUseCaseTest {
     }
 
     private AssistantUseCase useCase() {
-        return new AssistantUseCase(modelo, nombres, pendientes, series, reportes, saldos, conversaciones, RELOJ,
+        return new AssistantUseCase(modelo, nombres, idiomas, pendientes, series, reportes, saldos, conversaciones, RELOJ,
                 new ConversacionProperties(VENCE), TextosReales.puerto());
     }
 
@@ -193,6 +201,18 @@ class AssistantUseCaseTest {
         assertThat(respuesta.group()).isNull();
         assertThat(respuesta.report()).isNull();
         assertThat(respuesta.balance()).isNull();
+    }
+
+    @Test
+    void sinIdiomaGuardadoRespondeEnEspanol() {
+        when(idiomas.findLanguage(USER_ID)).thenReturn(Mono.empty());
+        elModeloDecide(new AssistantDecision.SinFuncion());
+
+        StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE))
+                .assertNext(respuesta -> assertThat(respuesta.message()).isEqualTo(NO_SOPORTADO_ES))
+                .verifyComplete();
+
+        verify(idiomas).findLanguage(USER_ID);
     }
 
     @Test
@@ -1044,6 +1064,184 @@ class AssistantUseCaseTest {
             verify(conversaciones).save(eq(USER_ID), eq(canal), any());
             verify(conversaciones).delete(USER_ID, canal);
         }
+    }
+
+    /** FIN-200: el message sigue el idioma guardado del usuario; lo demas de la respuesta no cambia. */
+    @Nested
+    class EnIngles {
+
+        private static final String CUENTAS = "Your accounts: Efectivo, Ahorros, Ahorros USD.";
+
+        @BeforeEach
+        void ingles() {
+            when(idiomas.findLanguage(USER_ID)).thenReturn(Mono.just(Locale.of("en")));
+            when(reportes.findBaseCurrency(USER_ID)).thenReturn(Mono.just("COP"));
+            when(reportes.findMovements(eq(USER_ID), any(), eq(AHORA))).thenReturn(Flux.just(
+                    unMovimiento(TransactionType.INCOME, "100", "400000"),
+                    unMovimiento(TransactionType.EXPENSE, "10", "40000"),
+                    unMovimiento(TransactionType.TRANSFER, "5", "20000")));
+            when(saldos.findSums(eq(USER_ID), any(), any())).thenReturn(Mono.just(AsistenteMother.sumas()));
+            when(saldos.findAccounts(USER_ID)).thenReturn(Flux.just(AsistenteMother.saldoDeEfectivo()));
+        }
+
+        private void respuesta(AssistantChannel canal, String intent, String message) {
+            StepVerifier.create(useCase().atender(USER_ID, canal, MENSAJE))
+                    .assertNext(r -> {
+                        assertThat(r.intent()).hasToString(intent);
+                        assertThat(r.message()).isEqualTo(message);
+                    })
+                    .verifyComplete();
+        }
+
+        @Test
+        void registraEnIngles() {
+            elModeloDecide(gasto("20000.5", "Efectivo", "Mercado", "almuerzo", null));
+
+            respuesta(WEB_CHAT, "CREATE_TRANSACTION",
+                    "I registered an expense of 20,000.5 COP in Efectivo (Mercado). Confirm or discard it.");
+        }
+
+        @Test
+        void registraVariosEnIngles() {
+            elModeloDecide(gasto("20000.5", "Efectivo", "Mercado", "almuerzo", null),
+                    new AssistantDecision.CrearMovimiento("INCOME", "50000", "Ahorros", null, "Salario", "Bono", null),
+                    new AssistantDecision.CrearMovimiento("TRANSFER", "1000", "Efectivo", "Ahorros", null, "Paso", null));
+
+            respuesta(WEB_CHAT, "CREATE_TRANSACTION", "I registered 3 transactions: an expense of 20,000.5 COP in "
+                    + "Efectivo (Mercado); an income of 50,000 COP in Ahorros (Salario); a transfer of 1,000 COP "
+                    + "from Efectivo to Ahorros. Confirm or discard them.");
+        }
+
+        @Test
+        void pideLaCuentaEnIngles() {
+            elModeloDecide(gastoDicho("Efectivo", null));
+
+            respuesta(WEB_CHAT, "NEEDS_CLARIFICATION", "Missing the account. " + CUENTAS);
+        }
+
+        @Test
+        void elSegundoDeDosEnIngles() {
+            elModeloDecide(gasto("20000", "Efectivo", "Mercado", "Almuerzo", null),
+                    gasto("15000", "Bancolombia", "Mercado", "Taxi", null));
+
+            respuesta(WEB_CHAT, "NEEDS_CLARIFICATION",
+                    "Transaction 2: I could not find the account \"Bancolombia\". " + CUENTAS);
+        }
+
+        @Test
+        void consultaMovimientosEnIngles() {
+            elModeloDecide(new AssistantDecision.ConsultarMovimientos("2026-10-01", "2026-10-08", null, null, null));
+
+            respuesta(WEB_CHAT, "LIST_TRANSACTIONS", "From 2026-10-01 to 2026-10-08: 3 transactions. Income 400,000 "
+                    + "COP, expenses 40,000 COP, net 360,000 COP.");
+        }
+
+        @Test
+        void consultaElSaldoEnIngles() {
+            elModeloDecide(new AssistantDecision.ConsultarSaldo(null, null));
+
+            respuesta(WEB_CHAT, "GET_BALANCE", "From 2026-10-01 to 2026-10-31: income 3,000,000 COP, expenses "
+                    + "1,200,000 COP, net 1,800,000 COP. All time, net 1,500,000 COP.");
+        }
+
+        @Test
+        void noSoportadoEnIngles() {
+            elModeloDecide(new AssistantDecision.SinFuncion());
+
+            respuesta(WEB_CHAT, "UNSUPPORTED", "I can only record an expense, an income or a transfer, and look up "
+                    + "your transactions or your balance.");
+        }
+
+        @Test
+        void loQueRechazaElAltaEnIngles() {
+            when(pendientes.register(eq(USER_ID), any(), any()))
+                    .thenReturn(Mono.error(new DomainException(ErrorCategory.INVALID_INPUT, List.of(DomainError.of(
+                            ErrorCodes.VALIDATION_ERROR.getCode(), "error.cuenta.desactivada", "[0].accountId")))));
+            elModeloDecide(gasto("20000", "Ahorros USD", "Mercado", "Almuerzo", null));
+
+            respuesta(WEB_CHAT, "NEEDS_CLARIFICATION",
+                    "I could not complete what you asked: The account is deactivated.");
+        }
+
+        @Test
+        void fechasInvertidasEnIngles() {
+            elModeloDecide(new AssistantDecision.ConsultarMovimientos("2026-10-08", "2026-10-01", null, null, null));
+
+            respuesta(WEB_CHAT, "NEEDS_CLARIFICATION", "The start date (2026-10-08) is after the end date (2026-10-01).");
+            verifyNoInteractions(series, reportes);
+        }
+
+        @Test
+        void elOtrosDelReciboEnIngles() {
+            elModeloDecide(producto("4000", "1", "10000", null), producto("5000", "1", "10000", null));
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE)).expectNextCount(1).verifyComplete();
+
+            assertThat(registrados()).extracting(NewMovement::description, NewMovement::amount)
+                    .containsExactly(tuple("Producto 4000", new BigDecimal("4000")),
+                            tuple("Producto 5000", new BigDecimal("5000")), tuple("Other", new BigDecimal("1000")));
+        }
+
+        @Test
+        void laDescripcionNoSeTraduce() {
+            elModeloDecide(gasto("20000", "Efectivo", "Mercado", "almuerzo", null));
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE))
+                    .assertNext(r -> {
+                        assertThat(r.group().transactions()).extracting(CreatedMovement::description)
+                                .containsExactly("almuerzo");
+                        assertThat(r.message()).startsWith("I registered an expense of 20,000 COP");
+                    })
+                    .verifyComplete();
+
+            assertThat(registrados()).extracting(NewMovement::description).containsExactly("almuerzo");
+        }
+
+        @Test
+        void laAclaracionPorTelegramEnIngles() {
+            elModeloDecide(gastoDicho("Efectivo", null));
+
+            respuesta(AssistantChannel.TELEGRAM, "NEEDS_CLARIFICATION", "Missing the account. " + CUENTAS);
+        }
+
+        /** El usuario cambia de idioma con una aclaracion en espanol guardada: el alta sale en ingles. */
+        @Test
+        void completaLaAclaracionTrasCambiarDeIdioma() {
+            AssistantConversation pendiente = new AssistantConversation(
+                    List.of(gasto("20000", null, "Mercado", "Almuerzo", null)), "Falta la cuenta.", AHORA.minusSeconds(60));
+            when(conversaciones.find(USER_ID, WEB_CHAT)).thenReturn(Mono.just(pendiente));
+            elModeloDecide(gasto("20000", "Efectivo", "Mercado", "Almuerzo", null));
+
+            respuesta(WEB_CHAT, "CREATE_TRANSACTION",
+                    "I registered an expense of 20,000 COP in Efectivo (Mercado). Confirm or discard it.");
+
+            verify(modelo).interpretar(eq(MENSAJE), contexto.capture());
+            assertThat(contexto.getValue().pendiente()).isEqualTo(pendiente);
+        }
+    }
+
+    /** FIN-200: el monto sigue el formato del idioma y lo que dijo el usuario no se traduce. */
+    @Test
+    void montoEnEspanol() {
+        elModeloDecide(gasto("20000.5", "Efectivo", "Mercado", "almuerzo", null));
+
+        StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE))
+                .assertNext(r -> assertThat(r.message())
+                        .isEqualTo("Registre un gasto de 20.000,5 COP en Efectivo (Mercado). Confirmalo o descartalo."))
+                .verifyComplete();
+    }
+
+    @Test
+    void mensajeEnInglesDeUnUsuarioEnEspanol() {
+        elModeloDecide(gasto("20000", "Efectivo", "Mercado", "lunch", null));
+
+        StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE))
+                .assertNext(r -> {
+                    assertThat(r.message()).startsWith("Registre un gasto de 20.000 COP");
+                    assertThat(r.group().transactions()).extracting(CreatedMovement::description)
+                            .containsExactly("lunch");
+                })
+                .verifyComplete();
     }
 
     @Test

@@ -1,0 +1,42 @@
+info:
+  name: En inglés — aclaración
+  type: http
+  seq: 113
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "crear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":20000,\"descripcion\":\"almuerzo\"}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistenteEn}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: NEEDS_CLARIFICATION
+  scripts:
+    - type: tests
+      code: |-
+        test("pide la cuenta en inglés y nombra las del usuario", function() {
+          const m = res.getBody().message;
+          expect(m).to.contain("account");
+          expect(m).to.contain("Efectivo");
+          expect(m).to.not.contain("Falta");
+          expect(res.getBody().group).to.equal(null);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

@@ -1,0 +1,36 @@
+info:
+  name: Cuenta Efectivo del usuario en inglés
+  type: http
+  seq: 111
+
+http:
+  method: POST
+  url: "{{baseUrl}}/accounts"
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Efectivo",
+        "type": "CASH",
+        "currencyCode": "COP",
+        "initialBalance": 1000000
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistenteEn}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  El nombre queda en español a propósito: los nombres de las cuentas salen en el `message` tal como
+  están guardados, sin traducirse.

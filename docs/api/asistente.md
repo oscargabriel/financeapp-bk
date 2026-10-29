@@ -143,6 +143,32 @@ Solo viene el objeto del `intent`; los otros dos salen en `null`. `message` es u
 mostrar al usuario, escrito siempre por el servidor y nunca por el modelo. Como toda `description`,
 no se compara: para decidir se usa `intent`.
 
+`message` sale en el idioma guardado del usuario (`language` de [`/api/users/me`](usuarios.md)),
+no en el del mensaje que mandó ni en el `Accept-Language`, y los montos siguen ese idioma: `20.000,5
+COP` en `es` (`es-CO`) y `20,000.5 COP` en `en` (`en-US`). Las descripciones y los nombres de
+cuentas y categorías no se traducen: salen como el usuario los dijo o como están guardados. El
+«Otros» que el servidor agrega a un recibo es «Other» en inglés. Con el idioma en `en`:
+
+```json
+{
+  "intent": "CREATE_TRANSACTION",
+  "message": "I registered an expense of 20,000.5 COP in Efectivo (Mercado). Confirm or discard it.",
+  "group": { "id": "0199a1d1-...", "transactions": [ ... ] },
+  "report": null,
+  "balance": null
+}
+```
+
+```json
+{
+  "intent": "NEEDS_CLARIFICATION",
+  "message": "Missing the account. Your accounts: Efectivo, ...",
+  "group": null,
+  "report": null,
+  "balance": null
+}
+```
+
 #### `report`
 
 Lo que trae `LIST_TRANSACTIONS`. Es más liviano que

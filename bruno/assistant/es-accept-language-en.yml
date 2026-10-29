@@ -1,0 +1,50 @@
+info:
+  name: Accept-Language no cambia el idioma del asistente
+  type: http
+  seq: 119
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  headers:
+    - name: Accept-Language
+      value: "en"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "consultar_saldo"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: GET_BALANCE
+  scripts:
+    - type: tests
+      code: |-
+        test("el message sale en el idioma guardado del usuario, no en el de la cabecera", function() {
+          const m = res.getBody().message;
+          expect(m).to.contain("neto");
+          expect(m).to.contain("Desde siempre");
+          expect(m).to.not.contain("All time");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Accept-Language no manda (FIN-200)
+
+  El usuario del asistente tiene `language` `es`. El idioma de la respuesta lo decide su configuración,
+  no la cabecera de la petición.

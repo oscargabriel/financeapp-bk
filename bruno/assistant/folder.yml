@@ -30,3 +30,9 @@ docs: |
   Del `seq` 97 al 101 se ejerce el cuadre de recibos de FIN-137: los productos de un `recibo` que suman
   menos que su `total_recibo` reciben un «Otros» por la diferencia. `Aclaracion que queda pendiente` va
   después, en el 102, para que su conversación siga guardada al llegar a `bruno/telegram/`.
+
+  Del `seq` 109 al 120 se ejerce el idioma del asistente (FIN-200). Un segundo usuario, `asistente-en-<timestamp>@bruno.local`, se
+  da de alta con `Accept-Language: en` y queda con `language` `en`: sus `message` salen en inglés, con los montos en
+  `en-US`, y los nombres y la descripción tal como los dijo. Es un usuario aparte para no cambiar la conversación del
+  usuario en español, que `bruno/telegram/` espera. Los dos últimos requests usan al usuario en español: con
+  `Accept-Language: en` su `message` sigue en español, y una descripción en inglés no se traduce.
