@@ -1,0 +1,44 @@
+info:
+  name: En inglés — completar
+  type: http
+  seq: 114
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "completar {\"cuenta\":\"Efectivo\",\"cuenta_dicha\":\"efectivo\"}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistenteEn}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: CREATE_TRANSACTION
+  scripts:
+    - type: tests
+      code: |-
+        test("completa el gasto entendido y responde en inglés", function() {
+          const m = res.getBody().message;
+          expect(m).to.contain("Efectivo");
+          expect(m).to.contain("discard");
+          expect(m).to.not.contain("Registre");
+          const t = res.getBody().group.transactions[0];
+          expect(t.description).to.equal("almuerzo");
+          expect(t.amount).to.equal(20000);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

@@ -447,7 +447,7 @@ completa lo pendiente con `completar <json>` (FIN-136). Que Gemini reconozca una
 como «de nequi» y que una consulta le haga olvidar el gasto anterior solo se ve con el modelo real.
 **Correr esto al tocar `asistente/aclaracion-pendiente.txt`, `instrucciones.txt`,
 `GeminiAssistantAdapter` o el modelo (`GEMINI_MODEL`).** Verificado por última vez el 18-10-2026
-con `gemini-3.1-flash-lite`.
+con `gemini-3.1-flash-lite`; el 28-10-2026 con `gemini-3.5-flash-lite` (FIN-200).
 
 Con la app levantada como en *La corrida* de arriba (puerto 8081, `ASISTENTE_PROVEEDOR=gemini`), la
 tabla `finance.assistant_conversations` creada en la base local y el token de `dev@financeapp.local`
@@ -468,16 +468,58 @@ Lo esperado, y lo que dio el 18-10-2026:
 
 | Mensaje | Esperado | Resultado | Tiempo |
 |---|---|---|---|
-| «almuerzo 20 mil» | `NEEDS_CLARIFICATION`: «Falta la cuenta. Tus cuentas: …» | Lo esperado | 2,4 s |
-| «de nequi» | `CREATE_TRANSACTION`: un gasto de 20.000 en Nequi, Restaurantes, el del primer mensaje | `CREATE_TRANSACTION`, 20.000, Nequi, Restaurantes, «almuerzo» | 2,1 s |
-| «taxi 15 mil» | `NEEDS_CLARIFICATION` pidiendo la cuenta | Lo esperado | 5,2 s |
-| «cuanto llevo gastado este mes» | `GET_BALANCE` o `LIST_TRANSACTIONS`; no se crea el taxi | `GET_BALANCE` del mes | 17,5 s |
-| «de nequi» | Cualquier intent salvo `CREATE_TRANSACTION`; no se crea el taxi | `LIST_TRANSACTIONS` de Nequi en el mes | 4,0 s |
+| «almuerzo 20 mil» | `NEEDS_CLARIFICATION`: «Falta la cuenta. Tus cuentas: …» | Lo esperado | 1,0 s |
+| «de nequi» | `CREATE_TRANSACTION`: un gasto de 20.000 en Nequi, Restaurantes, el del primer mensaje | `CREATE_TRANSACTION`, 20.000, Nequi, Restaurantes, «almuerzo» | 1,0 s |
+| «taxi 15 mil» | `NEEDS_CLARIFICATION` pidiendo la cuenta | Lo esperado | 0,8 s |
+| «cuanto llevo gastado este mes» | `GET_BALANCE` o `LIST_TRANSACTIONS`; no se crea el taxi | `GET_BALANCE` del mes | 0,8 s |
+| «de nequi» | Cualquier intent salvo `CREATE_TRANSACTION`; no se crea el taxi | `UNSUPPORTED`; el taxi no se creó | 0,7 s |
+
+La tabla es de la corrida del 28-10-2026 con `gemini-3.5-flash-lite` y `dev@financeapp.local` (FIN-200).
 
 Después, descartar el grupo creado (`POST /api/transactions/groups/{id}/reject`) y buscar en el log
 de la app «almuerzo» y «taxi» fuera de `HttpLogging`: el perfil local trae `org.springframework.web`
 en `DEBUG`, que escribe el cuerpo de cada request, y en el servicio está en `INFO`. Ninguna otra
 línea debe nombrarlos; el 18-10-2026 no hubo ninguna.
+
+## El idioma contra Gemini
+
+`bruno/assistant/` prueba con el stub que `message` sale en el idioma guardado del usuario (FIN-200).
+Que Gemini deje la descripción con las palabras del usuario, sin traducirla a ese idioma, solo se
+ve con el modelo real. **Correr esto al tocar la primera oración o la regla 13 de
+`asistente/instrucciones.txt`, o el modelo (`GEMINI_MODEL`).** Verificado por última vez el 28-10-2026 con `gemini-3.5-flash-lite`.
+
+Con la app levantada como en *La corrida* de arriba (`servidores.ps1 -Levantar
+ASISTENTE_PROVEEDOR=gemini`, puerto 8081) y el token de `dev@financeapp.local` en `$T`, desde Git
+Bash. `dev@` parte en `es` y tiene la cuenta `Nequi`; los mensajes van sin tildes por lo mismo que
+en *La respuesta a una aclaración contra Gemini*:
+
+```bash
+U=http://localhost:8081/api/assistant/messages
+m() { curl -s -w "\n%{time_total}s\n" -H "Authorization: Bearer $T" -H "Content-Type: application/json" \
+  -d "{\"data\":\"$1\"}" $U; }
+lang() { curl -s -X PATCH -H "Authorization: Bearer $T" -H "Content-Type: application/json" \
+  -d "{\"language\":\"$1\"}" http://localhost:8081/api/users/me; }
+m "lunch 20k cash"
+lang en; m "almuerzo 20 mil"; m "de nequi"
+lang es
+```
+
+Lo esperado:
+
+| Paso | Esperado | Resultado | Tiempo |
+|---|---|---|---|
+| `dev@` en `es`, «lunch 20k cash» | `CREATE_TRANSACTION` o `NEEDS_CLARIFICATION`, con `message` en español; si registra, la descripción queda «lunch», sin traducir | `NEEDS_CLARIFICATION` en español: «No encontre la cuenta «cash». Tus cuentas: …» (no registró). Repetido con «lunch 20k nequi»: `CREATE_TRANSACTION` en español («Registre un gasto de 20.000 COP en Nequi (Restaurantes). …») y descripción «lunch» | 3,0 s; 1,0 s |
+| `PATCH` con `language` `en`, «almuerzo 20 mil» | `NEEDS_CLARIFICATION` con `message` en inglés pidiendo la cuenta («Missing the account. Your accounts: …») | Lo esperado | 1,1 s |
+| «de nequi» | `CREATE_TRANSACTION` con `message` en inglés («I registered an expense of 20,000 COP in Nequi (…)») y la descripción «almuerzo», sin traducir | «I registered an expense of 20,000 COP in Nequi (Restaurantes). Confirm or discard it.», descripción «almuerzo» | 1,1 s |
+| `PATCH` de vuelta a `es` | 200 con `language` `es` | 200, `language` `es` | |
+
+Corrida del 28-10-2026 con `gemini-3.5-flash-lite` y `dev@financeapp.local`. «lunch 20k cash» no
+registró porque «cash» no es el nombre de ninguna cuenta de `dev@` (la de efectivo es `Efectivo`): para
+ver la descripción en inglés se repitió con «nequi». Los tres grupos creados se descartaron.
+
+Después, descartar los grupos creados (`POST /api/transactions/groups/{id}/reject`). Esta sección
+se corre junto con *La respuesta a una aclaración contra Gemini*, que también se corre al tocar
+`instrucciones.txt`, con el paso 6 en verde.
 
 ## La categoría de respaldo contra Gemini
 

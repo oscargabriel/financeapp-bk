@@ -1,0 +1,47 @@
+info:
+  name: La descripción en inglés de un usuario en español
+  type: http
+  seq: 120
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "crear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":8000,\"cuenta\":\"Efectivo\",\"cuenta_dicha\":\"Efectivo\",\"descripcion\":\"lunch\"}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: CREATE_TRANSACTION
+  scripts:
+    - type: tests
+      code: |-
+        test("el message sale en español y la descripción no se traduce", function() {
+          expect(res.getBody().message).to.contain("Registre");
+          expect(res.getBody().message).to.not.contain("discard");
+          expect(res.getBody().group.transactions[0].description).to.equal("lunch");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # El idioma del mensaje no es el de la respuesta (FIN-200)
+
+  El modelo entendió un mensaje en inglés y puso la descripción «lunch»: se guarda con esas palabras y
+  el `message` sale en el idioma del usuario, español. Va al final de la carpeta: deja un grupo
+  pendiente para este usuario.

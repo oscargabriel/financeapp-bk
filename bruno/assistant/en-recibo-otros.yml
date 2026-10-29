@@ -1,0 +1,48 @@
+info:
+  name: En inglés — el Otros del recibo
+  type: http
+  seq: 118
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "crear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":4000,\"cuenta\":\"Efectivo\",\"cuenta_dicha\":\"Efectivo\",\"descripcion\":\"Galletas\",\"recibo\":1,\"total_recibo\":10000}\ncrear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":5000,\"cuenta\":\"Efectivo\",\"cuenta_dicha\":\"Efectivo\",\"descripcion\":\"Jugo\",\"recibo\":1,\"total_recibo\":10000}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistenteEn}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: CREATE_TRANSACTION
+  scripts:
+    - type: tests
+      code: |-
+        const lista = res.getBody().group.transactions;
+
+        test("el gasto que cuadra el recibo se describe en inglés", function() {
+          expect(lista.map(function (t) { return t.description; })).to.eql(["Galletas", "Jugo", "Other"]);
+          expect(lista[2].amount).to.equal(1000);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # El «Otros» del recibo en el idioma del usuario (FIN-200)
+
+  Los productos suman 9000 de un total de 10000: el sistema agrega el gasto de 1000 que falta y lo
+  describe en el idioma del usuario («Other» en inglés). Las descripciones que dijo el usuario no se
+  tocan.
