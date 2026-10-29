@@ -23,6 +23,8 @@ public final class TextosReales {
     }
 
     public static TextoDeErrorPort puerto() {
-        return new TextoDeErrorMessageSourceAdapter(fuente());
+        TextoDeErrorMessageSourceAdapter adapter = new TextoDeErrorMessageSourceAdapter(fuente());
+        adapter.precargar();
+        return adapter;
     }
 }

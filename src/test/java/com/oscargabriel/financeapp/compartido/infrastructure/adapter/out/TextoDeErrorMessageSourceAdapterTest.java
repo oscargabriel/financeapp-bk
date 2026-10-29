@@ -4,9 +4,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.ResourceBundle;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.context.support.StaticMessageSource;
+import org.springframework.util.ClassUtils;
+
+import com.oscargabriel.financeapp.compartido.support.TextosReales;
+
+import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
+import reactor.test.StepVerifier;
 
 class TextoDeErrorMessageSourceAdapterTest {
 
@@ -68,5 +76,39 @@ class TextoDeErrorMessageSourceAdapterTest {
     @Test
     void sinIdiomaResuelveEnEspanol() {
         assertThat(adapter.texto("error.prueba.simple", List.of(), null)).isEqualTo("No existe");
+    }
+
+    private static TextoDeErrorMessageSourceAdapter adapterEnFrio() {
+        ResourceBundle.clearCache(ClassUtils.getDefaultClassLoader());
+        TextoDeErrorMessageSourceAdapter enFrio = new TextoDeErrorMessageSourceAdapter(TextosReales.fuente());
+        enFrio.precargar();
+        return enFrio;
+    }
+
+    private static Mono<String> textoEnHiloNoBloqueante(TextoDeErrorMessageSourceAdapter enFrio, Locale idioma) {
+        return Mono.fromCallable(() -> enFrio.texto("error.servidor.inesperado", List.of(), idioma))
+                .subscribeOn(Schedulers.parallel());
+    }
+
+    @Test
+    void precargadoNoLeeElDiscoEnUnHiloNoBloqueante() {
+        TextoDeErrorMessageSourceAdapter enFrio = adapterEnFrio();
+
+        StepVerifier.create(textoEnHiloNoBloqueante(enFrio, ES))
+                .expectNext("Ocurrio un error inesperado").verifyComplete();
+        StepVerifier.create(textoEnHiloNoBloqueante(enFrio, EN))
+                .expectNext("An unexpected error occurred").verifyComplete();
+    }
+
+    @Test
+    void unaVarianteDelIdiomaUsaElBundleYaCargado() {
+        TextoDeErrorMessageSourceAdapter enFrio = adapterEnFrio();
+
+        StepVerifier.create(textoEnHiloNoBloqueante(enFrio, Locale.forLanguageTag("es-CO")))
+                .expectNext("Ocurrio un error inesperado").verifyComplete();
+        StepVerifier.create(textoEnHiloNoBloqueante(enFrio, Locale.FRENCH))
+                .expectNext("Ocurrio un error inesperado").verifyComplete();
+        StepVerifier.create(textoEnHiloNoBloqueante(enFrio, Locale.forLanguageTag("en-GB")))
+                .expectNext("An unexpected error occurred").verifyComplete();
     }
 }
