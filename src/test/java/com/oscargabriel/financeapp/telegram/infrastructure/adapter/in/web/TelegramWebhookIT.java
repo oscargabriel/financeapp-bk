@@ -152,7 +152,29 @@ class TelegramWebhookIT {
         update(TelegramMother.cabecera(), TelegramMother.mensajeDeTexto())
                 .expectStatus().isOk();
 
-        verify(bot).enviar(eq(TelegramMother.CHAT), argThat(r -> r.teclado() == TecladoDelBot.PEDIR_CONTACTO));
+        verify(bot).enviar(eq(TelegramMother.CHAT), argThat(r -> r.teclado() instanceof TecladoDelBot.PedirContacto));
+    }
+
+    /** FIN-201: el language_code del mensaje llega al caso de uso, que responde a un chat sin vincular en ingles. */
+    @Test
+    void unMensajeConLanguageCodeEnResponde200YLoUsaParaElIdioma() {
+        when(bot.enviar(anyLong(), any())).thenReturn(Mono.empty());
+
+        update(TelegramMother.cabecera(), TelegramMother.mensajeDeTextoConIdioma("en"))
+                .expectStatus().isOk();
+
+        verify(bot).enviar(eq(TelegramMother.CHAT), argThat(r -> r.texto().startsWith("This chat is not linked")));
+    }
+
+    @Test
+    void unBotonConLanguageCodeEnResponde200YLoUsaParaElIdioma() {
+        when(bot.enviar(anyLong(), any())).thenReturn(Mono.empty());
+        when(bot.cerrarEspera(anyString())).thenReturn(Mono.empty());
+
+        update(TelegramMother.cabecera(), TelegramMother.botonConIdioma("confirmar:x", "en"))
+                .expectStatus().isOk();
+
+        verify(bot).enviar(eq(TelegramMother.CHAT), argThat(r -> r.texto().startsWith("This chat is not linked")));
     }
 
     @Test

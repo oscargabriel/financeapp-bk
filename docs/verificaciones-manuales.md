@@ -713,3 +713,39 @@ en la web lo que haya quedado pendiente. Apagar la app con
 `pwsh -NoProfile -File .claude/scripts/servidores.ps1 -Detener`. En el log de la app
 (`build/servidores/back.log`), buscar el texto de la nota, el del
 recibo, el token del bot y el número de celular: ninguno debe dar una línea.
+
+## El bot en inglés con los stubs
+
+`bruno/telegram/` corre en español y los tests de la suite usan los textos reales, pero ninguno
+recorre el camino completo del idioma: la lectura de `u.language` en `TelegramChatR2dbcAdapter`, el
+cambio de idioma desde el perfil y el aviso de desvinculación (FIN-201). **Correr esto al tocar
+`TextosDelBot`, `AtenderUpdateUseCase`, `ChatDesvinculadoUseCase` o las consultas de
+`TelegramChatR2dbcAdapter`.** Sin bot ni modelo reales: ambos van con stub y las respuestas se leen
+en el log.
+
+1. Guardar `phone`, `language`, `plan`, `plan_ends_at` y `telegram_chat_id` de
+   `dev@financeapp.local`. Ponerle `phone` `+573009990077` (agregado a
+   `finance.registration_allowlist`), `plan` `COURTESY` y `language` `en`.
+2. Levantar la app con los stubs, en el 8081, con `TELEGRAM_WEBHOOK_SECRET` definido en la terminal:
+
+   ```powershell
+   pwsh -NoProfile -File .claude/scripts/servidores.ps1 -Levantar TELEGRAM_PROVEEDOR=stub ASISTENTE_PROVEEDOR=stub
+   ```
+
+3. Mandar al webhook (`http://localhost:8081/api/telegram/webhook`, con la cabecera
+   `X-Telegram-Bot-Api-Secret-Token`) updates con `update_id` altos (990100001…) y buscar cada
+   esperado en `build/servidores/back.log` (`Bot stub: al chat …`):
+
+| Paso | Esperado |
+|---|---|
+| Contacto propio (`+573009990077`) desde el chat 990077, con `from.language_code` `es` | «Hi, <nombre>. This chat is now linked…»: el idioma es el del usuario del teléfono, no el de Telegram |
+| Un texto de registro en el formato del stub (`<función> <json>`, como en `bruno/telegram/webhook-registra-texto.yml`), por ejemplo `crear_movimiento {"tipo":"EXPENSE","monto":5000,"cuenta":"Nequi","cuenta_dicha":"Nequi","categoria":"Restaurantes","descripcion":"Tinto verificacion fin-201"}` | «I registered…» y el teclado con «Confirm» y «Discard». Un texto libre no registra nada con el stub |
+| `/desvincular` | La pregunta en inglés con «Unlink» y «Cancel» |
+| `language` `es` por SQL y `/start` | El saludo en español: el cambio vale desde el mensaje siguiente |
+| `language` `en` y el botón `desvincular:confirmar` | El aviso de desvinculación en inglés |
+| Un texto desde el chat 990078, sin vincular, con `from.language_code` `en-US` | El texto de chat sin vincular en inglés y el botón «Share my number» |
+
+Al terminar, restaurar los valores guardados de `dev@`, quitar el número de
+`finance.registration_allowlist`, descartar en la web lo que haya quedado pendiente (o, sin la web,
+con `POST /api/transactions/groups/<grupo>/reject` y el token de `dev@`) y apagar la app con
+`pwsh -NoProfile -File .claude/scripts/servidores.ps1 -Detener`.

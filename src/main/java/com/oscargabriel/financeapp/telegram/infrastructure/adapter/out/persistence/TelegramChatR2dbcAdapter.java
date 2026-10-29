@@ -1,6 +1,7 @@
 package com.oscargabriel.financeapp.telegram.infrastructure.adapter.out.persistence;
 
 import java.time.ZoneId;
+import java.util.Locale;
 import java.util.UUID;
 
 import org.springframework.r2dbc.core.DatabaseClient;
@@ -29,7 +30,7 @@ public class TelegramChatR2dbcAdapter implements ChatsVinculadosPort {
      * regla que telegram_linked en UserR2dbcAdapter (PERFIL_ACTIVO): si cambia aqui, cambia alli.
      */
     private static final String USUARIO_DEL_CHAT = """
-            SELECT u.id, u.first_name, u.timezone
+            SELECT u.id, u.first_name, u.timezone, u.language
               FROM finance.users u
              WHERE u.telegram_chat_id = :chatId
                AND u.deleted_at IS NULL
@@ -38,7 +39,7 @@ public class TelegramChatR2dbcAdapter implements ChatsVinculadosPort {
             """;
 
     private static final String USUARIO_CON_EL_TELEFONO = """
-            SELECT u.id, u.first_name, u.timezone
+            SELECT u.id, u.first_name, u.timezone, u.language
               FROM finance.users u
              WHERE u.phone = :telefono
                AND u.deleted_at IS NULL
@@ -139,6 +140,6 @@ public class TelegramChatR2dbcAdapter implements ChatsVinculadosPort {
 
     private static UsuarioDelBot usuario(Row row) {
         return new UsuarioDelBot(row.get("id", UUID.class), row.get("first_name", String.class),
-                ZoneId.of(row.get("timezone", String.class)));
+                ZoneId.of(row.get("timezone", String.class)), Locale.of(row.get("language", String.class)));
     }
 }

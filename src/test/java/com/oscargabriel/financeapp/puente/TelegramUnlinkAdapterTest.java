@@ -3,6 +3,7 @@ package com.oscargabriel.financeapp.puente;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.Locale;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -11,6 +12,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import com.oscargabriel.financeapp.core.domain.model.Language;
 import com.oscargabriel.financeapp.telegram.domain.port.in.ChatDesvinculadoPort;
 
 import reactor.core.publisher.Mono;
@@ -29,11 +31,20 @@ class TelegramUnlinkAdapterTest {
     private TelegramUnlinkAdapter puente;
 
     @Test
-    void pasaElUsuarioYElChatAlBot() {
-        when(bot.atender(USUARIO, CHAT)).thenReturn(Mono.empty());
+    void pasaElUsuarioElChatYElIdiomaAlBot() {
+        when(bot.atender(USUARIO, CHAT, Locale.of("en"))).thenReturn(Mono.empty());
 
-        StepVerifier.create(puente.unlinked(USUARIO, CHAT)).verifyComplete();
+        StepVerifier.create(puente.unlinked(USUARIO, CHAT, Language.EN)).verifyComplete();
 
-        verify(bot).atender(USUARIO, CHAT);
+        verify(bot).atender(USUARIO, CHAT, Locale.of("en"));
+    }
+
+    @Test
+    void elEspanolLlegaComoLocaleEs() {
+        when(bot.atender(USUARIO, CHAT, Locale.of("es"))).thenReturn(Mono.empty());
+
+        StepVerifier.create(puente.unlinked(USUARIO, CHAT, Language.ES)).verifyComplete();
+
+        verify(bot).atender(USUARIO, CHAT, Locale.of("es"));
     }
 }

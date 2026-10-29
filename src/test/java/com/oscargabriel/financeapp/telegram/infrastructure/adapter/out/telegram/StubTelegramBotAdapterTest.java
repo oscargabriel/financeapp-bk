@@ -40,7 +40,7 @@ class StubTelegramBotAdapterTest {
     @Test
     void dejaElEnvioEnElLogConSuTecladoEnVezDeLlamarATelegram() {
         StepVerifier.create(new StubTelegramBotAdapter().enviar(TelegramMother.CHAT,
-                        new RespuestaDelBot("hola", TecladoDelBot.PEDIR_CONTACTO)))
+                        new RespuestaDelBot("hola", new TecladoDelBot.PedirContacto("Compartir mi número"))))
                 .verifyComplete();
 
         assertThat(logs.list).singleElement().satisfies(evento ->
@@ -58,7 +58,7 @@ class StubTelegramBotAdapterTest {
         UUID grupo = UUID.fromString("71000000-0000-7000-8000-000000000009");
 
         StepVerifier.create(new StubTelegramBotAdapter().enviar(TelegramMother.CHAT,
-                        new RespuestaDelBot("registre", new TecladoDelBot.ConfirmarODescartar(grupo))))
+                        new RespuestaDelBot("registre", new TecladoDelBot.ConfirmarODescartar(grupo, "Confirmar", "Descartar"))))
                 .verifyComplete();
 
         assertThat(logs.list).singleElement().satisfies(evento ->

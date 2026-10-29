@@ -9,12 +9,15 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.Test;
 
+import com.oscargabriel.financeapp.compartido.support.TextosReales;
 import com.oscargabriel.financeapp.telegram.domain.model.RespuestaDelAsistente;
+import com.oscargabriel.financeapp.telegram.domain.model.TecladoDelBot;
 
 class TextosDelBotTest {
 
@@ -23,6 +26,9 @@ class TextosDelBotTest {
     private static final LocalDate DESDE = LocalDate.of(2026, 10, 1);
     private static final LocalDate HASTA = LocalDate.of(2026, 10, 31);
 
+    private final TextosDelBot es = new TextosDelBot(TextosReales.puerto(), Locale.of("es"));
+    private final TextosDelBot en = new TextosDelBot(TextosReales.puerto(), Locale.of("en"));
+
     private static RespuestaDelAsistente.Movimientos consulta(List<RespuestaDelAsistente.Movimiento> lista) {
         return new RespuestaDelAsistente.Movimientos(DESDE, HASTA, "COP", BigDecimal.ZERO, new BigDecimal("45000"),
                 new BigDecimal("-45000"), lista);
@@ -30,7 +36,7 @@ class TextosDelBotTest {
 
     @Test
     void unGastoRegistradoMuestraCadaCampoConLaFechaEnLaZonaDelUsuario() {
-        String texto = TextosDelBot.registro(new RespuestaDelAsistente.Registro(GRUPO, List.of(gasto("Almuerzo"))),
+        String texto = es.registro(new RespuestaDelAsistente.Registro(GRUPO, List.of(gasto("Almuerzo"))),
                 BOGOTA);
 
         assertThat(texto).isEqualTo("""
@@ -48,7 +54,7 @@ class TextosDelBotTest {
 
     @Test
     void dosMovimientosVanNumeradosYLaTransferenciaLlevaOrigenYDestinoSinCategoria() {
-        String texto = TextosDelBot.registro(new RespuestaDelAsistente.Registro(GRUPO,
+        String texto = es.registro(new RespuestaDelAsistente.Registro(GRUPO,
                 List.of(gasto("Almuerzo"), transferencia())), BOGOTA);
 
         assertThat(texto).startsWith("Registré 2 movimientos sin confirmar:\n\n1. Gasto\n")
@@ -67,7 +73,7 @@ class TextosDelBotTest {
         RespuestaDelAsistente.Movimiento ingreso = new RespuestaDelAsistente.Movimiento("INCOME", "Billetera", null,
                 "Salario", new BigDecimal("1000000"), "COP", null, gasto("x").fecha());
 
-        String texto = TextosDelBot.registro(new RespuestaDelAsistente.Registro(GRUPO, List.of(ingreso)), BOGOTA);
+        String texto = es.registro(new RespuestaDelAsistente.Registro(GRUPO, List.of(ingreso)), BOGOTA);
 
         assertThat(texto).contains("1. Ingreso\nCuenta: Billetera\nCategoría: Salario\nMonto: 1.000.000 COP\nFecha: ")
                 .doesNotContain("Descripción");
@@ -76,7 +82,7 @@ class TextosDelBotTest {
     @Test
     void unRegistroLargoNoPasaDelLimiteYDiceCuantosFaltan() {
         String larga = "x".repeat(255);
-        String texto = TextosDelBot.registro(new RespuestaDelAsistente.Registro(GRUPO,
+        String texto = es.registro(new RespuestaDelAsistente.Registro(GRUPO,
                 Collections.nCopies(40, gasto(larga))), BOGOTA);
 
         int mostrados = texto.split("Descripción: ", -1).length - 1;
@@ -88,7 +94,7 @@ class TextosDelBotTest {
 
     @Test
     void elSaldoMuestraLosTotalesYCadaCuenta() {
-        String texto = TextosDelBot.saldo(new RespuestaDelAsistente.Saldo(DESDE, HASTA, "COP",
+        String texto = es.saldo(new RespuestaDelAsistente.Saldo(DESDE, HASTA, "COP",
                 new BigDecimal("3000000"), new BigDecimal("1200000"), new BigDecimal("1800000"),
                 new BigDecimal("1500000"), List.of(new RespuestaDelAsistente.Cuenta("Billetera", "COP",
                                 new BigDecimal("120000")),
@@ -108,7 +114,7 @@ class TextosDelBotTest {
 
     @Test
     void pocosMovimientosVanTodosConSuResumen() {
-        String texto = TextosDelBot.movimientos(consulta(List.of(gasto("Almuerzo"), transferencia())), BOGOTA);
+        String texto = es.movimientos(consulta(List.of(gasto("Almuerzo"), transferencia())), BOGOTA);
 
         assertThat(texto).isEqualTo("""
                 Del 01/10/2026 al 31/10/2026: 2 movimientos.
@@ -122,7 +128,7 @@ class TextosDelBotTest {
 
     @Test
     void unSoloMovimientoSeDiceEnSingular() {
-        assertThat(TextosDelBot.movimientos(consulta(List.of(gasto("Almuerzo"))), BOGOTA))
+        assertThat(es.movimientos(consulta(List.of(gasto("Almuerzo"))), BOGOTA))
                 .startsWith("Del 01/10/2026 al 31/10/2026: 1 movimiento.\n");
     }
 
@@ -131,7 +137,7 @@ class TextosDelBotTest {
         List<RespuestaDelAsistente.Movimiento> lista = IntStream.rangeClosed(1, 25)
                 .mapToObj(i -> gasto("Gasto " + i)).toList();
 
-        String texto = TextosDelBot.movimientos(consulta(lista), BOGOTA);
+        String texto = es.movimientos(consulta(lista), BOGOTA);
 
         assertThat(texto).contains("· Gasto 20 ·").doesNotContain("· Gasto 21 ·")
                 .endsWith("\ny 5 más. La lista completa está en la web.");
@@ -139,7 +145,7 @@ class TextosDelBotTest {
 
     @Test
     void unaConsultaLargaNoPasaDelLimite() {
-        String texto = TextosDelBot.movimientos(consulta(Collections.nCopies(20, gasto("x".repeat(255)))), BOGOTA);
+        String texto = es.movimientos(consulta(Collections.nCopies(20, gasto("x".repeat(255)))), BOGOTA);
 
         assertThat(texto.length()).isLessThanOrEqualTo(TextosDelBot.MAX_CARACTERES);
         assertThat(texto).endsWith(" más. La lista completa está en la web.");
@@ -147,7 +153,182 @@ class TextosDelBotTest {
 
     @Test
     void confirmadosDiceCuantosQuedaronGuardados() {
-        assertThat(TextosDelBot.confirmados(1)).isEqualTo("Listo, guardé 1 movimiento.");
-        assertThat(TextosDelBot.confirmados(3)).isEqualTo("Listo, guardé 3 movimientos.");
+        assertThat(es.confirmados(1)).isEqualTo("Listo, guardé 1 movimiento.");
+        assertThat(es.confirmados(3)).isEqualTo("Listo, guardé 3 movimientos.");
+    }
+
+    @Test
+    void confirmadosEnInglesDiceCuantosQuedaronGuardados() {
+        assertThat(en.confirmados(1)).isEqualTo("Done, I saved 1 transaction.");
+        assertThat(en.confirmados(3)).isEqualTo("Done, I saved 3 transactions.");
+    }
+
+    @Test
+    void unGastoRegistradoEnInglesMuestraSusRotulosYElMontoEnFormatoUs() {
+        RespuestaDelAsistente.Movimiento gasto = new RespuestaDelAsistente.Movimiento("EXPENSE", "Billetera", null,
+                "Mercado", new BigDecimal("45000.5"), "COP", "Almuerzo", gasto("x").fecha());
+        RespuestaDelAsistente.Registro registro = new RespuestaDelAsistente.Registro(GRUPO, List.of(gasto));
+
+        assertThat(en.registro(registro, BOGOTA)).isEqualTo("""
+                I registered 1 unconfirmed transaction:
+
+                1. Expense
+                Account: Billetera
+                Category: Mercado
+                Amount: 45,000.5 COP
+                Description: Almuerzo
+                Date: 17/10/2026
+
+                If you do not confirm them here, they stay in Pending on the web.""");
+        assertThat(es.registro(registro, BOGOTA)).contains("Monto: 45.000,5 COP");
+    }
+
+    @Test
+    void dosMovimientosRegistradosEnInglesVanEnPlural() {
+        String texto = en.registro(new RespuestaDelAsistente.Registro(GRUPO,
+                List.of(gasto("Almuerzo"), transferencia())), BOGOTA);
+
+        assertThat(texto).startsWith("I registered 2 unconfirmed transactions:\n\n1. Expense\n")
+                .contains("2. Transfer\nAccount: Billetera → Ahorros\nAmount: 100,000.5 COP");
+    }
+
+    @Test
+    void unIngresoEnInglesSeLlamaIncome() {
+        RespuestaDelAsistente.Movimiento ingreso = new RespuestaDelAsistente.Movimiento("INCOME", "Billetera", null,
+                "Salario", new BigDecimal("1000000"), "COP", null, gasto("x").fecha());
+
+        assertThat(en.registro(new RespuestaDelAsistente.Registro(GRUPO, List.of(ingreso)), BOGOTA))
+                .contains("1. Income\nAccount: Billetera\nCategory: Salario\nAmount: 1,000,000 COP\nDate: ")
+                .doesNotContain("Description");
+    }
+
+    @Test
+    void unRegistroLargoEnInglesNoPasaDelLimiteYDiceCuantosFaltan() {
+        String texto = en.registro(new RespuestaDelAsistente.Registro(GRUPO,
+                Collections.nCopies(40, gasto("x".repeat(255)))), BOGOTA);
+
+        int mostrados = texto.split("Description: ", -1).length - 1;
+        assertThat(texto.length()).isLessThanOrEqualTo(TextosDelBot.MAX_CARACTERES);
+        assertThat(texto).startsWith("I registered 40 unconfirmed transactions:")
+                .endsWith("and " + (40 - mostrados)
+                        + " more.\n\nIf you do not confirm them here, they stay in Pending on the web.");
+    }
+
+    @Test
+    void elSaldoEnInglesMuestraLosTotalesYCadaCuentaEnFormatoUs() {
+        String texto = en.saldo(new RespuestaDelAsistente.Saldo(DESDE, HASTA, "COP",
+                new BigDecimal("3000000"), new BigDecimal("1200000"), new BigDecimal("1800000"),
+                new BigDecimal("1500000"), List.of(new RespuestaDelAsistente.Cuenta("Billetera", "COP",
+                                new BigDecimal("120000")),
+                        new RespuestaDelAsistente.Cuenta("Ahorros USD", "USD", new BigDecimal("250.75")))));
+
+        assertThat(texto).isEqualTo("""
+                From 01/10/2026 to 31/10/2026:
+                Income: 3,000,000 COP
+                Expenses: 1,200,000 COP
+                Net: 1,800,000 COP
+                All-time net: 1,500,000 COP
+
+                Accounts:
+                Billetera: 120,000 COP
+                Ahorros USD: 250.75 USD""");
+    }
+
+    @Test
+    void unSoloMovimientoEnInglesSeDiceEnSingular() {
+        assertThat(en.movimientos(consulta(List.of(gasto("Almuerzo"))), BOGOTA))
+                .isEqualTo("""
+                        From 01/10/2026 to 31/10/2026: 1 transaction.
+                        Income: 0 COP
+                        Expenses: 45,000 COP
+                        Net: -45,000 COP
+
+                        17/10/2026 · Expense · 45,000 COP · Almuerzo · Billetera · Mercado""");
+    }
+
+    @Test
+    void masDeVeinteMovimientosEnInglesMuestraVeinteYCuantosFaltan() {
+        List<RespuestaDelAsistente.Movimiento> lista = IntStream.rangeClosed(1, 25)
+                .mapToObj(i -> gasto("Gasto " + i)).toList();
+
+        String texto = en.movimientos(consulta(lista), BOGOTA);
+
+        assertThat(texto).startsWith("From 01/10/2026 to 31/10/2026: 25 transactions.\n")
+                .contains("· Gasto 20 ·").doesNotContain("· Gasto 21 ·")
+                .endsWith("\nand 5 more. The full list is on the web.");
+    }
+
+    @Test
+    void lasRespuestasFijasEnEspanolLlevanSuTextoYSuTeclado() {
+        assertThat(es.soloPrivados().texto()).isEqualTo("Este bot solo atiende chats privados.");
+        assertThat(es.soloPrivados().teclado()).isEqualTo(TecladoDelBot.NINGUNO);
+        assertThat(es.sinVincular().texto()).isEqualTo("Este chat todavía no está vinculado a una cuenta de"
+                + " FinanceApp. Comparte tu número con el botón de abajo para vincularlo.");
+        assertThat(es.sinVincular().teclado()).isEqualTo(new TecladoDelBot.PedirContacto("Compartir mi número"));
+        assertThat(es.contactoAjeno().texto()).isEqualTo(
+                "Solo puedo vincular este chat con tu propio número. Compártelo con el botón de abajo.");
+        assertThat(es.contactoAjeno().teclado()).isEqualTo(new TecladoDelBot.PedirContacto("Compartir mi número"));
+        assertThat(es.noVinculado().texto()).isEqualTo("No pude vincular este chat con ese número.");
+        assertThat(es.noVinculado().teclado()).isEqualTo(TecladoDelBot.QUITAR);
+        assertThat(es.sinAccesoTotal().texto()).isEqualTo("Telegram requiere acceso total.");
+        assertThat(es.sinAccesoTotal().teclado()).isEqualTo(TecladoDelBot.QUITAR);
+        assertThat(es.reintentar().texto()).isEqualTo("No pude procesar tu mensaje. Intenta de nuevo en un momento.");
+        assertThat(es.noAdmitido().texto()).isEqualTo("Solo entiendo texto, notas de voz, audios y fotos.");
+        assertThat(es.archivoNoAdmitido().texto())
+                .isEqualTo("No pude leer ese archivo. Manda una foto o una nota de voz de hasta 5 MB.");
+        assertThat(es.yaNoPendiente().texto()).isEqualTo("Esos movimientos ya no están pendientes.");
+        assertThat(es.noGuardado().texto()).isEqualTo(
+                "No pude guardar los movimientos ahora. Intenta de nuevo o revísalos en Pendientes de la web.");
+        assertThat(es.descartados().texto()).isEqualTo("Descarté los movimientos. No se guardó nada.");
+        assertThat(es.confirmarDesvincular().texto()).isEqualTo("¿Quieres desvincular este chat de tu cuenta de"
+                + " FinanceApp? Para volver a vincularlo tendrás que compartir tu número otra vez.");
+        assertThat(es.confirmarDesvincular().teclado())
+                .isEqualTo(new TecladoDelBot.ConfirmarDesvinculacion("Desvincular", "Cancelar"));
+        assertThat(es.sigueVinculado().texto()).isEqualTo("Listo, este chat sigue vinculado a tu cuenta de FinanceApp.");
+        assertThat(es.desvinculado().texto()).isEqualTo("Este chat se desvinculó de tu cuenta de FinanceApp. Para"
+                + " volver a vincularlo, escríbeme y comparte tu número.");
+        assertThat(es.yaVinculado("Ana").texto())
+                .isEqualTo("Hola, Ana. Este chat ya está vinculado a tu cuenta de FinanceApp.");
+        assertThat(es.yaVinculado("Ana").teclado()).isEqualTo(TecladoDelBot.NINGUNO);
+        assertThat(es.recienVinculado("Ana").texto())
+                .isEqualTo("Hola, Ana. Este chat quedó vinculado a tu cuenta de FinanceApp.");
+        assertThat(es.recienVinculado("Ana").teclado()).isEqualTo(TecladoDelBot.QUITAR);
+        assertThat(es.confirmarODescartar(GRUPO))
+                .isEqualTo(new TecladoDelBot.ConfirmarODescartar(GRUPO, "Confirmar", "Descartar"));
+    }
+
+    @Test
+    void lasRespuestasFijasEnInglesLlevanSuTextoYSuTeclado() {
+        assertThat(en.soloPrivados().texto()).isEqualTo("This bot only works in private chats.");
+        assertThat(en.sinVincular().texto()).isEqualTo("This chat is not linked to a FinanceApp account yet. Share"
+                + " your number with the button below to link it.");
+        assertThat(en.sinVincular().teclado()).isEqualTo(new TecladoDelBot.PedirContacto("Share my number"));
+        assertThat(en.contactoAjeno().texto()).isEqualTo(
+                "I can only link this chat with your own number. Share it with the button below.");
+        assertThat(en.contactoAjeno().teclado()).isEqualTo(new TecladoDelBot.PedirContacto("Share my number"));
+        assertThat(en.noVinculado().texto()).isEqualTo("I could not link this chat with that number.");
+        assertThat(en.sinAccesoTotal().texto()).isEqualTo("Telegram requires full access.");
+        assertThat(en.reintentar().texto())
+                .isEqualTo("I could not process your message. Try again in a moment.");
+        assertThat(en.noAdmitido().texto()).isEqualTo("I only understand text, voice notes, audio and photos.");
+        assertThat(en.archivoNoAdmitido().texto())
+                .isEqualTo("I could not read that file. Send a photo or a voice note of up to 5 MB.");
+        assertThat(en.yaNoPendiente().texto()).isEqualTo("Those transactions are no longer pending.");
+        assertThat(en.noGuardado().texto()).isEqualTo(
+                "I could not save the transactions now. Try again or review them in Pending on the web.");
+        assertThat(en.descartados().texto()).isEqualTo("I discarded the transactions. Nothing was saved.");
+        assertThat(en.confirmarDesvincular().texto()).isEqualTo("Do you want to unlink this chat from your"
+                + " FinanceApp account? To link it again you will have to share your number again.");
+        assertThat(en.confirmarDesvincular().teclado())
+                .isEqualTo(new TecladoDelBot.ConfirmarDesvinculacion("Unlink", "Cancel"));
+        assertThat(en.sigueVinculado().texto()).isEqualTo("Done, this chat is still linked to your FinanceApp account.");
+        assertThat(en.desvinculado().texto()).isEqualTo("This chat was unlinked from your FinanceApp account. To"
+                + " link it again, write to me and share your number.");
+        assertThat(en.yaVinculado("Ana").texto())
+                .isEqualTo("Hi, Ana. This chat is already linked to your FinanceApp account.");
+        assertThat(en.recienVinculado("Ana").texto())
+                .isEqualTo("Hi, Ana. This chat is now linked to your FinanceApp account.");
+        assertThat(en.confirmarODescartar(GRUPO))
+                .isEqualTo(new TecladoDelBot.ConfirmarODescartar(GRUPO, "Confirm", "Discard"));
     }
 }
