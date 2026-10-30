@@ -36,10 +36,11 @@ public class TransactionReportR2dbcAdapter implements TransactionReportQueryPort
      */
     private static final String SQL_CONFIRMADOS = """
             SELECT t.id, t.type, t.account_id, t.destination_account_id, t.category_id,
-                   c.name AS category_name, t.amount, t.currency_code, %s AS amount_base, t.destination_amount,
+                   c.name AS category_name, a.name AS account_name, t.amount, t.currency_code, %s AS amount_base, t.destination_amount,
                    t.original_amount, t.original_currency_code, t.description, t.notes, t.occurred_at, t.recurrence_id, %s
               FROM finance.transactions t
               JOIN finance.users u ON u.id = t.user_id
+              JOIN finance.accounts a ON a.id = t.account_id
               LEFT JOIN finance.categories c ON c.id = t.category_id
               %s
              WHERE t.user_id = :userId
@@ -142,6 +143,7 @@ public class TransactionReportR2dbcAdapter implements TransactionReportQueryPort
                 row.get("id", UUID.class),
                 TransactionType.valueOf(row.get("type", String.class)),
                 row.get("account_id", UUID.class),
+                row.get("account_name", String.class),
                 row.get("destination_account_id", UUID.class),
                 row.get("category_id", UUID.class),
                 row.get("category_name", String.class),

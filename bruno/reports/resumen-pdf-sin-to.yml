@@ -1,0 +1,36 @@
+info:
+  name: Resumen PDF sin to
+  type: http
+  seq: 67
+
+http:
+  method: GET
+  url: "{{baseUrl}}/reports/summary/pdf?from={{primerDia}}"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "400"
+    - expression: res.body.errors[0].code
+      operator: eq
+      value: VALIDATION_ERROR
+    - expression: res.body.errors[0].field
+      operator: eq
+      value: to
+  scripts:
+    - type: tests
+      code: |-
+        test("el error sale en JSON", function() {
+          expect(res.getHeader("content-type")).to.contain("application/json");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  Sin `to` el error va sobre `to`.

@@ -389,11 +389,28 @@ trabajo en cada arranque en frío.
   `src/`), que además excluye los dos yaml sin versionar (`application-local.yaml` y
   `application-prod.yaml`). Un archivo nuevo que el build necesite fuera de esas rutas hay que
   agregarlo ahí, o el `COPY` falla.
+- **Un repositorio fuera de Maven Central.** `openpdf` llega del repositorio de Jaspersoft
+  (`jaspersoft.jfrog.io`), filtrado en `build.gradle` a ese módulo (FIN-209): `jasperreports-pdf` pide
+  su fork, que Central no tiene. Si ese host no responde, la compilación falla en Cloud Build y en el
+  CI igual que sin red.
 - **La imagen base.** Es el Java de Microsoft (`mcr.microsoft.com/openjdk`): compila en
   `jdk:25-ubuntu` y corre en `jdk:25-distroless`. Es una decisión, no la opción por defecto: no se
   cambia por Temurin u otra por tamaño. La distroless **no tiene shell**. El usuario es el `app` que
   ya trae la imagen, y para inspeccionarla se usa `docker export`, no
   `docker run --entrypoint sh`.
+- **`freetype` en la distroless.** JasperReports mide el texto con AWT aun en headless, y
+  `libfontmanager.so` del JDK enlaza `libfreetype.so.6`, que la distroless no trae: sin ella el PDF
+  del resumen se cuelga con `UnsatisfiedLinkError` (FIN-209). Una etapa `librerias-fuentes` del
+  `Dockerfile`, sobre `azurelinux/base/core:3.0` (la base de la distroless, misma libc), instala
+  `freetype` y la etapa final copia `libfreetype.so.6` y las que esta pide y la distroless no tiene
+  (`libpng16`, `libbz2`, `libbrotlidec`, `libbrotlicommon`; `libz` ya está) a `/usr/lib`. Sin
+  fontconfig ni fuentes, AWT además falla con `Fontconfig head is null`: `deployment/fontconfig.properties`
+  (versión y una secuencia vacía, listado en el `.dockerignore`) se copia a `/app` y la JVM lo lee con
+  `-Dsun.awt.fontconfig`, el mismo flag en el `RUN` de entrenamiento y en el `ENTRYPOINT`. Las fuentes
+  del PDF siguen dentro del jar: no se instala ninguna del sistema. Si el JDK de la distroless cambia
+  lo que enlaza `libfontmanager.so`, se revisa con `docker export` y `readelf -d`. Se comprueba
+  levantando la imagen y pidiendo `GET /api/reports/summary/pdf`: responde 200 con un PDF y el log no
+  trae `UnsatisfiedLinkError`.
 
 Medido el 22-10-2026 en local, con `docker run --cpus 1 --memory 512m` contra la base local; el
 arranque es el `process running for` de la línea `Started FinanceappBkApplication`, tres corridas.

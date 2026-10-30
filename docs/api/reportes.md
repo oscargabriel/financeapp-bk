@@ -398,3 +398,53 @@ Todo lo que muestra la pantalla de Inicio, ya calculado, para el usuario del tok
 - **Las transferencias no son gasto ni ingreso**: no están en las listas ni en los totales.
 - Un usuario sin datos recibe 200 con los 6 meses en cero, `spentChangePercent` en `null` y las listas
   vacías, no 404.
+
+### `GET /api/reports/summary/pdf`
+
+Resumen general de un rango de días como PDF descargable, para el usuario del token (FIN-209).
+**Bearer.**
+
+**Query params**
+
+| Param | Formato | Obligatorio |
+|---|---|---|
+| `from` | `YYYY-MM-DD` | Sí |
+| `to` | `YYYY-MM-DD` | Sí |
+
+El rango incluye los dos extremos y no tiene tope: se arma entero en memoria. Errores 400
+`VALIDATION_ERROR`, en JSON y en el campo del parámetro, sin generar el PDF:
+
+- Falta `from` o `to`, o no viene como `YYYY-MM-DD` (`2026-10-1`), o el día no existe (`2026-02-30`).
+- `from` posterior a `to`, en el campo `from`.
+
+**200 OK** — el cuerpo es el PDF (empieza por `%PDF`) y trae dos cabeceras:
+
+```
+Content-Type: application/pdf
+Content-Disposition: attachment; filename="resumen-2026-10-01-2026-10-31.pdf"
+```
+
+El nombre es `resumen-<from>-<to>.pdf`, o `summary-<from>-<to>.pdf` si el idioma del usuario es inglés.
+El PDF trae, en este orden:
+
+- **Encabezado**: el rango, la moneda base, el total de ingresos, el de gastos, el neto (ingresos
+  menos gastos) y el número de movimientos que entran.
+- **Ingresos por categoría** y **Gastos por categoría**: nombre, total, porcentaje dentro del tipo
+  (un decimal) y número de movimientos, de mayor a menor total. Un tipo sin movimientos muestra una
+  línea que lo dice, sin tabla. Los totales son los de `totalsByCategory` del mismo rango.
+- **Detalle**: ingresos y gastos juntos, del más reciente al más antiguo, con fecha, tipo,
+  descripción, categoría, cuenta y monto en la moneda base; cuando la cuenta está en otra moneda,
+  también el monto en la de la cuenta.
+
+Un rango sin ingresos ni gastos también responde 200: el PDF trae el encabezado con los totales en
+cero y un aviso, sin tablas.
+
+**A tener en cuenta**
+
+- **Textos, fechas y montos salen en el idioma del usuario** (el del token): `es-CO` o `en-US`. Las
+  fechas del detalle van como `dd/MM/yyyy` o `MM/dd/yyyy`, en la zona horaria del usuario, que es
+  también la que decide el día de cada movimiento. Los nombres de categorías y cuentas y las
+  descripciones salen como están guardados, y las categorías y cuentas borradas conservan el nombre.
+- **No entran las transferencias (tampoco los pagos de tarjeta), los pendientes ni los programados**:
+  ni en los totales ni en el detalle. Es la misma selección de `GET /api/reports/transactions` con
+  `type=EXPENSE,INCOME` sin programados.

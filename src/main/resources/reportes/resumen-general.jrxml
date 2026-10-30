@@ -1,0 +1,333 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    Resumen general de movimientos (FIN-209). La plantilla solo dibuja: todo texto llega ya traducido y formateado
+    como String desde VistaDelResumen, sin patrones ni $R{} (design.md, decision 3). El detalle es el data source
+    principal; los dos bloques de categorias son tablas con su propio data source por parametro.
+-->
+<jasperReport name="resumen-general" language="java" whenNoDataType="AllSectionsNoDetail"
+              pageWidth="595" pageHeight="842" columnWidth="515"
+              leftMargin="40" rightMargin="40" topMargin="40" bottomMargin="40">
+
+    <style name="Base" default="true" fontName="DejaVu Sans" fontSize="9"
+           pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" pdfEmbedded="true"/>
+    <style name="Negrita" style="Base" fontName="DejaVu Sans Bold" bold="true"
+           pdfFontName="DejaVu Sans Bold" pdfEncoding="Identity-H" pdfEmbedded="true"/>
+
+    <dataset name="categorias">
+        <parameter name="colNombre" class="java.lang.String"/>
+        <parameter name="colTotal" class="java.lang.String"/>
+        <parameter name="colPorcentaje" class="java.lang.String"/>
+        <parameter name="colMovimientos" class="java.lang.String"/>
+        <parameter name="sinFilas" class="java.lang.String"/>
+        <field name="nombre" class="java.lang.String"/>
+        <field name="total" class="java.lang.String"/>
+        <field name="porcentaje" class="java.lang.String"/>
+        <field name="movimientos" class="java.lang.String"/>
+    </dataset>
+
+    <parameter name="titulo" class="java.lang.String"/>
+    <parameter name="rangoRotulo" class="java.lang.String"/>
+    <parameter name="rango" class="java.lang.String"/>
+    <parameter name="monedaRotulo" class="java.lang.String"/>
+    <parameter name="moneda" class="java.lang.String"/>
+    <parameter name="ingresosRotulo" class="java.lang.String"/>
+    <parameter name="ingresos" class="java.lang.String"/>
+    <parameter name="gastosRotulo" class="java.lang.String"/>
+    <parameter name="gastos" class="java.lang.String"/>
+    <parameter name="netoRotulo" class="java.lang.String"/>
+    <parameter name="neto" class="java.lang.String"/>
+    <parameter name="movimientosRotulo" class="java.lang.String"/>
+    <parameter name="movimientos" class="java.lang.String"/>
+    <parameter name="aviso" class="java.lang.String"/>
+    <parameter name="vacio" class="java.lang.Boolean"/>
+    <parameter name="tituloDeIngresos" class="java.lang.String"/>
+    <parameter name="sinIngresos" class="java.lang.String"/>
+    <parameter name="tituloDeGastos" class="java.lang.String"/>
+    <parameter name="sinGastos" class="java.lang.String"/>
+    <parameter name="colNombre" class="java.lang.String"/>
+    <parameter name="colTotal" class="java.lang.String"/>
+    <parameter name="colPorcentaje" class="java.lang.String"/>
+    <parameter name="colMovimientos" class="java.lang.String"/>
+    <parameter name="categoriasDeIngreso" class="net.sf.jasperreports.engine.JRDataSource"/>
+    <parameter name="categoriasDeGasto" class="net.sf.jasperreports.engine.JRDataSource"/>
+    <parameter name="tituloDelDetalle" class="java.lang.String"/>
+    <parameter name="colFecha" class="java.lang.String"/>
+    <parameter name="colTipo" class="java.lang.String"/>
+    <parameter name="colDescripcion" class="java.lang.String"/>
+    <parameter name="colCategoria" class="java.lang.String"/>
+    <parameter name="colCuenta" class="java.lang.String"/>
+    <parameter name="colMonto" class="java.lang.String"/>
+    <parameter name="colMontoDeLaCuenta" class="java.lang.String"/>
+
+    <field name="fecha" class="java.lang.String"/>
+    <field name="tipo" class="java.lang.String"/>
+    <field name="descripcion" class="java.lang.String"/>
+    <field name="categoria" class="java.lang.String"/>
+    <field name="cuenta" class="java.lang.String"/>
+    <field name="monto" class="java.lang.String"/>
+    <field name="montoDeLaCuenta" class="java.lang.String"/>
+
+    <title height="300">
+        <element kind="textField" style="Negrita" x="0" y="0" width="515" height="24" fontSize="16">
+            <expression><![CDATA[$P{titulo}]]></expression>
+        </element>
+
+        <element kind="textField" style="Negrita" x="0" y="34" width="110" height="14">
+            <expression><![CDATA[$P{rangoRotulo}]]></expression>
+        </element>
+        <element kind="textField" x="110" y="34" width="405" height="14">
+            <expression><![CDATA[$P{rango}]]></expression>
+        </element>
+        <element kind="textField" style="Negrita" x="0" y="50" width="110" height="14">
+            <expression><![CDATA[$P{monedaRotulo}]]></expression>
+        </element>
+        <element kind="textField" x="110" y="50" width="405" height="14">
+            <expression><![CDATA[$P{moneda}]]></expression>
+        </element>
+        <element kind="textField" style="Negrita" x="0" y="66" width="110" height="14">
+            <expression><![CDATA[$P{ingresosRotulo}]]></expression>
+        </element>
+        <element kind="textField" x="110" y="66" width="405" height="14">
+            <expression><![CDATA[$P{ingresos}]]></expression>
+        </element>
+        <element kind="textField" style="Negrita" x="0" y="82" width="110" height="14">
+            <expression><![CDATA[$P{gastosRotulo}]]></expression>
+        </element>
+        <element kind="textField" x="110" y="82" width="405" height="14">
+            <expression><![CDATA[$P{gastos}]]></expression>
+        </element>
+        <element kind="textField" style="Negrita" x="0" y="98" width="110" height="14">
+            <expression><![CDATA[$P{netoRotulo}]]></expression>
+        </element>
+        <element kind="textField" x="110" y="98" width="405" height="14">
+            <expression><![CDATA[$P{neto}]]></expression>
+        </element>
+        <element kind="textField" style="Negrita" x="0" y="114" width="110" height="14">
+            <expression><![CDATA[$P{movimientosRotulo}]]></expression>
+        </element>
+        <element kind="textField" x="110" y="114" width="405" height="14">
+            <expression><![CDATA[$P{movimientos}]]></expression>
+        </element>
+
+        <element kind="textField" x="0" y="140" width="515" height="16">
+            <printWhenExpression><![CDATA[$P{vacio}]]></printWhenExpression>
+            <expression><![CDATA[$P{aviso}]]></expression>
+        </element>
+
+        <element kind="textField" style="Negrita" positionType="Float" x="0" y="140" width="515" height="16"
+                 fontSize="11">
+            <printWhenExpression><![CDATA[!$P{vacio}]]></printWhenExpression>
+            <expression><![CDATA[$P{tituloDeIngresos}]]></expression>
+        </element>
+        <element kind="component" positionType="Float" x="0" y="158" width="515" height="30">
+            <printWhenExpression><![CDATA[!$P{vacio}]]></printWhenExpression>
+            <component kind="table" whenNoDataType="NoDataCell">
+                <datasetRun subDataset="categorias">
+                    <dataSourceExpression><![CDATA[$P{categoriasDeIngreso}]]></dataSourceExpression>
+                    <parameter name="colNombre"><expression><![CDATA[$P{colNombre}]]></expression></parameter>
+                    <parameter name="colTotal"><expression><![CDATA[$P{colTotal}]]></expression></parameter>
+                    <parameter name="colPorcentaje"><expression><![CDATA[$P{colPorcentaje}]]></expression></parameter>
+                    <parameter name="colMovimientos"><expression><![CDATA[$P{colMovimientos}]]></expression></parameter>
+                    <parameter name="sinFilas"><expression><![CDATA[$P{sinIngresos}]]></expression></parameter>
+                </datasetRun>
+                <column kind="single" width="255">
+                    <columnHeader height="16">
+                        <element kind="textField" x="0" y="0" width="255" height="16" style="Negrita">
+                            <expression><![CDATA[$P{colNombre}]]></expression>
+                        </element>
+                    </columnHeader>
+                    <detailCell height="14">
+                        <element kind="textField" x="0" y="0" width="255" height="14">
+                            <expression><![CDATA[$F{nombre}]]></expression>
+                        </element>
+                    </detailCell>
+                </column>
+                <column kind="single" width="110">
+                    <columnHeader height="16">
+                        <element kind="textField" x="0" y="0" width="110" height="16" style="Negrita" hTextAlign="Right">
+                            <expression><![CDATA[$P{colTotal}]]></expression>
+                        </element>
+                    </columnHeader>
+                    <detailCell height="14">
+                        <element kind="textField" x="0" y="0" width="110" height="14" hTextAlign="Right">
+                            <expression><![CDATA[$F{total}]]></expression>
+                        </element>
+                    </detailCell>
+                </column>
+                <column kind="single" width="70">
+                    <columnHeader height="16">
+                        <element kind="textField" x="0" y="0" width="70" height="16" style="Negrita" hTextAlign="Right">
+                            <expression><![CDATA[$P{colPorcentaje}]]></expression>
+                        </element>
+                    </columnHeader>
+                    <detailCell height="14">
+                        <element kind="textField" x="0" y="0" width="70" height="14" hTextAlign="Right">
+                            <expression><![CDATA[$F{porcentaje}]]></expression>
+                        </element>
+                    </detailCell>
+                </column>
+                <column kind="single" width="80">
+                    <columnHeader height="16">
+                        <element kind="textField" x="0" y="0" width="80" height="16" style="Negrita" hTextAlign="Right">
+                            <expression><![CDATA[$P{colMovimientos}]]></expression>
+                        </element>
+                    </columnHeader>
+                    <detailCell height="14">
+                        <element kind="textField" x="0" y="0" width="80" height="14" hTextAlign="Right">
+                            <expression><![CDATA[$F{movimientos}]]></expression>
+                        </element>
+                    </detailCell>
+                </column>
+                <noData height="14">
+                    <element kind="textField" x="0" y="0" width="515" height="14">
+                        <expression><![CDATA[$P{sinFilas}]]></expression>
+                    </element>
+                </noData>
+            </component>
+        </element>
+
+        <element kind="textField" style="Negrita" positionType="Float" x="0" y="198" width="515" height="16"
+                 fontSize="11">
+            <printWhenExpression><![CDATA[!$P{vacio}]]></printWhenExpression>
+            <expression><![CDATA[$P{tituloDeGastos}]]></expression>
+        </element>
+        <element kind="component" positionType="Float" x="0" y="216" width="515" height="30">
+            <printWhenExpression><![CDATA[!$P{vacio}]]></printWhenExpression>
+            <component kind="table" whenNoDataType="NoDataCell">
+                <datasetRun subDataset="categorias">
+                    <dataSourceExpression><![CDATA[$P{categoriasDeGasto}]]></dataSourceExpression>
+                    <parameter name="colNombre"><expression><![CDATA[$P{colNombre}]]></expression></parameter>
+                    <parameter name="colTotal"><expression><![CDATA[$P{colTotal}]]></expression></parameter>
+                    <parameter name="colPorcentaje"><expression><![CDATA[$P{colPorcentaje}]]></expression></parameter>
+                    <parameter name="colMovimientos"><expression><![CDATA[$P{colMovimientos}]]></expression></parameter>
+                    <parameter name="sinFilas"><expression><![CDATA[$P{sinGastos}]]></expression></parameter>
+                </datasetRun>
+                <column kind="single" width="255">
+                    <columnHeader height="16">
+                        <element kind="textField" x="0" y="0" width="255" height="16" style="Negrita">
+                            <expression><![CDATA[$P{colNombre}]]></expression>
+                        </element>
+                    </columnHeader>
+                    <detailCell height="14">
+                        <element kind="textField" x="0" y="0" width="255" height="14">
+                            <expression><![CDATA[$F{nombre}]]></expression>
+                        </element>
+                    </detailCell>
+                </column>
+                <column kind="single" width="110">
+                    <columnHeader height="16">
+                        <element kind="textField" x="0" y="0" width="110" height="16" style="Negrita" hTextAlign="Right">
+                            <expression><![CDATA[$P{colTotal}]]></expression>
+                        </element>
+                    </columnHeader>
+                    <detailCell height="14">
+                        <element kind="textField" x="0" y="0" width="110" height="14" hTextAlign="Right">
+                            <expression><![CDATA[$F{total}]]></expression>
+                        </element>
+                    </detailCell>
+                </column>
+                <column kind="single" width="70">
+                    <columnHeader height="16">
+                        <element kind="textField" x="0" y="0" width="70" height="16" style="Negrita" hTextAlign="Right">
+                            <expression><![CDATA[$P{colPorcentaje}]]></expression>
+                        </element>
+                    </columnHeader>
+                    <detailCell height="14">
+                        <element kind="textField" x="0" y="0" width="70" height="14" hTextAlign="Right">
+                            <expression><![CDATA[$F{porcentaje}]]></expression>
+                        </element>
+                    </detailCell>
+                </column>
+                <column kind="single" width="80">
+                    <columnHeader height="16">
+                        <element kind="textField" x="0" y="0" width="80" height="16" style="Negrita" hTextAlign="Right">
+                            <expression><![CDATA[$P{colMovimientos}]]></expression>
+                        </element>
+                    </columnHeader>
+                    <detailCell height="14">
+                        <element kind="textField" x="0" y="0" width="80" height="14" hTextAlign="Right">
+                            <expression><![CDATA[$F{movimientos}]]></expression>
+                        </element>
+                    </detailCell>
+                </column>
+                <noData height="14">
+                    <element kind="textField" x="0" y="0" width="515" height="14">
+                        <expression><![CDATA[$P{sinFilas}]]></expression>
+                    </element>
+                </noData>
+            </component>
+        </element>
+
+        <element kind="textField" style="Negrita" positionType="Float" x="0" y="262" width="515" height="16"
+                 fontSize="11">
+            <printWhenExpression><![CDATA[!$P{vacio}]]></printWhenExpression>
+            <expression><![CDATA[$P{tituloDelDetalle}]]></expression>
+        </element>
+    </title>
+
+    <!--
+        Columnas del detalle (ancho 515, 4 pt entre columnas, letra de 8 pt: DejaVu Sans es ancha). Medidas con el texto
+        mas largo de cada caso en es y en: "27/10/2026" (46 pt), "Expense" (34 pt), "Entretenimiento" (65 pt) y
+        "Cuenta en dolares" (73 pt) y "-1.241.500,75 COP" (75 pt). Lo que no cabe baja de linea por palabras
+        (textAdjust StretchHeight); "Monto en la cuenta" baja a dos lineas en el encabezado.
+    -->
+    <columnHeader height="26">
+        <printWhenExpression><![CDATA[!$P{vacio}]]></printWhenExpression>
+        <element kind="textField" style="Negrita" x="0" y="0" width="52" height="26" fontSize="8"
+                 vTextAlign="Bottom">
+            <expression><![CDATA[$P{colFecha}]]></expression>
+        </element>
+        <element kind="textField" style="Negrita" x="56" y="0" width="38" height="26" fontSize="8"
+                 vTextAlign="Bottom">
+            <expression><![CDATA[$P{colTipo}]]></expression>
+        </element>
+        <element kind="textField" style="Negrita" x="98" y="0" width="92" height="26" fontSize="8"
+                 vTextAlign="Bottom">
+            <expression><![CDATA[$P{colDescripcion}]]></expression>
+        </element>
+        <element kind="textField" style="Negrita" x="194" y="0" width="70" height="26" fontSize="8"
+                 vTextAlign="Bottom">
+            <expression><![CDATA[$P{colCategoria}]]></expression>
+        </element>
+        <element kind="textField" style="Negrita" x="268" y="0" width="78" height="26" fontSize="8"
+                 vTextAlign="Bottom">
+            <expression><![CDATA[$P{colCuenta}]]></expression>
+        </element>
+        <element kind="textField" style="Negrita" x="350" y="0" width="84" height="26" fontSize="8"
+                 hTextAlign="Right" vTextAlign="Bottom">
+            <expression><![CDATA[$P{colMonto}]]></expression>
+        </element>
+        <element kind="textField" style="Negrita" x="438" y="0" width="77" height="26" fontSize="8"
+                 hTextAlign="Right" vTextAlign="Bottom">
+            <expression><![CDATA[$P{colMontoDeLaCuenta}]]></expression>
+        </element>
+    </columnHeader>
+
+    <detail>
+        <band height="14">
+            <element kind="textField" x="0" y="0" width="52" height="14" fontSize="8" textAdjust="StretchHeight">
+                <expression><![CDATA[$F{fecha}]]></expression>
+            </element>
+            <element kind="textField" x="56" y="0" width="38" height="14" fontSize="8" textAdjust="StretchHeight">
+                <expression><![CDATA[$F{tipo}]]></expression>
+            </element>
+            <element kind="textField" x="98" y="0" width="92" height="14" fontSize="8" textAdjust="StretchHeight">
+                <expression><![CDATA[$F{descripcion}]]></expression>
+            </element>
+            <element kind="textField" x="194" y="0" width="70" height="14" fontSize="8" textAdjust="StretchHeight">
+                <expression><![CDATA[$F{categoria}]]></expression>
+            </element>
+            <element kind="textField" x="268" y="0" width="78" height="14" fontSize="8" textAdjust="StretchHeight">
+                <expression><![CDATA[$F{cuenta}]]></expression>
+            </element>
+            <element kind="textField" x="350" y="0" width="84" height="14" fontSize="8" hTextAlign="Right"
+                     textAdjust="StretchHeight">
+                <expression><![CDATA[$F{monto}]]></expression>
+            </element>
+            <element kind="textField" x="438" y="0" width="77" height="14" fontSize="8" hTextAlign="Right"
+                     textAdjust="StretchHeight">
+                <expression><![CDATA[$F{montoDeLaCuenta}]]></expression>
+            </element>
+        </band>
+    </detail>
+</jasperReport>

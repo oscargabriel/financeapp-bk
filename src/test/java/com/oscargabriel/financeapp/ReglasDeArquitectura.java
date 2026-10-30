@@ -37,10 +37,11 @@ final class ReglasDeArquitectura {
 
 	static ArchRule modulosAislados(String raiz) {
 		return CompositeArchRule
-				.of(sinDependencias(raiz, "core", "ia", "telegram", "puente"))
-				.and(sinDependencias(raiz, "ia", "core", "telegram", "puente"))
-				.and(sinDependencias(raiz, "telegram", "core", "ia", "puente"))
-				.and(sinDependencias(raiz, "compartido", "core", "ia", "telegram", "puente"));
+				.of(sinDependencias(raiz, "core", "ia", "telegram", "reportes", "puente"))
+				.and(sinDependencias(raiz, "ia", "core", "telegram", "reportes", "puente"))
+				.and(sinDependencias(raiz, "telegram", "core", "ia", "reportes", "puente"))
+				.and(sinDependencias(raiz, "reportes", "core", "ia", "telegram", "puente"))
+				.and(sinDependencias(raiz, "compartido", "core", "ia", "telegram", "reportes", "puente"));
 	}
 
 	private static ArchRule sinDependencias(String raiz, String modulo, String... prohibidos) {
