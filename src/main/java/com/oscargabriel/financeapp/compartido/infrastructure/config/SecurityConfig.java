@@ -23,7 +23,7 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.reactive.CorsConfigurationSource;
 import org.springframework.web.cors.reactive.UrlBasedCorsConfigurationSource;
 
-import com.oscargabriel.financeapp.compartido.domain.port.out.TextoDeErrorPort;
+import com.oscargabriel.financeapp.compartido.domain.port.out.TextoTraducidoPort;
 import com.oscargabriel.financeapp.compartido.infrastructure.adapter.in.web.UnauthenticatedEntryPoint;
 
 import tools.jackson.databind.ObjectMapper;
@@ -130,18 +130,18 @@ public class SecurityConfig {
     }
 
     @Bean
-    public UnauthenticatedEntryPoint basicEntryPoint(ObjectMapper objectMapper, TextoDeErrorPort textos) {
+    public UnauthenticatedEntryPoint basicEntryPoint(ObjectMapper objectMapper, TextoTraducidoPort textos) {
         return new UnauthenticatedEntryPoint(objectMapper, textos, "Basic");
     }
 
     @Bean
-    public UnauthenticatedEntryPoint bearerEntryPoint(ObjectMapper objectMapper, TextoDeErrorPort textos) {
+    public UnauthenticatedEntryPoint bearerEntryPoint(ObjectMapper objectMapper, TextoTraducidoPort textos) {
         return new UnauthenticatedEntryPoint(objectMapper, textos, "Bearer");
     }
 
     /** Telegram no lee el reto, pero un 401 sin WWW-Authenticate no es valido en HTTP. */
     @Bean
-    public UnauthenticatedEntryPoint telegramEntryPoint(ObjectMapper objectMapper, TextoDeErrorPort textos) {
+    public UnauthenticatedEntryPoint telegramEntryPoint(ObjectMapper objectMapper, TextoTraducidoPort textos) {
         return new UnauthenticatedEntryPoint(objectMapper, textos, "Telegram");
     }
 

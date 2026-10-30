@@ -13,7 +13,7 @@ import java.util.function.IntFunction;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import com.oscargabriel.financeapp.compartido.domain.port.out.TextoDeErrorPort;
+import com.oscargabriel.financeapp.compartido.domain.port.out.TextoTraducidoPort;
 import com.oscargabriel.financeapp.telegram.domain.model.RespuestaDelAsistente;
 import com.oscargabriel.financeapp.telegram.domain.model.RespuestaDelBot;
 import com.oscargabriel.financeapp.telegram.domain.model.TecladoDelBot;
@@ -34,11 +34,11 @@ final class TextosDelBot {
     private static final int MAX_DECIMALES = 4;
     private static final DateTimeFormatter FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
-    private final TextoDeErrorPort textos;
+    private final TextoTraducidoPort textos;
     private final Locale idioma;
     private final Locale formatoDeMontos;
 
-    TextosDelBot(TextoDeErrorPort textos, Locale idioma) {
+    TextosDelBot(TextoTraducidoPort textos, Locale idioma) {
         this.textos = textos;
         this.idioma = idioma;
         this.formatoDeMontos = "en".equals(idioma.getLanguage()) ? Locale.US : COLOMBIA;

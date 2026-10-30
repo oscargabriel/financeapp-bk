@@ -15,7 +15,7 @@ import org.springframework.security.web.server.ServerAuthenticationEntryPoint;
 import org.springframework.web.server.ServerWebExchange;
 
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
-import com.oscargabriel.financeapp.compartido.domain.port.out.TextoDeErrorPort;
+import com.oscargabriel.financeapp.compartido.domain.port.out.TextoTraducidoPort;
 import com.oscargabriel.financeapp.compartido.infrastructure.adapter.in.web.dto.ErrorDetail;
 import com.oscargabriel.financeapp.compartido.infrastructure.adapter.in.web.dto.ErrorResponse;
 
@@ -43,7 +43,7 @@ public class UnauthenticatedEntryPoint implements ServerAuthenticationEntryPoint
 
     private final ObjectMapper objectMapper;
 
-    private final TextoDeErrorPort textos;
+    private final TextoTraducidoPort textos;
 
     /**
      * El esquema que se anuncia, "Basic" o "Bearer", pelado: sin realm, porque el nombre de la
@@ -51,7 +51,7 @@ public class UnauthenticatedEntryPoint implements ServerAuthenticationEntryPoint
      */
     private final String reto;
 
-    public UnauthenticatedEntryPoint(ObjectMapper objectMapper, TextoDeErrorPort textos, String reto) {
+    public UnauthenticatedEntryPoint(ObjectMapper objectMapper, TextoTraducidoPort textos, String reto) {
         this.objectMapper = objectMapper;
         this.textos = textos;
         this.reto = reto;

@@ -139,14 +139,14 @@ Telegram: inglés si empieza por `en`, si no español (`EventoDeTelegram.idiomaD
 (`error.*`), el asistente (`asistente.*`) y el bot (`telegram.*`). El dominio lanza la clave con sus
 argumentos y no arma frases. La resuelven `WebExceptionHandler` y `UnauthenticatedEntryPoint` con el
 `Locale` de la petición, y `AssistantUseCase` y `TextosDelBot` con el del usuario, todos por
-`TextoDeErrorPort`, que cumple `TextoDeErrorMessageSourceAdapter` sobre el `MessageSource` de Spring.
+`TextoTraducidoPort`, que cumple `TextoTraducidoMessageSourceAdapter` sobre el `MessageSource` de Spring.
 
 - `spring.messages.fallback-to-system-locale: false` hace que `es` caiga en `messages.properties` y no
   en el idioma de la máquina que corre la JVM.
 - Una clave que no existe sale tal cual y deja un `warn`: el handler nunca falla por un texto.
 - El adapter precarga los dos bundles en `@PostConstruct`: la primera lectura de un bundle va al disco
   y en el event loop la corta BlockHound.
-- `TextosDeErrorTest` es la guardia (FIN-189, FIN-215): mismas claves y mismos `{n}` en los dos
+- `TextosTraducidosTest` es la guardia (FIN-189, FIN-215): mismas claves y mismos `{n}` en los dos
   archivos, ningún texto vacío, toda clave del código existe, ninguna clave que no sea de error queda
   sin uso, y ningún literal en constraints ni validadores.
 
@@ -177,14 +177,14 @@ Hay dos listas. La primera la señalan el compilador o la suite:
 
 - La constante en `Language`: rompe la compilación de los tres `switch` de la vía 2, y `NOMBRES_EN`
   necesita su par.
-- `messages_<xx>.properties` con todas las claves, más su comparación en `TextosDeErrorTest`, que hoy
+- `messages_<xx>.properties` con todas las claves, más su comparación en `TextosTraducidosTest`, que hoy
   solo compara `es` con `en`.
 
 La segunda **cae en español sin avisar**:
 
 - `IdiomaDeLaPeticion.ADMITIDOS`.
 - `Formatos.IDIOMA`, la regex que valida el idioma del `PATCH /users/me`.
-- `idiomaDe` y `precargar` de `TextoDeErrorMessageSourceAdapter`.
+- `idiomaDe` y `precargar` de `TextoTraducidoMessageSourceAdapter`.
 - El formato de montos `es-CO` / `en-US` de `AssistantUseCase.dinero` y de `TextosDelBot`
   (`"en".equals(...) ? Locale.US : COLOMBIA`).
 - La regla del `language_code` de `EventoDeTelegram`.

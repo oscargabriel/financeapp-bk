@@ -6,7 +6,7 @@ import java.util.Locale;
 import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Component;
 
-import com.oscargabriel.financeapp.compartido.domain.port.out.TextoDeErrorPort;
+import com.oscargabriel.financeapp.compartido.domain.port.out.TextoTraducidoPort;
 
 import jakarta.annotation.PostConstruct;
 import lombok.AllArgsConstructor;
@@ -21,7 +21,7 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 @Component
 @AllArgsConstructor
-public class TextoDeErrorMessageSourceAdapter implements TextoDeErrorPort {
+public class TextoTraducidoMessageSourceAdapter implements TextoTraducidoPort {
 
     private static final Locale ESPANOL = Locale.of("es");
     private static final Locale INGLES = Locale.ENGLISH;
@@ -39,7 +39,7 @@ public class TextoDeErrorMessageSourceAdapter implements TextoDeErrorPort {
     public String texto(String clave, List<Object> argumentos, Locale idioma) {
         String texto = mensajes.getMessage(clave, argumentos.toArray(), null, idiomaDe(idioma));
         if (texto == null) {
-            log.warn("Texto de error sin traducir: {}", clave);
+            log.warn("Texto sin traducir: {}", clave);
             return clave;
         }
         return texto;

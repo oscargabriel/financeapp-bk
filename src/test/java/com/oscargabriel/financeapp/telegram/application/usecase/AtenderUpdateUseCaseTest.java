@@ -34,7 +34,7 @@ import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.slf4j.LoggerFactory;
 
-import com.oscargabriel.financeapp.compartido.domain.port.out.TextoDeErrorPort;
+import com.oscargabriel.financeapp.compartido.domain.port.out.TextoTraducidoPort;
 import com.oscargabriel.financeapp.compartido.support.TextosReales;
 import com.oscargabriel.financeapp.telegram.domain.exceptions.GrupoYaNoPendienteException;
 import com.oscargabriel.financeapp.telegram.domain.model.ArchivoDeTelegram;
@@ -142,7 +142,7 @@ class AtenderUpdateUseCaseTest {
     private PlanDelBotPort planes;
 
     @Spy
-    private TextoDeErrorPort textos = TextosReales.puerto();
+    private TextoTraducidoPort textos = TextosReales.puerto();
 
     @InjectMocks
     private AtenderUpdateUseCase useCase;

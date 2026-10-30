@@ -20,7 +20,7 @@ import org.springframework.web.server.ServerWebExchange;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
-import com.oscargabriel.financeapp.compartido.domain.port.out.TextoDeErrorPort;
+import com.oscargabriel.financeapp.compartido.domain.port.out.TextoTraducidoPort;
 import com.oscargabriel.financeapp.compartido.infrastructure.adapter.in.web.UsuarioDelToken;
 import com.oscargabriel.financeapp.core.domain.port.in.DescribeSharingPort;
 import com.oscargabriel.financeapp.core.domain.port.in.PendingApprovalPort;
@@ -41,7 +41,7 @@ public class PendingApprovalController {
     private final PendingApprovalPort aprobacion;
     private final DescribeSharingPort compartido;
     private final Clock clock;
-    private final TextoDeErrorPort textos;
+    private final TextoTraducidoPort textos;
 
     @PostMapping("/{id}/approve")
     public Mono<TransactionResponse> approve(@AuthenticationPrincipal Jwt jwt, @PathVariable String id,

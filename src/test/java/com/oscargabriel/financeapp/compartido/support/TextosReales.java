@@ -2,8 +2,8 @@ package com.oscargabriel.financeapp.compartido.support;
 
 import org.springframework.context.support.ResourceBundleMessageSource;
 
-import com.oscargabriel.financeapp.compartido.domain.port.out.TextoDeErrorPort;
-import com.oscargabriel.financeapp.compartido.infrastructure.adapter.out.TextoDeErrorMessageSourceAdapter;
+import com.oscargabriel.financeapp.compartido.domain.port.out.TextoTraducidoPort;
+import com.oscargabriel.financeapp.compartido.infrastructure.adapter.out.TextoTraducidoMessageSourceAdapter;
 
 /**
  * El puerto de textos de la aplicacion sobre los messages*.properties reales, para los tests que
@@ -22,8 +22,8 @@ public final class TextosReales {
         return fuente;
     }
 
-    public static TextoDeErrorPort puerto() {
-        TextoDeErrorMessageSourceAdapter adapter = new TextoDeErrorMessageSourceAdapter(fuente());
+    public static TextoTraducidoPort puerto() {
+        TextoTraducidoMessageSourceAdapter adapter = new TextoTraducidoMessageSourceAdapter(fuente());
         adapter.precargar();
         return adapter;
     }

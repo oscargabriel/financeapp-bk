@@ -10,7 +10,7 @@ import java.util.regex.Pattern;
 
 import org.springframework.stereotype.Service;
 
-import com.oscargabriel.financeapp.compartido.domain.port.out.TextoDeErrorPort;
+import com.oscargabriel.financeapp.compartido.domain.port.out.TextoTraducidoPort;
 import com.oscargabriel.financeapp.telegram.domain.exceptions.GrupoYaNoPendienteException;
 import com.oscargabriel.financeapp.telegram.domain.model.ArchivoDeTelegram;
 import com.oscargabriel.financeapp.telegram.domain.model.BotonDeTelegram;
@@ -60,7 +60,7 @@ public class AtenderUpdateUseCase implements AtenderUpdatePort {
     private final GruposDelBotPort grupos;
     private final ChatDesvinculadoPort desvinculado;
     private final PlanDelBotPort planes;
-    private final TextoDeErrorPort textos;
+    private final TextoTraducidoPort textos;
 
     /**
      * Termina vacio aun si algo falla, para que el webhook de 200 y Telegram no reintente: el fallo se responde en el

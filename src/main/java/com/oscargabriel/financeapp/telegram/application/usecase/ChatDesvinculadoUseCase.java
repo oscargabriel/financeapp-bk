@@ -5,7 +5,7 @@ import java.util.UUID;
 
 import org.springframework.stereotype.Service;
 
-import com.oscargabriel.financeapp.compartido.domain.port.out.TextoDeErrorPort;
+import com.oscargabriel.financeapp.compartido.domain.port.out.TextoTraducidoPort;
 import com.oscargabriel.financeapp.telegram.domain.port.in.ChatDesvinculadoPort;
 import com.oscargabriel.financeapp.telegram.domain.port.out.AsistenteDelBotPort;
 import com.oscargabriel.financeapp.telegram.domain.port.out.BotDeTelegramPort;
@@ -24,7 +24,7 @@ import reactor.core.publisher.Mono;
 @Slf4j
 public class ChatDesvinculadoUseCase implements ChatDesvinculadoPort {
 
-    private final TextoDeErrorPort textos;
+    private final TextoTraducidoPort textos;
     private final AsistenteDelBotPort asistente;
     private final BotDeTelegramPort bot;
 
