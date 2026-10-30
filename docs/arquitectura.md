@@ -100,6 +100,101 @@ implementa `core` (`SesionDelTokenR2dbcAdapter`), dueño de `users`: `core` pued
 `TokenMother` importan `SesionSiempreAbierta`; sin ella, el contexto no tiene el puerto o el IT
 intentaría consultar la base.
 
+## Idioma
+
+La app habla español e inglés (`Language`: `ES`, `EN`). Qué ve el cliente, por ruta, está en
+[El idioma de `description`](api/generalidades.md#el-idioma-de-description); aquí, cómo se decide y
+dónde hay que tocar para agregar uno.
+
+### El idioma de la petición
+
+`IdiomaDeLaPeticion` es el `LocaleContextResolver` de WebFlux y `IdiomaConfig` lo registra con el
+nombre de bean que busca `WebHttpHandlerBuilder` (FIN-189). El orden es: el atributo
+`IdiomaDeLaPeticion.ATRIBUTO` del exchange, si vale `es` o `en`; si no, `Accept-Language` reducido a
+esos dos con `Locale.lookupTag`; y si falta, está mal formado o no pide ninguno de los dos, `es`.
+
+El atributo lo pone `IdiomaDelToken`, un filtro que `SecurityConfig` mete justo después de la
+autenticación de la cadena JWT. Lo copia del claim `idioma` que el decoder de `JwtConfig` escribe con
+el valor de la base y que pisa el que traiga el token: un cliente no elige su idioma en el token, y un
+`PATCH /users/me` rige desde la siguiente petición. Va como atributo y no se lee del principal porque
+`WebExceptionHandler` ve los atributos del exchange y no el principal.
+
+Por eso las otras dos cadenas no tienen atributo: Basic (`/auth/*`, `/status`) y el webhook de
+Telegram resuelven solo por `Accept-Language`. El alta guarda ese mismo idioma con `IdiomaPreferido`
+(en `core`), que reusa `IdiomaDeLaPeticion.codigoDe`.
+
+### El asistente y el bot no usan ese resolver
+
+El asistente lee el idioma guardado con su propio `LanguageQueryPort`
+(`AsistenteIdiomaR2dbcAdapter`; `es` si no hay fila): `Accept-Language` no lo cambia (FIN-200). El
+modelo nunca redacta el `message`: devuelve una `AssistantDecision` y el back arma el texto con claves
+`asistente.*`. Por eso `asistente/instrucciones.txt` sigue en español y un idioma nuevo no lo toca.
+
+El bot usa el idioma del usuario vinculado; mientras el chat no está vinculado, el `language_code` de
+Telegram: inglés si empieza por `en`, si no español (`EventoDeTelegram.idiomaDeTelegram`, FIN-201).
+
+### Dos vías para el texto
+
+**Vía 1: claves en `messages*.properties`, resueltas en el borde** (FIN-189). Son los errores
+(`error.*`), el asistente (`asistente.*`) y el bot (`telegram.*`). El dominio lanza la clave con sus
+argumentos y no arma frases. La resuelven `WebExceptionHandler` y `UnauthenticatedEntryPoint` con el
+`Locale` de la petición, y `AssistantUseCase` y `TextosDelBot` con el del usuario, todos por
+`TextoDeErrorPort`, que cumple `TextoDeErrorMessageSourceAdapter` sobre el `MessageSource` de Spring.
+
+- `spring.messages.fallback-to-system-locale: false` hace que `es` caiga en `messages.properties` y no
+  en el idioma de la máquina que corre la JVM.
+- Una clave que no existe sale tal cual y deja un `warn`: el handler nunca falla por un texto.
+- El adapter precarga los dos bundles en `@PostConstruct`: la primera lectura de un bundle va al disco
+  y en el event loop la corta BlockHound.
+- `TextosDeErrorTest` es la guardia (FIN-189, FIN-215): mismas claves y mismos `{n}` en los dos
+  archivos, ningún texto vacío, toda clave del código existe, ninguna clave que no sea de error queda
+  sin uso, y ningún literal en constraints ni validadores.
+
+**Vía 2: `switch` sin `default` en los catálogos** (FIN-191).
+`CatalogItemResponse.from(AccountType, Language)` y `from(TransactionType, Language)` (un `switch` por
+idioma y dentro otro por tipo) y `CurrencyResponse.from(Currency, Language)` (en `ES` el `name`
+guardado; en `EN` el mapa `NOMBRES_EN`, y si la moneda no está, el `name` guardado), todos en
+`core/infrastructure/adapter/in/web/dto/`. Un tipo o un idioma nuevo no compila hasta tener su texto,
+mientras que una clave `catalogo.*` faltante saldría como la clave y pediría un test que recorra los
+enums contra los dos archivos; para nueve tipos y nueve monedas el `switch` es más corto. Es
+presentación, así que vive en la capa web, sin puerto ni caso de uso (el porqué está en el
+`design.md` de FIN-191).
+
+### Los datos no se traducen
+
+Descripciones de movimientos, nombres de cuentas y categorías salen tal como están (FIN-188). La
+semilla de categorías tiene una fila por idioma en `finance.default_categories` (`language`) y el
+alta copia la del idioma del usuario.
+
+La excepción son las dos categorías de respaldo (`is_fallback`, una por tipo). Al cambiar el idioma,
+`UserUseCase` pide `updateProfile(perfil, true)` y `UserR2dbcAdapter.renombrarRespaldo` les da, en la
+misma transacción, el nombre de la de su tipo en la semilla del idioma nuevo. La que chocaría con otra
+categoría viva del usuario conserva el suyo.
+
+### Agregar un idioma
+
+Hay dos listas. La primera la señalan el compilador o la suite:
+
+- La constante en `Language`: rompe la compilación de los tres `switch` de la vía 2, y `NOMBRES_EN`
+  necesita su par.
+- `messages_<xx>.properties` con todas las claves, más su comparación en `TextosDeErrorTest`, que hoy
+  solo compara `es` con `en`.
+
+La segunda **cae en español sin avisar**:
+
+- `IdiomaDeLaPeticion.ADMITIDOS`.
+- `Formatos.IDIOMA`, la regex que valida el idioma del `PATCH /users/me`.
+- `idiomaDe` y `precargar` de `TextoDeErrorMessageSourceAdapter`.
+- El formato de montos `es-CO` / `en-US` de `AssistantUseCase.dinero` y de `TextosDelBot`
+  (`"en".equals(...) ? Locale.US : COLOMBIA`).
+- La regla del `language_code` de `EventoDeTelegram`.
+- En la base, los `CHECK` `ck_users_language` y `ck_default_categories_language`, y la semilla de
+  categorías en el idioma nuevo (`schema.sql`, `seed.sql` y su `update/`).
+- El contrato de `docs/api/`.
+
+El coste: la vía 1 es traducir un archivo; la vía 2 son unas líneas que el compilador pide; lo caro
+es la segunda lista, que nadie avisa.
+
 ## Configuración
 
 `application.yaml` es la configuración de Cloud Run: la imagen solo lleva ese archivo y el servicio

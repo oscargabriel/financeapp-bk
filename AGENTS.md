@@ -158,7 +158,7 @@ switch de patrones, **siempre antes del `default` y de su supertipo**: el switch
 dominado. Los códigos viven en `ErrorCodes`, en SCREAMING_SNAKE_CASE por categoría.
 Un texto de error es una clave `error.…` con su línea en `messages.properties` y
 `messages_en.properties`; el dominio no arma frases, las resuelve `WebExceptionHandler` en el idioma de
-la petición.
+la petición ([Idioma](docs/arquitectura.md#idioma)).
 
 **El 401 de las cadenas de seguridad** lo escribe `UnauthenticatedEntryPoint`: si cambias el formato
 de error, toca los dos. Nunca dice por qué falló la autenticación (el motivo va al log) y
