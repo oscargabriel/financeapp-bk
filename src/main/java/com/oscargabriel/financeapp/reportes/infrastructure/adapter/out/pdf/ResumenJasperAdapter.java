@@ -100,6 +100,8 @@ public class ResumenJasperAdapter implements GeneradorDePdfPort {
         p.put("neto", vista.neto());
         p.put("movimientosRotulo", vista.movimientosRotulo());
         p.put("movimientos", vista.movimientos());
+        p.put("grafica", new GraficaRenderable(vista.grafica()));
+        p.put("tituloDeLaGrafica", vista.grafica().titulo());
         p.put("aviso", vista.aviso());
         p.put("vacio", vista.vacio());
         p.put("tituloDeIngresos", vista.tituloDeIngresos());

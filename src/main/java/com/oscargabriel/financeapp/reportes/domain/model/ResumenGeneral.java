@@ -27,7 +27,8 @@ public record ResumenGeneral(
         int cantidad,
         List<CategoriaDelResumen> categoriasDeIngreso,
         List<CategoriaDelResumen> categoriasDeGasto,
-        List<MovimientoDelResumen> movimientos) {
+        List<MovimientoDelResumen> movimientos,
+        SerieDelResumen serie) {
 
     private static final BigDecimal CIEN = BigDecimal.valueOf(100);
 
@@ -44,7 +45,8 @@ public record ResumenGeneral(
         return new ResumenGeneral(desde, hasta, datos.monedaBase(), datos.zona(), ingresos, gastos,
                 ingresos.subtract(gastos), movimientos.size(),
                 categorias(movimientos, TipoDelResumen.INGRESO, ingresos),
-                categorias(movimientos, TipoDelResumen.GASTO, gastos), movimientos);
+                categorias(movimientos, TipoDelResumen.GASTO, gastos), movimientos,
+                SerieDelResumen.de(desde, hasta, datos.zona(), movimientos));
     }
 
     public boolean vacio() {

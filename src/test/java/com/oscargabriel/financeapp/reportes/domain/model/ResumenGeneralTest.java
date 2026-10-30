@@ -46,6 +46,18 @@ class ResumenGeneralTest {
     }
 
     @Test
+    void laSerieSumaLoMismoQueElEncabezado() {
+        ResumenGeneral resumen = ResumenGeneral.de(DESDE, HASTA, datosDelMes());
+
+        assertThat(resumen.serie().agrupacion()).isEqualTo(AgrupacionDelResumen.DIA);
+        assertThat(resumen.serie().periodos()).hasSize(31);
+        assertThat(resumen.serie().periodos().stream().map(PeriodoDelResumen::ingresos)
+                .reduce(BigDecimal.ZERO, BigDecimal::add)).isEqualByComparingTo(resumen.ingresos());
+        assertThat(resumen.serie().periodos().stream().map(PeriodoDelResumen::gastos)
+                .reduce(BigDecimal.ZERO, BigDecimal::add)).isEqualByComparingTo(resumen.gastos());
+    }
+
+    @Test
     void agrupaCadaTipoEnSuBloqueConPorcentajeYOrdenDeMayorAMenorYPorNombreEnElEmpate() {
         ResumenGeneral resumen = resumen(
                 ingreso(FREELANCE_ID, "Freelance", "300000", "2026-10-12T15:00:00Z"),

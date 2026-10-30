@@ -50,6 +50,9 @@ dependencies {
 	implementation "net.sf.jasperreports:jasperreports-pdf:${jasperreports}"
 	implementation "net.sf.jasperreports:jasperreports-fonts:${jasperreports}"
 	implementation "net.sf.jasperreports:jasperreports-jdt:${jasperreports}"
+	// La grafica del resumen en PDF (FIN-210). Version fija, la misma que usa jasperreports-charts 7.1.0; se usa
+	// JFreeChart directo y no ese modulo, que arrastra ademas Batik.
+	implementation 'org.jfree:jfreechart:1.5.6'
 	compileOnly 'org.projectlombok:lombok'
 	runtimeOnly 'org.postgresql:r2dbc-postgresql'
 	annotationProcessor 'org.projectlombok:lombok'

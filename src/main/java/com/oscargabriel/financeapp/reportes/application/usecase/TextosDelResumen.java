@@ -10,13 +10,17 @@ import java.util.List;
 import java.util.Locale;
 
 import com.oscargabriel.financeapp.compartido.domain.port.out.TextoTraducidoPort;
+import com.oscargabriel.financeapp.reportes.domain.model.AgrupacionDelResumen;
 import com.oscargabriel.financeapp.reportes.domain.model.CategoriaDelResumen;
 import com.oscargabriel.financeapp.reportes.domain.model.MovimientoDelResumen;
 import com.oscargabriel.financeapp.reportes.domain.model.ResumenGeneral;
+import com.oscargabriel.financeapp.reportes.domain.model.SerieDelResumen;
 import com.oscargabriel.financeapp.reportes.domain.model.TipoDelResumen;
 import com.oscargabriel.financeapp.reportes.domain.model.VistaDelResumen;
 import com.oscargabriel.financeapp.reportes.domain.model.VistaDelResumen.FilaDeCategoria;
 import com.oscargabriel.financeapp.reportes.domain.model.VistaDelResumen.FilaDelDetalle;
+import com.oscargabriel.financeapp.reportes.domain.model.VistaDelResumen.Grafica;
+import com.oscargabriel.financeapp.reportes.domain.model.VistaDelResumen.PuntoDeLaGrafica;
 
 /**
  * Los textos del PDF del resumen general en el idioma que se pide (FIN-209, design.md, decision 3): los rotulos de las
@@ -33,6 +37,9 @@ final class TextosDelResumen {
     private final Locale formato;
     private final DateTimeFormatter fechaDelDetalle;
     private final DateTimeFormatter fechaDelRango;
+    private final DateTimeFormatter rotuloDelMes;
+    private final DateTimeFormatter rotuloDelDiaDelAnio;
+    private final DateTimeFormatter rotuloDelDiaDeVariosAnios;
 
     TextosDelResumen(TextoTraducidoPort textos, Locale idioma) {
         this.textos = textos;
@@ -41,6 +48,10 @@ final class TextosDelResumen {
         this.formato = ingles ? Locale.US : COLOMBIA;
         this.fechaDelDetalle = DateTimeFormatter.ofPattern(ingles ? "MM/dd/yyyy" : "dd/MM/yyyy");
         this.fechaDelRango = DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(formato);
+        String diaYMes = ingles ? "MM/dd" : "dd/MM";
+        this.rotuloDelMes = DateTimeFormatter.ofPattern("MMM yyyy", formato);
+        this.rotuloDelDiaDelAnio = DateTimeFormatter.ofPattern(diaYMes);
+        this.rotuloDelDiaDeVariosAnios = DateTimeFormatter.ofPattern(diaYMes + "/yy");
     }
 
     VistaDelResumen vista(ResumenGeneral resumen) {
@@ -60,6 +71,7 @@ final class TextosDelResumen {
                 entero(resumen.cantidad()),
                 resumen.vacio() ? texto("reporte.resumen.vacio") : "",
                 resumen.vacio(),
+                grafica(resumen),
                 texto("reporte.resumen.bloque.ingresos"),
                 texto("reporte.resumen.sin-ingresos"),
                 texto("reporte.resumen.bloque.gastos"),
@@ -78,6 +90,28 @@ final class TextosDelResumen {
 
     String archivo(LocalDate desde, LocalDate hasta) {
         return texto("reporte.resumen.archivo", desde.toString(), hasta.toString());
+    }
+
+    private Grafica grafica(ResumenGeneral resumen) {
+        SerieDelResumen serie = resumen.serie();
+        DateTimeFormatter rotulo = rotuloDelPeriodo(serie.agrupacion(), resumen.desde(), resumen.hasta());
+        String eje = switch (serie.agrupacion()) {
+            case DIA -> "reporte.resumen.eje.dia";
+            case SEMANA -> "reporte.resumen.eje.semana";
+            case MES -> "reporte.resumen.eje.mes";
+        };
+        return new Grafica(texto("reporte.resumen.grafica"), texto(eje), resumen.moneda(),
+                texto("reporte.resumen.ingresos"), texto("reporte.resumen.gastos"), formato,
+                serie.periodos().stream()
+                        .map(p -> new PuntoDeLaGrafica(rotulo.format(p.inicio()), p.ingresos(), p.gastos()))
+                        .toList());
+    }
+
+    private DateTimeFormatter rotuloDelPeriodo(AgrupacionDelResumen agrupacion, LocalDate desde, LocalDate hasta) {
+        if (agrupacion == AgrupacionDelResumen.MES) {
+            return rotuloDelMes;
+        }
+        return desde.getYear() == hasta.getYear() ? rotuloDelDiaDelAnio : rotuloDelDiaDeVariosAnios;
     }
 
     private List<FilaDeCategoria> categorias(List<CategoriaDelResumen> categorias, String moneda) {
