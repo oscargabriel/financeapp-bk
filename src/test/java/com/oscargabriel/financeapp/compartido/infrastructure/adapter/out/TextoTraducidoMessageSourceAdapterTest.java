@@ -16,7 +16,7 @@ import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 import reactor.test.StepVerifier;
 
-class TextoDeErrorMessageSourceAdapterTest {
+class TextoTraducidoMessageSourceAdapterTest {
 
     private static final Locale ES = Locale.of("es");
     private static final Locale EN = Locale.ENGLISH;
@@ -24,7 +24,7 @@ class TextoDeErrorMessageSourceAdapterTest {
     private static final String PLURAL_ES = "La cuenta tiene {0,choice,1#1 movimiento programado|1<{0} movimientos programados}";
     private static final String PLURAL_EN = "The account has {0,choice,1#1 scheduled transaction|1<{0} scheduled transactions}";
 
-    private final TextoDeErrorMessageSourceAdapter adapter = new TextoDeErrorMessageSourceAdapter(fuente());
+    private final TextoTraducidoMessageSourceAdapter adapter = new TextoTraducidoMessageSourceAdapter(fuente());
 
     private static StaticMessageSource fuente() {
         StaticMessageSource fuente = new StaticMessageSource();
@@ -78,21 +78,21 @@ class TextoDeErrorMessageSourceAdapterTest {
         assertThat(adapter.texto("error.prueba.simple", List.of(), null)).isEqualTo("No existe");
     }
 
-    private static TextoDeErrorMessageSourceAdapter adapterEnFrio() {
+    private static TextoTraducidoMessageSourceAdapter adapterEnFrio() {
         ResourceBundle.clearCache(ClassUtils.getDefaultClassLoader());
-        TextoDeErrorMessageSourceAdapter enFrio = new TextoDeErrorMessageSourceAdapter(TextosReales.fuente());
+        TextoTraducidoMessageSourceAdapter enFrio = new TextoTraducidoMessageSourceAdapter(TextosReales.fuente());
         enFrio.precargar();
         return enFrio;
     }
 
-    private static Mono<String> textoEnHiloNoBloqueante(TextoDeErrorMessageSourceAdapter enFrio, Locale idioma) {
+    private static Mono<String> textoEnHiloNoBloqueante(TextoTraducidoMessageSourceAdapter enFrio, Locale idioma) {
         return Mono.fromCallable(() -> enFrio.texto("error.servidor.inesperado", List.of(), idioma))
                 .subscribeOn(Schedulers.parallel());
     }
 
     @Test
     void precargadoNoLeeElDiscoEnUnHiloNoBloqueante() {
-        TextoDeErrorMessageSourceAdapter enFrio = adapterEnFrio();
+        TextoTraducidoMessageSourceAdapter enFrio = adapterEnFrio();
 
         StepVerifier.create(textoEnHiloNoBloqueante(enFrio, ES))
                 .expectNext("Ocurrio un error inesperado").verifyComplete();
@@ -102,7 +102,7 @@ class TextoDeErrorMessageSourceAdapterTest {
 
     @Test
     void unaVarianteDelIdiomaUsaElBundleYaCargado() {
-        TextoDeErrorMessageSourceAdapter enFrio = adapterEnFrio();
+        TextoTraducidoMessageSourceAdapter enFrio = adapterEnFrio();
 
         StepVerifier.create(textoEnHiloNoBloqueante(enFrio, Locale.forLanguageTag("es-CO")))
                 .expectNext("Ocurrio un error inesperado").verifyComplete();

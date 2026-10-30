@@ -3,7 +3,7 @@ package com.oscargabriel.financeapp;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
-import com.oscargabriel.financeapp.compartido.domain.port.out.TextoDeErrorPort;
+import com.oscargabriel.financeapp.compartido.domain.port.out.TextoTraducidoPort;
 import com.oscargabriel.financeapp.core.domain.port.in.DescribeSharingPort;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaField;
@@ -28,7 +28,7 @@ final class ReglasDeArquitectura {
 			"transversal, decision del epic del 26-10-2026; no cuenta para el maximo de un port",
 			Clock.class,
 			"la respuesta de un movimiento se arma con el instante actual y AGENTS.md pide inyectar el Clock",
-			TextoDeErrorPort.class,
+			TextoTraducidoPort.class,
 			"el 200 del lote de aprobacion lleva los errores de cada pendiente no aprobado, "
 					+ "que no pasan por WebExceptionHandler, en el idioma de la peticion");
 

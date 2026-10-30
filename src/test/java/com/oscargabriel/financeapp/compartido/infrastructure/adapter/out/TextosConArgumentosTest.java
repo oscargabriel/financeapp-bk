@@ -7,7 +7,7 @@ import java.util.Locale;
 
 import org.junit.jupiter.api.Test;
 
-import com.oscargabriel.financeapp.compartido.domain.port.out.TextoDeErrorPort;
+import com.oscargabriel.financeapp.compartido.domain.port.out.TextoTraducidoPort;
 import com.oscargabriel.financeapp.compartido.support.TextosReales;
 
 /** Las frases con singular y plural de los messages*.properties reales, en los dos idiomas. */
@@ -16,7 +16,7 @@ class TextosConArgumentosTest {
     private static final Locale ES = Locale.of("es");
     private static final Locale EN = Locale.ENGLISH;
 
-    private final TextoDeErrorPort textos = TextosReales.puerto();
+    private final TextoTraducidoPort textos = TextosReales.puerto();
 
     @Test
     void borrarUnaCuentaConUnaSerieYConVarias() {

@@ -22,7 +22,7 @@ import org.springframework.stereotype.Service;
 
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
-import com.oscargabriel.financeapp.compartido.domain.port.out.TextoDeErrorPort;
+import com.oscargabriel.financeapp.compartido.domain.port.out.TextoTraducidoPort;
 import com.oscargabriel.financeapp.ia.application.config.ConversacionProperties;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantBalance;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantChannel;
@@ -86,7 +86,7 @@ public class AssistantUseCase implements AssistantPort {
     private final ConversationPort conversaciones;
     private final Clock clock;
     private final ConversacionProperties conversacion;
-    private final TextoDeErrorPort textos;
+    private final TextoTraducidoPort textos;
 
     @Override
     public Mono<AssistantReply> atender(UUID userId, AssistantChannel canal, AssistantMessage mensaje) {
@@ -397,7 +397,7 @@ public class AssistantUseCase implements AssistantPort {
                     categoria == null ? null : categoria.name());
         }
 
-        String frase(Locale idioma, TextoDeErrorPort textos) {
+        String frase(Locale idioma, TextoTraducidoPort textos) {
             String cuanto = dinero(monto, cuenta.currencyCode(), idioma);
             return switch (tipo) {
                 case EXPENSE -> textos.texto("asistente.frase.gasto", List.of(cuanto, cuenta.name(), categoria.name()),
@@ -425,7 +425,7 @@ public class AssistantUseCase implements AssistantPort {
             this.argumentos = List.of(argumentos);
         }
 
-        String texto(TextoDeErrorPort textos, Locale idioma) {
+        String texto(TextoTraducidoPort textos, Locale idioma) {
             return textos.texto(clave, argumentos, idioma);
         }
     }
@@ -434,7 +434,7 @@ public class AssistantUseCase implements AssistantPort {
      * Las cuentas activas y las categorias vivas del usuario: lo unico entre lo que se resuelven nombres. Lleva los
      * textos y el idioma para nombrar el sujeto y los titulos de sus aclaraciones.
      */
-    private record DelUsuario(List<UserAccount> cuentas, List<UserCategory> categorias, TextoDeErrorPort textos,
+    private record DelUsuario(List<UserAccount> cuentas, List<UserCategory> categorias, TextoTraducidoPort textos,
             Locale idioma) {
 
         private String texto(String clave) {

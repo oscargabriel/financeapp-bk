@@ -30,7 +30,7 @@ import org.junit.jupiter.api.Test;
  * {@code @ConditionalOnProperty}), una clave que no es de error y que nadie usa salvo la lista blanca, o
  * un literal en las constraints y en los validadores.
  */
-class TextosDeErrorTest {
+class TextosTraducidosTest {
 
     private static final Path FUENTES = Path.of("src/main/java");
 
@@ -213,7 +213,7 @@ class TextosDeErrorTest {
 
     private static Properties cargar(String nombre) {
         Properties propiedades = new Properties();
-        try (InputStream entrada = TextosDeErrorTest.class.getClassLoader().getResourceAsStream(nombre);
+        try (InputStream entrada = TextosTraducidosTest.class.getClassLoader().getResourceAsStream(nombre);
                 Reader lector = new InputStreamReader(entrada, StandardCharsets.UTF_8)) {
             propiedades.load(lector);
         } catch (IOException e) {

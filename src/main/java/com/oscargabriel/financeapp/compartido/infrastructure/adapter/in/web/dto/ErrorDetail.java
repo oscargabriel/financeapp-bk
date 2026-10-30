@@ -6,7 +6,7 @@ import java.util.Locale;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
-import com.oscargabriel.financeapp.compartido.domain.port.out.TextoDeErrorPort;
+import com.oscargabriel.financeapp.compartido.domain.port.out.TextoTraducidoPort;
 
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -34,7 +34,7 @@ public class ErrorDetail implements Serializable {
     }
 
     /** El texto sale en el idioma pedido: el dominio solo trae la clave. */
-    public static ErrorDetail from(DomainError error, TextoDeErrorPort texto, Locale idioma) {
+    public static ErrorDetail from(DomainError error, TextoTraducidoPort texto, Locale idioma) {
         return new ErrorDetail(error.code(), texto.texto(error.clave(), error.argumentos(), idioma), error.field());
     }
 }

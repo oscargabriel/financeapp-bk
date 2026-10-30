@@ -39,10 +39,10 @@ import com.oscargabriel.financeapp.compartido.domain.exceptions.ArgumentoInvalid
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
-import com.oscargabriel.financeapp.compartido.domain.port.out.TextoDeErrorPort;
+import com.oscargabriel.financeapp.compartido.domain.port.out.TextoTraducidoPort;
 import com.oscargabriel.financeapp.compartido.infrastructure.adapter.in.web.dto.ErrorDetail;
 import com.oscargabriel.financeapp.compartido.infrastructure.adapter.in.web.dto.ErrorResponse;
-import com.oscargabriel.financeapp.compartido.infrastructure.adapter.out.TextoDeErrorMessageSourceAdapter;
+import com.oscargabriel.financeapp.compartido.infrastructure.adapter.out.TextoTraducidoMessageSourceAdapter;
 import com.oscargabriel.financeapp.compartido.infrastructure.config.IdiomaConfig;
 import com.oscargabriel.financeapp.compartido.infrastructure.config.ResourcesWebPropertiesConfig;
 
@@ -66,21 +66,21 @@ import tools.jackson.databind.ObjectMapper;
  */
 @Component
 @Import({ResourcesWebPropertiesConfig.class, MessageSourceAutoConfiguration.class, IdiomaConfig.class,
-        TextoDeErrorMessageSourceAdapter.class})
+        TextoTraducidoMessageSourceAdapter.class})
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @Slf4j
 public class WebExceptionHandler extends AbstractErrorWebExceptionHandler {
 
     private final ObjectMapper objectMapper;
 
-    private final TextoDeErrorPort textos;
+    private final TextoTraducidoPort textos;
 
     public WebExceptionHandler(ErrorAttributes errorAttributes,
             WebProperties.Resources resources,
             ApplicationContext applicationContext,
             ServerCodecConfigurer configurer,
             ObjectMapper objectMapper,
-            TextoDeErrorPort textos) {
+            TextoTraducidoPort textos) {
         super(errorAttributes, resources, applicationContext);
         setMessageWriters(configurer.getWriters());
         this.objectMapper = objectMapper;
