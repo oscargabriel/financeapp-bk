@@ -11,8 +11,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -21,9 +23,12 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
- * Los textos de error existen en los dos idiomas (FIN-189). Si falla, el mensaje nombra la clave, el
- * archivo y la linea: una clave en una sola de las dos listas, un {n} que no coincide o una clave del
- * codigo que no esta en messages.properties.
+ * Los textos existen en los dos idiomas (FIN-189, FIN-215). Si falla, el mensaje nombra la clave, el
+ * archivo y la linea: una clave en una sola de las dos listas, un {n} que no coincide, un texto vacio,
+ * una clave {@code error.*}, {@code asistente.*} o {@code telegram.*} de src/main/java que no esta en
+ * messages.properties (sin contar los nombres de {@code @ConfigurationProperties} y
+ * {@code @ConditionalOnProperty}), una clave que no es de error y que nadie usa salvo la lista blanca, o
+ * un literal en las constraints y en los validadores.
  */
 class TextosDeErrorTest {
 
@@ -31,7 +36,16 @@ class TextosDeErrorTest {
 
     private static final Pattern ARGUMENTO = Pattern.compile("\\{(\\d+)");
 
-    private static final Pattern CLAVE_EN_EL_CODIGO = Pattern.compile("\"(error\\.[a-z0-9][a-z0-9.-]*)\"");
+    private static final Pattern CLAVE_EN_EL_CODIGO = Pattern.compile("\"((?:error|asistente|telegram)\\.[a-z0-9][a-z0-9.-]*)\"");
+
+    private static final Pattern PROPIEDAD_DE_CONFIGURACION =
+            Pattern.compile("@ConfigurationProperties|@ConditionalOnProperty");
+
+    /**
+     * Claves que no son de error y que el codigo arma en tiempo de ejecucion, sin literal. Cada entrada lleva
+     * su porque.
+     */
+    private static final Set<String> CLAVES_SIN_LITERAL = Set.of();
 
     /** El texto de una constraint: {@code message = "..."} en una anotacion o {@code default "..."} en la propia. */
     private static final Pattern TEXTO_DE_CONSTRAINT = Pattern.compile("\\b(?:message\\s*=|default)\\\s*\"([^\"]*)\"");
@@ -85,24 +99,54 @@ class TextosDeErrorTest {
     @Test
     void todaClaveDelCodigoExisteEnLosDosIdiomas() throws IOException {
         List<String> faltantes = new ArrayList<>();
+        clavesDelCodigo().forEach((clave, sitios) -> {
+            if (!espanol.containsKey(clave) || !ingles.containsKey(clave)) {
+                for (String sitio : sitios) {
+                    faltantes.add(clave + " (" + sitio + ")"
+                            + (espanol.containsKey(clave) ? " falta en messages_en.properties"
+                                    : " falta en messages.properties"));
+                }
+            }
+        });
+
+        assertThat(faltantes).as("claves usadas en el codigo sin texto").isEmpty();
+    }
+
+    @Test
+    void todaClaveQueNoEsDeErrorSeUsaEnElCodigo() throws IOException {
+        Set<String> sinUso = new TreeSet<>();
+        for (String clave : espanol.stringPropertyNames()) {
+            if (!clave.startsWith("error.")) {
+                sinUso.add(clave);
+            }
+        }
+        sinUso.removeAll(clavesDelCodigo().keySet());
+        sinUso.removeAll(CLAVES_SIN_LITERAL);
+
+        assertThat(sinUso).as("claves de messages.properties que ningun literal del codigo usa").isEmpty();
+    }
+
+    /**
+     * Cada clave literal de src/main/java con los {@code archivo:linea} donde aparece. Se saltan las lineas con
+     * {@code @ConfigurationProperties} o {@code @ConditionalOnProperty}: ahi el literal es el nombre de una propiedad.
+     */
+    private static Map<String, List<String>> clavesDelCodigo() throws IOException {
+        Map<String, List<String>> claves = new TreeMap<>();
         try (Stream<Path> archivos = Files.walk(FUENTES)) {
             for (Path archivo : archivos.filter(p -> p.toString().endsWith(".java")).toList()) {
                 List<String> lineas = Files.readAllLines(archivo, StandardCharsets.UTF_8);
                 for (int i = 0; i < lineas.size(); i++) {
+                    if (PROPIEDAD_DE_CONFIGURACION.matcher(lineas.get(i)).find()) {
+                        continue;
+                    }
                     Matcher m = CLAVE_EN_EL_CODIGO.matcher(lineas.get(i));
                     while (m.find()) {
-                        String clave = m.group(1);
-                        if (!espanol.containsKey(clave) || !ingles.containsKey(clave)) {
-                            faltantes.add(clave + " (" + archivo + ":" + (i + 1) + ")"
-                                    + (espanol.containsKey(clave) ? " falta en messages_en.properties"
-                                            : " falta en messages.properties"));
-                        }
+                        claves.computeIfAbsent(m.group(1), k -> new ArrayList<>()).add(archivo + ":" + (i + 1));
                     }
                 }
             }
         }
-
-        assertThat(faltantes).as("claves usadas en el codigo sin texto").isEmpty();
+        return claves;
     }
 
     /** Un texto que se quedo en espanol dentro de una constraint: no tiene idioma ni traduccion. */

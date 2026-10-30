@@ -1218,6 +1218,97 @@ class AssistantUseCaseTest {
             verify(modelo).interpretar(eq(MENSAJE), contexto.capture());
             assertThat(contexto.getValue().pendiente()).isEqualTo(pendiente);
         }
+
+        /** FIN-215: los textos de las aclaraciones que nadie probaba en ingles. */
+        @Test
+        void ambasFechasEnIngles() {
+            elModeloDecide(new AssistantDecision.ConsultarMovimientos("2026-10-01", null, null, null, null));
+
+            respuesta(WEB_CHAT, "NEEDS_CLARIFICATION", "Give both dates of the range, or neither for the current month.");
+        }
+
+        @Test
+        void diaInvalidoEnIngles() {
+            elModeloDecide(gasto("20000", "Efectivo", "Mercado", "Almuerzo", "ayer"));
+
+            respuesta(WEB_CHAT, "NEEDS_CLARIFICATION", "The date \"ayer\" is not a valid day: use YYYY-MM-DD.");
+        }
+
+        @Test
+        void faltaElTipoEnIngles() {
+            elModeloDecide(new AssistantDecision.CrearMovimiento(null, "20000", "Efectivo", null, "Mercado", "Almuerzo",
+                    null));
+
+            respuesta(WEB_CHAT, "NEEDS_CLARIFICATION",
+                    "The transaction type is missing: an expense, an income or a transfer.");
+        }
+
+        @Test
+        void tipoDesconocidoEnIngles() {
+            elModeloDecide(new AssistantDecision.CrearMovimiento("PRESTAMO", "20000", "Efectivo", null, "Mercado",
+                    "Almuerzo", null));
+
+            respuesta(WEB_CHAT, "NEEDS_CLARIFICATION",
+                    "I did not understand the transaction type: it can be an expense, an income or a transfer.");
+        }
+
+        @Test
+        void montoInvalidoEnIngles() {
+            elModeloDecide(gasto("0", "Efectivo", "Mercado", "Almuerzo", null));
+
+            respuesta(WEB_CHAT, "NEEDS_CLARIFICATION",
+                    "The amount must be a number greater than zero, with up to 4 decimals.");
+        }
+
+        @Test
+        void descripcionInvalidaEnIngles() {
+            elModeloDecide(gasto("20000", "Efectivo", "Mercado", "x".repeat(256), null));
+
+            respuesta(WEB_CHAT, "NEEDS_CLARIFICATION",
+                    "The description is required and can have up to 255 characters.");
+        }
+
+        @Test
+        void variasCuentasEnIngles() {
+            elModeloDecide(gastoDicho("Ahorros USD", "usd ahorros"));
+
+            respuesta(WEB_CHAT, "NEEDS_CLARIFICATION",
+                    "There are several options for the account \"usd ahorros\"; use the full name. " + CUENTAS);
+        }
+
+        @Test
+        void cuentaDestinoEnIngles() {
+            elModeloDecide(new AssistantDecision.CrearMovimiento("TRANSFER", "100000", "Efectivo", "Ahorros", null,
+                    "Ahorro", null, null, null, null, "efectivo", "nequi"));
+
+            respuesta(WEB_CHAT, "NEEDS_CLARIFICATION",
+                    "I could not find the destination account \"nequi\". " + CUENTAS);
+        }
+
+        @Test
+        void categoriaDelFiltroEnIngles() {
+            elModeloDecide(new AssistantDecision.ConsultarMovimientos(null, null, null, "Viajes", null));
+
+            respuesta(WEB_CHAT, "NEEDS_CLARIFICATION", "I could not find the category \"Viajes\". Your categories: "
+                    + "Mercado, Salario, Reintegros, Otros gastos, Otros ingresos.");
+        }
+
+        @Test
+        void categoriaDeGastoEnIngles() {
+            elModeloDecide(gasto("20000", "Efectivo", "Salario", "Almuerzo", null));
+
+            respuesta(WEB_CHAT, "NEEDS_CLARIFICATION", "I could not find the category \"Salario\". Your expense "
+                    + "categories: Mercado, Reintegros, Otros gastos.");
+        }
+
+        @Test
+        void categoriaDeIngresoEnIngles() {
+            elModeloDecide(new AssistantDecision.CrearMovimiento("INCOME", "50000", "Ahorros", null, "Mercado", "Bono",
+                    null));
+
+            respuesta(WEB_CHAT, "NEEDS_CLARIFICATION", "I could not find the category \"Mercado\". Your income "
+                    + "categories: Salario, Reintegros, Otros ingresos.");
+        }
     }
 
     /** FIN-200: el monto sigue el formato del idioma y lo que dijo el usuario no se traduce. */
