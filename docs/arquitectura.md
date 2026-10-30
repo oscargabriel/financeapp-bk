@@ -20,6 +20,10 @@ Qué conecta cada puente:
   entrada de `telegram`.
 - **`ia` con el core.** Lo que el asistente necesita del core lo declara `ia` como puerto de salida
   y lo cumple un adapter de `puente/`.
+- **`reportes` con el core** (FIN-209). `reportes` declara `DatosDelResumenPort` y lo cumple
+  `DatosDelResumenAdapter` en `puente/`, que pide el reporte de movimientos del core (ingresos y
+  gastos, sin los programados que el propio reporte marca) y la zona del usuario. Los totales y el
+  texto del PDF los decide `reportes`; el puente solo traduce.
 
 FA-148 la hacía cumplir con subproyectos de Gradle y FA-149 la dejó como convención; desde FIN-185
 la verifica `ArquitecturaTest` (ArchUnit) dentro de la suite. Un import de `core` o de `ia` dentro

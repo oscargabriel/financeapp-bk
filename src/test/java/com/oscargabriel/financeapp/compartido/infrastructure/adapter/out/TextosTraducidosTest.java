@@ -25,7 +25,7 @@ import org.junit.jupiter.api.Test;
 /**
  * Los textos existen en los dos idiomas (FIN-189, FIN-215). Si falla, el mensaje nombra la clave, el
  * archivo y la linea: una clave en una sola de las dos listas, un {n} que no coincide, un texto vacio,
- * una clave {@code error.*}, {@code asistente.*} o {@code telegram.*} de src/main/java que no esta en
+ * una clave {@code error.*}, {@code asistente.*}, {@code telegram.*} o {@code reporte.*} de src/main/java que no esta en
  * messages.properties (sin contar los nombres de {@code @ConfigurationProperties} y
  * {@code @ConditionalOnProperty}), una clave que no es de error y que nadie usa salvo la lista blanca, o
  * un literal en las constraints y en los validadores.
@@ -36,7 +36,7 @@ class TextosTraducidosTest {
 
     private static final Pattern ARGUMENTO = Pattern.compile("\\{(\\d+)");
 
-    private static final Pattern CLAVE_EN_EL_CODIGO = Pattern.compile("\"((?:error|asistente|telegram)\\.[a-z0-9][a-z0-9.-]*)\"");
+    private static final Pattern CLAVE_EN_EL_CODIGO = Pattern.compile("\"((?:error|asistente|telegram|reporte)\\.[a-z0-9][a-z0-9.-]*)\"");
 
     private static final Pattern PROPIEDAD_DE_CONFIGURACION =
             Pattern.compile("@ConfigurationProperties|@ConditionalOnProperty");
