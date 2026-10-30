@@ -1,11 +1,15 @@
 package com.oscargabriel.financeapp.reportes.support;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 import com.oscargabriel.financeapp.reportes.domain.model.VistaDelResumen;
 import com.oscargabriel.financeapp.reportes.domain.model.VistaDelResumen.FilaDeCategoria;
 import com.oscargabriel.financeapp.reportes.domain.model.VistaDelResumen.FilaDelDetalle;
+import com.oscargabriel.financeapp.reportes.domain.model.VistaDelResumen.Grafica;
+import com.oscargabriel.financeapp.reportes.domain.model.VistaDelResumen.PuntoDeLaGrafica;
 
 public final class VistaMother {
 
@@ -30,6 +34,7 @@ public final class VistaMother {
                 "3",
                 "",
                 false,
+                grafica(false),
                 "Ingresos por categoría",
                 "Sin ingresos en el período",
                 "Gastos por categoría",
@@ -62,7 +67,7 @@ public final class VistaMother {
         String ingreso = ingles ? "Income" : "Ingreso";
         return new VistaDelResumen(v.titulo(), v.rangoRotulo(), v.rango(), v.monedaRotulo(), v.moneda(),
                 v.ingresosRotulo(), v.ingresos(), v.gastosRotulo(), v.gastos(), v.netoRotulo(), v.neto(),
-                v.movimientosRotulo(), "3", "", false, v.tituloDeIngresos(), v.sinIngresos(), v.tituloDeGastos(),
+                v.movimientosRotulo(), "3", "", false, v.grafica(), v.tituloDeIngresos(), v.sinIngresos(), v.tituloDeGastos(),
                 v.sinGastos(), v.columnasDeCategoria(), v.categoriasDeIngreso(), v.categoriasDeGasto(),
                 v.tituloDelDetalle(), columnas,
                 List.of(new FilaDelDetalle("27/10/2026", gasto, "Cena de cumpleaños", "Restaurantes",
@@ -84,7 +89,7 @@ public final class VistaMother {
         }
         return new VistaDelResumen(v.titulo(), v.rangoRotulo(), v.rango(), v.monedaRotulo(), v.moneda(),
                 v.ingresosRotulo(), v.ingresos(), v.gastosRotulo(), v.gastos(), v.netoRotulo(), v.neto(),
-                v.movimientosRotulo(), v.movimientos(), "", false, v.tituloDeIngresos(), v.sinIngresos(),
+                v.movimientosRotulo(), v.movimientos(), "", false, v.grafica(), v.tituloDeIngresos(), v.sinIngresos(),
                 v.tituloDeGastos(), v.sinGastos(), v.columnasDeCategoria(), ingresos, gastos, v.tituloDelDetalle(),
                 v.columnasDelDetalle(), v.detalle());
     }
@@ -94,7 +99,7 @@ public final class VistaMother {
         VistaDelResumen v = conMovimientos();
         return new VistaDelResumen(v.titulo(), v.rangoRotulo(), v.rango(), v.monedaRotulo(), v.moneda(),
                 v.ingresosRotulo(), "0 COP", v.gastosRotulo(), v.gastos(), v.netoRotulo(), "-1.241.500,75 COP",
-                v.movimientosRotulo(), "2", "", false, v.tituloDeIngresos(), v.sinIngresos(), v.tituloDeGastos(),
+                v.movimientosRotulo(), "2", "", false, v.grafica(), v.tituloDeIngresos(), v.sinIngresos(), v.tituloDeGastos(),
                 v.sinGastos(), v.columnasDeCategoria(), List.of(), v.categoriasDeGasto(), v.tituloDelDetalle(),
                 v.columnasDelDetalle(), v.detalle().subList(0, 2));
     }
@@ -104,8 +109,41 @@ public final class VistaMother {
         VistaDelResumen v = conMovimientos();
         return new VistaDelResumen(v.titulo(), v.rangoRotulo(), v.rango(), v.monedaRotulo(), v.moneda(),
                 v.ingresosRotulo(), "0 COP", v.gastosRotulo(), "0 COP", v.netoRotulo(), "0 COP",
-                v.movimientosRotulo(), "0", "No hay movimientos en el período seleccionado.", true,
+                v.movimientosRotulo(), "0", "No hay movimientos en el período seleccionado.", true, grafica(true),
                 v.tituloDeIngresos(), v.sinIngresos(), v.tituloDeGastos(), v.sinGastos(), v.columnasDeCategoria(),
                 List.of(), List.of(), v.tituloDelDetalle(), v.columnasDelDetalle(), List.of());
+    }
+
+    /** La vista con movimientos y una grafica de {@code puntos} dias, en espanol o en ingles. */
+    public static VistaDelResumen conGrafica(int puntos, boolean ingles) {
+        VistaDelResumen v = conMovimientos();
+        List<PuntoDeLaGrafica> serie = new ArrayList<>();
+        for (int i = 0; i < puntos; i++) {
+            serie.add(new PuntoDeLaGrafica(
+                    ingles ? "10/%02d".formatted(i % 28 + 1) : "%02d/10".formatted(i % 28 + 1),
+                    BigDecimal.valueOf(1_000_000L * (i % 4)), BigDecimal.valueOf(250_000L * (i % 7))));
+        }
+        Grafica grafica = ingles
+                ? new Grafica("Income and expenses over the period", "Day", "COP", "Income", "Expenses", Locale.US,
+                        serie)
+                : new Grafica("Ingresos y gastos en el período", "Día", "COP", "Ingresos", "Gastos",
+                        Locale.forLanguageTag("es-CO"), serie);
+        return new VistaDelResumen(v.titulo(), v.rangoRotulo(), v.rango(), v.monedaRotulo(), v.moneda(),
+                v.ingresosRotulo(), v.ingresos(), v.gastosRotulo(), v.gastos(), v.netoRotulo(), v.neto(),
+                v.movimientosRotulo(), v.movimientos(), "", false, grafica, v.tituloDeIngresos(), v.sinIngresos(),
+                v.tituloDeGastos(), v.sinGastos(), v.columnasDeCategoria(), v.categoriasDeIngreso(),
+                v.categoriasDeGasto(), v.tituloDelDetalle(), v.columnasDelDetalle(), v.detalle());
+    }
+
+    /** Cinco dias en espanol; con {@code enCero} todos sus montos valen cero. */
+    private static Grafica grafica(boolean enCero) {
+        List<PuntoDeLaGrafica> puntos = new ArrayList<>();
+        for (int i = 0; i < 5; i++) {
+            puntos.add(new PuntoDeLaGrafica("%02d/10".formatted(i + 1),
+                    enCero ? BigDecimal.ZERO : BigDecimal.valueOf(1_000_000L * i),
+                    enCero ? BigDecimal.ZERO : BigDecimal.valueOf(250_000L * (i + 1))));
+        }
+        return new Grafica("Ingresos y gastos en el período", "Día", "COP", "Ingresos", "Gastos",
+                Locale.forLanguageTag("es-CO"), puntos);
     }
 }

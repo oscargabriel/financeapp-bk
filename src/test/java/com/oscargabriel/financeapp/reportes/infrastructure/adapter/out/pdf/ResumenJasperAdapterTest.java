@@ -44,6 +44,34 @@ class ResumenJasperAdapterTest {
     }
 
     @Test
+    void dibujaElTituloDeLaGraficaAntesDeLosBloquesDeCategorias() {
+        StepVerifier.create(adapter.resumen(VistaMother.conMovimientos()))
+                .assertNext(pdf -> {
+                    String texto = textoDe(pdf);
+                    assertThat(texto).contains("Ingresos y gastos en el período");
+                    assertThat(texto.indexOf("Movimientos"))
+                            .isLessThan(texto.indexOf("Ingresos y gastos en el período"));
+                    assertThat(texto.indexOf("Ingresos y gastos en el período"))
+                            .isLessThan(texto.indexOf("Ingresos por categoría"));
+                })
+                .verifyComplete();
+    }
+
+    @Test
+    void generaElPdfConLaGraficaVaciaYConUnSoloPunto() {
+        StepVerifier.create(adapter.resumen(VistaMother.vacia()).then(adapter.resumen(VistaMother.conGrafica(1, false))))
+                .assertNext(pdf -> assertThat(pdf).isNotEmpty())
+                .verifyComplete();
+    }
+
+    @Test
+    void generaElPdfConLaGraficaEnInglesYConMuchosPuntos() {
+        StepVerifier.create(adapter.resumen(VistaMother.conGrafica(62, true)))
+                .assertNext(pdf -> assertThat(textoDe(pdf)).contains("Income and expenses over the period"))
+                .verifyComplete();
+    }
+
+    @Test
     void dibujaElDetalleConSusColumnas() {
         StepVerifier.create(adapter.resumen(VistaMother.conMovimientos()))
                 .assertNext(pdf -> assertThat(textoDe(pdf)).contains("Detalle de movimientos", "Fecha", "Tipo",

@@ -2,7 +2,8 @@
 <!--
     Resumen general de movimientos (FIN-209). La plantilla solo dibuja: todo texto llega ya traducido y formateado
     como String desde VistaDelResumen, sin patrones ni $R{} (design.md, decision 3). El detalle es el data source
-    principal; los dos bloques de categorias son tablas con su propio data source por parametro.
+    principal; los dos bloques de categorias son tablas con su propio data source por parametro. La grafica
+    (FIN-210) llega como un Renderable que la dibuja sobre el Graphics2D del PDF.
 -->
 <jasperReport name="resumen-general" language="java" whenNoDataType="AllSectionsNoDetail"
               pageWidth="595" pageHeight="842" columnWidth="515"
@@ -38,6 +39,8 @@
     <parameter name="neto" class="java.lang.String"/>
     <parameter name="movimientosRotulo" class="java.lang.String"/>
     <parameter name="movimientos" class="java.lang.String"/>
+    <parameter name="grafica" class="net.sf.jasperreports.renderers.Renderable"/>
+    <parameter name="tituloDeLaGrafica" class="java.lang.String"/>
     <parameter name="aviso" class="java.lang.String"/>
     <parameter name="vacio" class="java.lang.Boolean"/>
     <parameter name="tituloDeIngresos" class="java.lang.String"/>
@@ -67,7 +70,7 @@
     <field name="monto" class="java.lang.String"/>
     <field name="montoDeLaCuenta" class="java.lang.String"/>
 
-    <title height="300">
+    <title height="538">
         <element kind="textField" style="Negrita" x="0" y="0" width="515" height="24" fontSize="16">
             <expression><![CDATA[$P{titulo}]]></expression>
         </element>
@@ -109,17 +112,24 @@
             <expression><![CDATA[$P{movimientos}]]></expression>
         </element>
 
-        <element kind="textField" x="0" y="140" width="515" height="16">
+        <element kind="textField" style="Negrita" x="0" y="140" width="515" height="16" fontSize="11">
+            <expression><![CDATA[$P{tituloDeLaGrafica}]]></expression>
+        </element>
+        <element kind="image" x="0" y="158" width="515" height="220" scaleImage="RetainShape">
+            <expression><![CDATA[$P{grafica}]]></expression>
+        </element>
+
+        <element kind="textField" x="0" y="378" width="515" height="16">
             <printWhenExpression><![CDATA[$P{vacio}]]></printWhenExpression>
             <expression><![CDATA[$P{aviso}]]></expression>
         </element>
 
-        <element kind="textField" style="Negrita" positionType="Float" x="0" y="140" width="515" height="16"
+        <element kind="textField" style="Negrita" positionType="Float" x="0" y="378" width="515" height="16"
                  fontSize="11">
             <printWhenExpression><![CDATA[!$P{vacio}]]></printWhenExpression>
             <expression><![CDATA[$P{tituloDeIngresos}]]></expression>
         </element>
-        <element kind="component" positionType="Float" x="0" y="158" width="515" height="30">
+        <element kind="component" positionType="Float" x="0" y="396" width="515" height="30">
             <printWhenExpression><![CDATA[!$P{vacio}]]></printWhenExpression>
             <component kind="table" whenNoDataType="NoDataCell">
                 <datasetRun subDataset="categorias">
@@ -186,12 +196,12 @@
             </component>
         </element>
 
-        <element kind="textField" style="Negrita" positionType="Float" x="0" y="198" width="515" height="16"
+        <element kind="textField" style="Negrita" positionType="Float" x="0" y="436" width="515" height="16"
                  fontSize="11">
             <printWhenExpression><![CDATA[!$P{vacio}]]></printWhenExpression>
             <expression><![CDATA[$P{tituloDeGastos}]]></expression>
         </element>
-        <element kind="component" positionType="Float" x="0" y="216" width="515" height="30">
+        <element kind="component" positionType="Float" x="0" y="454" width="515" height="30">
             <printWhenExpression><![CDATA[!$P{vacio}]]></printWhenExpression>
             <component kind="table" whenNoDataType="NoDataCell">
                 <datasetRun subDataset="categorias">
@@ -258,7 +268,7 @@
             </component>
         </element>
 
-        <element kind="textField" style="Negrita" positionType="Float" x="0" y="262" width="515" height="16"
+        <element kind="textField" style="Negrita" positionType="Float" x="0" y="500" width="515" height="16"
                  fontSize="11">
             <printWhenExpression><![CDATA[!$P{vacio}]]></printWhenExpression>
             <expression><![CDATA[$P{tituloDelDetalle}]]></expression>

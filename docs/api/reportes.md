@@ -429,6 +429,10 @@ El PDF trae, en este orden:
 
 - **Encabezado**: el rango, la moneda base, el total de ingresos, el de gastos, el neto (ingresos
   menos gastos) y el número de movimientos que entran.
+- **Gráfica** de ingresos y gastos en la moneda base: dos líneas con su leyenda. Un punto por día
+  hasta 62 días, por semana (de lunes a domingo) hasta un año y por mes después; el primer y el
+  último periodo se recortan al rango y los periodos sin movimientos valen cero. El eje X lleva
+  como máximo 8 rótulos y los montos del eje Y salen en el formato del idioma del usuario.
 - **Ingresos por categoría** y **Gastos por categoría**: nombre, total, porcentaje dentro del tipo
   (un decimal) y número de movimientos, de mayor a menor total. Un tipo sin movimientos muestra una
   línea que lo dice, sin tabla. Los totales son los de `totalsByCategory` del mismo rango.
@@ -437,7 +441,7 @@ El PDF trae, en este orden:
   también el monto en la de la cuenta.
 
 Un rango sin ingresos ni gastos también responde 200: el PDF trae el encabezado con los totales en
-cero y un aviso, sin tablas.
+cero, la gráfica con todos sus periodos en cero y un aviso, sin tablas.
 
 **A tener en cuenta**
 

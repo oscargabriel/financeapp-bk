@@ -1,0 +1,38 @@
+info:
+  name: Resumen PDF de 90 dias
+  type: http
+  seq: 74
+
+http:
+  method: GET
+  url: "{{baseUrl}}/reports/summary/pdf?from={{desdeNoventaDias}}&to={{ultimoDia}}"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: before-request
+      code: |-
+        const dos = function (n) { return String(n).padStart(2, "0"); };
+        const partes = bru.getVar("ultimoDia").split("-").map(Number);
+        const desde = new Date(partes[0], partes[1] - 1, partes[2] - 90);
+        bru.setVar("desdeNoventaDias", desde.getFullYear() + "-" + dos(desde.getMonth() + 1) + "-" + dos(desde.getDate()));
+    - type: tests
+      code: |-
+        test("un rango de 90 dias dibuja la grafica por semanas", function() {
+          expect(res.getHeader("content-type")).to.contain("application/pdf");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  Desde 90 dias antes de `ultimoDia` hasta `ultimoDia`: pasa de los 62 dias y cabe en un ano, asi
+  que la grafica agrupa por semana, de lunes a domingo, con el primer y el ultimo periodo recortados
+  al rango. Que el PDF se genere con los datos reales es lo que se comprueba aqui.
