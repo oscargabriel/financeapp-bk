@@ -35,20 +35,16 @@ final class GraficaDelResumen {
     /** Alto minimo del eje Y: con todo en cero el rango automatico seria diminuto y sus rotulos saldrian repetidos. */
     private static final double RANGO_MINIMO_DEL_EJE_Y = 10;
 
-    // Dos colores categoricos de la paleta de dataviz (azul y naranja), validados juntos; los gastos ademas van
-    // discontinuos y con otra marca, para distinguirse impresos en gris.
-    private static final Color INGRESOS = new Color(0x2a78d6);
-    private static final Color GASTOS = new Color(0xeb6834);
-    private static final Color REJILLA = new Color(0xdddddd);
-
     private GraficaDelResumen() {
     }
 
-    static JFreeChart crear(Grafica grafica, Font letra) {
-        XYPlot plot = new XYPlot(datos(grafica), ejeX(grafica, letra), ejeY(grafica, letra), renderer());
+    /** Los colores salen de la paleta (FIN-225); los gastos ademas van discontinuos y con otra marca. */
+    static JFreeChart crear(Grafica grafica, Font letra, PaletaDeLaGrafica paleta) {
+        XYPlot plot = new XYPlot(datos(grafica), ejeX(grafica, letra, paleta), ejeY(grafica, letra, paleta),
+                renderer(paleta));
         plot.setBackgroundPaint(Color.WHITE);
-        plot.setDomainGridlinePaint(REJILLA);
-        plot.setRangeGridlinePaint(REJILLA);
+        plot.setDomainGridlinePaint(paleta.rejilla());
+        plot.setRangeGridlinePaint(paleta.rejilla());
         plot.setOutlineVisible(false);
 
         JFreeChart chart = new JFreeChart(null, letra, plot, false);
@@ -56,6 +52,7 @@ final class GraficaDelResumen {
         chart.setAntiAlias(true);
         LegendTitle leyenda = new LegendTitle(plot);
         leyenda.setItemFont(letra);
+        leyenda.setItemPaint(paleta.rotulos());
         leyenda.setPosition(RectangleEdge.BOTTOM);
         chart.addLegend(leyenda);
         return chart;
@@ -75,7 +72,7 @@ final class GraficaDelResumen {
         return datos;
     }
 
-    private static NumberAxis ejeX(Grafica grafica, Font letra) {
+    private static NumberAxis ejeX(Grafica grafica, Font letra, PaletaDeLaGrafica paleta) {
         int n = grafica.puntos().size();
         int paso = Math.max(1, (int) Math.ceil(n / (double) MAXIMO_DE_ROTULOS));
         NumberAxis eje = new NumberAxis(grafica.ejeX());
@@ -84,10 +81,12 @@ final class GraficaDelResumen {
         eje.setRange(-0.5, n - 0.5);
         eje.setTickLabelFont(letra);
         eje.setLabelFont(letra);
+        eje.setTickLabelPaint(paleta.rotulos());
+        eje.setLabelPaint(paleta.rotulos());
         return eje;
     }
 
-    private static NumberAxis ejeY(Grafica grafica, Font letra) {
+    private static NumberAxis ejeY(Grafica grafica, Font letra, PaletaDeLaGrafica paleta) {
         NumberFormat formato = NumberFormat.getNumberInstance(grafica.formatoDeMontos());
         formato.setMaximumFractionDigits(2);
         NumberAxis eje = new NumberAxis(grafica.ejeY());
@@ -97,13 +96,15 @@ final class GraficaDelResumen {
         eje.setNumberFormatOverride(formato);
         eje.setTickLabelFont(letra);
         eje.setLabelFont(letra);
+        eje.setTickLabelPaint(paleta.rotulos());
+        eje.setLabelPaint(paleta.rotulos());
         return eje;
     }
 
-    private static XYLineAndShapeRenderer renderer() {
+    private static XYLineAndShapeRenderer renderer(PaletaDeLaGrafica paleta) {
         XYLineAndShapeRenderer renderer = new XYLineAndShapeRenderer(true, true);
-        renderer.setSeriesPaint(0, INGRESOS);
-        renderer.setSeriesPaint(1, GASTOS);
+        renderer.setSeriesPaint(0, paleta.ingresos());
+        renderer.setSeriesPaint(1, paleta.gastos());
         renderer.setSeriesStroke(0, new BasicStroke(1.5f));
         renderer.setSeriesStroke(1, new BasicStroke(1.5f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_ROUND, 1f,
                 new float[] { 4f, 3f }, 0f));

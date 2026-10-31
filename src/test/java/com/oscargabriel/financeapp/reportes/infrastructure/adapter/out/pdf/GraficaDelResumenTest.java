@@ -3,6 +3,7 @@ package com.oscargabriel.financeapp.reportes.infrastructure.adapter.out.pdf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
+import java.awt.Color;
 import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.image.BufferedImage;
@@ -26,6 +27,7 @@ import com.oscargabriel.financeapp.reportes.domain.model.VistaDelResumen.PuntoDe
 import com.oscargabriel.financeapp.reportes.support.VistaMother;
 
 import net.sf.jasperreports.engine.DefaultJasperReportsContext;
+import net.sf.jasperreports.engine.JRException;
 import net.sf.jasperreports.engine.fonts.FontUtil;
 
 class GraficaDelResumenTest {
@@ -35,12 +37,30 @@ class GraficaDelResumenTest {
     private static final int MAXIMO_DE_ROTULOS = 8;
 
     private final Font letra = letra();
+    private final PaletaDeLaGrafica paleta = paleta();
+
+    @Test
+    void usaLosColoresDeLaPaleta() {
+        JFreeChart grafica = GraficaDelResumen.crear(VistaMother.conGrafica(5, false).grafica(), letra, paleta);
+
+        XYPlot plot = grafica.getXYPlot();
+        Color rotulos = new Color(0x56636A);
+        assertThat(plot.getRenderer().getSeriesPaint(0)).isEqualTo(new Color(0x2E9E6A));
+        assertThat(plot.getRenderer().getSeriesPaint(1)).isEqualTo(new Color(0xD4683A));
+        assertThat(plot.getDomainGridlinePaint()).isEqualTo(new Color(0xE2E8E9));
+        assertThat(plot.getRangeGridlinePaint()).isEqualTo(new Color(0xE2E8E9));
+        assertThat(plot.getDomainAxis().getTickLabelPaint()).isEqualTo(rotulos);
+        assertThat(plot.getDomainAxis().getLabelPaint()).isEqualTo(rotulos);
+        assertThat(plot.getRangeAxis().getTickLabelPaint()).isEqualTo(rotulos);
+        assertThat(plot.getRangeAxis().getLabelPaint()).isEqualTo(rotulos);
+        assertThat(grafica.getLegend().getItemPaint()).isEqualTo(rotulos);
+    }
 
     @Test
     void con62PuntosElEjeXRotulaCadaOchoPuntosYElRotuloEsElDelIndice() {
         Grafica datos = VistaMother.conGrafica(62, false).grafica();
 
-        NumberAxis ejeX = ejeX(GraficaDelResumen.crear(datos, letra));
+        NumberAxis ejeX = ejeX(GraficaDelResumen.crear(datos, letra, paleta));
 
         NumberTickUnit unidad = (NumberTickUnit) ejeX.getTickUnit();
         assertThat(unidad.getSize()).isEqualTo(8);
@@ -56,7 +76,7 @@ class GraficaDelResumenTest {
     void con5PuntosElEjeXRotulaLosCinco() {
         Grafica datos = VistaMother.conGrafica(5, false).grafica();
 
-        NumberTickUnit unidad = (NumberTickUnit) ejeX(GraficaDelResumen.crear(datos, letra)).getTickUnit();
+        NumberTickUnit unidad = (NumberTickUnit) ejeX(GraficaDelResumen.crear(datos, letra, paleta)).getTickUnit();
 
         assertThat(unidad.getSize()).isEqualTo(1);
         for (int i = 0; i < 5; i++) {
@@ -68,7 +88,7 @@ class GraficaDelResumenTest {
     void lasSeriesYLosEjesLlevanLosNombresDeLaVista() {
         Grafica datos = VistaMother.conGrafica(5, false).grafica();
 
-        JFreeChart grafica = GraficaDelResumen.crear(datos, letra);
+        JFreeChart grafica = GraficaDelResumen.crear(datos, letra, paleta);
 
         XYPlot plot = grafica.getXYPlot();
         XYDataset serie = plot.getDataset();
@@ -87,7 +107,7 @@ class GraficaDelResumenTest {
     void losNombresEnInglesSalenDeLaVista() {
         Grafica datos = VistaMother.conGrafica(5, true).grafica();
 
-        XYPlot plot = GraficaDelResumen.crear(datos, letra).getXYPlot();
+        XYPlot plot = GraficaDelResumen.crear(datos, letra, paleta).getXYPlot();
 
         assertThat(plot.getDataset().getSeriesKey(0)).isEqualTo("Income");
         assertThat(plot.getDataset().getSeriesKey(1)).isEqualTo("Expenses");
@@ -96,9 +116,9 @@ class GraficaDelResumenTest {
 
     @Test
     void elEjeYFormateaConElLocaleDeLaVista() {
-        NumberAxis es = (NumberAxis) GraficaDelResumen.crear(VistaMother.conGrafica(5, false).grafica(), letra)
-                .getXYPlot().getRangeAxis();
-        NumberAxis en = (NumberAxis) GraficaDelResumen.crear(VistaMother.conGrafica(5, true).grafica(), letra)
+        NumberAxis es = (NumberAxis) GraficaDelResumen
+                .crear(VistaMother.conGrafica(5, false).grafica(), letra, paleta).getXYPlot().getRangeAxis();
+        NumberAxis en = (NumberAxis) GraficaDelResumen.crear(VistaMother.conGrafica(5, true).grafica(), letra, paleta)
                 .getXYPlot().getRangeAxis();
 
         assertThat(es.getNumberFormatOverride().format(1_500_000)).isEqualTo("1.500.000");
@@ -108,7 +128,7 @@ class GraficaDelResumenTest {
 
     @Test
     void conUnSoloPuntoSeDibujaSinExcepcion() {
-        JFreeChart grafica = GraficaDelResumen.crear(VistaMother.conGrafica(1, false).grafica(), letra);
+        JFreeChart grafica = GraficaDelResumen.crear(VistaMother.conGrafica(1, false).grafica(), letra, paleta);
 
         assertThatCode(() -> grafica.createBufferedImage(ANCHO, ALTO)).doesNotThrowAnyException();
     }
@@ -117,7 +137,7 @@ class GraficaDelResumenTest {
     void conTodoEnCeroSeDibujaSinExcepcion() {
         Grafica enCero = VistaMother.vacia().grafica();
 
-        JFreeChart grafica = GraficaDelResumen.crear(enCero, letra);
+        JFreeChart grafica = GraficaDelResumen.crear(enCero, letra, paleta);
 
         assertThat(enCero.puntos()).allSatisfy(p -> assertThat(p.ingresos().signum() + p.gastos().signum()).isZero());
         assertThatCode(() -> grafica.createBufferedImage(ANCHO, ALTO)).doesNotThrowAnyException();
@@ -125,7 +145,7 @@ class GraficaDelResumenTest {
 
     @Test
     void conTodoEnCeroElEjeYVaDeCeroAUnMaximoPositivoYSusRotulosNoSeRepitenNiLlevanMenosCero() {
-        JFreeChart grafica = GraficaDelResumen.crear(VistaMother.vacia().grafica(), letra);
+        JFreeChart grafica = GraficaDelResumen.crear(VistaMother.vacia().grafica(), letra, paleta);
 
         grafica.createBufferedImage(ANCHO, ALTO, new ChartRenderingInfo());
 
@@ -138,7 +158,7 @@ class GraficaDelResumenTest {
 
     @Test
     void conDatosElEjeYNoBajaDeCero() {
-        JFreeChart grafica = GraficaDelResumen.crear(VistaMother.conGrafica(5, false).grafica(), letra);
+        JFreeChart grafica = GraficaDelResumen.crear(VistaMother.conGrafica(5, false).grafica(), letra, paleta);
 
         grafica.createBufferedImage(ANCHO, ALTO, new ChartRenderingInfo());
 
@@ -177,7 +197,7 @@ class GraficaDelResumenTest {
         Grafica base = VistaMother.conGrafica(1, false).grafica();
         Grafica datos = new Grafica(base.titulo(), base.ejeX(), base.ejeY(), base.serieDeIngresos(),
                 base.serieDeGastos(), base.formatoDeMontos(), serie);
-        JFreeChart grafica = GraficaDelResumen.crear(datos, letra);
+        JFreeChart grafica = GraficaDelResumen.crear(datos, letra, paleta);
 
         ChartRenderingInfo info = new ChartRenderingInfo();
         grafica.createBufferedImage(ANCHO, ALTO, info);
@@ -197,6 +217,14 @@ class GraficaDelResumenTest {
 
     private static NumberAxis ejeX(JFreeChart grafica) {
         return (NumberAxis) grafica.getXYPlot().getDomainAxis();
+    }
+
+    private static PaletaDeLaGrafica paleta() {
+        try {
+            return PaletaDeLaGrafica.cargar();
+        } catch (JRException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private static Font letra() {

@@ -30,6 +30,7 @@ public final class VistaMother {
                 "1.241.500,75 COP",
                 "Neto",
                 "4.058.499,25 COP",
+                false,
                 "Movimientos",
                 "3",
                 "",
@@ -44,13 +45,25 @@ public final class VistaMother {
                 List.of(new FilaDeCategoria("Mercado", "1.200.500,75 COP", "96,7%", "1"),
                         new FilaDeCategoria("Viajes", "41.000 COP", "3,3%", "1")),
                 "Detalle de movimientos",
-                new FilaDelDetalle("Fecha", "Tipo", "Descripción", "Categoría", "Cuenta", "Monto", "Monto en la cuenta"),
+                new FilaDelDetalle("Fecha", "Tipo", "Descripción", "Categoría", "Cuenta", "Monto", "Monto en la cuenta",
+                        false),
                 List.of(new FilaDelDetalle("20/10/2026", "Gasto", "Pasajes a Cartagena", "Viajes", "Billetera USD",
-                                "41.000 COP", "10 USD"),
+                                "41.000 COP", "10 USD", false),
                         new FilaDelDetalle("15/10/2026", "Gasto", "Mercado semanal", "Mercado", "Efectivo",
-                                "1.200.500,75 COP", ""),
+                                "1.200.500,75 COP", "", false),
                         new FilaDelDetalle("05/10/2026", "Ingreso", "Salario de octubre", "Salario", "Efectivo",
-                                "5.300.000 COP", "")));
+                                "5.300.000 COP", "", true)),
+                "Página {0} de {1}");
+    }
+
+    /** {@link #conMovimientos()} con un neto de -620.000 COP: la plantilla lo pinta como un gasto. */
+    public static VistaDelResumen conNetoNegativo() {
+        VistaDelResumen v = conMovimientos();
+        return new VistaDelResumen(v.titulo(), v.rangoRotulo(), v.rango(), v.monedaRotulo(), v.moneda(),
+                v.ingresosRotulo(), v.ingresos(), v.gastosRotulo(), v.gastos(), v.netoRotulo(), "-620.000 COP", true,
+                v.movimientosRotulo(), v.movimientos(), "", false, v.grafica(), v.tituloDeIngresos(), v.sinIngresos(),
+                v.tituloDeGastos(), v.sinGastos(), v.columnasDeCategoria(), v.categoriasDeIngreso(),
+                v.categoriasDeGasto(), v.tituloDelDetalle(), v.columnasDelDetalle(), v.detalle(), v.piePagina());
     }
 
     /**
@@ -62,25 +75,27 @@ public final class VistaMother {
         VistaDelResumen v = conMovimientos();
         FilaDelDetalle columnas = ingles
                 ? new FilaDelDetalle("Date", "Type", "Description", "Category", "Account", "Amount",
-                        "Amount in account")
+                        "Amount in account", false)
                 : v.columnasDelDetalle();
         String gasto = ingles ? "Expense" : "Gasto";
         String ingreso = ingles ? "Income" : "Ingreso";
         return new VistaDelResumen(v.titulo(), v.rangoRotulo(), v.rango(), v.monedaRotulo(), v.moneda(),
                 v.ingresosRotulo(), v.ingresos(), v.gastosRotulo(), v.gastos(), v.netoRotulo(), v.neto(),
-                v.movimientosRotulo(), "3", "", false, v.grafica(), v.tituloDeIngresos(), v.sinIngresos(), v.tituloDeGastos(),
+                v.netoNegativo(), v.movimientosRotulo(), "3", "", false, v.grafica(), v.tituloDeIngresos(),
+                v.sinIngresos(), v.tituloDeGastos(),
                 v.sinGastos(), v.columnasDeCategoria(), v.categoriasDeIngreso(), v.categoriasDeGasto(),
                 v.tituloDelDetalle(), columnas,
                 List.of(new FilaDelDetalle("27/10/2026", gasto, "Cena de cumpleaños", "Restaurantes",
-                                "Mastercard Oro", "-1.241.500,75 COP", ""),
+                                "Mastercard Oro", "-1.241.500,75 COP", "", false),
                         new FilaDelDetalle("26/10/2026", gasto, "Cine con amigos", "Entretenimiento",
-                                "Cuenta en dólares", "-41.000 COP", "-10 USD"),
+                                "Cuenta en dólares", "-41.000 COP", "-10 USD", false),
                         new FilaDelDetalle("25/10/2026", ingreso, "Salario de octubre", "Salario", "Efectivo",
-                                "5.300.000 COP", ""),
+                                "5.300.000 COP", "", true),
                         new FilaDelDetalle("24/10/2026", gasto, "Mercado para el paseo", "Mercado",
-                                "Bancolombia Nómina", "-350.000 COP", ""),
+                                "Bancolombia Nómina", "-350.000 COP", "", false),
                         new FilaDelDetalle("23/10/2026", gasto, "Regalo de cumpleaños para la abuela", "Regalos",
-                                "Efectivo", "-120.000 COP", "")));
+                                "Efectivo", "-120.000 COP", "", false)),
+                ingles ? "Page {0} of {1}" : v.piePagina());
     }
 
     /** Muchas categorias por tipo: los dos bloques juntos pasan de una pagina y el detalle sigue despues. */
@@ -94,9 +109,9 @@ public final class VistaMother {
         }
         return new VistaDelResumen(v.titulo(), v.rangoRotulo(), v.rango(), v.monedaRotulo(), v.moneda(),
                 v.ingresosRotulo(), v.ingresos(), v.gastosRotulo(), v.gastos(), v.netoRotulo(), v.neto(),
-                v.movimientosRotulo(), v.movimientos(), "", false, v.grafica(), v.tituloDeIngresos(), v.sinIngresos(),
-                v.tituloDeGastos(), v.sinGastos(), v.columnasDeCategoria(), ingresos, gastos, v.tituloDelDetalle(),
-                v.columnasDelDetalle(), v.detalle());
+                v.netoNegativo(), v.movimientosRotulo(), v.movimientos(), "", false, v.grafica(), v.tituloDeIngresos(),
+                v.sinIngresos(), v.tituloDeGastos(), v.sinGastos(), v.columnasDeCategoria(), ingresos, gastos,
+                v.tituloDelDetalle(), v.columnasDelDetalle(), v.detalle(), v.piePagina());
     }
 
     /** El detalle de {@link #conMovimientos()} repetido {@code veces} veces: ocupa varias paginas. */
@@ -108,9 +123,9 @@ public final class VistaMother {
         }
         return new VistaDelResumen(v.titulo(), v.rangoRotulo(), v.rango(), v.monedaRotulo(), v.moneda(),
                 v.ingresosRotulo(), v.ingresos(), v.gastosRotulo(), v.gastos(), v.netoRotulo(), v.neto(),
-                v.movimientosRotulo(), v.movimientos(), "", false, v.grafica(), v.tituloDeIngresos(), v.sinIngresos(),
-                v.tituloDeGastos(), v.sinGastos(), v.columnasDeCategoria(), v.categoriasDeIngreso(),
-                v.categoriasDeGasto(), v.tituloDelDetalle(), v.columnasDelDetalle(), detalle);
+                v.netoNegativo(), v.movimientosRotulo(), v.movimientos(), "", false, v.grafica(), v.tituloDeIngresos(),
+                v.sinIngresos(), v.tituloDeGastos(), v.sinGastos(), v.columnasDeCategoria(), v.categoriasDeIngreso(),
+                v.categoriasDeGasto(), v.tituloDelDetalle(), v.columnasDelDetalle(), detalle, v.piePagina());
     }
 
     /** Solo gastos: el bloque de ingresos trae su linea de "sin ingresos" y el resto sigue igual. */
@@ -118,9 +133,9 @@ public final class VistaMother {
         VistaDelResumen v = conMovimientos();
         return new VistaDelResumen(v.titulo(), v.rangoRotulo(), v.rango(), v.monedaRotulo(), v.moneda(),
                 v.ingresosRotulo(), "0 COP", v.gastosRotulo(), v.gastos(), v.netoRotulo(), "-1.241.500,75 COP",
-                v.movimientosRotulo(), "2", "", false, v.grafica(), v.tituloDeIngresos(), v.sinIngresos(), v.tituloDeGastos(),
-                v.sinGastos(), v.columnasDeCategoria(), List.of(), v.categoriasDeGasto(), v.tituloDelDetalle(),
-                v.columnasDelDetalle(), v.detalle().subList(0, 2));
+                true, v.movimientosRotulo(), "2", "", false, v.grafica(), v.tituloDeIngresos(), v.sinIngresos(),
+                v.tituloDeGastos(), v.sinGastos(), v.columnasDeCategoria(), List.of(), v.categoriasDeGasto(),
+                v.tituloDelDetalle(), v.columnasDelDetalle(), v.detalle().subList(0, 2), v.piePagina());
     }
 
     /** Un rango sin movimientos: el aviso, ninguna fila y los bloques de categorias vacios. */
@@ -128,9 +143,10 @@ public final class VistaMother {
         VistaDelResumen v = conMovimientos();
         return new VistaDelResumen(v.titulo(), v.rangoRotulo(), v.rango(), v.monedaRotulo(), v.moneda(),
                 v.ingresosRotulo(), "0 COP", v.gastosRotulo(), "0 COP", v.netoRotulo(), "0 COP",
-                v.movimientosRotulo(), "0", "No hay movimientos en el período seleccionado.", true, grafica(true),
-                v.tituloDeIngresos(), v.sinIngresos(), v.tituloDeGastos(), v.sinGastos(), v.columnasDeCategoria(),
-                List.of(), List.of(), v.tituloDelDetalle(), v.columnasDelDetalle(), List.of());
+                false, v.movimientosRotulo(), "0", "No hay movimientos en el período seleccionado.", true,
+                grafica(true), v.tituloDeIngresos(), v.sinIngresos(), v.tituloDeGastos(), v.sinGastos(),
+                v.columnasDeCategoria(), List.of(), List.of(), v.tituloDelDetalle(), v.columnasDelDetalle(), List.of(),
+                v.piePagina());
     }
 
     /** La vista con movimientos y una grafica de {@code puntos} dias, en espanol o en ingles. */
@@ -149,9 +165,10 @@ public final class VistaMother {
                         Locale.forLanguageTag("es-CO"), serie);
         return new VistaDelResumen(v.titulo(), v.rangoRotulo(), v.rango(), v.monedaRotulo(), v.moneda(),
                 v.ingresosRotulo(), v.ingresos(), v.gastosRotulo(), v.gastos(), v.netoRotulo(), v.neto(),
-                v.movimientosRotulo(), v.movimientos(), "", false, grafica, v.tituloDeIngresos(), v.sinIngresos(),
-                v.tituloDeGastos(), v.sinGastos(), v.columnasDeCategoria(), v.categoriasDeIngreso(),
-                v.categoriasDeGasto(), v.tituloDelDetalle(), v.columnasDelDetalle(), v.detalle());
+                v.netoNegativo(), v.movimientosRotulo(), v.movimientos(), "", false, grafica, v.tituloDeIngresos(),
+                v.sinIngresos(), v.tituloDeGastos(), v.sinGastos(), v.columnasDeCategoria(), v.categoriasDeIngreso(),
+                v.categoriasDeGasto(), v.tituloDelDetalle(), v.columnasDelDetalle(), v.detalle(),
+                ingles ? "Page {0} of {1}" : v.piePagina());
     }
 
     /** Cinco dias en espanol; con {@code enCero} todos sus montos valen cero. */

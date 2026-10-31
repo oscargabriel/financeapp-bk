@@ -26,14 +26,17 @@ final class GraficaRenderable extends AbstractRenderToImageAwareRenderer impleme
 
     private final transient Grafica grafica;
 
-    GraficaRenderable(Grafica grafica) {
+    private final transient PaletaDeLaGrafica paleta;
+
+    GraficaRenderable(Grafica grafica, PaletaDeLaGrafica paleta) {
         this.grafica = grafica;
+        this.paleta = paleta;
     }
 
     @Override
     public void render(JasperReportsContext contexto, Graphics2D grafico, Rectangle2D area) throws JRException {
         Font letra = FontUtil.getInstance(contexto).getAwtFontFromBundles(FUENTE, Font.PLAIN, TAMANO, Locale.ROOT,
                 false);
-        GraficaDelResumen.crear(grafica, letra).draw(grafico, area);
+        GraficaDelResumen.crear(grafica, letra, paleta).draw(grafico, area);
     }
 }
