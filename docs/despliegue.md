@@ -3,11 +3,12 @@
 Cloud Run (`financeapp-bk-git`, región `europe-west1`) contra Neon. Los dos en plan gratuito y con
 escala a 0: hay un solo usuario.
 
-**Estado al 25-10-2026:** el servicio corre el merge de `dev` a `main` del PR #19 (commit
-`47e71e4`, build `6f168478`, revisión `financeapp-bk-git-00022-6r5`), que lleva de FIN-20 a
-FIN-171. El anterior era el del PR #7 (`c2d7fe3`, 21-10-2026). Neon se recreó el 25-10-2026 con
-`schema.sql` de `3397d9a`, que incluye todos los `update/` hasta `20261025_01`, y con la demo de
-`demo@financeapp.local` (ver el registro y *La demo en Neon*). Desde FIN-134 el servicio tiene login
+**Estado al 31-10-2026:** el servicio corre el merge de `dev` a `main` del PR #49 (commit
+`957a89b`, build `b97bca36`, revisión `financeapp-bk-git-00024-dfd`), que lleva de FIN-93 a
+FIN-224, con el PDF del resumen general (epic FIN-208). El anterior era el del PR #22 (`cf9bdca`,
+25-10-2026). Neon se recreó el 31-10-2026 con `schema.sql` de `083c0f1`, que incluye todos los
+`update/` hasta `20261027_01`, y con la demo de `demo@financeapp.local` (ver el registro y *La demo
+en Neon*). Desde FIN-134 el servicio tiene login
 con Google y el bot de Telegram (ver *Webhook de Telegram*).
 
 ## Base de datos (Neon)
@@ -137,7 +138,7 @@ Docker, el esperado se arma igual en una base desechable del PostgreSQL 18 local
 FIN-134.
 
 ```powershell
-$hasta = '20261025_01'   # AAAAMMDD_NN del último update aplicado en Neon, según el registro
+$hasta = '20261027_01'   # AAAAMMDD_NN del último update aplicado en Neon, según el registro
 # Sin esto, con la consola en 437 u 850, PowerShell decodifica git show y pg_dump con esa página y
 # los COMMENT ON con tildes salen como diferencias falsas (FIN-43).
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
@@ -230,14 +231,15 @@ verdad.
 
 | Update | Aplicado en Neon | Notas |
 |---|---|---|
-| Base recreada: `schema.sql` y `seed.sql` de `3397d9a`, más una tasa USD→COP y la demo de `demo@` | 25-10-2026, antes del merge del PR #19 | Decisión del epic FIN-13, confirmada por el usuario para esta promoción: se recrea en vez de aplicar `20261025_01`, que ese `schema.sql` ya incluye. El usuario lo hizo con psql (`DROP SCHEMA finance CASCADE`, esquema, semilla, la tasa de ExchangeRate-API, 3180,084041, y `demo-data.sql`), todo antes del merge: la app anterior (`c2d7fe3`) no lee `courtesies`. **Sin snapshot previo**, como en las recreaciones anteriores. Comprobación: 4 usuarios (`demo@` y sus tres personas), 0 de prueba, 9 monedas, 22 categorías semilla, 1 tasa, 11 cuentas con 394 movimientos, 0 descuadradas; `courtesies` presente, con cortesía sin fin para `demo@`, `carlos@` y `valentina@`. Sin comparación de esquemas |
+| Base recreada: `schema.sql` y `seed.sql` de `083c0f1`, más una tasa USD→COP y la demo de `demo@` | 31-10-2026: esquema, semilla y tasa antes del merge del PR #49; la demo después del despliegue | Decisión del epic FIN-13: se recrea en vez de aplicar `20261026_01` y `20261027_01`, que ese `schema.sql` ya incluye. Los dos modifican tablas y van antes de la app nueva, que lee `finance.users.plan` y `finance.users.language`; entre la recreación y el despliegue, la app anterior (`cf9bdca`) no funcionó, porque lee `finance.courtesies`. La demo se cargó después desde el editor SQL de Neon, con `demo-data.sql` pasado a SQL plano. **Sin snapshot previo**, como en las recreaciones anteriores. Comprobación: 4 usuarios (`demo@` y sus tres personas), 1 tasa USD→COP, 11 cuentas con 395 movimientos, 0 descuadradas. Sin comparación de esquemas |
 
-Los registros anteriores (el del PR #7, que el PR describe con `schema.sql` de `b187726` del
+Los registros anteriores (el de la promoción del PR #19, con `schema.sql` de `3397d9a` del
+25-10-2026; el del PR #7, que el PR describe con `schema.sql` de `b187726` del
 21-10-2026 y no se anotó aquí; el de FIN-142, con `schema.sql` de `d4f93fa` del 18-10-2026; el de
 FIN-134, con `schema.sql` de `0ab5e6f` del 17-10-2026; el de FIN-43, con `schema.sql` de `970844c` del 12-10-2026; el de FA-128, con `schema.sql` de `de1f996`
 del 10-10-2026, y antes la línea base de `00c3b63` más `20261005_01` y `20261005_02`, 05-10-2026)
 quedaron sin efecto con las recreaciones; están en la historia de git de este archivo. El script de
-comparación sigue partiendo de `00c3b63` más los updates: con `$hasta = '20261025_01'` reproduce el
+comparación sigue partiendo de `00c3b63` más los updates: con `$hasta = '20261027_01'` reproduce el
 `schema.sql` cargado.
 
 ### Correos admitidos
