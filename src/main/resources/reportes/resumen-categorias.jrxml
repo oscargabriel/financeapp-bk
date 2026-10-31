@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    Bloques de categorias del resumen general (FIN-221). Dibuja, por cada registro de su data source, el titulo del
+    bloque y la tabla de categorias: recorre los dos bloques, ingresos y despues gastos, con los campos titulo, sinFilas
+    y filas (un JRDataSource con las categorias del bloque). Los rotulos de columna llegan como parametros. La usa
+    resumen-general.jrxml como subreport; como Jasper solo carga por ruta un .jasper, el adapter la compila y la pasa.
+-->
+<jasperReport name="resumen-categorias" language="java" whenNoDataType="AllSectionsNoDetail"
+              pageWidth="515" pageHeight="842" columnWidth="515"
+              leftMargin="0" rightMargin="0" topMargin="0" bottomMargin="0">
+
+    <style name="Base" default="true" fontName="DejaVu Sans" fontSize="9"
+           pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" pdfEmbedded="true"/>
+    <style name="Negrita" style="Base" fontName="DejaVu Sans Bold" bold="true"
+           pdfFontName="DejaVu Sans Bold" pdfEncoding="Identity-H" pdfEmbedded="true"/>
+
+    <dataset name="categorias">
+        <parameter name="colNombre" class="java.lang.String"/>
+        <parameter name="colTotal" class="java.lang.String"/>
+        <parameter name="colPorcentaje" class="java.lang.String"/>
+        <parameter name="colMovimientos" class="java.lang.String"/>
+        <parameter name="sinFilas" class="java.lang.String"/>
+        <field name="nombre" class="java.lang.String"/>
+        <field name="total" class="java.lang.String"/>
+        <field name="porcentaje" class="java.lang.String"/>
+        <field name="movimientos" class="java.lang.String"/>
+    </dataset>
+
+    <parameter name="colNombre" class="java.lang.String"/>
+    <parameter name="colTotal" class="java.lang.String"/>
+    <parameter name="colPorcentaje" class="java.lang.String"/>
+    <parameter name="colMovimientos" class="java.lang.String"/>
+
+    <field name="titulo" class="java.lang.String"/>
+    <field name="sinFilas" class="java.lang.String"/>
+    <field name="filas" class="net.sf.jasperreports.engine.JRDataSource"/>
+
+    <detail>
+        <band height="58">
+            <element kind="textField" style="Negrita" x="0" y="0" width="515" height="16" fontSize="11">
+                <expression><![CDATA[$F{titulo}]]></expression>
+            </element>
+            <element kind="component" positionType="Float" x="0" y="18" width="515" height="30">
+                <component kind="table" whenNoDataType="NoDataCell">
+                    <datasetRun subDataset="categorias">
+                        <dataSourceExpression><![CDATA[$F{filas}]]></dataSourceExpression>
+                        <parameter name="colNombre"><expression><![CDATA[$P{colNombre}]]></expression></parameter>
+                        <parameter name="colTotal"><expression><![CDATA[$P{colTotal}]]></expression></parameter>
+                        <parameter name="colPorcentaje"><expression><![CDATA[$P{colPorcentaje}]]></expression></parameter>
+                        <parameter name="colMovimientos"><expression><![CDATA[$P{colMovimientos}]]></expression></parameter>
+                        <parameter name="sinFilas"><expression><![CDATA[$F{sinFilas}]]></expression></parameter>
+                    </datasetRun>
+                    <column kind="single" width="255">
+                        <columnHeader height="16">
+                            <element kind="textField" x="0" y="0" width="255" height="16" style="Negrita">
+                                <expression><![CDATA[$P{colNombre}]]></expression>
+                            </element>
+                        </columnHeader>
+                        <detailCell height="14">
+                            <element kind="textField" x="0" y="0" width="255" height="14">
+                                <expression><![CDATA[$F{nombre}]]></expression>
+                            </element>
+                        </detailCell>
+                    </column>
+                    <column kind="single" width="110">
+                        <columnHeader height="16">
+                            <element kind="textField" x="0" y="0" width="110" height="16" style="Negrita" hTextAlign="Right">
+                                <expression><![CDATA[$P{colTotal}]]></expression>
+                            </element>
+                        </columnHeader>
+                        <detailCell height="14">
+                            <element kind="textField" x="0" y="0" width="110" height="14" hTextAlign="Right">
+                                <expression><![CDATA[$F{total}]]></expression>
+                            </element>
+                        </detailCell>
+                    </column>
+                    <column kind="single" width="70">
+                        <columnHeader height="16">
+                            <element kind="textField" x="0" y="0" width="70" height="16" style="Negrita" hTextAlign="Right">
+                                <expression><![CDATA[$P{colPorcentaje}]]></expression>
+                            </element>
+                        </columnHeader>
+                        <detailCell height="14">
+                            <element kind="textField" x="0" y="0" width="70" height="14" hTextAlign="Right">
+                                <expression><![CDATA[$F{porcentaje}]]></expression>
+                            </element>
+                        </detailCell>
+                    </column>
+                    <column kind="single" width="80">
+                        <columnHeader height="16">
+                            <element kind="textField" x="0" y="0" width="80" height="16" style="Negrita" hTextAlign="Right">
+                                <expression><![CDATA[$P{colMovimientos}]]></expression>
+                            </element>
+                        </columnHeader>
+                        <detailCell height="14">
+                            <element kind="textField" x="0" y="0" width="80" height="14" hTextAlign="Right">
+                                <expression><![CDATA[$F{movimientos}]]></expression>
+                            </element>
+                        </detailCell>
+                    </column>
+                    <noData height="14">
+                        <element kind="textField" x="0" y="0" width="515" height="14">
+                            <expression><![CDATA[$P{sinFilas}]]></expression>
+                        </element>
+                    </noData>
+                </component>
+            </element>
+        </band>
+    </detail>
+</jasperReport>

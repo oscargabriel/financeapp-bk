@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -13,7 +14,15 @@ import com.lowagie.text.pdf.PdfReader;
 import com.lowagie.text.pdf.parser.PdfTextExtractor;
 import com.oscargabriel.financeapp.reportes.support.VistaMother;
 
+import net.sf.jasperreports.components.table.TableComponent;
+import net.sf.jasperreports.engine.JRComponentElement;
+import net.sf.jasperreports.engine.JRDataset;
+import net.sf.jasperreports.engine.JRDatasetParameter;
 import net.sf.jasperreports.engine.JRException;
+import net.sf.jasperreports.engine.JRParameter;
+import net.sf.jasperreports.engine.JRSubreport;
+import net.sf.jasperreports.engine.JRSubreportParameter;
+import net.sf.jasperreports.engine.JasperReport;
 import net.sf.jasperreports.engine.JRPrintElement;
 import net.sf.jasperreports.engine.JRPrintFrame;
 import net.sf.jasperreports.engine.JRPrintImage;
@@ -150,7 +159,46 @@ class ResumenJasperAdapterTest {
                 .expectNextCount(1)
                 .verifyComplete();
 
-        assertThat(adapter.plantilla()).isSameAs(adapter.plantilla());
+        assertThat(adapter.plantillas()).isSameAs(adapter.plantillas());
+    }
+
+    @Test
+    void losParametrosDelAdapterSonLosQueDeclaraLaPlantilla() throws JRException {
+        var plantillas = adapter.plantillas();
+
+        assertThat(adapter.parametros(plantillas, VistaMother.conMovimientos()).keySet())
+                .as("mapa del adapter contra resumen-general.jrxml")
+                .containsExactlyInAnyOrderElementsOf(declarados(plantillas.resumen().getParameters()));
+    }
+
+    @Test
+    void elSubreportRecibeLosParametrosQueDeclaraSuPlantilla() throws JRException {
+        var plantillas = adapter.plantillas();
+        JRSubreport subreport = Arrays.stream(plantillas.resumen().getTitle().getElements())
+                .filter(JRSubreport.class::isInstance).map(JRSubreport.class::cast).findFirst().orElseThrow();
+
+        assertThat(Arrays.stream(subreport.getParameters()).map(JRSubreportParameter::getName).toList())
+                .as("parametros del subreport contra resumen-categorias.jrxml")
+                .containsExactlyInAnyOrderElementsOf(declarados(plantillas.categorias().getParameters()));
+    }
+
+    @Test
+    void laTablaDeCategoriasRecibeLosParametrosQueDeclaraSuDataset() throws JRException {
+        JasperReport categorias = adapter.plantillas().categorias();
+        JRComponentElement elemento = Arrays.stream(categorias.getDetailSection().getBands()[0].getElements())
+                .filter(JRComponentElement.class::isInstance).map(JRComponentElement.class::cast).findFirst()
+                .orElseThrow();
+        TableComponent tabla = (TableComponent) elemento.getComponent();
+        JRDataset dataset = Arrays.stream(categorias.getDatasets()).filter(d -> d.getName().equals("categorias"))
+                .findFirst().orElseThrow();
+
+        assertThat(Arrays.stream(tabla.getDatasetRun().getParameters()).map(JRDatasetParameter::getName).toList())
+                .as("parametros del datasetRun de la tabla contra el dataset categorias")
+                .containsExactlyInAnyOrderElementsOf(declarados(dataset.getParameters()));
+    }
+
+    private static List<String> declarados(JRParameter[] parametros) {
+        return Arrays.stream(parametros).filter(p -> !p.isSystemDefined()).map(JRParameter::getName).toList();
     }
 
     @Test
@@ -249,7 +297,7 @@ class ResumenJasperAdapterTest {
     }
 
     private JasperPrint vistaLlena(boolean ingles) throws JRException {
-        return adapter.llenar(adapter.plantilla(), VistaMother.conFilasLargas(ingles));
+        return adapter.llenar(adapter.plantillas(), VistaMother.conFilasLargas(ingles));
     }
 
     private static int indiceDe(List<Texto> textos, String texto) {
