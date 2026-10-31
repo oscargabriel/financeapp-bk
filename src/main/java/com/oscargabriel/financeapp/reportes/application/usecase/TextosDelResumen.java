@@ -26,6 +26,9 @@ import com.oscargabriel.financeapp.reportes.domain.model.VistaDelResumen.PuntoDe
  * Los textos del PDF del resumen general en el idioma que se pide (FIN-209, design.md, decision 3): los rotulos de las
  * claves reporte.resumen.* y los montos, fechas y porcentajes formateados, de modo que la plantilla solo dibuja
  * cadenas. es usa el formato de es-CO y en el de en-US.
+ * <p>
+ * Una instancia por resumen: los {@code NumberFormat} se crean una vez en el constructor (FIN-221) y no son seguros
+ * entre hilos, asi que no se comparte entre peticiones ({@code ReportePdfUseCase.resumen} la crea en cada llamada).
  */
 final class TextosDelResumen {
 
@@ -35,6 +38,9 @@ final class TextosDelResumen {
     private final TextoTraducidoPort textos;
     private final Locale idioma;
     private final Locale formato;
+    private final NumberFormat montos;
+    private final NumberFormat enteros;
+    private final NumberFormat porcentajes;
     private final DateTimeFormatter fechaDelDetalle;
     private final DateTimeFormatter fechaDelRango;
     private final DateTimeFormatter rotuloDelMes;
@@ -46,6 +52,12 @@ final class TextosDelResumen {
         this.idioma = idioma;
         boolean ingles = "en".equals(idioma.getLanguage());
         this.formato = ingles ? Locale.US : COLOMBIA;
+        this.montos = NumberFormat.getNumberInstance(formato);
+        this.montos.setMaximumFractionDigits(MAX_DECIMALES);
+        this.enteros = NumberFormat.getIntegerInstance(formato);
+        this.porcentajes = NumberFormat.getNumberInstance(formato);
+        this.porcentajes.setMinimumFractionDigits(1);
+        this.porcentajes.setMaximumFractionDigits(1);
         this.fechaDelDetalle = DateTimeFormatter.ofPattern(ingles ? "MM/dd/yyyy" : "dd/MM/yyyy");
         this.fechaDelRango = DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(formato);
         String diaYMes = ingles ? "MM/dd" : "dd/MM";
@@ -135,19 +147,14 @@ final class TextosDelResumen {
     }
 
     private String dinero(BigDecimal monto, String moneda) {
-        NumberFormat numero = NumberFormat.getNumberInstance(formato);
-        numero.setMaximumFractionDigits(MAX_DECIMALES);
-        return numero.format(monto) + " " + moneda;
+        return montos.format(monto) + " " + moneda;
     }
 
     private String entero(long cantidad) {
-        return NumberFormat.getIntegerInstance(formato).format(cantidad);
+        return enteros.format(cantidad);
     }
 
     private String porcentaje(BigDecimal valor) {
-        NumberFormat numero = NumberFormat.getNumberInstance(formato);
-        numero.setMinimumFractionDigits(1);
-        numero.setMaximumFractionDigits(1);
-        return numero.format(valor) + "%";
+        return porcentajes.format(valor) + "%";
     }
 }

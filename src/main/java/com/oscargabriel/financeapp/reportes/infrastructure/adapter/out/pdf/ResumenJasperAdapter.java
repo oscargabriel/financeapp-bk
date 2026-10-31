@@ -27,45 +27,51 @@ import reactor.core.scheduler.Schedulers;
 /**
  * Dibuja el resumen general con la plantilla {@code reportes/resumen-general.jrxml} (FIN-209, design.md, decisiones 4
  * y 5). Compilar y llenar leen recursos y fuentes: todo corre en {@code boundedElastic}, nunca en el hilo que
- * suscribe. La plantilla se compila en la primera peticion y se guarda.
+ * suscribe. Las dos plantillas (la principal y la de categorias, FIN-221) se compilan en la primera peticion y se
+ * guardan.
  */
 @Component
 public class ResumenJasperAdapter implements GeneradorDePdfPort {
 
-    private static final String PLANTILLA = "/reportes/resumen-general.jrxml";
+    private static final String RESUMEN = "/reportes/resumen-general.jrxml";
+    private static final String CATEGORIAS = "/reportes/resumen-categorias.jrxml";
 
-    private volatile JasperReport compilada;
+    record Plantillas(JasperReport resumen, JasperReport categorias) {
+    }
+
+    private volatile Plantillas compiladas;
 
     @Override
     public Mono<byte[]> resumen(VistaDelResumen vista) {
-        return Mono.fromCallable(() -> exportar(llenar(plantilla(), vista)))
+        return Mono.fromCallable(() -> exportar(llenar(plantillas(), vista)))
                 .subscribeOn(Schedulers.boundedElastic());
     }
 
-    JasperReport plantilla() throws JRException {
-        JasperReport lista = compilada;
-        if (lista == null) {
+    Plantillas plantillas() throws JRException {
+        Plantillas listas = compiladas;
+        if (listas == null) {
             synchronized (this) {
-                lista = compilada;
-                if (lista == null) {
-                    lista = compilar();
-                    compilada = lista;
+                listas = compiladas;
+                if (listas == null) {
+                    listas = new Plantillas(compilar(RESUMEN), compilar(CATEGORIAS));
+                    compiladas = listas;
                 }
             }
         }
-        return lista;
+        return listas;
     }
 
-    private JasperReport compilar() throws JRException {
-        try (InputStream jrxml = ResumenJasperAdapter.class.getResourceAsStream(PLANTILLA)) {
+    private JasperReport compilar(String ruta) throws JRException {
+        try (InputStream jrxml = ResumenJasperAdapter.class.getResourceAsStream(ruta)) {
             return JasperCompileManager.compileReport(jrxml);
         } catch (IOException e) {
             throw new JRException(e);
         }
     }
 
-    JasperPrint llenar(JasperReport plantilla, VistaDelResumen vista) throws JRException {
-        return JasperFillManager.fillReport(plantilla, parametros(vista), detalle(vista.detalle()));
+    JasperPrint llenar(Plantillas plantillas, VistaDelResumen vista) throws JRException {
+        return JasperFillManager.fillReport(plantillas.resumen(), parametros(plantillas, vista),
+                detalle(vista.detalle()));
     }
 
     // Los records no tienen getters de bean: JRBeanCollectionDataSource no lee sus campos, asi que las filas
@@ -85,7 +91,15 @@ public class ResumenJasperAdapter implements GeneradorDePdfPort {
                 .toList());
     }
 
-    private Map<String, Object> parametros(VistaDelResumen vista) {
+    private static JRDataSource bloquesDeCategorias(VistaDelResumen vista) {
+        return new JRMapCollectionDataSource(List.<Map<String, ?>>of(
+                Map.of("titulo", vista.tituloDeIngresos(), "sinFilas", vista.sinIngresos(),
+                        "filas", categorias(vista.categoriasDeIngreso())),
+                Map.of("titulo", vista.tituloDeGastos(), "sinFilas", vista.sinGastos(),
+                        "filas", categorias(vista.categoriasDeGasto()))));
+    }
+
+    Map<String, Object> parametros(Plantillas plantillas, VistaDelResumen vista) {
         Map<String, Object> p = new HashMap<>();
         p.put("titulo", vista.titulo());
         p.put("rangoRotulo", vista.rangoRotulo());
@@ -104,16 +118,12 @@ public class ResumenJasperAdapter implements GeneradorDePdfPort {
         p.put("tituloDeLaGrafica", vista.grafica().titulo());
         p.put("aviso", vista.aviso());
         p.put("vacio", vista.vacio());
-        p.put("tituloDeIngresos", vista.tituloDeIngresos());
-        p.put("sinIngresos", vista.sinIngresos());
-        p.put("tituloDeGastos", vista.tituloDeGastos());
-        p.put("sinGastos", vista.sinGastos());
         p.put("colNombre", vista.columnasDeCategoria().nombre());
         p.put("colTotal", vista.columnasDeCategoria().total());
         p.put("colPorcentaje", vista.columnasDeCategoria().porcentaje());
         p.put("colMovimientos", vista.columnasDeCategoria().movimientos());
-        p.put("categoriasDeIngreso", categorias(vista.categoriasDeIngreso()));
-        p.put("categoriasDeGasto", categorias(vista.categoriasDeGasto()));
+        p.put("plantillaDeCategorias", plantillas.categorias());
+        p.put("bloquesDeCategorias", bloquesDeCategorias(vista));
         p.put("tituloDelDetalle", vista.tituloDelDetalle());
         p.put("colFecha", vista.columnasDelDetalle().fecha());
         p.put("colTipo", vista.columnasDelDetalle().tipo());
