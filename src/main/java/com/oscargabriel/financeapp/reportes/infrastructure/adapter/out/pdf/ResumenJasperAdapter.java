@@ -64,7 +64,7 @@ public class ResumenJasperAdapter implements GeneradorDePdfPort {
         }
     }
 
-    private JasperPrint llenar(JasperReport plantilla, VistaDelResumen vista) throws JRException {
+    JasperPrint llenar(JasperReport plantilla, VistaDelResumen vista) throws JRException {
         return JasperFillManager.fillReport(plantilla, parametros(vista), detalle(vista.detalle()));
     }
 

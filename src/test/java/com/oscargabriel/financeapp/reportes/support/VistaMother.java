@@ -55,7 +55,8 @@ public final class VistaMother {
 
     /**
      * El detalle con los textos mas anchos que vio la verificacion manual (FIN-209, 7.2): la fecha con el tipo, la
-     * categoria larga, las cuentas de nombre largo y montos en la moneda base y en otra.
+     * categoria larga, las cuentas de nombre largo y montos en la moneda base y en otra; y FIN-220: una descripcion que
+     * ocupa dos lineas y una cuenta de nombre largo junto a una descripcion que llega hasta la categoria.
      */
     public static VistaDelResumen conFilasLargas(boolean ingles) {
         VistaDelResumen v = conMovimientos();
@@ -75,7 +76,11 @@ public final class VistaMother {
                         new FilaDelDetalle("26/10/2026", gasto, "Cine con amigos", "Entretenimiento",
                                 "Cuenta en dólares", "-41.000 COP", "-10 USD"),
                         new FilaDelDetalle("25/10/2026", ingreso, "Salario de octubre", "Salario", "Efectivo",
-                                "5.300.000 COP", "")));
+                                "5.300.000 COP", ""),
+                        new FilaDelDetalle("24/10/2026", gasto, "Mercado para el paseo", "Mercado",
+                                "Bancolombia Nómina", "-350.000 COP", ""),
+                        new FilaDelDetalle("23/10/2026", gasto, "Regalo de cumpleaños para la abuela", "Regalos",
+                                "Efectivo", "-120.000 COP", "")));
     }
 
     /** Muchas categorias por tipo: los dos bloques juntos pasan de una pagina y el detalle sigue despues. */
