@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
@@ -14,6 +16,7 @@ import static org.mockito.Mockito.when;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 import org.junit.jupiter.api.AfterEach;
@@ -27,9 +30,12 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.slf4j.LoggerFactory;
 
+import com.oscargabriel.financeapp.compartido.domain.port.out.TextoTraducidoPort;
+import com.oscargabriel.financeapp.compartido.support.TextosReales;
 import com.oscargabriel.financeapp.telegram.domain.exceptions.GrupoYaNoPendienteException;
 import com.oscargabriel.financeapp.telegram.domain.model.ArchivoDeTelegram;
 import com.oscargabriel.financeapp.telegram.domain.model.EventoDeTelegram;
@@ -59,14 +65,14 @@ class AtenderUpdateUseCaseTest {
     private static final RespuestaDelBot SIN_VINCULAR = new RespuestaDelBot(
             "Este chat todavía no está vinculado a una cuenta de FinanceApp. Comparte tu número con el botón de"
                     + " abajo para vincularlo.",
-            TecladoDelBot.PEDIR_CONTACTO);
+            new TecladoDelBot.PedirContacto("Compartir mi número"));
 
     private static final RespuestaDelBot SOLO_PRIVADOS = new RespuestaDelBot(
             "Este bot solo atiende chats privados.", TecladoDelBot.NINGUNO);
 
     private static final RespuestaDelBot CONTACTO_AJENO = new RespuestaDelBot(
             "Solo puedo vincular este chat con tu propio número. Compártelo con el botón de abajo.",
-            TecladoDelBot.PEDIR_CONTACTO);
+            new TecladoDelBot.PedirContacto("Compartir mi número"));
 
     private static final RespuestaDelBot NO_VINCULADO = new RespuestaDelBot(
             "No pude vincular este chat con ese número.", TecladoDelBot.QUITAR);
@@ -102,10 +108,12 @@ class AtenderUpdateUseCaseTest {
     private static final RespuestaDelBot CONFIRMAR_DESVINCULAR = new RespuestaDelBot(
             "¿Quieres desvincular este chat de tu cuenta de FinanceApp? Para volver a vincularlo tendrás que"
                     + " compartir tu número otra vez.",
-            TecladoDelBot.CONFIRMAR_DESVINCULACION);
+            new TecladoDelBot.ConfirmarDesvinculacion("Desvincular", "Cancelar"));
 
     private static final RespuestaDelBot SIGUE_VINCULADO = new RespuestaDelBot(
             "Listo, este chat sigue vinculado a tu cuenta de FinanceApp.", TecladoDelBot.NINGUNO);
+
+    private static final TextosDelBot ES = new TextosDelBot(TextosReales.puerto(), Locale.of("es"));
 
     private static final long UPDATE = 10001L;
     private static final UUID ANA = TelegramMother.ana().id();
@@ -132,6 +140,9 @@ class AtenderUpdateUseCaseTest {
 
     @Mock
     private PlanDelBotPort planes;
+
+    @Spy
+    private TextoTraducidoPort textos = TextosReales.puerto();
 
     @InjectMocks
     private AtenderUpdateUseCase useCase;
@@ -440,8 +451,8 @@ class AtenderUpdateUseCaseTest {
             atiende(TelegramMother.texto("almuerzo 45 mil"));
 
             verify(bot).enviar(TelegramMother.CHAT, new RespuestaDelBot(
-                    TextosDelBot.registro(registro, TelegramMother.ana().zona()),
-                    new TecladoDelBot.ConfirmarODescartar(GRUPO)));
+                    ES.registro(registro, TelegramMother.ana().zona()),
+                    new TecladoDelBot.ConfirmarODescartar(GRUPO, "Confirmar", "Descartar")));
         }
 
         @Test
@@ -455,7 +466,7 @@ class AtenderUpdateUseCaseTest {
 
             atiende(TelegramMother.texto("mi saldo"));
 
-            verify(bot).enviar(TelegramMother.CHAT, new RespuestaDelBot(TextosDelBot.saldo(saldo),
+            verify(bot).enviar(TelegramMother.CHAT, new RespuestaDelBot(ES.saldo(saldo),
                     TecladoDelBot.NINGUNO));
         }
 
@@ -471,7 +482,7 @@ class AtenderUpdateUseCaseTest {
             atiende(TelegramMother.texto("mis gastos"));
 
             verify(bot).enviar(TelegramMother.CHAT, new RespuestaDelBot(
-                    TextosDelBot.movimientos(consulta, TelegramMother.ana().zona()), TecladoDelBot.NINGUNO));
+                    ES.movimientos(consulta, TelegramMother.ana().zona()), TecladoDelBot.NINGUNO));
         }
 
         @Test
@@ -933,14 +944,14 @@ class AtenderUpdateUseCaseTest {
         void desvincularQuitaElChatLosBotonesYDelegaElAviso() {
             vinculado();
             when(chats.desvincular(ANA, TelegramMother.CHAT)).thenReturn(Mono.empty());
-            when(desvinculado.atender(ANA, TelegramMother.CHAT)).thenReturn(Mono.empty());
+            when(desvinculado.atender(ANA, TelegramMother.CHAT, Locale.of("es"))).thenReturn(Mono.empty());
 
             atiende(TelegramMother.pulsar("desvincular:confirmar"));
 
             InOrder orden = inOrder(chats, bot, desvinculado);
             orden.verify(chats).desvincular(ANA, TelegramMother.CHAT);
             orden.verify(bot).quitarBotones(TelegramMother.CHAT, 55L);
-            orden.verify(desvinculado).atender(ANA, TelegramMother.CHAT);
+            orden.verify(desvinculado).atender(ANA, TelegramMother.CHAT, Locale.of("es"));
             verify(bot, never()).enviar(anyLong(), any());
             verifyNoInteractions(grupos, asistente);
         }
@@ -983,6 +994,334 @@ class AtenderUpdateUseCaseTest {
             verify(bot).enviar(TelegramMother.CHAT, SIN_VINCULAR);
             verify(chats, never()).desvincular(any(), anyLong());
             verifyNoInteractions(desvinculado);
+        }
+    }
+
+    /** FIN-201: los textos fijos salen en el idioma del usuario vinculado o, sin vincular, en el de Telegram. */
+    @Nested
+    class Idioma {
+
+        private static final String SIN_VINCULAR_EN = "This chat is not linked to a FinanceApp account yet. Share"
+                + " your number with the button below to link it.";
+
+        private static final String SIN_VINCULAR_ES = "Este chat todavía no está vinculado a una cuenta de FinanceApp."
+                + " Comparte tu número con el botón de abajo para vincularlo.";
+
+        @BeforeEach
+        void esperaCerrable() {
+            lenient().when(bot.cerrarEspera("cb-1")).thenReturn(Mono.empty());
+            lenient().when(bot.quitarBotones(anyLong(), anyLong())).thenReturn(Mono.empty());
+        }
+
+        private void vinculadoEnIngles() {
+            when(chats.usuarioDelChat(TelegramMother.CHAT)).thenReturn(Mono.just(TelegramMother.anaEn()));
+        }
+
+        private void contactoPropioDeAna() {
+            sinVincular();
+            when(chats.usuarioConElTelefono(TelegramMother.TELEFONO)).thenReturn(Mono.just(TelegramMother.anaEn()));
+        }
+
+        @Test
+        void elSaludoDeUnUsuarioEnInglesSaleEnIngles() {
+            envioPosible();
+            vinculadoEnIngles();
+
+            atiende(TelegramMother.texto("/start", "es"));
+
+            verify(bot).enviar(TelegramMother.CHAT, new RespuestaDelBot(
+                    "Hi, Ana. This chat is already linked to your FinanceApp account.", TecladoDelBot.NINGUNO));
+        }
+
+        @Test
+        void loRegistradoParaUnUsuarioEnInglesSaleEnInglesConSusBotones() {
+            envioPosible();
+            vinculadoEnIngles();
+            RespuestaDelAsistente.Registro registro = new RespuestaDelAsistente.Registro(GRUPO,
+                    List.of(TelegramMother.gasto("Almuerzo")));
+            when(asistente.atender(any(), any(), any(), any())).thenReturn(Mono.just(registro));
+
+            atiende(TelegramMother.texto("lunch 45000"));
+
+            verify(bot).enviar(TelegramMother.CHAT, new RespuestaDelBot("""
+                    I registered 1 unconfirmed transaction:
+
+                    1. Expense
+                    Account: Billetera
+                    Category: Mercado
+                    Amount: 45,000 COP
+                    Description: Almuerzo
+                    Date: 17/10/2026
+
+                    If you do not confirm them here, they stay in Pending on the web.""",
+                    new TecladoDelBot.ConfirmarODescartar(GRUPO, "Confirm", "Discard")));
+        }
+
+        @Test
+        void loRegistradoParaUnUsuarioEnEspanolSaleEnEspanolAunqueTelegramDigaIngles() {
+            envioPosible();
+            vinculado();
+            RespuestaDelAsistente.Registro registro = new RespuestaDelAsistente.Registro(GRUPO,
+                    List.of(TelegramMother.gasto("Almuerzo")));
+            when(asistente.atender(any(), any(), any(), any())).thenReturn(Mono.just(registro));
+
+            atiende(TelegramMother.texto("almuerzo 45 mil", "en-US"));
+
+            verify(bot).enviar(eq(TelegramMother.CHAT), argThat(r ->
+                    r.texto().startsWith("Registré 1 movimiento sin confirmar:")
+                            && r.texto().contains("Monto: 45.000 COP")
+                            && r.teclado().equals(new TecladoDelBot.ConfirmarODescartar(GRUPO, "Confirmar",
+                                    "Descartar"))));
+        }
+
+        @Test
+        void confirmarEnInglesDiceCuantosGuardo() {
+            envioPosible();
+            vinculadoEnIngles();
+            when(grupos.confirmar(ANA, GRUPO)).thenReturn(Mono.just(2));
+
+            atiende(TelegramMother.pulsar("confirmar:" + GRUPO, "es"));
+
+            verify(bot).enviar(TelegramMother.CHAT, new RespuestaDelBot("Done, I saved 2 transactions.",
+                    TecladoDelBot.NINGUNO));
+        }
+
+        @Test
+        void descartarEnInglesLoDice() {
+            envioPosible();
+            vinculadoEnIngles();
+            when(grupos.descartar(ANA, GRUPO)).thenReturn(Mono.empty());
+
+            atiende(TelegramMother.pulsar("descartar:" + GRUPO));
+
+            verify(bot).enviar(TelegramMother.CHAT, new RespuestaDelBot(
+                    "I discarded the transactions. Nothing was saved.", TecladoDelBot.NINGUNO));
+        }
+
+        @Test
+        void unFalloAlGuardarEnInglesDiceQueNoPudo() {
+            envioPosible();
+            vinculadoEnIngles();
+            when(grupos.confirmar(ANA, GRUPO)).thenReturn(Mono.error(new IllegalStateException("cuenta archivada")));
+
+            atiende(TelegramMother.pulsar("confirmar:" + GRUPO));
+
+            verify(bot).enviar(TelegramMother.CHAT, new RespuestaDelBot(
+                    "I could not save the transactions now. Try again or review them in Pending on the web.",
+                    TecladoDelBot.NINGUNO));
+        }
+
+        @Test
+        void desvincularEnInglesPideConfirmarConSusBotones() {
+            envioPosible();
+            vinculadoEnIngles();
+
+            atiende(TelegramMother.texto("/desvincular"));
+
+            verify(bot).enviar(TelegramMother.CHAT, new RespuestaDelBot("Do you want to unlink this chat from your"
+                    + " FinanceApp account? To link it again you will have to share your number again.",
+                    new TecladoDelBot.ConfirmarDesvinculacion("Unlink", "Cancel")));
+        }
+
+        @Test
+        void cancelarEnInglesDiceQueSigueVinculado() {
+            envioPosible();
+            vinculadoEnIngles();
+
+            atiende(TelegramMother.pulsar("desvincular:cancelar"));
+
+            verify(bot).enviar(TelegramMother.CHAT, new RespuestaDelBot(
+                    "Done, this chat is still linked to your FinanceApp account.", TecladoDelBot.NINGUNO));
+        }
+
+        @Test
+        void unContenidoNoAdmitidoEnInglesSaleEnIngles() {
+            envioPosible();
+            vinculadoEnIngles();
+
+            atiende(TelegramMother.texto(null));
+
+            verify(bot).enviar(TelegramMother.CHAT, new RespuestaDelBot(
+                    "I only understand text, voice notes, audio and photos.", TecladoDelBot.NINGUNO));
+        }
+
+        @Test
+        void unFalloDelAsistenteEnInglesSaleEnInglesDelUsuarioAunqueTelegramDigaEspanol() {
+            envioPosible();
+            vinculadoEnIngles();
+            when(asistente.atender(any(), any(), any(), any()))
+                    .thenReturn(Mono.error(new IllegalStateException("modelo caido")));
+
+            atiende(TelegramMother.texto("hola", "es"));
+
+            verify(bot).enviar(TelegramMother.CHAT, new RespuestaDelBot(
+                    "I could not process your message. Try again in a moment.", TecladoDelBot.NINGUNO));
+        }
+
+        @Test
+        void unFalloAlResolverElChatSaleEnElIdiomaDeTelegram() {
+            envioPosible();
+            when(chats.usuarioDelChat(TelegramMother.CHAT)).thenReturn(Mono.error(new IllegalStateException("base")));
+
+            atiende(TelegramMother.texto("hola", "en"));
+
+            verify(bot).enviar(TelegramMother.CHAT, new RespuestaDelBot(
+                    "I could not process your message. Try again in a moment.", TecladoDelBot.NINGUNO));
+        }
+
+        @Test
+        void unChatSinVincularConCodigoEnInglesRecibeElTextoEnInglesYElBotonEnIngles() {
+            envioPosible();
+            sinVincular();
+
+            atiende(TelegramMother.texto("hola", "en-US"));
+
+            verify(bot).enviar(TelegramMother.CHAT, new RespuestaDelBot(SIN_VINCULAR_EN,
+                    new TecladoDelBot.PedirContacto("Share my number")));
+        }
+
+        @ParameterizedTest
+        @NullSource
+        @ValueSource(strings = {"pt-BR", "es", ""})
+        void unChatSinVincularConOtroCodigoOSinCodigoRecibeElTextoEnEspanol(String codigo) {
+            envioPosible();
+            sinVincular();
+
+            atiende(TelegramMother.texto("hola", codigo));
+
+            verify(bot).enviar(TelegramMother.CHAT, new RespuestaDelBot(SIN_VINCULAR_ES,
+                    new TecladoDelBot.PedirContacto("Compartir mi número")));
+        }
+
+        @Test
+        void unGrupoConCodigoEnInglesRecibeQueSoloAtiendeChatsPrivadosEnIngles() {
+            envioPosible();
+
+            atiende(TelegramMother.deGrupo(null, "en"));
+
+            verify(bot).enviar(TelegramMother.GRUPO, new RespuestaDelBot("This bot only works in private chats.",
+                    TecladoDelBot.NINGUNO));
+        }
+
+        @Test
+        void unBotonDeUnGrupoConCodigoEnInglesRecibeQueSoloAtiendeChatsPrivadosEnIngles() {
+            envioPosible();
+
+            atiende(TelegramMother.pulsarEnGrupo("confirmar:" + GRUPO, "en"));
+
+            verify(bot).enviar(TelegramMother.GRUPO, new RespuestaDelBot("This bot only works in private chats.",
+                    TecladoDelBot.NINGUNO));
+        }
+
+        @Test
+        void unBotonDeUnChatSinVincularConCodigoEnInglesRecibeElTextoEnIngles() {
+            envioPosible();
+            sinVincular();
+
+            atiende(TelegramMother.pulsar("confirmar:" + GRUPO, "en"));
+
+            verify(bot).enviar(TelegramMother.CHAT, new RespuestaDelBot(SIN_VINCULAR_EN,
+                    new TecladoDelBot.PedirContacto("Share my number")));
+        }
+
+        @Test
+        void unFalloDeUnBotonSinUsuarioSaleEnElIdiomaDeTelegram() {
+            envioPosible();
+            when(chats.usuarioDelChat(TelegramMother.CHAT)).thenReturn(Mono.error(new IllegalStateException("base")));
+
+            atiende(TelegramMother.pulsar("confirmar:" + GRUPO, "en"));
+
+            verify(bot).enviar(TelegramMother.CHAT, new RespuestaDelBot(
+                    "I could not save the transactions now. Try again or review them in Pending on the web.",
+                    TecladoDelBot.NINGUNO));
+        }
+
+        @Test
+        void unContactoAjenoConCodigoEnInglesRecibeElTextoEnIngles() {
+            envioPosible();
+            sinVincular();
+
+            atiende(TelegramMother.privado(new MensajeDeTelegram.Contacto(888002L, TelegramMother.TELEFONO), "en"));
+
+            verify(bot).enviar(TelegramMother.CHAT, new RespuestaDelBot(
+                    "I can only link this chat with your own number. Share it with the button below.",
+                    new TecladoDelBot.PedirContacto("Share my number")));
+        }
+
+        @Test
+        void unaVinculacionRechazadaConCodigoEnInglesRecibeElGenericoEnIngles() {
+            envioPosible();
+            sinVincular();
+            when(chats.usuarioConElTelefono(TelegramMother.TELEFONO)).thenReturn(Mono.empty());
+
+            atiende(TelegramMother.privado(TelegramMother.contactoPropio(TelegramMother.TELEFONO), "en"));
+
+            verify(bot).enviar(TelegramMother.CHAT, new RespuestaDelBot(
+                    "I could not link this chat with that number.", TecladoDelBot.QUITAR));
+        }
+
+        @Test
+        void alVincularElSaludoSaleEnElIdiomaDelUsuarioDelTelefonoNoEnElDeTelegram() {
+            envioPosible();
+            contactoPropioDeAna();
+            when(chats.vincular(TelegramMother.CHAT, TelegramMother.TELEFONO))
+                    .thenReturn(Mono.just(TelegramMother.anaEn()));
+
+            atiende(TelegramMother.privado(TelegramMother.contactoPropio(TelegramMother.TELEFONO), "es"));
+
+            verify(bot).enviar(TelegramMother.CHAT, new RespuestaDelBot(
+                    "Hi, Ana. This chat is now linked to your FinanceApp account.", TecladoDelBot.QUITAR));
+        }
+
+        @Test
+        void alVincularUnUsuarioEnEspanolDesdeUnTelegramEnInglesElSaludoSaleEnEspanol() {
+            envioPosible();
+            sinVincular();
+            when(chats.usuarioConElTelefono(TelegramMother.TELEFONO)).thenReturn(Mono.just(TelegramMother.ana()));
+            when(chats.vincular(TelegramMother.CHAT, TelegramMother.TELEFONO))
+                    .thenReturn(Mono.just(TelegramMother.ana()));
+
+            atiende(TelegramMother.privado(TelegramMother.contactoPropio(TelegramMother.TELEFONO), "en"));
+
+            verify(bot).enviar(TelegramMother.CHAT, RECIEN_VINCULADO);
+        }
+
+        @Test
+        void unUsuarioGratisEnInglesRecibeElRechazoEnInglesAunqueTelegramDigaEspanol() {
+            envioPosible();
+            contactoPropioDeAna();
+            when(planes.accesoTotal(ANA)).thenReturn(Mono.just(false));
+
+            atiende(TelegramMother.privado(TelegramMother.contactoPropio(TelegramMother.TELEFONO), "es"));
+
+            verify(bot).enviar(TelegramMother.CHAT, new RespuestaDelBot("Telegram requires full access.",
+                    TecladoDelBot.QUITAR));
+            verify(chats, never()).vincular(anyLong(), anyString());
+        }
+
+        @Test
+        void desvincularEnInglesDelegaElAvisoConElIdiomaDelUsuario() {
+            vinculadoEnIngles();
+            when(chats.desvincular(ANA, TelegramMother.CHAT)).thenReturn(Mono.empty());
+            when(desvinculado.atender(ANA, TelegramMother.CHAT, Locale.of("en"))).thenReturn(Mono.empty());
+
+            atiende(TelegramMother.pulsar("desvincular:confirmar"));
+
+            verify(desvinculado).atender(ANA, TelegramMother.CHAT, Locale.of("en"));
+            verify(bot, never()).enviar(anyLong(), any());
+        }
+
+        @Test
+        void unFalloAlDesvincularEnInglesPideReintentarEnIngles() {
+            envioPosible();
+            vinculadoEnIngles();
+            when(chats.desvincular(ANA, TelegramMother.CHAT))
+                    .thenReturn(Mono.error(new IllegalStateException("base caida")));
+
+            atiende(TelegramMother.pulsar("desvincular:confirmar"));
+
+            verify(bot).enviar(TelegramMother.CHAT, new RespuestaDelBot(
+                    "I could not process your message. Try again in a moment.", TecladoDelBot.NINGUNO));
         }
     }
 }

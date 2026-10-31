@@ -10,10 +10,10 @@ import com.oscargabriel.financeapp.core.domain.model.LoginCommand;
  */
 public record LoginRequest(
 
-        @NotBlank(message = "El correo es obligatorio")
+        @NotBlank(message = "error.validacion.correo-obligatorio")
         String email,
 
-        @NotBlank(message = "La contrasena es obligatoria")
+        @NotBlank(message = "error.validacion.clave-obligatoria")
         String password) {
 
     public LoginCommand toCommand() {

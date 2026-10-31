@@ -2,6 +2,8 @@ package com.oscargabriel.financeapp.ia.domain.model;
 
 import java.util.List;
 
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ArgumentoInvalidoException;
+
 /**
  * Lo que el usuario le manda al asistente: un texto, archivos o los dos (FIN-57, FIN-113). texto es null cuando no
  * viene, nunca en blanco: el adapter de entrada decide antes que un blanco junto a un archivo es ausencia. Los archivos
@@ -17,16 +19,16 @@ public record AssistantMessage(String texto, List<AssistantFile> archivos) {
     public AssistantMessage {
         archivos = archivos == null ? List.of() : List.copyOf(archivos);
         if (texto == null && archivos.isEmpty()) {
-            throw new IllegalArgumentException("El mensaje necesita un texto o un archivo");
+            throw new ArgumentoInvalidoException("error.asistente.mensaje-vacio");
         }
         if (texto != null && texto.isBlank()) {
-            throw new IllegalArgumentException("El texto del mensaje no puede estar en blanco");
+            throw new ArgumentoInvalidoException("error.asistente.texto-en-blanco");
         }
         if (archivos.stream().filter(archivo -> archivo.tipo().esAudio()).count() > MAX_AUDIOS) {
-            throw new IllegalArgumentException("El mensaje lleva como mucho un audio");
+            throw new ArgumentoInvalidoException("error.asistente.audio-repetido");
         }
         if (archivos.stream().mapToLong(AssistantFile::tamano).sum() > TOPE_TOTAL_BYTES) {
-            throw new IllegalArgumentException("Los archivos no pueden pasar de " + TOPE_TOTAL_BYTES + " bytes");
+            throw new ArgumentoInvalidoException("error.asistente.total-bytes", TOPE_TOTAL_BYTES);
         }
     }
 

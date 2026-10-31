@@ -26,6 +26,7 @@ Del update solo se leen estos campos; el resto se ignora.
 | `message.chat.id` | sí, si llega `message` | Entero: el chat al que responde el bot |
 | `message.chat.type` | no | Texto. Solo `private` se atiende; cualquier otro, o ninguno, es un chat no privado (FIN-60) |
 | `message.from.id` | no | Entero: quien escribe. Sin él, ningún contacto cuenta como propio |
+| `message.from.language_code` | no | Texto: el idioma de la interfaz de Telegram de quien escribe (`en`, `en-US`, `pt-BR`…). Sin validar; ver *Idioma de las respuestas* (FIN-201) |
 | `message.contact.phone_number` | no | Texto. Telegram lo manda con o sin `+`; el bot se lo agrega si falta |
 | `message.contact.user_id` | no | Entero: de quién es el contacto. Solo vincula si es el `from.id` |
 | `message.text`, `message.caption` | no | Texto. El pie de una foto, nota de voz o audio cuenta como su texto (FIN-61) |
@@ -35,10 +36,21 @@ Del update solo se leen estos campos; el resto se ignora.
 | `callback_query` | no | Objeto: el toque de un botón Confirmar o Descartar (FIN-61), o Desvincular o Cancelar (FIN-149) |
 | `callback_query.id` | sí, si llega `callback_query` | Texto: con él se cierra la espera del botón |
 | `callback_query.message.message_id`, `.chat.id`, `.chat.type` | no | El mensaje del botón y su chat. Sin ellos el botón no hace nada más que cerrar la espera |
+| `callback_query.from.language_code` | no | Texto: igual que `message.from.language_code`, de quien toca el botón. Sin validar |
 | `callback_query.data` | no | Texto: `confirmar:<groupId>`, `descartar:<groupId>`, `desvincular:confirmar` o `desvincular:cancelar` |
 
 **200 OK**, sin cuerpo. El bot contesta en el mismo chat con `sendMessage` de la Bot API, no en el
 cuerpo de la respuesta, en texto plano y sin pasar de 4096 caracteres.
+
+**Idioma de las respuestas** (FIN-201). El bot responde en español o en inglés. Con un usuario
+vinculado, en el `language` de su perfil, que se lee en cada update: cambiarlo desde
+[`PATCH /api/users/me`](usuarios.md) vale desde el mensaje siguiente. Si no hay usuario (chat sin
+vincular o no privado), en el de `from.language_code`: `en` si empieza por `en`, sin distinguir
+mayúsculas, y español con cualquier otro valor o sin él. Al vincular, responde en el idioma del
+usuario del teléfono. El aviso de desvinculación sale en el idioma del perfil guardado. Los montos
+se escriben con `es-CO` (`45.000,5 COP`) o `en-US` (`45,000.5 COP`) y las fechas, como `dd/mm/aaaa`
+en los dos. Las tablas de abajo muestran los textos en español; los ingleses están en
+[Textos en inglés](#textos-en-inglés).
 
 **Un update se atiende como mucho una vez** (FIN-61). Antes de nada se anota su `update_id` en
 `finance.telegram_updates`, que guarda los de los dos últimos días: un update repetido, también un
@@ -53,7 +65,7 @@ el alta. Desde ahí, en cada mensaje, el chat cuenta como vinculado solo si su u
 su `phone` sigue admitido: quitar el teléfono de la lista corta el acceso desde el siguiente
 mensaje, y cambiar el `phone` desde el perfil desvincula el chat. Un usuario tiene un solo chat: el
 último que vinculó. Vincular exige acceso total (FIN-171): el usuario del teléfono tiene que tener
-plan `PAID`, y si es gratis no se vincula. El resultado se ve en `telegramLinked` de
+acceso total (`COURTESY` o `PAID`), y si es gratis no se vincula. El resultado se ve en `telegramLinked` de
 [`GET /api/users/me`](usuarios.md).
 
 **Solo chats privados.** En un grupo, supergrupo o canal el chat es de todos sus miembros, así que
@@ -152,3 +164,37 @@ atiende sin volver a vincular. Desvincular desde el perfil, con
 | 400 | `VALIDATION_ERROR` | `message.chat` o `message.chat.id` | Llega `message` sin chat, o el chat sin id |
 | 400 | `VALIDATION_ERROR` | `callbackQuery.id` | Llega `callback_query` sin `id` |
 | 401 | `UNAUTHENTICATED` | `authorization` | Falta la cabecera del secreto o no coincide. Lleva `WWW-Authenticate: Telegram` |
+
+### Textos en inglés
+
+En inglés el bot manda estos textos en lugar de los de las tablas de arriba.
+
+| Español | Inglés |
+|---|---|
+| Este bot solo atiende chats privados. | This bot only works in private chats. |
+| Este chat todavía no está vinculado a una cuenta de FinanceApp. Comparte tu número con el botón de abajo para vincularlo. | This chat is not linked to a FinanceApp account yet. Share your number with the button below to link it. |
+| Solo puedo vincular este chat con tu propio número. Compártelo con el botón de abajo. | I can only link this chat with your own number. Share it with the button below. |
+| No pude vincular este chat con ese número. | I could not link this chat with that number. |
+| Telegram requiere acceso total. | Telegram requires full access. |
+| Hola, <nombre>. Este chat ya está vinculado a tu cuenta de FinanceApp. | Hi, <nombre>. This chat is already linked to your FinanceApp account. |
+| Hola, <nombre>. Este chat quedó vinculado a tu cuenta de FinanceApp. | Hi, <nombre>. This chat is now linked to your FinanceApp account. |
+| No pude procesar tu mensaje. Intenta de nuevo en un momento. | I could not process your message. Try again in a moment. |
+| Solo entiendo texto, notas de voz, audios y fotos. | I only understand text, voice notes, audio and photos. |
+| No pude leer ese archivo. Manda una foto o una nota de voz de hasta 5 MB. | I could not read that file. Send a photo or a voice note of up to 5 MB. |
+| Esos movimientos ya no están pendientes. | Those transactions are no longer pending. |
+| No pude guardar los movimientos ahora. Intenta de nuevo o revísalos en Pendientes de la web. | I could not save the transactions now. Try again or review them in Pending on the web. |
+| Descarté los movimientos. No se guardó nada. | I discarded the transactions. Nothing was saved. |
+| Listo, guardé 1 movimiento. / Listo, guardé N movimientos. | Done, I saved 1 transaction. / Done, I saved N transactions. |
+| ¿Quieres desvincular este chat de tu cuenta de FinanceApp? Para volver a vincularlo tendrás que compartir tu número otra vez. | Do you want to unlink this chat from your FinanceApp account? To link it again you will have to share your number again. |
+| Listo, este chat sigue vinculado a tu cuenta de FinanceApp. | Done, this chat is still linked to your FinanceApp account. |
+| Este chat se desvinculó de tu cuenta de FinanceApp. Para volver a vincularlo, escríbeme y comparte tu número. | This chat was unlinked from your FinanceApp account. To link it again, write to me and share your number. |
+| Registré 1 movimiento sin confirmar: / Registré N movimientos sin confirmar: | I registered 1 unconfirmed transaction: / I registered N unconfirmed transactions: |
+| Si no los confirmas aquí, quedan en Pendientes de la web. | If you do not confirm them here, they stay in Pending on the web. |
+| Gasto, Ingreso, Transferencia | Expense, Income, Transfer |
+| Cuenta:, Categoría:, Monto:, Descripción:, Fecha: | Account:, Category:, Amount:, Description:, Date: |
+| Del <desde> al <hasta> | From <desde> to <hasta> |
+| Ingresos:, Gastos:, Neto:, Neto desde siempre:, Cuentas: | Income:, Expenses:, Net:, All-time net:, Accounts: |
+| 1 movimiento / N movimientos | 1 transaction / N transactions |
+| y N más. | and N more. |
+| La lista completa está en la web. | The full list is on the web. |
+| Botones: Compartir mi número, Confirmar, Descartar, Desvincular, Cancelar | Buttons: Share my number, Confirm, Discard, Unlink, Cancel |

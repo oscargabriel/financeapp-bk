@@ -1,5 +1,6 @@
-package <PACKAGE>.exceptions.responses;
+package <BASE_PACKAGE>.infrastructure.adapter.in.web.dto;
 
+import <BASE_PACKAGE>.domain.exceptions.DomainError;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -27,5 +28,9 @@ public class ErrorDetail implements Serializable {
 
   public static ErrorDetail of(String code, String description, String field) {
     return new ErrorDetail(code, description, field);
+  }
+
+  public static ErrorDetail from(DomainError error) {
+    return new ErrorDetail(error.code(), error.description(), error.field());
   }
 }

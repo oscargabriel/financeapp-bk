@@ -21,7 +21,8 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.compartido.support.BasicMother;
 import com.oscargabriel.financeapp.compartido.support.SesionSiempreAbierta;
@@ -91,14 +92,14 @@ class UsersIT {
                 .jsonPath("$.baseCurrencyCode").isEqualTo("COP");
 
         verify(usuarios).update(TokenMother.USUARIO,
-                new UpdateUserProfileCommand(null, null, null, null, null, " eur ", null));
+                new UpdateUserProfileCommand(null, null, null, null, null, " eur ", null, null));
     }
 
     /** El 502 del caso de uso pasa por el WebExceptionHandler con la forma de error del proyecto. */
     @Test
     void laMonedaSinTasaSaleComo502EnServer() {
-        when(usuarios.update(any(), any())).thenReturn(Mono.error(new BadRequestException(
-                HttpStatus.BAD_GATEWAY, ErrorCodes.EXTERNAL_SERVICE_ERROR,
+        when(usuarios.update(any(), any())).thenReturn(Mono.error(new DomainException(
+                ErrorCategory.UPSTREAM_FAILURE, ErrorCodes.EXTERNAL_SERVICE_ERROR,
                 "No hay tasa de cambio para la moneda nueva; intenta de nuevo", "server")));
 
         parcheDeMoneda()

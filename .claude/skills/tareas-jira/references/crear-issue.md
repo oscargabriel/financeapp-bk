@@ -20,6 +20,12 @@ Jira escapa `- [ ]` y los criterios quedan como texto), crea, enlaza y verifica 
    ## Contexto
    Parte del epic FIN-<x>: leer sus `## Decisiones` antes de proponer. <Por qué surgió, en qué
    issue apareció o el encargo tal como llegó, y las rutas de archivo que lo muestran.>
+   ## Modelo de datos
+   <solo si el issue crea o cambia una tabla, columna, índice o restricción>
+   ## Contrato
+   <solo en issues Backend que crean o cambian un endpoint, campo, valor de enum, nulabilidad o error>
+   ## Contrato que consume
+   <solo en issues Frontend que usan un campo o endpoint nuevo o cambiado>
    ## Depende de
    - FIN-<n> — <qué entrega que esta necesita>
    ## Criterios de aceptación
@@ -29,19 +35,27 @@ Jira escapa `- [ ]` y los criterios quedan como texto), crea, enlaza y verifica 
 
    - El `## Contexto` **no copia** las decisiones ni los pedidos del epic: los nombra por su clave.
      Una decisión que solo afecta a esta tarea sí va, como criterio.
+   - `## Modelo de datos`, `## Contrato` y `## Contrato que consume` se omiten si el issue no crea
+     ni cambia lo que nombran, y van como bullets `- <qué>: <valor>`: tabla y columnas con tipo,
+     nulabilidad, default y restricciones, y lo que hace el update; o endpoints, campo, tipo, todos
+     los valores con su significado, nulabilidad, errores y el archivo de `docs/api/`. Un bullet
+     `- Por qué:` dice la alternativa que se descartó. No llevan el DDL ni el JSON completos: los
+     escribe el change.
    - `## Depende de` lleva una línea por cada clave de `bloqueada-por`, y se omite si no
      hay dependencias.
    - El último criterio es la verificación del repo. `Backend`: tests de la capa que toca,
      `gradlew build` y `bru run` en verde, y si toca endpoints, el archivo del recurso en
      `docs/api/`, su fila en `contrato-api.md` y `bruno/` al día.
-     `Frontend`: tests de componente o servicio, `ng test` y `ng build` en verde.
+     `Frontend`: tests de componente o servicio, `ng test`, `npm run test:proxy` y `ng build` en
+     verde.
    - No lleva `## Notas de implementación`: este repo deja las notas en un comentario al cerrar
      (paso 9).
    - Cabecera: `componente` es el del repo donde se resuelve y `padre` el epic, **siempre**.
      `estado` es `pendiente` (por defecto) o `Por hacer`; `prioridad`, `Medium` por defecto. Una
      `Tarea` lleva su etiqueta (`etiquetas: deuda-tecnica`). `bloqueada-por` y `bloquea` llevan las
      claves separadas por comas, también hacia issues existentes; `## Depende de` repite las de
-     `bloqueada-por`.
+     `bloqueada-por`. El `summary` va sin prefijo: el script antepone `[BK] ` o `[FR] ` según el
+     `componente`.
    - Varios issues van en el mismo lote, cada uno con su alias en minúsculas (`nuevo-1`, `fr-1`). El
      texto que cita a otro del lote lo nombra por su alias: el script pone la clave real y crea antes
      al citado.

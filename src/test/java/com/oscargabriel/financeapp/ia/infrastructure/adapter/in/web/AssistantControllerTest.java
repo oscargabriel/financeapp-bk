@@ -31,6 +31,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webflux.test.autoconfigure.WebFluxTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.io.ByteArrayResource;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.MultipartBodyBuilder;
@@ -39,7 +40,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.web.reactive.function.BodyInserters;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantBalance;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantChannel;
@@ -240,14 +242,34 @@ class AssistantControllerTest {
     @Test
     void unaFallaDelModeloEsUn502ConElFormatoComun() {
         when(assistant.atender(eq(AsistenteMother.USER_ID), eq(AssistantChannel.WEB_CHAT), any(AssistantMessage.class)))
-                .thenReturn(Mono.error(new BadRequestException(HttpStatus.BAD_GATEWAY,
-                        ErrorCodes.EXTERNAL_SERVICE_ERROR, "El asistente no esta disponible", "server")));
+                .thenReturn(Mono.error(new DomainException(ErrorCategory.UPSTREAM_FAILURE,
+                        ErrorCodes.EXTERNAL_SERVICE_ERROR, "error.asistente.no-disponible", "server")));
 
         envia(Map.of("data", TEXTO))
                 .expectStatus().isEqualTo(HttpStatus.BAD_GATEWAY)
                 .expectBody()
                 .jsonPath("$.errors[0].code").isEqualTo("EXTERNAL_SERVICE_ERROR")
+                .jsonPath("$.errors[0].description")
+                .isEqualTo("El asistente no esta disponible en este momento; intenta de nuevo")
                 .jsonPath("$.errors[0].field").isEqualTo("server");
+    }
+
+    /** FIN-189: sin sesion de usuario en el slice, el idioma sale de Accept-Language. */
+    @Test
+    void unaFallaDelModeloSaleEnInglesConAcceptLanguageEn() {
+        when(assistant.atender(eq(AsistenteMother.USER_ID), eq(AssistantChannel.WEB_CHAT), any(AssistantMessage.class)))
+                .thenReturn(Mono.error(new DomainException(ErrorCategory.UPSTREAM_FAILURE,
+                        ErrorCodes.EXTERNAL_SERVICE_ERROR, "error.asistente.no-disponible", "server")));
+
+        webTestClient.mutateWith(tokenDelUsuario()).post().uri(RUTA)
+                .header(HttpHeaders.ACCEPT_LANGUAGE, "en")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("data", TEXTO))
+                .exchange()
+                .expectStatus().isEqualTo(HttpStatus.BAD_GATEWAY)
+                .expectBody()
+                .jsonPath("$.errors[0].description")
+                .isEqualTo("The assistant is not available right now; try again");
     }
 
     /** FIN-57: el mismo endpoint con multipart/form-data, un archivo y un texto opcional. */

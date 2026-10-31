@@ -29,13 +29,17 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.http.HttpStatus;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.support.TextoEnEspanol;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
-import com.oscargabriel.financeapp.compartido.domain.exceptions.responses.ErrorDetail;
+import com.oscargabriel.financeapp.core.application.config.AdmitidosProperties;
+import com.oscargabriel.financeapp.core.application.config.SesionProperties;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
 import com.oscargabriel.financeapp.core.domain.model.AccessToken;
 import com.oscargabriel.financeapp.core.domain.model.GoogleRegistrationCommand;
+import com.oscargabriel.financeapp.core.domain.model.Language;
 import com.oscargabriel.financeapp.core.domain.model.LoginCommand;
 import com.oscargabriel.financeapp.core.domain.model.NewRefreshToken;
 import com.oscargabriel.financeapp.core.domain.model.RefreshToken;
@@ -119,6 +123,18 @@ class AuthUseCaseTest {
         }
 
         @Test
+        void elUsuarioQuedaConElIdiomaDelComando() {
+            altaPosible();
+
+            StepVerifier.create(useCase().register(UserMother.unAltaEn()))
+                    .expectNextCount(1)
+                    .verifyComplete();
+
+            verify(usuarios).createWithDefaultCategories(usuarioGuardado.capture());
+            assertThat(usuarioGuardado.getValue().language()).isEqualTo(Language.EN);
+        }
+
+        @Test
         void generaElIdentificadorComoUuidVersionSiete() {
             altaPosible();
 
@@ -179,15 +195,15 @@ class AuthUseCaseTest {
 
             StepVerifier.create(useCase().register(UserMother.unAlta()))
                     .verifyErrorSatisfies(error -> {
-                        assertThat(error).isInstanceOf(BadRequestException.class);
-                        BadRequestException bre = (BadRequestException) error;
-                        assertThat(bre.getHttpStatus().value()).isEqualTo(409);
-                        assertThat(bre.getErrorResponse().getErrors())
+                        assertThat(error).isInstanceOf(DomainException.class);
+                        DomainException bre = (DomainException) error;
+                        assertThat(bre.getCategory()).isEqualTo(ErrorCategory.CONFLICT);
+                        assertThat(bre.getErrors())
                                 .singleElement()
                                 .satisfies(detalle -> {
-                                    assertThat(detalle.getCode())
+                                    assertThat(detalle.code())
                                             .isEqualTo(ErrorCodes.DUPLICATE_RESOURCE.getCode());
-                                    assertThat(detalle.getField()).isEqualTo("email");
+                                    assertThat(detalle.field()).isEqualTo("email");
                                 });
                     });
 
@@ -213,15 +229,15 @@ class AuthUseCaseTest {
 
             StepVerifier.create(useCase().register(UserMother.unAlta()))
                     .verifyErrorSatisfies(error -> {
-                        assertThat(error).isInstanceOf(BadRequestException.class);
-                        BadRequestException bre = (BadRequestException) error;
-                        assertThat(bre.getHttpStatus().value()).isEqualTo(403);
-                        assertThat(bre.getErrorResponse().getErrors())
+                        assertThat(error).isInstanceOf(DomainException.class);
+                        DomainException bre = (DomainException) error;
+                        assertThat(bre.getCategory()).isEqualTo(ErrorCategory.FORBIDDEN);
+                        assertThat(bre.getErrors())
                                 .singleElement()
                                 .satisfies(detalle -> {
-                                    assertThat(detalle.getCode())
+                                    assertThat(detalle.code())
                                             .isEqualTo(ErrorCodes.REGISTRATION_NOT_ALLOWED.getCode());
-                                    assertThat(detalle.getField()).isEqualTo("email");
+                                    assertThat(detalle.field()).isEqualTo("email");
                                 });
                     });
 
@@ -246,8 +262,8 @@ class AuthUseCaseTest {
             lenient().when(usuarios.existsByEmail(anyString())).thenReturn(Mono.just(true));
 
             StepVerifier.create(useCase().register(UserMother.unAlta()))
-                    .verifyErrorSatisfies(error -> assertThat(((BadRequestException) error).getHttpStatus().value())
-                            .isEqualTo(403));
+                    .verifyErrorSatisfies(error -> assertThat(((DomainException) error).getCategory())
+                            .isEqualTo(ErrorCategory.FORBIDDEN));
 
             verify(usuarios, never()).existsByEmail(anyString());
         }
@@ -286,12 +302,12 @@ class AuthUseCaseTest {
         }
 
         private static RegistrationCommand conEmail(String email) {
-            return new RegistrationCommand(email, UserMother.PASSWORD, "Ana", null, null, null, null);
+            return new RegistrationCommand(email, UserMother.PASSWORD, "Ana", null, null, null, null, Language.ES);
         }
 
         private static List<String> campos(Throwable error) {
-            return ((BadRequestException) error).getErrorResponse().getErrors().stream()
-                    .map(ErrorDetail::getField)
+            return ((DomainException) error).getErrors().stream()
+                    .map(DomainError::field)
                     .toList();
         }
     }
@@ -392,19 +408,19 @@ class AuthUseCaseTest {
         @Test
         void noDistingueElCorreoDesconocidoDeLaClaveIncorrecta() {
             when(usuarios.findActiveByEmail(anyString())).thenReturn(Mono.empty());
-            BadRequestException sinUsuario = capturarError(
+            DomainException sinUsuario = capturarError(
                     useCaseConAperturaReal().login(new LoginCommand(UserMother.EMAIL, UserMother.PASSWORD)));
 
             when(usuarios.findActiveByEmail(anyString())).thenReturn(Mono.just(credenciales()));
             when(hasher.matches(anyString(), anyString())).thenReturn(false);
-            BadRequestException claveMala = capturarError(
+            DomainException claveMala = capturarError(
                     useCaseConAperturaReal().login(new LoginCommand(UserMother.EMAIL, "otraClave")));
 
-            assertThat(sinUsuario.getHttpStatus()).isEqualTo(claveMala.getHttpStatus());
-            assertThat(detalle(sinUsuario).getCode()).isEqualTo(detalle(claveMala).getCode());
-            assertThat(detalle(sinUsuario).getDescription())
-                    .isEqualTo(detalle(claveMala).getDescription());
-            assertThat(detalle(sinUsuario).getField()).isEqualTo(detalle(claveMala).getField());
+            assertThat(sinUsuario.getCategory()).isEqualTo(claveMala.getCategory());
+            assertThat(detalle(sinUsuario).code()).isEqualTo(detalle(claveMala).code());
+            assertThat(TextoEnEspanol.es(detalle(sinUsuario)))
+                    .isEqualTo(TextoEnEspanol.es(detalle(claveMala)));
+            assertThat(detalle(sinUsuario).field()).isEqualTo(detalle(claveMala).field());
         }
 
         /** El hash guardado es lo unico que se le pasa al verificador: nunca se compara con equals. */
@@ -434,22 +450,22 @@ class AuthUseCaseTest {
         }
 
         private static boolean unaCredencialInvalida(Throwable error) {
-            return error instanceof BadRequestException bre
-                    && bre.getHttpStatus() == HttpStatus.UNAUTHORIZED
-                    && ErrorCodes.INVALID_CREDENTIALS.getCode().equals(detalle(bre).getCode());
+            return error instanceof DomainException bre
+                    && bre.getCategory() == ErrorCategory.UNAUTHENTICATED
+                    && ErrorCodes.INVALID_CREDENTIALS.getCode().equals(detalle(bre).code());
         }
 
-        private static ErrorDetail detalle(BadRequestException error) {
-            return error.getErrorResponse().getErrors().get(0);
+        private static DomainError detalle(DomainException error) {
+            return error.getErrors().get(0);
         }
 
-        private static BadRequestException capturarError(Mono<SessionTokens> cadena) {
+        private static DomainException capturarError(Mono<SessionTokens> cadena) {
             try {
                 cadena.block();
-            } catch (BadRequestException esperado) {
+            } catch (DomainException esperado) {
                 return esperado;
             }
-            throw new AssertionError("se esperaba un BadRequestException");
+            throw new AssertionError("se esperaba un DomainException");
         }
     }
 
@@ -461,7 +477,7 @@ class AuthUseCaseTest {
             registroPosible();
 
             StepVerifier.create(useCase().googleRegister(
-                            new GoogleRegistrationCommand(GoogleMother.ID_TOKEN, "Europe/Madrid")))
+                            new GoogleRegistrationCommand(GoogleMother.ID_TOKEN, "Europe/Madrid", Language.ES)))
                     .expectNext(GoogleMother.SESION)
                     .verifyComplete();
 
@@ -480,10 +496,23 @@ class AuthUseCaseTest {
         }
 
         @Test
+        void elUsuarioQuedaConElIdiomaDelComando() {
+            registroPosible();
+
+            StepVerifier.create(useCase().googleRegister(
+                            new GoogleRegistrationCommand(GoogleMother.ID_TOKEN, null, Language.EN)))
+                    .expectNextCount(1)
+                    .verifyComplete();
+
+            verify(usuarios).createWithDefaultCategories(usuarioGuardado.capture());
+            assertThat(usuarioGuardado.getValue().language()).isEqualTo(Language.EN);
+        }
+
+        @Test
         void sinZonaUsaLaDelAltaNormal() {
             registroPosible();
 
-            StepVerifier.create(useCase().googleRegister(new GoogleRegistrationCommand(GoogleMother.ID_TOKEN, null)))
+            StepVerifier.create(useCase().googleRegister(new GoogleRegistrationCommand(GoogleMother.ID_TOKEN, null, Language.ES)))
                     .expectNextCount(1)
                     .verifyComplete();
 
@@ -495,8 +524,8 @@ class AuthUseCaseTest {
         void rechazaUnTokenQueNoSirveSinTocarNada() {
             when(verificador.verificar(anyString())).thenReturn(Mono.empty());
 
-            StepVerifier.create(useCase().googleRegister(new GoogleRegistrationCommand("no-sirve", null)))
-                    .verifyErrorSatisfies(error -> esError(error, HttpStatus.UNAUTHORIZED,
+            StepVerifier.create(useCase().googleRegister(new GoogleRegistrationCommand("no-sirve", null, Language.ES)))
+                    .verifyErrorSatisfies(error -> esError(error, ErrorCategory.UNAUTHENTICATED,
                             ErrorCodes.INVALID_CREDENTIALS, "idToken"));
 
             verifyNoInteractions(usuarios, admitidos, aperturaDeSesion);
@@ -505,11 +534,11 @@ class AuthUseCaseTest {
         /** Google no respondio: eso no dice nada del token, asi que no sale como un 401. */
         @Test
         void propagaElErrorDelVerificadorSinTocarNada() {
-            BadRequestException caido = new BadRequestException(HttpStatus.BAD_GATEWAY,
+            DomainException caido = new DomainException(ErrorCategory.UPSTREAM_FAILURE,
                     ErrorCodes.EXTERNAL_SERVICE_ERROR, "El servicio de Google no esta disponible", "idToken");
             when(verificador.verificar(anyString())).thenReturn(Mono.error(caido));
 
-            StepVerifier.create(useCase().googleRegister(new GoogleRegistrationCommand(GoogleMother.ID_TOKEN, null)))
+            StepVerifier.create(useCase().googleRegister(new GoogleRegistrationCommand(GoogleMother.ID_TOKEN, null, Language.ES)))
                     .verifyErrorMatches(caido::equals);
 
             verifyNoInteractions(usuarios, admitidos, aperturaDeSesion);
@@ -521,8 +550,8 @@ class AuthUseCaseTest {
             registroPosible();
             when(admitidos.isAllowed(anyString())).thenReturn(Mono.just(false));
 
-            StepVerifier.create(useCase().googleRegister(new GoogleRegistrationCommand(GoogleMother.ID_TOKEN, null)))
-                    .verifyErrorSatisfies(error -> esError(error, HttpStatus.FORBIDDEN,
+            StepVerifier.create(useCase().googleRegister(new GoogleRegistrationCommand(GoogleMother.ID_TOKEN, null, Language.ES)))
+                    .verifyErrorSatisfies(error -> esError(error, ErrorCategory.FORBIDDEN,
                             ErrorCodes.REGISTRATION_NOT_ALLOWED, "email"));
 
             verify(usuarios, never()).existsByEmail(anyString());
@@ -534,8 +563,8 @@ class AuthUseCaseTest {
             registroPosible();
             when(usuarios.existsByEmail(UserMother.EMAIL)).thenReturn(Mono.just(true));
 
-            StepVerifier.create(useCase().googleRegister(new GoogleRegistrationCommand(GoogleMother.ID_TOKEN, null)))
-                    .verifyErrorSatisfies(error -> esError(error, HttpStatus.CONFLICT,
+            StepVerifier.create(useCase().googleRegister(new GoogleRegistrationCommand(GoogleMother.ID_TOKEN, null, Language.ES)))
+                    .verifyErrorSatisfies(error -> esError(error, ErrorCategory.CONFLICT,
                             ErrorCodes.DUPLICATE_RESOURCE, "email"));
 
             verify(usuarios, never()).createWithDefaultCategories(any());
@@ -547,8 +576,8 @@ class AuthUseCaseTest {
             registroPosible();
             when(usuarios.existsByGoogleSub(GoogleMother.SUB)).thenReturn(Mono.just(true));
 
-            StepVerifier.create(useCase().googleRegister(new GoogleRegistrationCommand(GoogleMother.ID_TOKEN, null)))
-                    .verifyErrorSatisfies(error -> esError(error, HttpStatus.CONFLICT,
+            StepVerifier.create(useCase().googleRegister(new GoogleRegistrationCommand(GoogleMother.ID_TOKEN, null, Language.ES)))
+                    .verifyErrorSatisfies(error -> esError(error, ErrorCategory.CONFLICT,
                             ErrorCodes.DUPLICATE_RESOURCE, "email"));
 
             verify(usuarios, never()).createWithDefaultCategories(any());
@@ -559,7 +588,7 @@ class AuthUseCaseTest {
             registroPosible();
 
             StepVerifier.create(useCaseSinRestriccion()
-                            .googleRegister(new GoogleRegistrationCommand(GoogleMother.ID_TOKEN, null)))
+                            .googleRegister(new GoogleRegistrationCommand(GoogleMother.ID_TOKEN, null, Language.ES)))
                     .expectNextCount(1)
                     .verifyComplete();
 
@@ -627,7 +656,7 @@ class AuthUseCaseTest {
             when(usuarios.linkGoogle(ID, GoogleMother.SUB)).thenReturn(Mono.just(false));
 
             StepVerifier.create(useCase().googleLogin(GoogleMother.ID_TOKEN))
-                    .verifyErrorSatisfies(error -> esError(error, HttpStatus.CONFLICT,
+                    .verifyErrorSatisfies(error -> esError(error, ErrorCategory.CONFLICT,
                             ErrorCodes.DUPLICATE_RESOURCE, "email"));
 
             verifyNoInteractions(aperturaDeSesion);
@@ -639,7 +668,7 @@ class AuthUseCaseTest {
                     .thenReturn(Mono.just(new UserCredentials(ID, UserMother.HASH, VERSION, "otro-sub")));
 
             StepVerifier.create(useCase().googleLogin(GoogleMother.ID_TOKEN))
-                    .verifyErrorSatisfies(error -> esError(error, HttpStatus.CONFLICT,
+                    .verifyErrorSatisfies(error -> esError(error, ErrorCategory.CONFLICT,
                             ErrorCodes.DUPLICATE_RESOURCE, "email"));
 
             verify(usuarios, never()).linkGoogle(any(), anyString());
@@ -650,7 +679,7 @@ class AuthUseCaseTest {
         @Test
         void responde404SiNoHayCuenta() {
             StepVerifier.create(useCase().googleLogin(GoogleMother.ID_TOKEN))
-                    .verifyErrorSatisfies(error -> esError(error, HttpStatus.NOT_FOUND,
+                    .verifyErrorSatisfies(error -> esError(error, ErrorCategory.NOT_FOUND,
                             ErrorCodes.ACCOUNT_NOT_REGISTERED, "idToken"));
 
             verifyNoInteractions(aperturaDeSesion);
@@ -661,7 +690,7 @@ class AuthUseCaseTest {
             when(verificador.verificar("no-sirve")).thenReturn(Mono.empty());
 
             StepVerifier.create(useCase().googleLogin("no-sirve"))
-                    .verifyErrorSatisfies(error -> esError(error, HttpStatus.UNAUTHORIZED,
+                    .verifyErrorSatisfies(error -> esError(error, ErrorCategory.UNAUTHENTICATED,
                             ErrorCodes.INVALID_CREDENTIALS, "idToken"));
 
             verifyNoInteractions(usuarios, aperturaDeSesion);
@@ -669,7 +698,7 @@ class AuthUseCaseTest {
 
         @Test
         void propagaElErrorDelVerificador() {
-            BadRequestException caido = new BadRequestException(HttpStatus.BAD_GATEWAY,
+            DomainException caido = new DomainException(ErrorCategory.UPSTREAM_FAILURE,
                     ErrorCodes.EXTERNAL_SERVICE_ERROR, "El servicio de Google no esta disponible", "idToken");
             when(verificador.verificar(GoogleMother.ID_TOKEN)).thenReturn(Mono.error(caido));
 
@@ -733,13 +762,13 @@ class AuthUseCaseTest {
 
             StepVerifier.create(useCase().refresh("refresh-viejo"))
                     .verifyErrorSatisfies(error -> {
-                        assertThat(error).isInstanceOf(BadRequestException.class);
-                        BadRequestException rechazo = (BadRequestException) error;
-                        ErrorDetail detalle = rechazo.getErrorResponse().getErrors().get(0);
-                        assertThat(rechazo.getHttpStatus()).isEqualTo(HttpStatus.UNAUTHORIZED);
-                        assertThat(detalle.getCode()).isEqualTo(ErrorCodes.UNAUTHENTICATED.getCode());
-                        assertThat(detalle.getField()).isEqualTo("refreshToken");
-                        assertThat(detalle.getDescription()).isEqualTo("Autenticacion requerida");
+                        assertThat(error).isInstanceOf(DomainException.class);
+                        DomainException rechazo = (DomainException) error;
+                        DomainError detalle = rechazo.getErrors().get(0);
+                        assertThat(rechazo.getCategory()).isEqualTo(ErrorCategory.UNAUTHENTICATED);
+                        assertThat(detalle.code()).isEqualTo(ErrorCodes.UNAUTHENTICATED.getCode());
+                        assertThat(detalle.field()).isEqualTo("refreshToken");
+                        assertThat(TextoEnEspanol.es(detalle)).isEqualTo("Autenticacion requerida");
                     });
 
             verify(sesiones).revocarSesionDe("hash-viejo", AHORA);
@@ -770,17 +799,18 @@ class AuthUseCaseTest {
     }
 
     private AuthUseCase useCase() {
-        return authUseCase(new ReglasDelAlta(usuarios, admitidos, true), aperturaDeSesion);
+        return authUseCase(new ReglasDelAlta(usuarios, admitidos, new AdmitidosProperties(true)), aperturaDeSesion);
     }
 
     private AuthUseCase useCaseSinRestriccion() {
-        return authUseCase(new ReglasDelAlta(usuarios, admitidos, false), aperturaDeSesion);
+        return authUseCase(new ReglasDelAlta(usuarios, admitidos, new AdmitidosProperties(false)), aperturaDeSesion);
     }
 
     /** El login con contrasena usa la apertura real; los de Google la mockean (design.md de FIN-129). */
     private AuthUseCase useCaseConAperturaReal() {
-        return authUseCase(new ReglasDelAlta(usuarios, admitidos, true),
-                new AperturaDeSesion(emisor, generador, sesiones, RELOJ, DURACION_DE_LA_SESION));
+        return authUseCase(new ReglasDelAlta(usuarios, admitidos, new AdmitidosProperties(true)),
+                new AperturaDeSesion(emisor, generador, sesiones, RELOJ,
+                        new SesionProperties(DURACION_DE_LA_SESION)));
     }
 
     private AuthUseCase authUseCase(ReglasDelAlta reglas, AperturaDeSesion apertura) {
@@ -788,11 +818,11 @@ class AuthUseCaseTest {
                 apertura, RELOJ);
     }
 
-    private static void esError(Throwable error, HttpStatus status, ErrorCodes codigo, String campo) {
-        assertThat(error).isInstanceOf(BadRequestException.class);
-        BadRequestException bre = (BadRequestException) error;
-        assertThat(bre.getHttpStatus()).isEqualTo(status);
-        assertThat(bre.getErrorResponse().getErrors().get(0).getCode()).isEqualTo(codigo.getCode());
-        assertThat(bre.getErrorResponse().getErrors().get(0).getField()).isEqualTo(campo);
+    private static void esError(Throwable error, ErrorCategory categoria, ErrorCodes codigo, String campo) {
+        assertThat(error).isInstanceOf(DomainException.class);
+        DomainException bre = (DomainException) error;
+        assertThat(bre.getCategory()).isEqualTo(categoria);
+        assertThat(bre.getErrors().get(0).code()).isEqualTo(codigo.getCode());
+        assertThat(bre.getErrors().get(0).field()).isEqualTo(campo);
     }
 }

@@ -1,6 +1,7 @@
 # Uso: verificar-bruno.ps1 [-Objetivo carpeta] [-RecargarDatos] [-Puerto n] [nombre=valor ...]
 # Cada nombre=valor se pasa a bru como --env-var, por ejemplo para sobrescribir una variable del entorno.
 # -Puerto levanta la app en otro puerto que el de local.yml, para convivir con otra app en ese (FA-99).
+# Corrido por un agente de Claude Code (CLAUDECODE=1), el puerto por defecto es 8081: el 8080 es del usuario.
 [CmdletBinding(PositionalBinding = $false)]
 param(
     [string]$Objetivo = '.',
@@ -64,15 +65,20 @@ function ConPuerto([string]$url, [int]$puerto) {
     $uri.Uri.AbsoluteUri.TrimEnd('/')
 }
 
-# 1. Puerto: -Puerto, o el de host en el entorno local de Bruno.
+# 1. Puerto: -Puerto, el 8081 si lo corre un agente, o el de host en el entorno local de Bruno.
 $entornoBruno = Get-Content (Join-Path $repo 'bruno\environments\local.yml') -Raw
 $hostBruno = VariableBruno $entornoBruno 'host'
 $variablesPuerto = @()
-if ($PSBoundParameters.ContainsKey('Puerto')) {
+$conPuerto = $PSBoundParameters.ContainsKey('Puerto')
+if (-not $conPuerto -and $env:CLAUDECODE -eq '1') {
+    $Puerto = 8081
+    $conPuerto = $true
+}
+if ($conPuerto) {
     # Con dos --env-var del mismo nombre no se sabe cual gana: bru podria ir a otro puerto que la app.
     $choque = @($Variables | Where-Object { $_ -match '^(host|baseUrl)=' })
     if ($choque) {
-        Detener 2 "-Puerto ya fija host y baseUrl; quita $($choque -join ', ') o el parametro -Puerto."
+        Detener 2 "el puerto $Puerto (de -Puerto o el de agente) ya fija host y baseUrl; quita $($choque -join ', ')."
     }
     $puerto = $Puerto
     $variablesPuerto = @("host=$(ConPuerto $hostBruno $puerto)",

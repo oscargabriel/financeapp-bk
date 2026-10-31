@@ -15,14 +15,14 @@ import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.io.ClassPathResource;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientRequestException;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantContext;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantConversation;
@@ -52,7 +52,7 @@ import tools.jackson.databind.ObjectMapper;
 public class GeminiAssistantAdapter implements AssistantModelPort {
 
     private static final Duration ESPERA_REINTENTO = Duration.ofMillis(500);
-    private static final String NO_DISPONIBLE = "El asistente no esta disponible en este momento; intenta de nuevo";
+    private static final String NO_DISPONIBLE = "error.asistente.no-disponible";
 
     private final WebClient webClient;
     private final String model;
@@ -99,7 +99,7 @@ public class GeminiAssistantAdapter implements AssistantModelPort {
                             .onRetryExhaustedThrow((spec, senal) -> senal.failure()))
                     .timeout(timeout)
                     .map(this::decision);
-        }).onErrorMap(e -> !(e instanceof BadRequestException), GeminiAssistantAdapter::noDisponible);
+        }).onErrorMap(e -> !(e instanceof DomainException), GeminiAssistantAdapter::noDisponible);
     }
 
     private Mono<String> llamada(Map<String, Object> cuerpo) {
@@ -188,9 +188,9 @@ public class GeminiAssistantAdapter implements AssistantModelPort {
                 .toList());
     }
 
-    private static BadRequestException noDisponible(Throwable e) {
+    private static DomainException noDisponible(Throwable e) {
         log.warn("{}", motivo(e));
-        return new BadRequestException(HttpStatus.BAD_GATEWAY, ErrorCodes.EXTERNAL_SERVICE_ERROR, NO_DISPONIBLE,
+        return new DomainException(ErrorCategory.UPSTREAM_FAILURE, ErrorCodes.EXTERNAL_SERVICE_ERROR, NO_DISPONIBLE,
                 "server", e);
     }
 

@@ -6,7 +6,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
-import com.oscargabriel.financeapp.compartido.domain.exceptions.responses.ErrorDetail;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
 import com.oscargabriel.financeapp.core.domain.model.Account;
 import com.oscargabriel.financeapp.core.domain.model.AccountType;
 import com.oscargabriel.financeapp.core.domain.model.Category;
@@ -46,15 +46,15 @@ final class ReferenciasDelUsuario {
      * Una cuenta ajena, una inexistente y un id mal formado dan el mismo mensaje: distinguirlas le
      * diria a un usuario que ese id existe en otra parte.
      */
-    UUID cuentaPropia(String valor, String campo, String sujeto, List<ErrorDetail> errores) {
+    UUID cuentaPropia(String valor, String campo, boolean destino, List<DomainError> errores) {
         UUID id = uuid(valor);
         Account cuenta = id == null ? null : cuentas.get(id);
         if (cuenta == null) {
-            errores.add(detalle(sujeto + " no existe", campo));
+            errores.add(detalle(destino ? "error.cuenta.destino-no-existe" : "error.cuenta.no-existe", campo));
             return null;
         }
         if (!cuenta.active()) {
-            errores.add(detalle(sujeto + " esta desactivada", campo));
+            errores.add(detalle(destino ? "error.cuenta.destino-desactivada" : "error.cuenta.desactivada", campo));
             return null;
         }
         return id;
@@ -64,20 +64,20 @@ final class ReferenciasDelUsuario {
      * Una cuenta propia cuya moneda sigue activa en el catalogo (FA-123): las series y las cuotas toman la
      * moneda de su cuenta, y las cuotas redondean a sus decimales.
      */
-    UUID cuentaEnMonedaActiva(String valor, String campo, Map<String, Currency> activas, List<ErrorDetail> errores) {
-        UUID id = cuentaPropia(valor, campo, "La cuenta", errores);
+    UUID cuentaEnMonedaActiva(String valor, String campo, Map<String, Currency> activas, List<DomainError> errores) {
+        UUID id = cuentaPropia(valor, campo, false, errores);
         if (id != null && !activas.containsKey(moneda(id))) {
-            errores.add(detalle("La moneda de la cuenta no esta activa", campo));
+            errores.add(detalle("error.cuenta.moneda-inactiva", campo));
             return null;
         }
         return id;
     }
 
     /** Una cuenta propia en la moneda de algo que ya la tiene fijada, como una serie (FA-123). */
-    UUID cuentaEnMoneda(String valor, String campo, String monedaFija, String deQue, List<ErrorDetail> errores) {
-        UUID id = cuentaPropia(valor, campo, "La cuenta", errores);
+    UUID cuentaEnMoneda(String valor, String campo, String monedaFija, List<DomainError> errores) {
+        UUID id = cuentaPropia(valor, campo, false, errores);
         if (id != null && !monedaFija.equals(moneda(id))) {
-            errores.add(detalle("La cuenta tiene que estar en " + monedaFija + ", la moneda de " + deQue, campo));
+            errores.add(detalle("error.serie.cuenta-en-moneda", campo, monedaFija));
             return null;
         }
         return id;
@@ -98,40 +98,40 @@ final class ReferenciasDelUsuario {
      * (FA-108), en una moneda activa (FA-123). Devuelve la cuenta entera: el plan necesita sus dias, su tasa y
      * su moneda.
      */
-    Account tarjetaParaCuotas(String valor, String campo, Map<String, Currency> activas, List<ErrorDetail> errores) {
+    Account tarjetaParaCuotas(String valor, String campo, Map<String, Currency> activas, List<DomainError> errores) {
         UUID id = cuentaEnMonedaActiva(valor, campo, activas, errores);
         if (id == null) {
             return null;
         }
         Account cuenta = cuentas.get(id);
         if (cuenta.type() != AccountType.CREDIT) {
-            errores.add(detalle("Las cuotas solo se registran sobre una tarjeta de credito", campo));
+            errores.add(detalle("error.cuotas.solo-tarjeta", campo));
             return null;
         }
         if (cuenta.statementDay() == null || cuenta.paymentDueDay() == null) {
-            errores.add(detalle("La tarjeta necesita dia de corte y dia de pago para calcular las cuotas", campo));
+            errores.add(detalle("error.cuotas.tarjeta-sin-dias", campo));
             return null;
         }
         return cuenta;
     }
 
-    UUID categoria(String valor, TransactionType tipo, String campo, List<ErrorDetail> errores) {
+    UUID categoria(String valor, TransactionType tipo, String campo, List<DomainError> errores) {
         UUID id = uuid(valor);
         Category categoria = id == null ? null : categorias.get(id);
         if (categoria == null) {
-            errores.add(detalle("La categoria no existe", campo));
+            errores.add(detalle("error.categoria.no-existe", campo));
             return null;
         }
         CategoryScope alcance = tipo == TransactionType.EXPENSE ? CategoryScope.EXPENSE : CategoryScope.INCOME;
         if (!alcance.compatibles().contains(categoria.appliesTo())) {
-            errores.add(detalle("La categoria no aplica a un movimiento de tipo " + tipo, campo));
+            errores.add(detalle("error.categoria.no-aplica", campo, tipo.name()));
             return null;
         }
         return id;
     }
 
-    static ErrorDetail detalle(String descripcion, String campo) {
-        return ErrorDetail.of(ErrorCodes.VALIDATION_ERROR.getCode(), descripcion, campo);
+    static DomainError detalle(String clave, String campo, Object... argumentos) {
+        return DomainError.of(ErrorCodes.VALIDATION_ERROR.getCode(), clave, campo, argumentos);
     }
 
     private static UUID uuid(String valor) {

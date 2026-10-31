@@ -24,6 +24,7 @@ import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ArgumentoInvalidoException;
 import com.oscargabriel.financeapp.core.domain.model.TransactionReport.CategoryTotal;
 import com.oscargabriel.financeapp.core.domain.model.TransactionReport.TypeTotal;
 
@@ -95,8 +96,10 @@ class TransactionReportTest {
     void elFiltroRechazaUnRangoInvertido() {
         assertThatThrownBy(() -> new TransactionReportFilter(
                 LocalDate.of(2026, 9, 30), LocalDate.of(2026, 9, 1), Set.of(), Set.of(), Set.of()))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("2026-09-30");
+                .isInstanceOfSatisfying(ArgumentoInvalidoException.class, e -> {
+                    assertThat(e.clave()).isEqualTo("error.reporte.fecha-inicial-posterior");
+                    assertThat(e.argumentos()).containsExactly(LocalDate.of(2026, 9, 30), LocalDate.of(2026, 9, 1));
+                });
     }
 
     @Test

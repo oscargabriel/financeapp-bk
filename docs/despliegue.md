@@ -264,26 +264,28 @@ En producción solo van correos exactos: una fila `@gmail.com` abriría el regis
 
 ### Cortesías
 
-Un usuario nuevo entra en el plan gratis (FIN-31). El acceso total (`PAID`) se asigna a mano con una
-fila en `finance.courtesies`, igual que la lista de admitidos: no hay pantalla ni endpoint. La app
-consulta la tabla en cada petición, así que un cambio aplica en la siguiente sin renovar el token.
-`ends_at` es un instante exclusivo; escríbelo con su zona. Conectado como arriba y sin la solo lectura.
+Un usuario nuevo entra en el plan gratis (FIN-31). El acceso total se asigna a mano con un `UPDATE`
+de `finance.users` (`plan` y `plan_ends_at`, FIN-176), igual que la lista de admitidos: no hay
+pantalla ni endpoint. La app consulta el usuario en cada petición, así que un cambio aplica en la
+siguiente sin renovar el token. `plan_ends_at` es un instante exclusivo; escríbelo con su zona. Un
+plan vencido se queda guardado, y lo que decide es `plan_ends_at`. Conectado como arriba y sin la solo
+lectura.
 
 ```powershell
 # Cortesía sin fin
-psql -X -c "INSERT INTO finance.courtesies (user_id) SELECT id FROM finance.users WHERE lower(email) = 'ana@correo.com' AND deleted_at IS NULL"
+psql -X -c "UPDATE finance.users SET plan = 'COURTESY', plan_ends_at = NULL WHERE lower(email) = 'ana@correo.com' AND deleted_at IS NULL"
 
 # Con fin: vale hasta ese instante, sin incluirlo. Si ya tenía una, se renueva.
-psql -X -c "INSERT INTO finance.courtesies (user_id, ends_at) SELECT id, '2026-12-01 00:00-05' FROM finance.users WHERE lower(email) = 'ana@correo.com' AND deleted_at IS NULL ON CONFLICT (user_id) DO UPDATE SET ends_at = EXCLUDED.ends_at"
+psql -X -c "UPDATE finance.users SET plan = 'COURTESY', plan_ends_at = '2026-12-01 00:00-05' WHERE lower(email) = 'ana@correo.com' AND deleted_at IS NULL"
 
-# Vencerla ya (queda la fila, el plan pasa a FREE)
-psql -X -c "UPDATE finance.courtesies SET ends_at = now() WHERE user_id = (SELECT id FROM finance.users WHERE lower(email) = 'ana@correo.com' AND deleted_at IS NULL)"
+# Vencerla ya (el plan se queda COURTESY y sale FREE)
+psql -X -c "UPDATE finance.users SET plan_ends_at = now() WHERE lower(email) = 'ana@correo.com' AND deleted_at IS NULL"
 
-# Quitarla
-psql -X -c "DELETE FROM finance.courtesies WHERE user_id = (SELECT id FROM finance.users WHERE lower(email) = 'ana@correo.com' AND deleted_at IS NULL)"
+# Quitarla (las dos columnas en la misma sentencia, por ck_users_plan_fin)
+psql -X -c "UPDATE finance.users SET plan = 'FREE', plan_ends_at = NULL WHERE lower(email) = 'ana@correo.com' AND deleted_at IS NULL"
 
-# Ver las cortesías, con el correo del usuario
-psql -X -c "SELECT u.email, c.ends_at, c.created_at FROM finance.courtesies c JOIN finance.users u ON u.id = c.user_id ORDER BY u.email"
+# Ver los planes distintos de FREE
+psql -X -c "SELECT email, plan, plan_ends_at FROM finance.users WHERE plan <> 'FREE' ORDER BY email"
 ```
 
 ### Respaldo
@@ -320,6 +322,13 @@ Región, repositorio y servicio son sustituciones con default (`_REGION`, `_REPO
 `_SERVICE`); el proyecto sale de `PROJECT_ID`. Cada build corre la suite completa dentro de Docker,
 así que consume minutos de Cloud Build. Al ritmo de merges a `main` de este proyecto no debería
 salirse de la cuota gratuita; si cambia, revisar el consumo en **Facturación → Informes**.
+
+Antes del merge, cada PR a `dev` o `main`, y cada push a `dev`, corre `./gradlew build` en GitHub
+Actions (`.github/workflows/verificacion.yml`) con el JDK 25 de Microsoft, el mismo que compila la
+imagen. No usa secretos ni base, y no publica ni despliega: el despliegue sigue saliendo solo de
+`main`, por Cloud Build. La caché de Gradle la escribe únicamente la corrida de `dev`, y los PRs la
+leen; los de `dev` a `main` corren en frío. El diagnóstico de *Un test rojo en Cloud Build* se lee
+igual en el log del job.
 
 ### Un test rojo en Cloud Build
 
@@ -375,6 +384,33 @@ trabajo en cada arranque en frío.
   `-D` en el `RUN` de entrenamiento, o el build falla. Un bean que se conecte a algo durante el
   refresh rompe el build o lo cuelga: los clientes de Gemini, Google, Telegram y las tasas son
   perezosos, y tienen que seguir siéndolo.
+- **El contexto del build.** Es la **raíz del repo**, no `deployment/`. El `.dockerignore` de la
+  raíz es una **lista de lo permitido** (`gradlew`, `gradle/`, `build.gradle`, `settings.gradle`,
+  `src/`), que además excluye los dos yaml sin versionar (`application-local.yaml` y
+  `application-prod.yaml`). Un archivo nuevo que el build necesite fuera de esas rutas hay que
+  agregarlo ahí, o el `COPY` falla.
+- **Un repositorio fuera de Maven Central.** `openpdf` llega del repositorio de Jaspersoft
+  (`jaspersoft.jfrog.io`), filtrado en `build.gradle` a ese módulo (FIN-209): `jasperreports-pdf` pide
+  su fork, que Central no tiene. Si ese host no responde, la compilación falla en Cloud Build y en el
+  CI igual que sin red.
+- **La imagen base.** Es el Java de Microsoft (`mcr.microsoft.com/openjdk`): compila en
+  `jdk:25-ubuntu` y corre en `jdk:25-distroless`. Es una decisión, no la opción por defecto: no se
+  cambia por Temurin u otra por tamaño. La distroless **no tiene shell**. El usuario es el `app` que
+  ya trae la imagen, y para inspeccionarla se usa `docker export`, no
+  `docker run --entrypoint sh`.
+- **`freetype` en la distroless.** JasperReports mide el texto con AWT aun en headless, y
+  `libfontmanager.so` del JDK enlaza `libfreetype.so.6`, que la distroless no trae: sin ella el PDF
+  del resumen se cuelga con `UnsatisfiedLinkError` (FIN-209). Una etapa `librerias-fuentes` del
+  `Dockerfile`, sobre `azurelinux/base/core:3.0` (la base de la distroless, misma libc), instala
+  `freetype` y la etapa final copia `libfreetype.so.6` y las que esta pide y la distroless no tiene
+  (`libpng16`, `libbz2`, `libbrotlidec`, `libbrotlicommon`; `libz` ya está) a `/usr/lib`. Sin
+  fontconfig ni fuentes, AWT además falla con `Fontconfig head is null`: `deployment/fontconfig.properties`
+  (versión y una secuencia vacía, listado en el `.dockerignore`) se copia a `/app` y la JVM lo lee con
+  `-Dsun.awt.fontconfig`, el mismo flag en el `RUN` de entrenamiento y en el `ENTRYPOINT`. Las fuentes
+  del PDF siguen dentro del jar: no se instala ninguna del sistema. Si el JDK de la distroless cambia
+  lo que enlaza `libfontmanager.so`, se revisa con `docker export` y `readelf -d`. Se comprueba
+  levantando la imagen y pidiendo `GET /api/reports/summary/pdf`: responde 200 con un PDF y el log no
+  trae `UnsatisfiedLinkError`.
 
 Medido el 22-10-2026 en local, con `docker run --cpus 1 --memory 512m` contra la base local; el
 arranque es el `process running for` de la línea `Started FinanceappBkApplication`, tres corridas.
@@ -699,7 +735,7 @@ de Run.
 De 0 a 1 instancia, fijado tanto en el servicio como en la revisión. Cloud Run aplica el menor de
 los dos, así que si alguna vez difieren, manda el más bajo. El pool R2DBC abre hasta 10 conexiones
 por instancia: 1 × 10 frente a las 901 de `max_connections` de Neon. Si sube el máximo de
-instancias, rehacer esa cuenta aquí, en `application.yaml` y en `AGENTS.md`.
+instancias, rehacer esa cuenta aquí y en `application.yaml`.
 
 Con mínimo 0, el primer request tras unos minutos sin uso paga el arranque en frío de la JVM y,
 si Neon también se suspendió, el de la base. El caché AOT de la imagen acorta el de la JVM: ver

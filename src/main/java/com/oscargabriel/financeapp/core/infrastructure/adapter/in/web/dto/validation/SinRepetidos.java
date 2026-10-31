@@ -24,7 +24,7 @@ import jakarta.validation.Payload;
 @Constraint(validatedBy = SinRepetidos.Validador.class)
 public @interface SinRepetidos {
 
-    String message() default "Cada id va una sola vez";
+    String message() default "error.validacion.id-repetido";
 
     Class<?>[] groups() default {};
 

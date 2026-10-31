@@ -1,35 +1,29 @@
 package com.oscargabriel.financeapp.core.application.usecase;
 
-import java.time.Duration;
 import java.util.List;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import com.oscargabriel.financeapp.core.application.config.StatusProperties;
 import com.oscargabriel.financeapp.core.domain.model.ServiceHealth;
 import com.oscargabriel.financeapp.core.domain.model.SystemStatus;
 import com.oscargabriel.financeapp.core.domain.port.in.CheckSystemStatusPort;
 import com.oscargabriel.financeapp.core.domain.port.out.HealthCheckPort;
 
+import lombok.AllArgsConstructor;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 @Service
+@AllArgsConstructor
 public class CheckSystemStatusUseCase implements CheckSystemStatusPort {
 
     private static final Logger log = LoggerFactory.getLogger(CheckSystemStatusUseCase.class);
 
     private final List<HealthCheckPort> healthChecks;
-    private final Duration checkTimeout;
-
-    public CheckSystemStatusUseCase(
-            List<HealthCheckPort> healthChecks,
-            @Value("${status.check-timeout}") Duration checkTimeout) {
-        this.healthChecks = List.copyOf(healthChecks);
-        this.checkTimeout = checkTimeout;
-    }
+    private final StatusProperties status;
 
     @Override
     public Mono<SystemStatus> check() {
@@ -43,7 +37,7 @@ public class CheckSystemStatusUseCase implements CheckSystemStatusPort {
     private Mono<ServiceHealth> verificar(HealthCheckPort healthCheck) {
         String servicio = healthCheck.serviceName();
         return healthCheck.ping()
-                .timeout(checkTimeout)
+                .timeout(status.checkTimeout())
                 .then(Mono.just(ServiceHealth.up(servicio)))
                 .onErrorResume(e -> {
                     log.warn("Health check fallido para servicio={}: {}", servicio, e.toString());

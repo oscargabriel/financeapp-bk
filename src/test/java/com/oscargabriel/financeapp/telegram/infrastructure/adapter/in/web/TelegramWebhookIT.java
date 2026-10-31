@@ -109,6 +109,19 @@ class TelegramWebhookIT {
     }
 
     @Test
+    void conSecretoEquivocadoYAcceptLanguageEnElTextoSaleEnIngles() {
+        update(TelegramMother.cabeceraConSecretoEquivocado().andThen(headers -> headers.set(HttpHeaders.ACCEPT_LANGUAGE, "en")),
+                TelegramMother.mensajeDeTexto())
+                .expectStatus().isUnauthorized()
+                .expectBody()
+                .jsonPath("$.errors[0].code").isEqualTo("UNAUTHENTICATED")
+                .jsonPath("$.errors[0].description").isEqualTo("Authentication required")
+                .jsonPath("$.errors[0].field").isEqualTo("authorization");
+
+        verifyNoInteractions(bot);
+    }
+
+    @Test
     void conUnSecretoVacioDevuelve401() {
         esUn401DelWebhook(update(headers -> headers.set(TelegramMother.CABECERA, ""),
                 TelegramMother.mensajeDeTexto()));
@@ -139,7 +152,29 @@ class TelegramWebhookIT {
         update(TelegramMother.cabecera(), TelegramMother.mensajeDeTexto())
                 .expectStatus().isOk();
 
-        verify(bot).enviar(eq(TelegramMother.CHAT), argThat(r -> r.teclado() == TecladoDelBot.PEDIR_CONTACTO));
+        verify(bot).enviar(eq(TelegramMother.CHAT), argThat(r -> r.teclado() instanceof TecladoDelBot.PedirContacto));
+    }
+
+    /** FIN-201: el language_code del mensaje llega al caso de uso, que responde a un chat sin vincular en ingles. */
+    @Test
+    void unMensajeConLanguageCodeEnResponde200YLoUsaParaElIdioma() {
+        when(bot.enviar(anyLong(), any())).thenReturn(Mono.empty());
+
+        update(TelegramMother.cabecera(), TelegramMother.mensajeDeTextoConIdioma("en"))
+                .expectStatus().isOk();
+
+        verify(bot).enviar(eq(TelegramMother.CHAT), argThat(r -> r.texto().startsWith("This chat is not linked")));
+    }
+
+    @Test
+    void unBotonConLanguageCodeEnResponde200YLoUsaParaElIdioma() {
+        when(bot.enviar(anyLong(), any())).thenReturn(Mono.empty());
+        when(bot.cerrarEspera(anyString())).thenReturn(Mono.empty());
+
+        update(TelegramMother.cabecera(), TelegramMother.botonConIdioma("confirmar:x", "en"))
+                .expectStatus().isOk();
+
+        verify(bot).enviar(eq(TelegramMother.CHAT), argThat(r -> r.texto().startsWith("This chat is not linked")));
     }
 
     @Test
@@ -231,6 +266,22 @@ class TelegramWebhookIT {
                 .jsonPath("$.errors.length()").isEqualTo(1)
                 .jsonPath("$.errors[0].code").isEqualTo("VALIDATION_ERROR")
                 .jsonPath("$.errors[0].field").isEqualTo("updateId");
+
+        verifyNoInteractions(bot, chats);
+    }
+
+    @Test
+    void unUpdateSinUpdateIdSaleEnEspanolPorDefectoYEnInglesConAcceptLanguage() {
+        update(TelegramMother.cabecera(), TelegramMother.sinUpdateId())
+                .expectStatus().isBadRequest()
+                .expectBody()
+                .jsonPath("$.errors[0].description").isEqualTo("El update no trae su update_id");
+
+        update(TelegramMother.cabecera().andThen(headers -> headers.set(HttpHeaders.ACCEPT_LANGUAGE, "en")),
+                TelegramMother.sinUpdateId())
+                .expectStatus().isBadRequest()
+                .expectBody()
+                .jsonPath("$.errors[0].description").isEqualTo("The update has no update_id");
 
         verifyNoInteractions(bot, chats);
     }

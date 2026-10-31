@@ -32,6 +32,11 @@ recalibra, no se agregan niveles.
 **Si los criterios no permiten decidir cuándo el issue está hecho, no lo tomes.** Deja la duda en un
 comentario (`jira.ps1 comentar`), mantén el estado en `Por hacer` y dilo en chat.
 
+**Si el issue crea o cambia una tabla, un campo del API o un valor de enum y no trae
+`## Modelo de datos` o `## Contrato`, o deja esa decisión para el change, tampoco lo tomes.** Se
+hace lo mismo: comentario, estado y chat. El modelo y el contrato se deciden en la raíz con el
+usuario; el change los implementa.
+
 ### El epic de la tarea
 
 Después, `getJiraIssue` del epic (`parent`), también en markdown y con
@@ -111,11 +116,13 @@ El change se llama igual que la rama sin el prefijo: `fin-<n>-<slug>`.
 
 1. Si el área a tocar no es evidente o el issue deja dudas de alcance, `/opsx:explore` (skill
    `openspec-explore`) para leer el código y aclarar antes de escribir nada.
-2. `/opsx:propose fin-<n>-<slug>` (skill `openspec-propose`). La entrada es el `## Contexto` y los
-   `## Criterios de aceptación` de la tarea, más las `## Decisiones` y el `## Fuera de alcance` de
-   su epic. Cada criterio termina como requisito con sus escenarios en la delta de spec, o queda
-   explicado en `proposal.md` si no es comportamiento. Las decisiones del epic acotan el diseño, y
-   lo que el epic deja fuera de alcance queda fuera del change.
+2. `/opsx:propose fin-<n>-<slug>` (skill `openspec-propose`). La entrada es el `## Contexto`, el
+   `## Modelo de datos`, el `## Contrato` y los `## Criterios de aceptación` de la tarea, más las
+   `## Decisiones` y el `## Fuera de alcance` de su epic. Cada criterio termina como requisito con
+   sus escenarios en la delta de spec, o queda explicado en `proposal.md` si no es comportamiento.
+   Las decisiones del epic acotan el diseño, y lo que el epic deja fuera de alcance queda fuera del
+   change. El change aplica el modelo y el contrato de la tarea como ya decididos. Si al proponer
+   aparece que hace falta otra forma, se para y se dice en chat: no se elige en `design.md`.
 3. **Lo que se aclare en el chat se escribe en los artefactos.** Un alcance que solo se dijo
    conversando —como el de FA-55, que no estaba en la tarea— no existe para el siguiente que lea.
 4. **`tasks.md` lleva el mapa de archivos**: cada tarea nombra los archivos y los métodos que crea o
@@ -149,7 +156,7 @@ ignorar `java-architect`, que pedía `@AllArgsConstructor` desde antes del prime
 | Si el grupo crea o cambia… | Nombrar |
 |---|---|
 | Un puerto, caso de uso, adapter, controlador, record de dominio o DTO nuevos, o su forma | `java-architect` |
-| `ErrorCodes`, `BadRequestException`, `WebExceptionHandler` o errores en la cadena reactiva | `java-exceptions` |
+| `ErrorCodes`, `ErrorCategory`, `DomainException`, `WebExceptionHandler` o errores en la cadena reactiva | `java-exceptions` |
 | `SecurityConfig`, JWT, Basic, CORS o rutas protegidas | `java-security` |
 | `LoggingFilter`, `ReactorMdcHook`, MDC o niveles de log | `java-logging` |
 | Cualquier archivo de `bruno/` | `bruno-cli` |
@@ -168,7 +175,8 @@ de la tabla, no nombra ninguna.
 Mostrar en el chat un resumen de la propuesta —el porqué, las decisiones del epic que aplica, los
 requisitos con sus escenarios, lo que queda fuera de alcance y la lista de tareas— con la ruta del
 change, y **esperar la aprobación explícita del usuario**. Si el epic no tiene `## Decisiones` o
-lleva `por-refinar`, decirlo aquí. Los ajustes que pida se hacen con `/opsx:update` (skill
+lleva `por-refinar`, decirlo aquí. Si la tarea trae `## Modelo de datos` o `## Contrato`, el
+resumen confirma en una línea aparte que el change los aplica sin cambios. Los ajustes que pida se hacen con `/opsx:update` (skill
 `openspec-update-change`) y se vuelve a mostrar lo que cambió.
 
 Única excepción: que el usuario haya aprobado de antemano en el mismo pedido ("propón e implementa

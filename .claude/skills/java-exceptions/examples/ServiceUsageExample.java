@@ -1,15 +1,15 @@
 package <BASE_PACKAGE>.application.service;
 
-// This file shows the four patterns for throwing BadRequestException from reactive pipelines.
+// This file shows the patterns for throwing DomainException from reactive pipelines.
 // It is NOT a deployable class — it's a reference showing how to use the exception structure
 // correctly in Spring WebFlux (Mono/Flux) service methods.
+// The service picks an ErrorCategory, never an HTTP status: WebExceptionHandler maps it.
 
-import <BASE_PACKAGE>.domain.exceptions.BadRequestException;
+import <BASE_PACKAGE>.domain.exceptions.DomainError;
+import <BASE_PACKAGE>.domain.exceptions.DomainException;
+import <BASE_PACKAGE>.domain.exceptions.ErrorCategory;
 import <BASE_PACKAGE>.domain.exceptions.ErrorCodes;
-import <BASE_PACKAGE>.domain.exceptions.responses.ErrorDetail;
-import org.springframework.http.HttpStatus;
 import reactor.core.publisher.Mono;
-import reactor.core.scheduler.Schedulers;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -17,19 +17,20 @@ import java.util.List;
 public class ServiceUsageExample {
 
   // ─────────────────────────────────────────────────────────────────────────
-  // Pattern A: Wrapping a technical error with onErrorMap
+  // Pattern A: Wrapping an external failure with onErrorMap
   //
-  // Use when a Mono.fromCallable or I/O call can throw a checked/runtime exception.
+  // Use when an I/O call to another system can fail (HTTP API, broker, etc.).
   // Always pass the original exception as 'cause' — it's needed for debugging.
+  // An internal technical failure (encryption, serialization) is not a domain error:
+  // let it propagate and the handler's default case logs it and answers 500.
   // ─────────────────────────────────────────────────────────────────────────
-  public Mono<String> encrypt(String data) {
-    return Mono.fromCallable(() -> performEncryption(data))
-        .subscribeOn(Schedulers.boundedElastic())
-        .onErrorMap(e -> new BadRequestException(
-            HttpStatus.INTERNAL_SERVER_ERROR,
-            ErrorCodes.ENCRYPTION_ERROR,
-            "Error de encriptación",
-            "data",
+  public Mono<Rate> fetchRate(String currency) {
+    return rateClient.fetch(currency)
+        .onErrorMap(e -> new DomainException(
+            ErrorCategory.UPSTREAM_FAILURE,
+            ErrorCodes.EXTERNAL_SERVICE_ERROR,
+            "El servicio de tasas no está disponible",
+            "currency",
             e));  // <-- pass 'e' as cause so the stack trace is preserved in logs
   }
 
@@ -42,8 +43,8 @@ public class ServiceUsageExample {
   public Mono<String> findById(String id) {
     return repository.findById(id)
         .switchIfEmpty(Mono.defer(() -> Mono.error(
-            new BadRequestException(
-                HttpStatus.NOT_FOUND,
+            new DomainException(
+                ErrorCategory.NOT_FOUND,
                 ErrorCodes.DATA_NOT_FOUND,
                 "No se encontró el registro con id: " + id,
                 "id"))));
@@ -58,8 +59,8 @@ public class ServiceUsageExample {
   public Mono<List<String>> findByPeriod(String period) {
     return repository.findByPeriod(period)
         .flatMap(results -> results.isEmpty()
-            ? Mono.error(new BadRequestException(
-                HttpStatus.BAD_REQUEST,
+            ? Mono.error(new DomainException(
+                ErrorCategory.INVALID_INPUT,
                 ErrorCodes.DATA_EMPTY,
                 "No hay datos para el periodo: " + period,
                 "periodo"))
@@ -70,20 +71,21 @@ public class ServiceUsageExample {
   // Pattern D: External service error with onErrorMap + predicate
   //
   // Use when checking external dependencies (DB, message bus, etc.).
-  // The predicate `e -> !(e instanceof BadRequestException)` prevents double-wrapping
-  // if a BadRequestException has already been thrown deeper in the chain.
+  // The predicate `e -> !(e instanceof DomainException)` prevents double-wrapping
+  // if a DomainException has already been thrown deeper in the chain, which would
+  // replace its category.
   // ─────────────────────────────────────────────────────────────────────────
-  public Mono<Boolean> checkOracle() {
-    return performOracleCheck()
+  public Mono<Boolean> checkBroker() {
+    return performBrokerCheck()
         .onErrorMap(
-            e -> !(e instanceof BadRequestException),
+            e -> !(e instanceof DomainException),
             e -> {
-              log.warn("Oracle check failed: {}", e.getMessage());
-              return new BadRequestException(
-                  HttpStatus.SERVICE_UNAVAILABLE,
-                  ErrorCodes.ORACLE_UNAVAILABLE,
-                  "Oracle no disponible",
-                  "oracle");
+              log.warn("Broker check failed: {}", e.getMessage());
+              return new DomainException(
+                  ErrorCategory.UPSTREAM_FAILURE,
+                  ErrorCodes.SERVICE_UNAVAILABLE,
+                  "El broker no está disponible",
+                  "broker");
               // Note: no cause passed here — this is an availability signal,
               // not a wrapped exception. The original error is already logged.
             });
@@ -97,8 +99,8 @@ public class ServiceUsageExample {
   // ─────────────────────────────────────────────────────────────────────────
   public Mono<String> process(String input) {
     if (input == null || input.isBlank()) {
-      throw new BadRequestException(
-          HttpStatus.BAD_REQUEST,
+      throw new DomainException(
+          ErrorCategory.INVALID_INPUT,
           ErrorCodes.VALIDATION_ERROR,
           "El campo input es requerido",
           "input");
@@ -113,18 +115,18 @@ public class ServiceUsageExample {
   // in a single response rather than one per request.
   // ─────────────────────────────────────────────────────────────────────────
   public Mono<Void> validateRequest(Request request) {
-    List<ErrorDetail> errors = new ArrayList<>();
+    List<DomainError> errors = new ArrayList<>();
 
     if (request.nombre() == null || request.nombre().isBlank()) {
-      errors.add(ErrorDetail.of(ErrorCodes.VALIDATION_ERROR.getCode(),
+      errors.add(DomainError.of(ErrorCodes.VALIDATION_ERROR.getCode(),
           "El nombre es requerido", "nombre"));
     }
     if (request.fecha() == null) {
-      errors.add(ErrorDetail.of(ErrorCodes.VALIDATION_ERROR.getCode(),
+      errors.add(DomainError.of(ErrorCodes.VALIDATION_ERROR.getCode(),
           "La fecha es requerida", "fecha"));
     }
     if (!errors.isEmpty()) {
-      return Mono.error(new BadRequestException(HttpStatus.BAD_REQUEST, errors));
+      return Mono.error(new DomainException(ErrorCategory.INVALID_INPUT, errors));
     }
     return Mono.empty();
   }

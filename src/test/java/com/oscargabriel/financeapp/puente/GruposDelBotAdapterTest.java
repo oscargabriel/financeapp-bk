@@ -10,13 +10,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.http.HttpStatus;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
-import com.oscargabriel.financeapp.compartido.domain.exceptions.responses.ErrorDetail;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
 import com.oscargabriel.financeapp.core.domain.model.Transaction;
-import com.oscargabriel.financeapp.core.domain.port.in.TransactionPort;
+import com.oscargabriel.financeapp.core.domain.port.in.PendingApprovalPort;
 import com.oscargabriel.financeapp.telegram.domain.exceptions.GrupoYaNoPendienteException;
 
 import reactor.core.publisher.Flux;
@@ -30,7 +30,7 @@ class GruposDelBotAdapterTest {
     private static final UUID GRUPO = UUID.fromString("71000000-0000-7000-8000-000000000001");
 
     @Mock
-    private TransactionPort transacciones;
+    private PendingApprovalPort transacciones;
 
     @Mock
     private Transaction confirmado;
@@ -42,9 +42,9 @@ class GruposDelBotAdapterTest {
         puente = new GruposDelBotAdapter(transacciones);
     }
 
-    private static BadRequestException error(HttpStatus status, String field) {
-        return new BadRequestException(status, List.of(ErrorDetail.of(
-                status == HttpStatus.NOT_FOUND ? ErrorCodes.NOT_FOUND.getCode() : ErrorCodes.INVALID_STATE.getCode(),
+    private static DomainException error(ErrorCategory categoria, String field) {
+        return new DomainException(categoria, List.of(DomainError.of(
+                categoria == ErrorCategory.NOT_FOUND ? ErrorCodes.NOT_FOUND.getCode() : ErrorCodes.INVALID_STATE.getCode(),
                 "No", field)));
     }
 
@@ -59,7 +59,7 @@ class GruposDelBotAdapterTest {
 
     @Test
     void confirmarUnGrupoQueNoEsDelUsuarioEsYaNoPendiente() {
-        when(transacciones.approveGroup(USUARIO, GRUPO)).thenReturn(Flux.error(error(HttpStatus.NOT_FOUND, "groupId")));
+        when(transacciones.approveGroup(USUARIO, GRUPO)).thenReturn(Flux.error(error(ErrorCategory.NOT_FOUND, "groupId")));
 
         StepVerifier.create(puente.confirmar(USUARIO, GRUPO))
                 .verifyError(GrupoYaNoPendienteException.class);
@@ -67,7 +67,7 @@ class GruposDelBotAdapterTest {
 
     @Test
     void confirmarUnGrupoYaConfirmadoEsYaNoPendiente() {
-        when(transacciones.approveGroup(USUARIO, GRUPO)).thenReturn(Flux.error(error(HttpStatus.CONFLICT, "status")));
+        when(transacciones.approveGroup(USUARIO, GRUPO)).thenReturn(Flux.error(error(ErrorCategory.CONFLICT, "status")));
 
         StepVerifier.create(puente.confirmar(USUARIO, GRUPO))
                 .verifyError(GrupoYaNoPendienteException.class);
@@ -75,7 +75,7 @@ class GruposDelBotAdapterTest {
 
     @Test
     void unaReglaDeLaConfirmacionSaleTalCual() {
-        BadRequestException regla = error(HttpStatus.CONFLICT, "[0].accountId");
+        DomainException regla = error(ErrorCategory.CONFLICT, "[0].accountId");
         when(transacciones.approveGroup(USUARIO, GRUPO)).thenReturn(Flux.error(regla));
 
         StepVerifier.create(puente.confirmar(USUARIO, GRUPO))
@@ -101,7 +101,7 @@ class GruposDelBotAdapterTest {
 
     @Test
     void descartarUnGrupoQueYaNoEstaPendienteEsYaNoPendiente() {
-        when(transacciones.rejectGroup(USUARIO, GRUPO)).thenReturn(Mono.error(error(HttpStatus.NOT_FOUND, "groupId")));
+        when(transacciones.rejectGroup(USUARIO, GRUPO)).thenReturn(Mono.error(error(ErrorCategory.NOT_FOUND, "groupId")));
 
         StepVerifier.create(puente.descartar(USUARIO, GRUPO))
                 .verifyError(GrupoYaNoPendienteException.class);
@@ -109,7 +109,7 @@ class GruposDelBotAdapterTest {
 
     @Test
     void descartarConUnErrorDeOtroStatusSaleTalCual() {
-        BadRequestException otro = error(HttpStatus.BAD_REQUEST, "status");
+        DomainException otro = error(ErrorCategory.INVALID_INPUT, "status");
         when(transacciones.rejectGroup(USUARIO, GRUPO)).thenReturn(Mono.error(otro));
 
         StepVerifier.create(puente.descartar(USUARIO, GRUPO))

@@ -12,6 +12,7 @@ import java.time.Duration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -76,7 +77,7 @@ class JwtSecurityIT {
                 .baseUrl("http://localhost:" + port)
                 .responseTimeout(Duration.ofSeconds(10))
                 .build();
-        when(sesiones.abierta(any(), anyLong())).thenReturn(Mono.just(true));
+        when(sesiones.idiomaDeLaSesion(any(), anyLong())).thenReturn(Mono.just("es"));
     }
 
     @Test
@@ -97,6 +98,54 @@ class JwtSecurityIT {
                 .jsonPath("$.errors[0].code").isEqualTo("UNAUTHENTICATED")
                 .jsonPath("$.errors[0].description").isEqualTo("Autenticacion requerida")
                 .jsonPath("$.errors[0].field").isEqualTo("authorization");
+    }
+
+    /** FIN-189: sin un Bearer valido manda Accept-Language reducido a es/en, con es por defecto. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "en-US,en;q=0.9 | Authentication required",
+            "en             | Authentication required",
+            "es-CO,es;q=0.9 | Autenticacion requerida",
+            "fr-FR          | Autenticacion requerida",
+            ";;;            | Autenticacion requerida"
+    })
+    void elTextoDelRechazoSigueAcceptLanguage(String cabecera, String esperado) {
+        webTestClient.get().uri(RUTA_PROTEGIDA)
+                .header(HttpHeaders.ACCEPT_LANGUAGE, cabecera)
+                .exchange()
+                .expectStatus().isUnauthorized()
+                .expectBody()
+                .jsonPath("$.errors[0].code").isEqualTo("UNAUTHENTICATED")
+                .jsonPath("$.errors[0].description").isEqualTo(esperado)
+                .jsonPath("$.errors[0].field").isEqualTo("authorization");
+    }
+
+    /** Un token invalido no tiene dueno: no hay idioma guardado que leer, manda la cabecera. */
+    @Test
+    void unBearerMalFirmadoUsaAcceptLanguage() {
+        webTestClient.get().uri(RUTA_PROTEGIDA)
+                .headers(headers -> {
+                    headers.setBearerAuth(TokenMother.conOtraFirma());
+                    headers.set(HttpHeaders.ACCEPT_LANGUAGE, "en");
+                })
+                .exchange()
+                .expectStatus().isUnauthorized()
+                .expectBody()
+                .jsonPath("$.errors[0].description").isEqualTo("Authentication required");
+    }
+
+    /** Las rutas del Basic tampoco tienen sesion: el 401 de un Basic equivocado sigue la cabecera. */
+    @Test
+    void elRechazoDeUnBasicEquivocadoUsaAcceptLanguage() {
+        webTestClient.post().uri("/api/auth/login")
+                .headers(BasicMother.cabeceraConClaveIncorrecta())
+                .header(HttpHeaders.ACCEPT_LANGUAGE, "en-US,en;q=0.9")
+                .header(HttpHeaders.CONTENT_TYPE, "application/json")
+                .bodyValue("{\"email\":\"\",\"password\":\"\"}")
+                .exchange()
+                .expectStatus().isUnauthorized()
+                .expectBody()
+                .jsonPath("$.errors[0].description").isEqualTo("Authentication required");
     }
 
     @Test
@@ -126,8 +175,8 @@ class JwtSecurityIT {
      */
     @Test
     void devuelve401ConUnTokenDeUnaSesionCerrada() {
-        when(sesiones.abierta(TokenMother.USUARIO, TokenMother.VERSION_DE_SESION))
-                .thenReturn(Mono.just(false));
+        when(sesiones.idiomaDeLaSesion(TokenMother.USUARIO, TokenMother.VERSION_DE_SESION))
+                .thenReturn(Mono.empty());
 
         esperaUn401Identico(TokenMother.valido());
         assertThat(retoCon(TokenMother.valido())).isEqualTo("Bearer");

@@ -15,8 +15,9 @@ import org.springframework.security.web.server.ServerAuthenticationEntryPoint;
 import org.springframework.web.server.ServerWebExchange;
 
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
-import com.oscargabriel.financeapp.compartido.domain.exceptions.responses.ErrorDetail;
-import com.oscargabriel.financeapp.compartido.domain.exceptions.responses.ErrorResponse;
+import com.oscargabriel.financeapp.compartido.domain.port.out.TextoTraducidoPort;
+import com.oscargabriel.financeapp.compartido.infrastructure.adapter.in.web.dto.ErrorDetail;
+import com.oscargabriel.financeapp.compartido.infrastructure.adapter.in.web.dto.ErrorResponse;
 
 import lombok.extern.slf4j.Slf4j;
 import reactor.core.publisher.Mono;
@@ -38,9 +39,11 @@ import tools.jackson.databind.ObjectMapper;
 @Slf4j
 public class UnauthenticatedEntryPoint implements ServerAuthenticationEntryPoint {
 
-    private static final String DESCRIPCION = "Autenticacion requerida";
+    private static final String CLAVE = "error.autenticacion.requerida";
 
     private final ObjectMapper objectMapper;
+
+    private final TextoTraducidoPort textos;
 
     /**
      * El esquema que se anuncia, "Basic" o "Bearer", pelado: sin realm, porque el nombre de la
@@ -48,8 +51,9 @@ public class UnauthenticatedEntryPoint implements ServerAuthenticationEntryPoint
      */
     private final String reto;
 
-    public UnauthenticatedEntryPoint(ObjectMapper objectMapper, String reto) {
+    public UnauthenticatedEntryPoint(ObjectMapper objectMapper, TextoTraducidoPort textos, String reto) {
         this.objectMapper = objectMapper;
+        this.textos = textos;
         this.reto = reto;
     }
 
@@ -66,7 +70,8 @@ public class UnauthenticatedEntryPoint implements ServerAuthenticationEntryPoint
             respuesta.getHeaders().set(HttpHeaders.WWW_AUTHENTICATE, reto);
 
             byte[] cuerpo = objectMapper.writeValueAsString(new ErrorResponse(List.of(
-                    ErrorDetail.of(ErrorCodes.UNAUTHENTICATED.getCode(), DESCRIPCION, "authorization")))
+                    ErrorDetail.of(ErrorCodes.UNAUTHENTICATED.getCode(),
+                            textos.texto(CLAVE, List.of(), exchange.getLocaleContext().getLocale()), "authorization")))
             ).getBytes(StandardCharsets.UTF_8);
 
             DataBuffer buffer = respuesta.bufferFactory().wrap(cuerpo);

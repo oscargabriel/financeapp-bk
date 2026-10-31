@@ -1,0 +1,48 @@
+info:
+  name: Errores - login fallido en ingles
+  type: http
+  seq: 7
+
+http:
+  method: POST
+  url: "{{baseUrl}}/auth/login"
+  headers:
+    - name: Accept-Language
+      value: "en"
+  body:
+    type: json
+    data: |-
+      {
+        "email": "{{emailErrores}}",
+        "password": "estaNoEsLaClave"
+      }
+  auth:
+    type: basic
+    username: "{{basicUser}}"
+    password: "{{basicPass}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "401"
+    - expression: res.body.errors[0].code
+      operator: eq
+      value: INVALID_CREDENTIALS
+    - expression: res.body.errors[0].field
+      operator: eq
+      value: credentials
+    - expression: res.body.errors[0].description
+      operator: eq
+      value: Incorrect email or password
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Login con otra contrasena y Accept-Language en (FIN-189)
+
+  El error de un caso de uso (AuthUseCase) sale en ingles. Sin Bearer, manda la cabecera.

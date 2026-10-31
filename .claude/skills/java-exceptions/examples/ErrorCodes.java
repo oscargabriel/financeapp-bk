@@ -1,4 +1,4 @@
-package <PACKAGE>.exceptions;
+package <BASE_PACKAGE>.domain.exceptions;
 
 import lombok.Getter;
 

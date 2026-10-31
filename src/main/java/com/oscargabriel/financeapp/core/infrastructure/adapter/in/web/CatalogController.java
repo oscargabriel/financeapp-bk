@@ -1,9 +1,9 @@
 package com.oscargabriel.financeapp.core.infrastructure.adapter.in.web;
 
 import java.util.Arrays;
+import java.util.Locale;
 
 import lombok.AllArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -11,11 +11,13 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.compartido.infrastructure.adapter.in.web.UsuarioDelToken;
 import com.oscargabriel.financeapp.core.domain.model.AccountType;
 import com.oscargabriel.financeapp.core.domain.model.CategoryScope;
+import com.oscargabriel.financeapp.core.domain.model.Language;
 import com.oscargabriel.financeapp.core.domain.model.TransactionType;
 import com.oscargabriel.financeapp.core.domain.port.in.CatalogPort;
 import com.oscargabriel.financeapp.core.infrastructure.adapter.in.web.dto.CatalogCategoryResponse;
@@ -37,18 +39,21 @@ public class CatalogController {
     private final CatalogPort catalogo;
 
     @GetMapping("/account-types")
-    public Flux<CatalogItemResponse> accountTypes() {
-        return Flux.fromArray(AccountType.values()).map(CatalogItemResponse::from);
+    public Flux<CatalogItemResponse> accountTypes(Locale idioma) {
+        Language language = Language.of(idioma.getLanguage());
+        return Flux.fromArray(AccountType.values()).map(type -> CatalogItemResponse.from(type, language));
     }
 
     @GetMapping("/transaction-types")
-    public Flux<CatalogItemResponse> transactionTypes() {
-        return Flux.fromArray(TransactionType.values()).map(CatalogItemResponse::from);
+    public Flux<CatalogItemResponse> transactionTypes(Locale idioma) {
+        Language language = Language.of(idioma.getLanguage());
+        return Flux.fromArray(TransactionType.values()).map(type -> CatalogItemResponse.from(type, language));
     }
 
     @GetMapping("/currencies")
-    public Flux<CurrencyResponse> currencies() {
-        return catalogo.listCurrencies().map(CurrencyResponse::from);
+    public Flux<CurrencyResponse> currencies(Locale idioma) {
+        Language language = Language.of(idioma.getLanguage());
+        return catalogo.listCurrencies().map(currency -> CurrencyResponse.from(currency, language));
     }
 
     @GetMapping("/categories")
@@ -70,7 +75,7 @@ public class CatalogController {
         return Arrays.stream(CategoryScope.values())
                 .filter(scope -> scope.name().equals(valor))
                 .findFirst()
-                .orElseThrow(() -> new BadRequestException(HttpStatus.BAD_REQUEST, ErrorCodes.VALIDATION_ERROR,
-                        "appliesTo debe ser EXPENSE, INCOME o BOTH", "appliesTo"));
+                .orElseThrow(() -> new DomainException(ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR,
+                        "error.validacion.alcance-categoria-valores", "appliesTo"));
     }
 }

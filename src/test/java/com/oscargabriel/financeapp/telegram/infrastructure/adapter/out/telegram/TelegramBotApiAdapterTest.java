@@ -105,14 +105,15 @@ class TelegramBotApiAdapterTest {
     /** request_contact solo manda el contacto propio del que toca el boton (FIN-60). */
     @Test
     void pedirElContactoMandaUnBotonQueLoComparte() {
-        StepVerifier.create(adapter().enviar(TelegramMother.CHAT, respuesta("vincula", TecladoDelBot.PEDIR_CONTACTO)))
+        StepVerifier.create(adapter().enviar(TelegramMother.CHAT,
+                        respuesta("vincula", new TecladoDelBot.PedirContacto("Share my number"))))
                 .verifyComplete();
 
         JsonNode teclado = enviado().path("reply_markup");
         assertThat(teclado.path("one_time_keyboard").asBoolean()).isTrue();
         assertThat(teclado.path("resize_keyboard").asBoolean()).isTrue();
         JsonNode boton = teclado.path("keyboard").path(0).path(0);
-        assertThat(boton.path("text").asString()).isEqualTo("Compartir mi número");
+        assertThat(boton.path("text").asString()).isEqualTo("Share my number");
         assertThat(boton.path("request_contact").asBoolean()).isTrue();
         assertThat(teclado.path("keyboard")).hasSize(1);
         assertThat(teclado.path("keyboard").path(0)).hasSize(1);
@@ -181,15 +182,15 @@ class TelegramBotApiAdapterTest {
         UUID grupo = UUID.fromString("71000000-0000-7000-8000-000000000009");
 
         StepVerifier.create(adapter().enviar(TelegramMother.CHAT,
-                        respuesta("registre", new TecladoDelBot.ConfirmarODescartar(grupo))))
+                        respuesta("registre", new TecladoDelBot.ConfirmarODescartar(grupo, "Confirm", "Discard"))))
                 .verifyComplete();
 
         JsonNode filas = enviado().path("reply_markup").path("inline_keyboard");
         assertThat(filas).hasSize(1);
         assertThat(filas.path(0)).hasSize(2);
-        assertThat(filas.path(0).path(0).path("text").asString()).isEqualTo("Confirmar");
+        assertThat(filas.path(0).path(0).path("text").asString()).isEqualTo("Confirm");
         assertThat(filas.path(0).path(0).path("callback_data").asString()).isEqualTo("confirmar:" + grupo);
-        assertThat(filas.path(0).path(1).path("text").asString()).isEqualTo("Descartar");
+        assertThat(filas.path(0).path(1).path("text").asString()).isEqualTo("Discard");
         assertThat(filas.path(0).path(1).path("callback_data").asString()).isEqualTo("descartar:" + grupo);
     }
 
@@ -197,15 +198,15 @@ class TelegramBotApiAdapterTest {
     @Test
     void confirmarDesvinculacionMandaDosBotonesInline() {
         StepVerifier.create(adapter().enviar(TelegramMother.CHAT,
-                        respuesta("desvincular?", TecladoDelBot.CONFIRMAR_DESVINCULACION)))
+                        respuesta("desvincular?", new TecladoDelBot.ConfirmarDesvinculacion("Unlink", "Cancel"))))
                 .verifyComplete();
 
         JsonNode filas = enviado().path("reply_markup").path("inline_keyboard");
         assertThat(filas).hasSize(1);
         assertThat(filas.path(0)).hasSize(2);
-        assertThat(filas.path(0).path(0).path("text").asString()).isEqualTo("Desvincular");
+        assertThat(filas.path(0).path(0).path("text").asString()).isEqualTo("Unlink");
         assertThat(filas.path(0).path(0).path("callback_data").asString()).isEqualTo("desvincular:confirmar");
-        assertThat(filas.path(0).path(1).path("text").asString()).isEqualTo("Cancelar");
+        assertThat(filas.path(0).path(1).path("text").asString()).isEqualTo("Cancel");
         assertThat(filas.path(0).path(1).path("callback_data").asString()).isEqualTo("desvincular:cancelar");
     }
 

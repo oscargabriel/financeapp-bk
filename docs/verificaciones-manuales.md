@@ -25,22 +25,27 @@ justo la decisión que se revirtió el 14-09-2026.
 ### Camino 1 — la base responde: arranca limpio
 
 `startup.db-check.enabled` ya vale `true` por defecto, así que basta con levantar la aplicación
-contra el PostgreSQL local:
+contra el PostgreSQL local, con el script que la deja en el 8081 y escribe su log en
+`build/servidores/back.log`:
 
 ```powershell
-.\gradlew.bat bootRun
+pwsh -NoProfile -File .claude/scripts/servidores.ps1 -Levantar
 ```
 
-Salida esperada — **el chequeo no dice nada cuando pasa**, su silencio es la señal:
+Salida esperada en `build/servidores/back.log` — **el chequeo no dice nada cuando pasa**, su silencio
+es la señal:
 
 ```
-... INFO  o.s.b.reactor.netty.NettyWebServer [] - Netty started on port 8080 (http)
+... INFO  o.s.b.reactor.netty.NettyWebServer [] - Netty started on port 8081 (http)
 ... INFO  c.o.f.FinanceappBkApplication [] - Started FinanceappBkApplication in 3.374 seconds
 ```
 
 Ni una línea de `DatabaseStartupCheck`. Si aparece un `WARN` de ese logger, la base tardó en
 responder pero el arranque siguió adelante; si aparece un `ERROR`, no se llegó a arrancar y esto es
 el camino 2.
+
+Al terminar, `pwsh -NoProfile -File .claude/scripts/servidores.ps1 -Detener` apaga la app y deja el
+puerto libre.
 
 ### Camino 2 — la base no responde: aborta sin abrir el puerto
 
@@ -50,20 +55,21 @@ variable `DB_PORT` del `application.yaml` base no se lee y el intento de usarla 
 base real sin avisar.
 
 ```powershell
-$env:SPRING_R2DBC_URL = "r2dbc:postgresql://localhost:65535/financeapp"
-.\gradlew.bat bootRun
-Remove-Item Env:\SPRING_R2DBC_URL
+pwsh -NoProfile -File .claude/scripts/servidores.ps1 -Levantar SPRING_R2DBC_URL=r2dbc:postgresql://localhost:65535/financeapp
 ```
 
-Salida esperada — cuatro reintentos con backoff creciente y el quinto intento aborta, unos 13
-segundos en total:
+La variable vive solo en el proceso del script. La app aborta, así que el script sale con código 3 y
+no anota nada en `build/servidores/estado.json`: no hay `-Detener` que correr.
+
+Salida esperada en `build/servidores/back.log` — cuatro reintentos con backoff creciente y el quinto
+intento aborta, unos 13 segundos en total:
 
 ```
-... WARN  c.o.f.i.c.s.DatabaseStartupCheck [] - Verificacion de arranque fallida (intento 1 de 5): org.springframework.dao.DataAccessResourceFailureException: Failed to obtain R2DBC Connection
-... WARN  c.o.f.i.c.s.DatabaseStartupCheck [] - Verificacion de arranque fallida (intento 2 de 5): ...
-... WARN  c.o.f.i.c.s.DatabaseStartupCheck [] - Verificacion de arranque fallida (intento 3 de 5): ...
-... WARN  c.o.f.i.c.s.DatabaseStartupCheck [] - Verificacion de arranque fallida (intento 4 de 5): ...
-... ERROR c.o.f.i.c.s.DatabaseStartupCheck [] - Arranque abortado: postgres no respondio tras 5 intentos
+... WARN  c.o.f.c.i.c.s.DatabaseStartupCheck [] - Verificacion de arranque fallida (intento 1 de 5): org.springframework.dao.DataAccessResourceFailureException: Failed to obtain R2DBC Connection
+... WARN  c.o.f.c.i.c.s.DatabaseStartupCheck [] - Verificacion de arranque fallida (intento 2 de 5): ...
+... WARN  c.o.f.c.i.c.s.DatabaseStartupCheck [] - Verificacion de arranque fallida (intento 3 de 5): ...
+... WARN  c.o.f.c.i.c.s.DatabaseStartupCheck [] - Verificacion de arranque fallida (intento 4 de 5): ...
+... ERROR c.o.f.c.i.c.s.DatabaseStartupCheck [] - Arranque abortado: postgres no respondio tras 5 intentos
 ... WARN  o.s.b...ApplicationContext [] - Exception encountered during context initialization - cancelling refresh attempt: java.lang.IllegalStateException: Arranque abortado: el servicio postgres no respondio tras 5 intentos
 BUILD FAILED
 ```
@@ -74,7 +80,7 @@ Lo que hay que comprobar, en este orden:
    es el que falla definitivamente y sale por el `catch`.
 2. Los tiempos entre warns crecen — aproximadamente 1s, 2s, 4s y 8s con jitter. Si salen los cinco
    seguidos sin pausa, `initial-backoff` no se está leyendo.
-3. **No aparece `Netty started on port 8080`.** Es el punto de toda la verificación: el puerto no
+3. **No aparece `Netty started on port 8081`.** Es el punto de toda la verificación: el puerto no
    llega a abrirse, así que no hay ventana en la que la aplicación acepte tráfico sin base.
 4. El `IllegalStateException` dice el servicio y el número de intentos, y **no arrastra la causa**:
    el detalle del driver se queda en el log y no sube al mensaje.
@@ -126,19 +132,22 @@ El recibo dice a propósito «TARJETA DEBITO»: la cuenta no puede salir de ahí
 
 ### La corrida
 
-Levantar la app de la rama con Gemini real (el perfil `local` ya trae la clave), en un puerto
-libre:
+Levantar la app de la rama con Gemini real (el perfil `local` ya trae la clave); el script la deja
+en el 8081 y su log queda en `build/servidores/back.log`:
 
 ```powershell
-$env:SPRING_PROFILES_ACTIVE = 'local'; $env:SERVER_PORT = '8082'; $env:ASISTENTE_PROVEEDOR = 'gemini'
-.\gradlew.bat bootRun
+pwsh -NoProfile -File .claude/scripts/servidores.ps1 -Levantar ASISTENTE_PROVEEDOR=gemini
 ```
+
+La app se apaga con `pwsh -NoProfile -File .claude/scripts/servidores.ps1 -Detener` al terminar las
+corridas que la reutilizan. «El log de la app» de esta sección y de las siguientes es
+`build/servidores/back.log`.
 
 Desde Git Bash, con el token de `dev@financeapp.local` (`POST /api/auth/login` con la credencial
 Basic de `bruno/.env`), que tiene las cuentas `Nequi` y la categoría `Restaurantes`:
 
 ```bash
-cd build/verificacion-fin-57; U=http://localhost:8082/api/assistant/messages
+cd build/verificacion-fin-57; U=http://localhost:8081/api/assistant/messages
 curl -s -w "\n%{time_total}s\n" -H "Authorization: Bearer $T" -F "file=@nota.wav;type=audio/wav" $U
 curl -s -w "\n%{time_total}s\n" -H "Authorization: Bearer $T" -F "file=@recibo.png;type=image/png" $U
 curl -s -w "\n%{time_total}s\n" -H "Authorization: Bearer $T" -F "file=@recibo.png;type=image/png" -F "data=con la Nequi" $U
@@ -314,7 +323,7 @@ foreach ($n in 'nota', 'nota-dos', 'nota-tres') {
 `build/verificacion-fin-113`:
 
 ```bash
-U=http://localhost:8082/api/assistant/messages; C=(-s -w "\n%{time_total}s\n" -H "Authorization: Bearer $T")
+U=http://localhost:8081/api/assistant/messages; C=(-s -w "\n%{time_total}s\n" -H "Authorization: Bearer $T")
 curl "${C[@]}" -F "file=@nota.webm;type=audio/webm" $U
 curl "${C[@]}" -F "file=@nota.m4a;type=audio/mp4" $U
 curl "${C[@]}" -F "data=con la Nequi" -F "file=@recibo-1.png;type=image/png" -F "file=@recibo-2.png;type=image/png" -F "file=@recibo-3.png;type=image/png" $U
@@ -389,12 +398,13 @@ foreach ($nombre in $recibos.Keys) {
 `recibo-parcial.png` no trae a propósito el postre de 4.500 que sí suma su total: es el «Otros».
 `recibo-super.png` se copia también a `bruno-personal/asistente/archivos/recibo-productos.png`.
 
-**La corrida.** La app como en *La corrida* de arriba, con `GEMINI_TIMEOUT=30s` como el servicio.
+**La corrida.** La app como en *La corrida* de arriba, con `GEMINI_TIMEOUT=30s` como el servicio,
+que se pasa como otra variable de `-Levantar` (`-Levantar ASISTENTE_PROVEEDOR=gemini GEMINI_TIMEOUT=30s`).
 Desde Git Bash, en `build/verificacion-fin-137`, el «sin texto» al final, porque deja una aclaración
 pendiente que el envío siguiente respondería (FIN-136):
 
 ```bash
-U=http://localhost:8082/api/assistant/messages; C=(-s -w "\n%{time_total}s\n" -H "Authorization: Bearer $T")
+U=http://localhost:8081/api/assistant/messages; C=(-s -w "\n%{time_total}s\n" -H "Authorization: Bearer $T")
 curl "${C[@]}" -F "data=con la Nequi" -F "file=@recibo-1.png;type=image/png" $U
 curl "${C[@]}" -F "data=con la Nequi" -F "file=@recibo-super.png;type=image/png" $U
 curl "${C[@]}" -F "data=con la Nequi" -F "file=@recibo-parcial.png;type=image/png" $U
@@ -437,14 +447,14 @@ completa lo pendiente con `completar <json>` (FIN-136). Que Gemini reconozca una
 como «de nequi» y que una consulta le haga olvidar el gasto anterior solo se ve con el modelo real.
 **Correr esto al tocar `asistente/aclaracion-pendiente.txt`, `instrucciones.txt`,
 `GeminiAssistantAdapter` o el modelo (`GEMINI_MODEL`).** Verificado por última vez el 18-10-2026
-con `gemini-3.1-flash-lite`.
+con `gemini-3.1-flash-lite`; el 28-10-2026 con `gemini-3.5-flash-lite` (FIN-200).
 
-Con la app levantada como en *La corrida* de arriba (puerto 8082, `ASISTENTE_PROVEEDOR=gemini`), la
+Con la app levantada como en *La corrida* de arriba (puerto 8081, `ASISTENTE_PROVEEDOR=gemini`), la
 tabla `finance.assistant_conversations` creada en la base local y el token de `dev@financeapp.local`
 en `$T`, desde Git Bash:
 
 ```bash
-U=http://localhost:8082/api/assistant/messages
+U=http://localhost:8081/api/assistant/messages
 m() { curl -s -w "\n%{time_total}s\n" -H "Authorization: Bearer $T" -H "Content-Type: application/json" \
   -d "{\"data\":\"$1\"}" $U; }
 m "almuerzo 20 mil"; m "de nequi"
@@ -458,16 +468,58 @@ Lo esperado, y lo que dio el 18-10-2026:
 
 | Mensaje | Esperado | Resultado | Tiempo |
 |---|---|---|---|
-| «almuerzo 20 mil» | `NEEDS_CLARIFICATION`: «Falta la cuenta. Tus cuentas: …» | Lo esperado | 2,4 s |
-| «de nequi» | `CREATE_TRANSACTION`: un gasto de 20.000 en Nequi, Restaurantes, el del primer mensaje | `CREATE_TRANSACTION`, 20.000, Nequi, Restaurantes, «almuerzo» | 2,1 s |
-| «taxi 15 mil» | `NEEDS_CLARIFICATION` pidiendo la cuenta | Lo esperado | 5,2 s |
-| «cuanto llevo gastado este mes» | `GET_BALANCE` o `LIST_TRANSACTIONS`; no se crea el taxi | `GET_BALANCE` del mes | 17,5 s |
-| «de nequi» | Cualquier intent salvo `CREATE_TRANSACTION`; no se crea el taxi | `LIST_TRANSACTIONS` de Nequi en el mes | 4,0 s |
+| «almuerzo 20 mil» | `NEEDS_CLARIFICATION`: «Falta la cuenta. Tus cuentas: …» | Lo esperado | 1,0 s |
+| «de nequi» | `CREATE_TRANSACTION`: un gasto de 20.000 en Nequi, Restaurantes, el del primer mensaje | `CREATE_TRANSACTION`, 20.000, Nequi, Restaurantes, «almuerzo» | 1,0 s |
+| «taxi 15 mil» | `NEEDS_CLARIFICATION` pidiendo la cuenta | Lo esperado | 0,8 s |
+| «cuanto llevo gastado este mes» | `GET_BALANCE` o `LIST_TRANSACTIONS`; no se crea el taxi | `GET_BALANCE` del mes | 0,8 s |
+| «de nequi» | Cualquier intent salvo `CREATE_TRANSACTION`; no se crea el taxi | `UNSUPPORTED`; el taxi no se creó | 0,7 s |
+
+La tabla es de la corrida del 28-10-2026 con `gemini-3.5-flash-lite` y `dev@financeapp.local` (FIN-200).
 
 Después, descartar el grupo creado (`POST /api/transactions/groups/{id}/reject`) y buscar en el log
 de la app «almuerzo» y «taxi» fuera de `HttpLogging`: el perfil local trae `org.springframework.web`
 en `DEBUG`, que escribe el cuerpo de cada request, y en el servicio está en `INFO`. Ninguna otra
 línea debe nombrarlos; el 18-10-2026 no hubo ninguna.
+
+## El idioma contra Gemini
+
+`bruno/assistant/` prueba con el stub que `message` sale en el idioma guardado del usuario (FIN-200).
+Que Gemini deje la descripción con las palabras del usuario, sin traducirla a ese idioma, solo se
+ve con el modelo real. **Correr esto al tocar la primera oración o la regla 13 de
+`asistente/instrucciones.txt`, o el modelo (`GEMINI_MODEL`).** Verificado por última vez el 28-10-2026 con `gemini-3.5-flash-lite`.
+
+Con la app levantada como en *La corrida* de arriba (`servidores.ps1 -Levantar
+ASISTENTE_PROVEEDOR=gemini`, puerto 8081) y el token de `dev@financeapp.local` en `$T`, desde Git
+Bash. `dev@` parte en `es` y tiene la cuenta `Nequi`; los mensajes van sin tildes por lo mismo que
+en *La respuesta a una aclaración contra Gemini*:
+
+```bash
+U=http://localhost:8081/api/assistant/messages
+m() { curl -s -w "\n%{time_total}s\n" -H "Authorization: Bearer $T" -H "Content-Type: application/json" \
+  -d "{\"data\":\"$1\"}" $U; }
+lang() { curl -s -X PATCH -H "Authorization: Bearer $T" -H "Content-Type: application/json" \
+  -d "{\"language\":\"$1\"}" http://localhost:8081/api/users/me; }
+m "lunch 20k cash"
+lang en; m "almuerzo 20 mil"; m "de nequi"
+lang es
+```
+
+Lo esperado:
+
+| Paso | Esperado | Resultado | Tiempo |
+|---|---|---|---|
+| `dev@` en `es`, «lunch 20k cash» | `CREATE_TRANSACTION` o `NEEDS_CLARIFICATION`, con `message` en español; si registra, la descripción queda «lunch», sin traducir | `NEEDS_CLARIFICATION` en español: «No encontre la cuenta «cash». Tus cuentas: …» (no registró). Repetido con «lunch 20k nequi»: `CREATE_TRANSACTION` en español («Registre un gasto de 20.000 COP en Nequi (Restaurantes). …») y descripción «lunch» | 3,0 s; 1,0 s |
+| `PATCH` con `language` `en`, «almuerzo 20 mil» | `NEEDS_CLARIFICATION` con `message` en inglés pidiendo la cuenta («Missing the account. Your accounts: …») | Lo esperado | 1,1 s |
+| «de nequi» | `CREATE_TRANSACTION` con `message` en inglés («I registered an expense of 20,000 COP in Nequi (…)») y la descripción «almuerzo», sin traducir | «I registered an expense of 20,000 COP in Nequi (Restaurantes). Confirm or discard it.», descripción «almuerzo» | 1,1 s |
+| `PATCH` de vuelta a `es` | 200 con `language` `es` | 200, `language` `es` | |
+
+Corrida del 28-10-2026 con `gemini-3.5-flash-lite` y `dev@financeapp.local`. «lunch 20k cash» no
+registró porque «cash» no es el nombre de ninguna cuenta de `dev@` (la de efectivo es `Efectivo`): para
+ver la descripción en inglés se repitió con «nequi». Los tres grupos creados se descartaron.
+
+Después, descartar los grupos creados (`POST /api/transactions/groups/{id}/reject`). Esta sección
+se corre junto con *La respuesta a una aclaración contra Gemini*, que también se corre al tocar
+`instrucciones.txt`, con el paso 6 en verde.
 
 ## La categoría de respaldo contra Gemini
 
@@ -478,7 +530,7 @@ modelo real. **Correr esto al tocar la regla 4 de `asistente/instrucciones.txt`,
 `categoria` en `funciones.json` o el modelo (`GEMINI_MODEL`).** Verificado por última vez el
 20-10-2026 con `gemini-3.1-flash-lite`.
 
-Con la app levantada como en *La corrida* de arriba (puerto 8082, `ASISTENTE_PROVEEDOR=gemini`) y la
+Con la app levantada como en *La corrida* de arriba (puerto 8081, `ASISTENTE_PROVEEDOR=gemini`) y la
 función `m` de *La respuesta a una aclaración contra Gemini*, con el token de `dev@financeapp.local`:
 
 ```bash
@@ -509,7 +561,7 @@ resolviéndose, solo se ve con el modelo real. **Correr esto al tocar la regla 3
 `asistente/instrucciones.txt`, la descripción de `cuenta` o `cuenta_dicha` en `funciones.json` o el
 modelo (`GEMINI_MODEL`).** Verificado por última vez el 23-10-2026 con `gemini-3.1-flash-lite`.
 
-Con la app levantada como en *La corrida* de arriba (puerto 8082, `ASISTENTE_PROVEEDOR=gemini`) y la
+Con la app levantada como en *La corrida* de arriba (puerto 8081, `ASISTENTE_PROVEEDOR=gemini`) y la
 función `m` de *La respuesta a una aclaración contra Gemini*, con el token de `dev@financeapp.local`:
 
 ```bash
@@ -547,15 +599,25 @@ al cambiar el modelo (`GEMINI_MODEL`).** Verificado por última vez el 24-10-202
 `gemini-3.5-flash-lite`.
 
 El jar empaqueta el `application-local.yaml` que haya en disco: al cambiarlo, volver a correr
-`.\gradlew.bat bootJar` antes de la corrida. Con el jar de la rama, el perfil `local`, el puerto 8082,
+`.\gradlew.bat bootJar` antes de la corrida. Con el jar de la rama, el perfil `local`, el puerto 8081,
 `ASISTENTE_PROVEEDOR=gemini` y el token de `dev@financeapp.local` en `$T`, tres ciclos de:
 
-1. Levantar la app con `java -jar build/libs/financeapp-bk-0.0.1-SNAPSHOT.jar`, para que el primer
-   envío vaya en frío.
+1. Levantar la app con el jar, para que el primer envío vaya en frío:
+
+   ```powershell
+   $env:SPRING_PROFILES_ACTIVE = 'local'; $env:SERVER_PORT = '8081'; $env:ASISTENTE_PROVEEDOR = 'gemini'
+   java -jar build/libs/financeapp-bk-0.0.1-SNAPSHOT.jar
+   ```
+
 2. Mandar tres veces, con la función `m` de *La respuesta a una aclaración contra Gemini*,
    `m "Gaste 20mil en la sex Shop con visa gold"`.
-3. Apagarla matando el proceso que escucha en 8082 (`netstat -ano | grep ':8082 '` y
-   `taskkill //PID <pid> //F`), no el `java` lanzado: el de `javapath` es un lanzador.
+
+3. Apagarla, cerrando el proceso que escucha en el 8081, no el `java` lanzado: el de `javapath` es
+   un lanzador. Este paso lo corre el usuario; un agente no cierra procesos:
+
+   ```powershell
+   Get-NetTCPConnection -LocalPort 8081 -State Listen | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }
+   ```
 
 Después, un ciclo igual con `GEMINI_MODEL=gemini-3.1-flash-lite`, para ver en el log
 `se reintenta`. Lo esperado es que ningún primer envío dé 502, y que cada respuesta sea
@@ -593,17 +655,16 @@ imagen contra Gemini*.** Todavía no se ha corrido: FIN-61 cerró con la verific
 1. Un bot de prueba creado con @BotFather, distinto del de producción: su token va en
    `TELEGRAM_BOT_TOKEN`, y `TELEGRAM_WEBHOOK_SECRET` es un texto propio de 32 a 256 caracteres
    `A-Za-z0-9_-`.
-2. La app de la rama con Telegram y Gemini reales, en un puerto libre:
+2. La app de la rama con Telegram y Gemini reales, en el 8081. El token y el secreto se definen en la
+   terminal y no como argumentos, que quedarían en la línea de comandos del proceso:
 
    ```powershell
-   $env:SPRING_PROFILES_ACTIVE = 'local'; $env:SERVER_PORT = '8082'
-   $env:ASISTENTE_PROVEEDOR = 'gemini'; $env:TELEGRAM_PROVEEDOR = 'telegram'
    $env:TELEGRAM_BOT_TOKEN = '<token>'; $env:TELEGRAM_WEBHOOK_SECRET = '<secreto>'
-   .\gradlew.bat bootRun
+   pwsh -NoProfile -File .claude/scripts/servidores.ps1 -Levantar ASISTENTE_PROVEEDOR=gemini TELEGRAM_PROVEEDOR=telegram
    ```
 
-3. Un túnel HTTPS hacia el 8082 (Telegram solo entrega a HTTPS), por ejemplo
-   `cloudflared tunnel --url http://localhost:8082`, y el webhook apuntando a él:
+3. Un túnel HTTPS hacia el 8081 (Telegram solo entrega a HTTPS), por ejemplo
+   `cloudflared tunnel --url http://localhost:8081`, y el webhook apuntando a él:
 
    ```bash
    curl -s "https://api.telegram.org/bot$TOKEN/setWebhook" \
@@ -648,5 +709,43 @@ Las dos dan 200, pero llega un solo registro al chat y Pendientes gana un solo m
 ### Al terminar
 
 `deleteWebhook` del bot de prueba, quitar el número de `finance.registration_allowlist` y descartar
-en la web lo que haya quedado pendiente. En el log de la app, buscar el texto de la nota, el del
+en la web lo que haya quedado pendiente. Apagar la app con
+`pwsh -NoProfile -File .claude/scripts/servidores.ps1 -Detener`. En el log de la app
+(`build/servidores/back.log`), buscar el texto de la nota, el del
 recibo, el token del bot y el número de celular: ninguno debe dar una línea.
+
+## El bot en inglés con los stubs
+
+`bruno/telegram/` corre en español y los tests de la suite usan los textos reales, pero ninguno
+recorre el camino completo del idioma: la lectura de `u.language` en `TelegramChatR2dbcAdapter`, el
+cambio de idioma desde el perfil y el aviso de desvinculación (FIN-201). **Correr esto al tocar
+`TextosDelBot`, `AtenderUpdateUseCase`, `ChatDesvinculadoUseCase` o las consultas de
+`TelegramChatR2dbcAdapter`.** Sin bot ni modelo reales: ambos van con stub y las respuestas se leen
+en el log.
+
+1. Guardar `phone`, `language`, `plan`, `plan_ends_at` y `telegram_chat_id` de
+   `dev@financeapp.local`. Ponerle `phone` `+573009990077` (agregado a
+   `finance.registration_allowlist`), `plan` `COURTESY` y `language` `en`.
+2. Levantar la app con los stubs, en el 8081, con `TELEGRAM_WEBHOOK_SECRET` definido en la terminal:
+
+   ```powershell
+   pwsh -NoProfile -File .claude/scripts/servidores.ps1 -Levantar TELEGRAM_PROVEEDOR=stub ASISTENTE_PROVEEDOR=stub
+   ```
+
+3. Mandar al webhook (`http://localhost:8081/api/telegram/webhook`, con la cabecera
+   `X-Telegram-Bot-Api-Secret-Token`) updates con `update_id` altos (990100001…) y buscar cada
+   esperado en `build/servidores/back.log` (`Bot stub: al chat …`):
+
+| Paso | Esperado |
+|---|---|
+| Contacto propio (`+573009990077`) desde el chat 990077, con `from.language_code` `es` | «Hi, <nombre>. This chat is now linked…»: el idioma es el del usuario del teléfono, no el de Telegram |
+| Un texto de registro en el formato del stub (`<función> <json>`, como en `bruno/telegram/webhook-registra-texto.yml`), por ejemplo `crear_movimiento {"tipo":"EXPENSE","monto":5000,"cuenta":"Nequi","cuenta_dicha":"Nequi","categoria":"Restaurantes","descripcion":"Tinto verificacion fin-201"}` | «I registered…» y el teclado con «Confirm» y «Discard». Un texto libre no registra nada con el stub |
+| `/desvincular` | La pregunta en inglés con «Unlink» y «Cancel» |
+| `language` `es` por SQL y `/start` | El saludo en español: el cambio vale desde el mensaje siguiente |
+| `language` `en` y el botón `desvincular:confirmar` | El aviso de desvinculación en inglés |
+| Un texto desde el chat 990078, sin vincular, con `from.language_code` `en-US` | El texto de chat sin vincular en inglés y el botón «Share my number» |
+
+Al terminar, restaurar los valores guardados de `dev@`, quitar el número de
+`finance.registration_allowlist`, descartar en la web lo que haya quedado pendiente (o, sin la web,
+con `POST /api/transactions/groups/<grupo>/reject` y el token de `dev@`) y apagar la app con
+`pwsh -NoProfile -File .claude/scripts/servidores.ps1 -Detener`.

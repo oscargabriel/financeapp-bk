@@ -1,11 +1,11 @@
 package com.oscargabriel.financeapp.telegram.application.usecase;
 
+import java.util.Locale;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
 
-import com.oscargabriel.financeapp.telegram.domain.model.RespuestaDelBot;
-import com.oscargabriel.financeapp.telegram.domain.model.TecladoDelBot;
+import com.oscargabriel.financeapp.compartido.domain.port.out.TextoTraducidoPort;
 import com.oscargabriel.financeapp.telegram.domain.port.in.ChatDesvinculadoPort;
 import com.oscargabriel.financeapp.telegram.domain.port.out.AsistenteDelBotPort;
 import com.oscargabriel.financeapp.telegram.domain.port.out.BotDeTelegramPort;
@@ -24,18 +24,15 @@ import reactor.core.publisher.Mono;
 @Slf4j
 public class ChatDesvinculadoUseCase implements ChatDesvinculadoPort {
 
-    static final RespuestaDelBot DESVINCULADO = new RespuestaDelBot(
-            "Este chat se desvinculó de tu cuenta de FinanceApp. Para volver a vincularlo, escríbeme y comparte tu número.",
-            TecladoDelBot.NINGUNO);
-
+    private final TextoTraducidoPort textos;
     private final AsistenteDelBotPort asistente;
     private final BotDeTelegramPort bot;
 
     @Override
-    public Mono<Void> atender(UUID usuario, long chatId) {
+    public Mono<Void> atender(UUID usuario, long chatId, Locale idioma) {
         return Mono.defer(() -> asistente.olvidarConversacion(usuario))
                 .onErrorResume(error -> fallo("olvidar la conversacion", error))
-                .then(Mono.defer(() -> bot.enviar(chatId, DESVINCULADO)))
+                .then(Mono.defer(() -> bot.enviar(chatId, new TextosDelBot(textos, idioma).desvinculado())))
                 .onErrorResume(error -> fallo("avisar en el chat", error));
     }
 

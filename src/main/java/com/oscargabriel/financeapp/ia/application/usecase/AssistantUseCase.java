@@ -3,7 +3,6 @@ package com.oscargabriel.financeapp.ia.application.usecase;
 import java.math.BigDecimal;
 import java.text.NumberFormat;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
@@ -19,12 +18,12 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
-import com.oscargabriel.financeapp.compartido.domain.exceptions.responses.ErrorDetail;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
+import com.oscargabriel.financeapp.compartido.domain.port.out.TextoTraducidoPort;
+import com.oscargabriel.financeapp.ia.application.config.ConversacionProperties;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantBalance;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantChannel;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantContext;
@@ -47,11 +46,13 @@ import com.oscargabriel.financeapp.ia.domain.port.in.AssistantPort;
 import com.oscargabriel.financeapp.ia.domain.port.out.AssistantModelPort;
 import com.oscargabriel.financeapp.ia.domain.port.out.BalanceQueryPort;
 import com.oscargabriel.financeapp.ia.domain.port.out.ConversationPort;
+import com.oscargabriel.financeapp.ia.domain.port.out.LanguageQueryPort;
 import com.oscargabriel.financeapp.ia.domain.port.out.NamesQueryPort;
 import com.oscargabriel.financeapp.ia.domain.port.out.PendingMovementPort;
 import com.oscargabriel.financeapp.ia.domain.port.out.ReportQueryPort;
 import com.oscargabriel.financeapp.ia.domain.port.out.SeriesCatchUpPort;
 
+import lombok.AllArgsConstructor;
 import reactor.core.publisher.Mono;
 
 /**
@@ -65,58 +66,43 @@ import reactor.core.publisher.Mono;
  * de las series viven alla, y las lecturas copian las reglas de /reports.
  */
 @Service
+@AllArgsConstructor
 public class AssistantUseCase implements AssistantPort {
-
-    static final String NO_SOPORTADO = "Solo puedo registrar un gasto, un ingreso o una transferencia, y "
-            + "consultar tus movimientos o tu saldo.";
 
     private static final int MAX_DESCRIPCION = 255;
     private static final int MAX_DECIMALES = 4;
     private static final int MAX_ENTEROS = 13;
+    private static final Locale ESPANOL = Locale.of("es");
     private static final Locale COLOMBIA = Locale.forLanguageTag("es-CO");
-    private static final String AMBAS_FECHAS = "Indica las dos fechas del rango, o ninguna para el mes en curso.";
+    private static final String SUJETO_CUENTA = "asistente.sujeto.cuenta";
 
     private final AssistantModelPort modelo;
     private final NamesQueryPort nombres;
+    private final LanguageQueryPort idiomas;
     private final PendingMovementPort pendientes;
     private final SeriesCatchUpPort series;
     private final ReportQueryPort reportes;
     private final BalanceQueryPort saldos;
     private final ConversationPort conversaciones;
     private final Clock clock;
-    private final Duration vence;
-
-    public AssistantUseCase(AssistantModelPort modelo, NamesQueryPort nombres, PendingMovementPort pendientes,
-            SeriesCatchUpPort series, ReportQueryPort reportes, BalanceQueryPort saldos,
-            ConversationPort conversaciones, Clock clock, @Value("${asistente.conversacion.vence}") Duration vence) {
-        if (vence.isNegative() || vence.isZero()) {
-            throw new IllegalStateException(
-                    "asistente.conversacion.vence tiene que ser mayor que cero, y vale " + vence);
-        }
-        this.modelo = modelo;
-        this.nombres = nombres;
-        this.pendientes = pendientes;
-        this.series = series;
-        this.reportes = reportes;
-        this.saldos = saldos;
-        this.conversaciones = conversaciones;
-        this.clock = clock;
-        this.vence = vence;
-    }
+    private final ConversacionProperties conversacion;
+    private final TextoTraducidoPort textos;
 
     @Override
     public Mono<AssistantReply> atender(UUID userId, AssistantChannel canal, AssistantMessage mensaje) {
         return Mono.zip(nombres.findActiveAccounts(userId).collectList(),
                         nombres.findLiveCategories(userId).collectList(),
-                        vigente(userId, canal))
+                        vigente(userId, canal),
+                        idiomas.findLanguage(userId).defaultIfEmpty(ESPANOL))
                 .flatMap(t -> {
-                    DelUsuario suyo = new DelUsuario(t.getT1(), t.getT2());
+                    Locale idioma = t.getT4();
+                    DelUsuario suyo = new DelUsuario(t.getT1(), t.getT2(), textos, idioma);
                     return modelo.interpretar(mensaje, suyo.contexto(LocalDate.now(clock), t.getT3().orElse(null)))
-                            .flatMap(decision -> ejecutar(userId, canal, decision, suyo)
+                            .flatMap(decision -> ejecutar(userId, canal, decision, suyo, idioma)
                                     .onErrorResume(Aclaracion.class,
-                                            a -> Mono.just(AssistantReply.aclaracion(a.getMessage())))
+                                            a -> Mono.just(AssistantReply.aclaracion(a.texto(textos, idioma))))
                                     .onErrorResume(AssistantUseCase::esDeValidacion,
-                                            e -> Mono.just(AssistantReply.aclaracion(descripciones(e))))
+                                            e -> Mono.just(AssistantReply.aclaracion(descripciones(e, idioma))))
                                     .flatMap(respuesta -> recordar(userId, canal, decision, respuesta)
                                             .thenReturn(respuesta)));
                 });
@@ -125,7 +111,7 @@ public class AssistantUseCase implements AssistantPort {
     /** La conversacion del canal, si no vencio (design.md de FIN-136, decision 5). */
     private Mono<Optional<AssistantConversation>> vigente(UUID userId, AssistantChannel canal) {
         return conversaciones.find(userId, canal)
-                .filter(c -> c.actualizada().plus(vence).isAfter(clock.instant()))
+                .filter(c -> c.actualizada().plus(conversacion.vence()).isAfter(clock.instant()))
                 .map(Optional::of)
                 .defaultIfEmpty(Optional.empty());
     }
@@ -142,12 +128,15 @@ public class AssistantUseCase implements AssistantPort {
     }
 
     private Mono<AssistantReply> ejecutar(UUID userId, AssistantChannel canal, AssistantDecision decision,
-            DelUsuario suyo) {
+            DelUsuario suyo, Locale idioma) {
         return switch (decision) {
-            case AssistantDecision.CrearMovimientos c -> Mono.defer(() -> crear(userId, canal, c.movimientos(), suyo));
-            case AssistantDecision.ConsultarMovimientos q -> Mono.defer(() -> consultarMovimientos(userId, q, suyo));
-            case AssistantDecision.ConsultarSaldo s -> Mono.defer(() -> consultarSaldo(userId, s));
-            case AssistantDecision.SinFuncion ignorada -> Mono.just(AssistantReply.noSoportado(NO_SOPORTADO));
+            case AssistantDecision.CrearMovimientos c ->
+                    Mono.defer(() -> crear(userId, canal, c.movimientos(), suyo, idioma));
+            case AssistantDecision.ConsultarMovimientos q ->
+                    Mono.defer(() -> consultarMovimientos(userId, q, suyo, idioma));
+            case AssistantDecision.ConsultarSaldo s -> Mono.defer(() -> consultarSaldo(userId, s, idioma));
+            case AssistantDecision.SinFuncion ignorada ->
+                    Mono.just(AssistantReply.noSoportado(textos.texto("asistente.no-soportado", List.of(), idioma)));
         };
     }
 
@@ -158,25 +147,27 @@ public class AssistantUseCase implements AssistantPort {
      * cualquier otra llamada.
      */
     private Mono<AssistantReply> crear(UUID userId, AssistantChannel canal,
-            List<AssistantDecision.CrearMovimiento> llamadas, DelUsuario suyo) {
-        llamadas = conOtros(llamadas);
+            List<AssistantDecision.CrearMovimiento> llamadas, DelUsuario suyo, Locale idioma) {
+        llamadas = conOtros(llamadas, textos.texto("asistente.recibo.otros", List.of(), idioma));
         List<Resuelto> resueltos = new ArrayList<>(llamadas.size());
         for (int i = 0; i < llamadas.size(); i++) {
             try {
                 resueltos.add(resolver(llamadas.get(i), suyo));
             } catch (Aclaracion a) {
-                throw llamadas.size() == 1 ? a : new Aclaracion("Movimiento " + (i + 1) + ": " + a.getMessage());
+                throw llamadas.size() == 1 ? a : new Aclaracion("asistente.aclaracion.movimiento-n", i + 1,
+                        a.texto(textos, idioma));
             }
         }
         return pendientes.register(userId, canal, resueltos.stream().map(Resuelto::nuevo).toList())
-                .map(registrado -> AssistantReply.creado(mensaje(resueltos), new CreatedGroup(registrado.groupId(),
+                .map(registrado -> AssistantReply.creado(mensaje(resueltos, idioma), new CreatedGroup(registrado.groupId(),
                         IntStream.range(0, resueltos.size())
                                 .mapToObj(i -> resueltos.get(i).creado(registrado.movements().get(i)))
                                 .toList())));
     }
 
     /** Las llamadas en su orden, con el «Otros» de cada recibo justo despues de su ultimo producto. */
-    private static List<AssistantDecision.CrearMovimiento> conOtros(List<AssistantDecision.CrearMovimiento> llamadas) {
+    private static List<AssistantDecision.CrearMovimiento> conOtros(List<AssistantDecision.CrearMovimiento> llamadas,
+            String descripcionOtros) {
         Map<String, List<AssistantDecision.CrearMovimiento>> recibos = new HashMap<>();
         Map<String, Integer> ultima = new HashMap<>();
         for (int i = 0; i < llamadas.size(); i++) {
@@ -191,7 +182,7 @@ public class AssistantUseCase implements AssistantPort {
             resultado.add(llamadas.get(i));
             String recibo = recibo(llamadas.get(i));
             if (recibo != null && ultima.get(recibo) == i) {
-                otros(recibos.get(recibo)).ifPresent(resultado::add);
+                otros(recibos.get(recibo), descripcionOtros).ifPresent(resultado::add);
             }
         }
         return resultado;
@@ -207,7 +198,8 @@ public class AssistantUseCase implements AssistantPort {
      * sin ella y la resolucion le pone la de respaldo (FIN-145). Nada si no hay total, si un monto no es valido (la
      * resolucion lo va a pedir aclarar) o si no falta nada.
      */
-    private static Optional<AssistantDecision.CrearMovimiento> otros(List<AssistantDecision.CrearMovimiento> productos) {
+    private static Optional<AssistantDecision.CrearMovimiento> otros(List<AssistantDecision.CrearMovimiento> productos,
+            String descripcion) {
         Optional<BigDecimal> total = productos.stream()
                 .map(c -> montoValido(c.totalRecibo()))
                 .flatMap(Optional::stream)
@@ -228,7 +220,7 @@ public class AssistantUseCase implements AssistantPort {
                 .findFirst()
                 .orElse(primero.categoria());
         return Optional.of(new AssistantDecision.CrearMovimiento(TransactionType.EXPENSE.name(), falta.toPlainString(),
-                primero.cuenta(), null, categoria, "Otros", primero.fecha(), null, null, null, primero.cuentaDicha(),
+                primero.cuenta(), null, categoria, descripcion, primero.fecha(), null, null, null, primero.cuentaDicha(),
                 null));
     }
 
@@ -236,47 +228,47 @@ public class AssistantUseCase implements AssistantPort {
         TransactionType tipo = tipo(c.tipo(), true);
         BigDecimal monto = monto(c.monto());
         String descripcion = descripcion(c.descripcion());
-        UserAccount cuenta = suyo.cuenta(c.cuenta(), c.cuentaDicha(), "la cuenta");
+        UserAccount cuenta = suyo.cuenta(c.cuenta(), c.cuentaDicha(), SUJETO_CUENTA);
         UserAccount destino = tipo == TransactionType.TRANSFER
-                ? suyo.cuenta(c.cuentaDestino(), c.cuentaDestinoDicha(), "la cuenta destino") : null;
+                ? suyo.cuenta(c.cuentaDestino(), c.cuentaDestinoDicha(), "asistente.sujeto.cuenta-destino") : null;
         UserCategory categoria = tipo == TransactionType.TRANSFER ? null
                 : suyo.categoriaPara(tipo, c.categoria() == null || c.categoria().isBlank()
                         ? c.categoriaRecibo() : c.categoria());
         return new Resuelto(tipo, monto, descripcion, cuenta, destino, categoria, instante(c.fecha()));
     }
 
-    private static String mensaje(List<Resuelto> resueltos) {
+    private String mensaje(List<Resuelto> resueltos, Locale idioma) {
         if (resueltos.size() == 1) {
-            return "Registre " + resueltos.getFirst().frase() + ". Confirmalo o descartalo.";
+            return textos.texto("asistente.registro.uno", List.of(resueltos.getFirst().frase(idioma, textos)), idioma);
         }
-        return "Registre " + resueltos.size() + " movimientos: "
-                + resueltos.stream().map(Resuelto::frase).collect(Collectors.joining("; "))
-                + ". Confirmalos o descartalos.";
+        return textos.texto("asistente.registro.varios", List.of(resueltos.size(),
+                resueltos.stream().map(r -> r.frase(idioma, textos)).collect(Collectors.joining("; "))), idioma);
     }
 
     /** Las series se ponen al dia despues de validar: una consulta que pide aclaracion no escribe nada. */
     private Mono<AssistantReply> consultarMovimientos(UUID userId, AssistantDecision.ConsultarMovimientos q,
-            DelUsuario suyo) {
+            DelUsuario suyo, Locale idioma) {
         Rango rango = rango(q.desde(), q.hasta());
         TransactionType tipo = tipo(q.tipo(), false);
         Set<UUID> categoria = q.categoria() == null ? Set.of() : Set.of(suyo.categoria(q.categoria()).id());
-        Set<UUID> cuenta = q.cuenta() == null ? Set.of() : Set.of(suyo.cuenta(q.cuenta(), "la cuenta").id());
+        Set<UUID> cuenta = q.cuenta() == null ? Set.of() : Set.of(suyo.cuenta(q.cuenta(), SUJETO_CUENTA).id());
         ReportFilter filtro = new ReportFilter(rango.desde(), rango.hasta(), categoria, cuenta,
                 tipo == null ? Set.of() : Set.of(tipo));
         return series.catchUp(userId)
                 .then(Mono.defer(() -> Mono.zip(reportes.findBaseCurrency(userId),
                         reportes.findMovements(userId, filtro, clock.instant()).collectList())))
                 .map(t -> AssistantReport.of(rango.desde(), rango.hasta(), t.getT1(), t.getT2()))
-                .map(r -> AssistantReply.reporte(resumen(r), r));
+                .map(r -> AssistantReply.reporte(resumen(r, idioma), r));
     }
 
-    private Mono<AssistantReply> consultarSaldo(UUID userId, AssistantDecision.ConsultarSaldo s) {
+    private Mono<AssistantReply> consultarSaldo(UUID userId, AssistantDecision.ConsultarSaldo s,
+            Locale idioma) {
         Rango rango = rango(s.desde(), s.hasta());
         return series.catchUp(userId)
                 .then(Mono.defer(() -> Mono.zip(saldos.findSums(userId, rango.desde(), rango.hasta()),
                         saldos.findAccounts(userId).collectList())))
                 .map(t -> AssistantBalance.of(rango.desde(), rango.hasta(), t.getT1(), t.getT2()))
-                .map(b -> AssistantReply.saldo(resumen(b), b));
+                .map(b -> AssistantReply.saldo(resumen(b, idioma), b));
     }
 
     /** Sin rango, el mes en curso, como el resto de los reportes; las mismas reglas que /reports. */
@@ -284,14 +276,14 @@ public class AssistantUseCase implements AssistantPort {
         LocalDate inicio = dia(desde);
         LocalDate fin = dia(hasta);
         if ((inicio == null) != (fin == null)) {
-            throw new Aclaracion(AMBAS_FECHAS);
+            throw new Aclaracion("asistente.ambas-fechas");
         }
         if (inicio == null) {
             YearMonth mes = YearMonth.now(clock);
             return new Rango(mes.atDay(1), mes.atEndOfMonth());
         }
         if (inicio.isAfter(fin)) {
-            throw new Aclaracion("La fecha inicial (" + inicio + ") es posterior a la fecha final (" + fin + ").");
+            throw new Aclaracion("asistente.rango.invertido", inicio, fin);
         }
         return new Rango(inicio, fin);
     }
@@ -312,27 +304,26 @@ public class AssistantUseCase implements AssistantPort {
         try {
             return LocalDate.parse(valor.strip());
         } catch (DateTimeParseException e) {
-            throw new Aclaracion("La fecha «" + valor.strip() + "» no es un dia valido: usa AAAA-MM-DD.");
+            throw new Aclaracion("asistente.dia.invalido", valor.strip());
         }
     }
 
     private static TransactionType tipo(String valor, boolean obligatorio) {
         if (valor == null || valor.isBlank()) {
             if (obligatorio) {
-                throw new Aclaracion("Falta el tipo de movimiento: un gasto, un ingreso o una transferencia.");
+                throw new Aclaracion("asistente.tipo.falta");
             }
             return null;
         }
         try {
             return TransactionType.valueOf(valor.strip().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
-            throw new Aclaracion("No entendi el tipo de movimiento: puede ser un gasto, un ingreso o una transferencia.");
+            throw new Aclaracion("asistente.tipo.desconocido");
         }
     }
 
     private static BigDecimal monto(String valor) {
-        return montoValido(valor).orElseThrow(() -> new Aclaracion(
-                "El monto debe ser un numero mayor que cero, con hasta " + MAX_DECIMALES + " decimales."));
+        return montoValido(valor).orElseThrow(() -> new Aclaracion("asistente.monto", MAX_DECIMALES));
     }
 
     /** Las mismas reglas que CreateTransactionRequest le pone al monto del alta. */
@@ -352,37 +343,40 @@ public class AssistantUseCase implements AssistantPort {
     private static String descripcion(String valor) {
         String texto = valor == null ? "" : valor.strip();
         if (texto.isEmpty() || texto.length() > MAX_DESCRIPCION) {
-            throw new Aclaracion("La descripcion es obligatoria y admite hasta " + MAX_DESCRIPCION + " caracteres.");
+            throw new Aclaracion("asistente.descripcion", MAX_DESCRIPCION);
         }
         return texto;
     }
 
-    private static String resumen(AssistantReport r) {
-        return "Del " + r.from() + " al " + r.to() + ": " + r.transactions().size() + " movimientos. Ingresos "
-                + dinero(r.income(), r.currencyCode()) + ", gastos " + dinero(r.expense(), r.currencyCode())
-                + ", neto " + dinero(r.net(), r.currencyCode()) + ".";
+    private String resumen(AssistantReport r, Locale idioma) {
+        return textos.texto("asistente.resumen.movimientos", List.of(r.from(), r.to(), r.transactions().size(),
+                dinero(r.income(), r.currencyCode(), idioma), dinero(r.expense(), r.currencyCode(), idioma),
+                dinero(r.net(), r.currencyCode(), idioma)), idioma);
     }
 
-    private static String resumen(AssistantBalance b) {
-        return "Del " + b.from() + " al " + b.to() + ": ingresos " + dinero(b.income(), b.currencyCode())
-                + ", gastos " + dinero(b.expense(), b.currencyCode()) + ", neto " + dinero(b.net(), b.currencyCode())
-                + ". Desde siempre, neto " + dinero(b.allTimeNet(), b.currencyCode()) + ".";
+    private String resumen(AssistantBalance b, Locale idioma) {
+        return textos.texto("asistente.resumen.saldo", List.of(b.from(), b.to(),
+                dinero(b.income(), b.currencyCode(), idioma), dinero(b.expense(), b.currencyCode(), idioma),
+                dinero(b.net(), b.currencyCode(), idioma), dinero(b.allTimeNet(), b.currencyCode(), idioma)), idioma);
     }
 
-    private static String dinero(BigDecimal monto, String moneda) {
-        NumberFormat formato = NumberFormat.getNumberInstance(COLOMBIA);
+    /** El formato de numero sigue al idioma: en-US para en, es-CO para es (design.md de FIN-200, decision 4). */
+    private static String dinero(BigDecimal monto, String moneda, Locale idioma) {
+        NumberFormat formato = NumberFormat.getNumberInstance(
+                "en".equals(idioma.getLanguage()) ? Locale.US : COLOMBIA);
         formato.setMaximumFractionDigits(MAX_DECIMALES);
         return formato.format(monto) + " " + moneda;
     }
 
     /** Lo que rechaza el alta se le explica al usuario; un 502 del modelo no es de este tipo. */
     private static boolean esDeValidacion(Throwable e) {
-        return e instanceof BadRequestException bre && bre.getHttpStatus() == HttpStatus.BAD_REQUEST;
+        return e instanceof DomainException bre && bre.getCategory() == ErrorCategory.INVALID_INPUT;
     }
 
-    private static String descripciones(Throwable e) {
-        return "No pude completar lo que pediste: " + ((BadRequestException) e).getErrorResponse().getErrors()
-                .stream().map(ErrorDetail::getDescription).collect(Collectors.joining("; ")) + ".";
+    private String descripciones(Throwable e, Locale idioma) {
+        return textos.texto("asistente.descripciones", List.of(((DomainException) e).getErrors()
+                .stream().map(error -> textos.texto(error.clave(), error.argumentos(), idioma))
+                .collect(Collectors.joining("; "))), idioma);
     }
 
     private record Rango(LocalDate desde, LocalDate hasta) {
@@ -403,26 +397,49 @@ public class AssistantUseCase implements AssistantPort {
                     categoria == null ? null : categoria.name());
         }
 
-        String frase() {
-            String cuanto = dinero(monto, cuenta.currencyCode());
+        String frase(Locale idioma, TextoTraducidoPort textos) {
+            String cuanto = dinero(monto, cuenta.currencyCode(), idioma);
             return switch (tipo) {
-                case EXPENSE -> "un gasto de " + cuanto + " en " + cuenta.name() + " (" + categoria.name() + ")";
-                case INCOME -> "un ingreso de " + cuanto + " en " + cuenta.name() + " (" + categoria.name() + ")";
-                case TRANSFER -> "una transferencia de " + cuanto + " de " + cuenta.name() + " a " + destino.name();
+                case EXPENSE -> textos.texto("asistente.frase.gasto", List.of(cuanto, cuenta.name(), categoria.name()),
+                        idioma);
+                case INCOME -> textos.texto("asistente.frase.ingreso", List.of(cuanto, cuenta.name(), categoria.name()),
+                        idioma);
+                case TRANSFER -> textos.texto("asistente.frase.transferencia",
+                        List.of(cuanto, cuenta.name(), destino.name()), idioma);
             };
         }
     }
 
-    /** Lo que el asistente no pudo resolver; sale como NEEDS_CLARIFICATION con el mensaje. */
+    /**
+     * Lo que el asistente no pudo resolver; sale como NEEDS_CLARIFICATION con el mensaje en el idioma del usuario
+     * (design.md de FIN-200, decision 3): lleva la clave y sus argumentos, y se resuelve al volverse respuesta.
+     */
     private static final class Aclaracion extends RuntimeException {
 
-        Aclaracion(String mensaje) {
-            super(mensaje, null, false, false);
+        private final transient String clave;
+        private final transient List<Object> argumentos;
+
+        Aclaracion(String clave, Object... argumentos) {
+            super(clave, null, false, false);
+            this.clave = clave;
+            this.argumentos = List.of(argumentos);
+        }
+
+        String texto(TextoTraducidoPort textos, Locale idioma) {
+            return textos.texto(clave, argumentos, idioma);
         }
     }
 
-    /** Las cuentas activas y las categorias vivas del usuario: lo unico entre lo que se resuelven nombres. */
-    private record DelUsuario(List<UserAccount> cuentas, List<UserCategory> categorias) {
+    /**
+     * Las cuentas activas y las categorias vivas del usuario: lo unico entre lo que se resuelven nombres. Lleva los
+     * textos y el idioma para nombrar el sujeto y los titulos de sus aclaraciones.
+     */
+    private record DelUsuario(List<UserAccount> cuentas, List<UserCategory> categorias, TextoTraducidoPort textos,
+            Locale idioma) {
+
+        private String texto(String clave) {
+            return textos.texto(clave, List.of(), idioma);
+        }
 
         AssistantContext contexto(LocalDate hoy, AssistantConversation pendiente) {
             return new AssistantContext(hoy, cuentas.stream().map(UserAccount::name).toList(),
@@ -431,7 +448,7 @@ public class AssistantUseCase implements AssistantPort {
 
         /** Para filtrar una consulta: sin lo dicho, porque una consulta no escribe nada (FIN-160). */
         UserAccount cuenta(String nombre, String sujeto) {
-            return resolver(cuentas, UserAccount::name, nombre, sujeto, "Tus cuentas");
+            return resolver(cuentas, UserAccount::name, nombre, sujeto, "asistente.titulo.cuentas");
         }
 
         /**
@@ -439,23 +456,25 @@ public class AssistantUseCase implements AssistantPort {
          * elegida por el modelo solo vale si lo dicho la nombra. Con el nombre vacio, la aclaracion nombra lo dicho.
          */
         UserAccount cuenta(String nombre, String dicho, String sujeto) {
-            String opciones = " Tus cuentas: " + cuentas.stream().map(UserAccount::name).collect(Collectors.joining(", "))
-                    + ".";
+            String titulo = "asistente.titulo.cuentas";
+            String lista = cuentas.stream().map(UserAccount::name).collect(Collectors.joining(", "));
             if (dicho == null || dicho.isBlank()) {
-                throw new Aclaracion("Falta " + sujeto + "." + opciones);
+                throw new Aclaracion("asistente.aclaracion.falta", texto(sujeto), texto(titulo), lista);
             }
             UserAccount elegida = resolver(cuentas, UserAccount::name, nombre == null || nombre.isBlank() ? dicho : nombre,
-                    sujeto, "Tus cuentas");
+                    sujeto, titulo);
             return switch (new ResolutorDeNombres<>(cuentas, UserAccount::name).nombrado(dicho)) {
                 case ResolutorDeNombres.Unico<UserAccount> unico when unico.valor().equals(elegida) -> elegida;
-                case ResolutorDeNombres.Varios<UserAccount> varios -> throw new Aclaracion("Hay varias opciones para "
-                        + sujeto + " «" + dicho.strip() + "»; usa el nombre completo." + opciones);
-                default -> throw new Aclaracion("No encontre " + sujeto + " «" + dicho.strip() + "»." + opciones);
+                case ResolutorDeNombres.Varios<UserAccount> varios -> throw new Aclaracion(
+                        "asistente.aclaracion.varias", texto(sujeto), dicho.strip(), texto(titulo), lista);
+                default -> throw new Aclaracion("asistente.aclaracion.no-encontre", texto(sujeto), dicho.strip(),
+                        texto(titulo), lista);
             };
         }
 
         UserCategory categoria(String nombre) {
-            return resolver(categorias, UserCategory::name, nombre, "la categoria", "Tus categorias");
+            return resolver(categorias, UserCategory::name, nombre, "asistente.sujeto.categoria",
+                    "asistente.titulo.categorias");
         }
 
         /** Sin nombre, la de respaldo del tipo (FIN-145); la de respaldo nunca es BOTH, asi que se compara exacto. */
@@ -463,29 +482,31 @@ public class AssistantUseCase implements AssistantPort {
             CategoryScope alcance = tipo == TransactionType.EXPENSE ? CategoryScope.EXPENSE : CategoryScope.INCOME;
             List<UserCategory> validas = categorias.stream()
                     .filter(c -> alcance.compatibles().contains(c.appliesTo())).toList();
-            String para = tipo == TransactionType.EXPENSE ? "Tus categorias de gasto" : "Tus categorias de ingreso";
+            String para = tipo == TransactionType.EXPENSE ? "asistente.titulo.categorias-gasto"
+                    : "asistente.titulo.categorias-ingreso";
+            String sujeto = "asistente.sujeto.categoria";
             if (nombre == null || nombre.isBlank()) {
                 return validas.stream()
                         .filter(c -> c.fallback() && c.appliesTo() == alcance)
                         .findFirst()
-                        .orElseGet(() -> resolver(validas, UserCategory::name, nombre, "la categoria", para));
+                        .orElseGet(() -> resolver(validas, UserCategory::name, nombre, sujeto, para));
             }
-            return resolver(validas, UserCategory::name, nombre, "la categoria", para);
+            return resolver(validas, UserCategory::name, nombre, sujeto, para);
         }
 
-        private static <T> T resolver(List<T> elementos, Function<T, String> nombre, String buscado, String sujeto,
+        /** El sujeto y el titulo son claves de messages*.properties: se resuelven al armar la aclaracion. */
+        private <T> T resolver(List<T> elementos, Function<T, String> nombre, String buscado, String sujeto,
                 String titulo) {
-            String opciones = " " + titulo + ": " + elementos.stream().map(nombre).collect(Collectors.joining(", "))
-                    + ".";
+            String lista = elementos.stream().map(nombre).collect(Collectors.joining(", "));
             if (buscado == null || buscado.isBlank()) {
-                throw new Aclaracion("Falta " + sujeto + "." + opciones);
+                throw new Aclaracion("asistente.aclaracion.falta", texto(sujeto), texto(titulo), lista);
             }
             return switch (new ResolutorDeNombres<>(elementos, nombre).buscar(buscado)) {
                 case ResolutorDeNombres.Unico<T> unico -> unico.valor();
-                case ResolutorDeNombres.Ninguno<T> ninguno ->
-                        throw new Aclaracion("No encontre " + sujeto + " «" + buscado.strip() + "»." + opciones);
-                case ResolutorDeNombres.Varios<T> varios -> throw new Aclaracion("Hay varias opciones para " + sujeto
-                        + " «" + buscado.strip() + "»; usa el nombre completo." + opciones);
+                case ResolutorDeNombres.Ninguno<T> ninguno -> throw new Aclaracion("asistente.aclaracion.no-encontre",
+                        texto(sujeto), buscado.strip(), texto(titulo), lista);
+                case ResolutorDeNombres.Varios<T> varios -> throw new Aclaracion("asistente.aclaracion.varias",
+                        texto(sujeto), buscado.strip(), texto(titulo), lista);
             };
         }
     }

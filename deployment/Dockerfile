@@ -28,8 +28,24 @@ RUN ./gradlew build --no-daemon
 RUN cp "$(ls build/libs/*.jar | grep -v -- '-plain.jar')" app.jar \
     && java -Djarmode=tools -jar app.jar extract --layers --destination extracted
 
+# Librerias que la distroless no trae y JasperReports necesita: AWT mide el texto con
+# libfontmanager.so del JDK, que enlaza libfreetype.so.6 (FIN-209, decision 10). Azure Linux 3.0 es
+# la base de la que sale la distroless, asi que la libc coincide. Esta etapa no llega a la imagen:
+# la final copia solo las .so.
+FROM mcr.microsoft.com/azurelinux/base/core:3.0 AS librerias-fuentes
+RUN tdnf install -y freetype && tdnf clean all
+
 FROM mcr.microsoft.com/openjdk/jdk:25-distroless
 WORKDIR /app
+
+# freetype y sus dependencias que la distroless no tiene (libz y libc ya estan). Se copian con el
+# nombre del soname, que es el que busca el enlazador en /usr/lib.
+COPY --from=librerias-fuentes /usr/lib/libfreetype.so.6 /usr/lib/libpng16.so.16 \
+     /usr/lib/libbz2.so.1.0 /usr/lib/libbrotlidec.so.1 /usr/lib/libbrotlicommon.so.1 /usr/lib/
+
+# Sin fontconfig ni fuentes, AWT falla con "Fontconfig head is null": este archivo minimo le dice
+# que no busque ninguna (-Dsun.awt.fontconfig, en el RUN de entrenamiento y en el ENTRYPOINT).
+COPY deployment/fontconfig.properties ./fontconfig.properties
 
 COPY --from=build /workspace/extracted/dependencies/ ./
 COPY --from=build /workspace/extracted/snapshot-dependencies/ ./
@@ -48,6 +64,7 @@ ENV SPRING_PROFILES_ACTIVE=prod
 # Los flags de la JVM son los mismos del ENTRYPOINT: si difieren, la JVM puede descartar el cache.
 RUN ["java", "-XX:AOTCacheOutput=app.aot", \
      "-XX:MaxRAMPercentage=75", "--enable-native-access=ALL-UNNAMED", \
+     "-Dsun.awt.fontconfig=/app/fontconfig.properties", \
      "-Dspring.context.exit=onRefresh", \
      "-Dstartup.db-check.enabled=false", \
      "-DDB_HOST=127.0.0.1", "-DDB_PORT=1", \
@@ -67,4 +84,4 @@ USER app
 # Cloud Run inyecta PORT y application.yaml lo lee; 8080 es el valor que usa si no llega.
 EXPOSE 8080
 
-ENTRYPOINT ["java", "-XX:AOTCache=app.aot", "-XX:MaxRAMPercentage=75", "--enable-native-access=ALL-UNNAMED", "-jar", "app.jar"]
+ENTRYPOINT ["java", "-XX:AOTCache=app.aot", "-XX:MaxRAMPercentage=75", "--enable-native-access=ALL-UNNAMED", "-Dsun.awt.fontconfig=/app/fontconfig.properties", "-jar", "app.jar"]

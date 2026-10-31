@@ -16,15 +16,18 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webflux.test.autoconfigure.WebFluxTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.core.domain.model.AccessToken;
 import com.oscargabriel.financeapp.core.domain.model.GoogleRegistrationCommand;
+import com.oscargabriel.financeapp.core.domain.model.Language;
 import com.oscargabriel.financeapp.core.domain.model.LoginCommand;
 import com.oscargabriel.financeapp.core.domain.model.RefreshToken;
 import com.oscargabriel.financeapp.core.domain.model.RegisteredUser;
@@ -115,7 +118,7 @@ class AuthControllerTest {
     @Test
     void devuelveElCelularDelAltaYLoTrasladaAlCasoDeUso() {
         when(autenticacion.register(any())).thenReturn(Mono.just(new RegisteredUser(
-                new User(ID, UserMother.EMAIL, UserMother.HASH, "Ana", "Gomez", "USD", "America/Lima",
+                new User(ID, UserMother.EMAIL, UserMother.HASH, "Ana", "Gomez", "USD", "America/Lima", Language.ES,
                         "+573001234567", null),
                 22L)));
 
@@ -188,13 +191,58 @@ class AuthControllerTest {
                 .expectStatus().isCreated();
 
         verify(autenticacion).register(new RegistrationCommand(
-                UserMother.EMAIL, UserMother.PASSWORD, "Ana", "Gomez", "USD", "America/Lima", null));
+                UserMother.EMAIL, UserMother.PASSWORD, "Ana", "Gomez", "USD", "America/Lima", null, Language.ES));
+    }
+
+    /** FIN-188: el idioma inicial sale de Accept-Language. */
+    @Test
+    void elAltaTomaElIdiomaDeAcceptLanguage() {
+        when(autenticacion.register(any())).thenReturn(Mono.just(unRegistro()));
+
+        webTestClient.post().uri(URI_REGISTRO)
+                .headers(BasicMother.cabecera())
+                .header(HttpHeaders.ACCEPT_LANGUAGE, "en-US,en;q=0.9,es;q=0.5")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(unPayload())
+                .exchange()
+                .expectStatus().isCreated();
+
+        verify(autenticacion).register(UserMother.unAltaEn());
+    }
+
+    @Test
+    void elAltaSinAcceptLanguageQuedaEnEspanol() {
+        when(autenticacion.register(any())).thenReturn(Mono.just(unRegistro()));
+
+        webTestClient.post().uri(URI_REGISTRO)
+                .headers(BasicMother.cabecera())
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(unPayload())
+                .exchange()
+                .expectStatus().isCreated();
+
+        verify(autenticacion).register(UserMother.unAlta());
+    }
+
+    @Test
+    void elRegistroConGoogleTomaElIdiomaDeAcceptLanguage() {
+        when(autenticacion.googleRegister(any())).thenReturn(Mono.just(SESION));
+
+        webTestClient.post().uri(URI_GOOGLE_REGISTRO)
+                .headers(BasicMother.cabecera())
+                .header(HttpHeaders.ACCEPT_LANGUAGE, "en-GB")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("idToken", "un.id-token", "timezone", "Europe/Madrid"))
+                .exchange()
+                .expectStatus().isCreated();
+
+        verify(autenticacion).googleRegister(new GoogleRegistrationCommand("un.id-token", "Europe/Madrid", Language.EN));
     }
 
     @Test
     void devuelve409ConElFormatoDeErrorDelProyectoCuandoElEmailYaExiste() {
-        when(autenticacion.register(any())).thenReturn(Mono.error(new BadRequestException(
-                HttpStatus.CONFLICT, ErrorCodes.DUPLICATE_RESOURCE,
+        when(autenticacion.register(any())).thenReturn(Mono.error(new DomainException(
+                ErrorCategory.CONFLICT, ErrorCodes.DUPLICATE_RESOURCE,
                 "Ya hay una cuenta registrada con ese correo", "email")));
 
         webTestClient.post().uri(URI_REGISTRO)
@@ -211,8 +259,8 @@ class AuthControllerTest {
     /** FA-103: el handler responde con el status que trae la excepcion, sin un case propio. */
     @Test
     void devuelve403ConElFormatoDeErrorDelProyectoCuandoElCorreoNoEstaAdmitido() {
-        when(autenticacion.register(any())).thenReturn(Mono.error(new BadRequestException(
-                HttpStatus.FORBIDDEN, ErrorCodes.REGISTRATION_NOT_ALLOWED,
+        when(autenticacion.register(any())).thenReturn(Mono.error(new DomainException(
+                ErrorCategory.FORBIDDEN, ErrorCodes.REGISTRATION_NOT_ALLOWED,
                 "El correo no esta admitido para registrarse", "email")));
 
         webTestClient.post().uri(URI_REGISTRO)
@@ -319,8 +367,8 @@ class AuthControllerTest {
 
     @Test
     void devuelve401ConElFormatoDeErrorDelProyectoCuandoLasCredencialesNoSirven() {
-        when(autenticacion.login(any())).thenReturn(Mono.error(new BadRequestException(
-                HttpStatus.UNAUTHORIZED, ErrorCodes.INVALID_CREDENTIALS,
+        when(autenticacion.login(any())).thenReturn(Mono.error(new DomainException(
+                ErrorCategory.UNAUTHENTICATED, ErrorCodes.INVALID_CREDENTIALS,
                 "Correo o contrasena incorrectos", "credentials")));
 
         webTestClient.post().uri(URI_LOGIN)
@@ -411,8 +459,8 @@ class AuthControllerTest {
 
     @Test
     void elRefrescoDevuelve401ConElCampoDelRefreshCuandoNoSirve() {
-        when(autenticacion.refresh(any())).thenReturn(Mono.error(new BadRequestException(
-                HttpStatus.UNAUTHORIZED, ErrorCodes.UNAUTHENTICATED, "Autenticacion requerida",
+        when(autenticacion.refresh(any())).thenReturn(Mono.error(new DomainException(
+                ErrorCategory.UNAUTHENTICATED, ErrorCodes.UNAUTHENTICATED, "Autenticacion requerida",
                 "refreshToken")));
 
         webTestClient.post().uri(URI_REFRESCO)
@@ -533,7 +581,7 @@ class AuthControllerTest {
                 .jsonPath("$.refreshToken").isEqualTo("un-refresh-opaco")
                 .jsonPath("$.refreshExpiresIn").isEqualTo(86400);
 
-        verify(autenticacion).googleRegister(new GoogleRegistrationCommand("un.id-token", "Europe/Madrid"));
+        verify(autenticacion).googleRegister(new GoogleRegistrationCommand("un.id-token", "Europe/Madrid", Language.ES));
     }
 
     @Test
@@ -585,8 +633,8 @@ class AuthControllerTest {
 
     @Test
     void elRegistroConGoogleDevuelveLosErroresDelCasoDeUsoConSuStatus() {
-        when(autenticacion.googleRegister(any())).thenReturn(Mono.error(new BadRequestException(
-                HttpStatus.FORBIDDEN, ErrorCodes.REGISTRATION_NOT_ALLOWED,
+        when(autenticacion.googleRegister(any())).thenReturn(Mono.error(new DomainException(
+                ErrorCategory.FORBIDDEN, ErrorCodes.REGISTRATION_NOT_ALLOWED,
                 "El correo no esta admitido para registrarse", "email")));
 
         webTestClient.post().uri(URI_GOOGLE_REGISTRO)
@@ -603,8 +651,8 @@ class AuthControllerTest {
     /** El front ofrece el registro solo con este codigo: tiene que llegar tal cual. */
     @Test
     void elLoginConGoogleDevuelve404SiNoHayCuenta() {
-        when(autenticacion.googleLogin(any())).thenReturn(Mono.error(new BadRequestException(
-                HttpStatus.NOT_FOUND, ErrorCodes.ACCOUNT_NOT_REGISTERED,
+        when(autenticacion.googleLogin(any())).thenReturn(Mono.error(new DomainException(
+                ErrorCategory.NOT_FOUND, ErrorCodes.ACCOUNT_NOT_REGISTERED,
                 "No hay una cuenta registrada con esta cuenta de Google", "idToken")));
 
         webTestClient.post().uri(URI_GOOGLE_LOGIN)
@@ -663,7 +711,7 @@ class AuthControllerTest {
 
     private static RegisteredUser unRegistro() {
         return new RegisteredUser(
-                new User(ID, UserMother.EMAIL, UserMother.HASH, "Ana", "Gomez", "USD", "America/Lima", null, null),
+                new User(ID, UserMother.EMAIL, UserMother.HASH, "Ana", "Gomez", "USD", "America/Lima", Language.ES, null, null),
                 22L);
     }
 }

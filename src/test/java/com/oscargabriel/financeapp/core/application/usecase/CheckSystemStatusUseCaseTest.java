@@ -12,6 +12,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import com.oscargabriel.financeapp.core.application.config.StatusProperties;
 import com.oscargabriel.financeapp.core.domain.model.HealthStatus;
 import com.oscargabriel.financeapp.core.domain.model.ServiceHealth;
 import com.oscargabriel.financeapp.core.domain.port.out.HealthCheckPort;
@@ -37,7 +38,7 @@ class CheckSystemStatusUseCaseTest {
         when(redis.serviceName()).thenReturn("redis");
         when(redis.ping()).thenReturn(Mono.empty());
 
-        StepVerifier.create(new CheckSystemStatusUseCase(List.of(postgres, redis), TIMEOUT).check())
+        StepVerifier.create(new CheckSystemStatusUseCase(List.of(postgres, redis), new StatusProperties(TIMEOUT)).check())
                 .assertNext(estado -> {
                     assertThat(estado.status()).isEqualTo(HealthStatus.UP);
                     assertThat(estado.services())
@@ -56,7 +57,7 @@ class CheckSystemStatusUseCaseTest {
         when(redis.serviceName()).thenReturn("redis");
         when(redis.ping()).thenReturn(Mono.empty());
 
-        StepVerifier.create(new CheckSystemStatusUseCase(List.of(postgres, redis), TIMEOUT).check())
+        StepVerifier.create(new CheckSystemStatusUseCase(List.of(postgres, redis), new StatusProperties(TIMEOUT)).check())
                 .assertNext(estado -> {
                     assertThat(estado.status()).isEqualTo(HealthStatus.DOWN);
                     assertThat(estado.services())
@@ -74,7 +75,7 @@ class CheckSystemStatusUseCaseTest {
         when(postgres.ping()).thenReturn(Mono.never());
 
         StepVerifier.withVirtualTime(
-                        () -> new CheckSystemStatusUseCase(List.of(postgres), TIMEOUT).check())
+                        () -> new CheckSystemStatusUseCase(List.of(postgres), new StatusProperties(TIMEOUT)).check())
                 .expectSubscription()
                 .expectNoEvent(TIMEOUT)
                 .assertNext(estado -> {
@@ -86,7 +87,7 @@ class CheckSystemStatusUseCaseTest {
 
     @Test
     void reportaArribaSinServiciosCuandoNoHayPuertosRegistrados() {
-        StepVerifier.create(new CheckSystemStatusUseCase(List.of(), TIMEOUT).check())
+        StepVerifier.create(new CheckSystemStatusUseCase(List.of(), new StatusProperties(TIMEOUT)).check())
                 .assertNext(estado -> {
                     assertThat(estado.status()).isEqualTo(HealthStatus.UP);
                     assertThat(estado.services()).isEmpty();

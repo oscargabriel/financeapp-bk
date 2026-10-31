@@ -17,11 +17,14 @@ import com.oscargabriel.financeapp.core.infrastructure.adapter.in.web.dto.valida
  */
 public record PendingBatchRequest(
 
-        @NotNull(message = "Los ids son obligatorios")
-        @Size(min = 1, max = 100, message = "El lote lleva entre 1 y 100 ids")
+        @NotNull(message = "error.validacion.ids-obligatorios")
+        // El tope de 100 acota la memoria del lote: aprobar y rechazar lo juntan entero en el caso de uso
+        // (PendingApprovalUseCase.approveBatch: collectMap de findByIdsAndUser y collect(toSet()) de
+        // confirmPendingIn) y lo mandan como un solo arreglo a ANY(:ids).
+        @Size(min = 1, max = 100, message = "error.validacion.lote-ids-tamano")
         @SinRepetidos
-        List<@NotBlank(message = "Cada id es obligatorio")
-                @Pattern(regexp = Formatos.UUID, message = "Cada id debe ser un UUID") String> ids) {
+        List<@NotBlank(message = "error.validacion.id-obligatorio")
+                @Pattern(regexp = Formatos.UUID, message = "error.validacion.id-uuid") String> ids) {
 
     public List<UUID> toIds() {
         return ids.stream().map(id -> UUID.fromString(id.trim())).toList();

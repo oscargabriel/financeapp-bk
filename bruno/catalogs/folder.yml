@@ -5,3 +5,11 @@ info:
 
 request:
   auth: inherit
+
+docs: |
+  # Catalogos
+
+  Los requests sin sufijo van con el usuario de la coleccion, en `es`. La carpeta tambien registra su
+  propio usuario en ingles (`catalogos-<timestamp>@bruno.local`, con `Accept-Language: en-US,...`) en
+  `alta-en.yml`, guarda su token en `tokenCatalogosEn` en `login-en.yml` y lo usan los tres requests
+  `-en` (FIN-191). Van en orden. `test-data.sql` limpia el dominio `@bruno.local` completo.

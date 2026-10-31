@@ -30,7 +30,7 @@ import com.oscargabriel.financeapp.core.infrastructure.adapter.in.web.dto.Create
 @Constraint(validatedBy = ReglasDeSerie.Validador.class)
 public @interface ReglasDeSerie {
 
-    String message() default "La regla de la serie no es valida";
+    String message() default "error.validacion.regla-serie";
 
     Class<?>[] groups() default {};
 
@@ -49,7 +49,7 @@ public @interface ReglasDeSerie {
 
         private static boolean tipo(CreateRecurrenceRequest alta, ConstraintValidatorContext context) {
             return constante(TransactionType.class, alta.type()) != TransactionType.TRANSFER
-                    || error(context, "type", "Una serie solo puede ser de gastos o de ingresos");
+                    || error(context, "type", "error.validacion.serie-gasto-o-ingreso");
         }
 
         private static boolean regla(CreateRecurrenceRequest alta, ConstraintValidatorContext context) {
@@ -62,8 +62,8 @@ public @interface ReglasDeSerie {
             boolean valido = true;
             for (var problema : RecurrenceRule.errores(frecuencia, alta.intervalOrDefault(), diaSemana,
                     alta.dayOfMonth())) {
-                if (!(diaSemanaIlegible && "dayOfWeek".equals(problema.getField()))) {
-                    valido = error(context, problema.getField(), problema.getDescription());
+                if (!(diaSemanaIlegible && "dayOfWeek".equals(problema.field()))) {
+                    valido = error(context, problema.field(), problema.clave());
                 }
             }
             return valido;
@@ -75,12 +75,12 @@ public @interface ReglasDeSerie {
             }
             if (alta.occurrences() != null) {
                 return error(context, "occurrences",
-                        "Una serie termina por fecha o por numero de repeticiones, no por los dos");
+                        "error.validacion.serie-fin-doble");
             }
             LocalDate inicio = vacio(alta.startDate()) ? null : Fecha.Validador.leer(alta.startDate());
             LocalDate fin = Fecha.Validador.leer(alta.endDate());
             return inicio == null || fin == null || !fin.isBefore(inicio)
-                    || error(context, "endDate", "La fecha de fin no puede ser anterior a la de inicio");
+                    || error(context, "endDate", "error.validacion.serie-fin-anterior");
         }
 
         private static boolean error(ConstraintValidatorContext context, String campo, String texto) {

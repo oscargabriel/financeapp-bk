@@ -6,10 +6,9 @@ import java.util.UUID;
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Service;
 
-import com.oscargabriel.financeapp.core.domain.model.Courtesy;
 import com.oscargabriel.financeapp.core.domain.model.Plan;
 import com.oscargabriel.financeapp.core.domain.port.in.ResolvePlanPort;
-import com.oscargabriel.financeapp.core.domain.port.out.CourtesyQueryPort;
+import com.oscargabriel.financeapp.core.domain.port.out.PlanQueryPort;
 
 import reactor.core.publisher.Mono;
 
@@ -17,14 +16,13 @@ import reactor.core.publisher.Mono;
 @AllArgsConstructor
 public class ResolvePlanUseCase implements ResolvePlanPort {
 
-    private final CourtesyQueryPort cortesias;
+    private final PlanQueryPort planes;
     private final Clock clock;
 
     @Override
     public Mono<Plan> effective(UUID userId) {
-        return Mono.defer(() -> cortesias.findByUserId(userId))
-                .filter((Courtesy cortesia) -> cortesia.activeAt(clock.instant()))
-                .map(cortesia -> Plan.PAID)
+        return Mono.defer(() -> planes.findByUserId(userId))
+                .map(guardado -> guardado.effectiveAt(clock.instant()))
                 .defaultIfEmpty(Plan.FREE);
     }
 }

@@ -22,8 +22,8 @@
 -- tiene otra abierta a sofia@, que no tiene cuenta. Ningun correo de esos es de
 -- alguien real ni entra en la lista de admitidos del alta.
 --
--- Planes (FIN-31): el usuario, Carlos y Valentina tienen cortesia sin fin, es
--- decir plan PAID. Andres no la tiene: queda en gratis.
+-- Planes (FIN-31, FIN-176): el usuario, Carlos y Valentina tienen plan COURTESY sin fin. Andres
+-- no lo tiene: queda en gratis.
 --
 -- Ademas de los pendientes que le dejan esas personas, el usuario tiene dos
 -- grupos pendientes del asistente (FIN-95), como los deja un mensaje a Telegram:
@@ -208,7 +208,7 @@ INSERT INTO finance.categories
     (id, user_id, name, applies_to, icon, color, sort_order, is_system, is_fallback)
 SELECT gen_random_uuid(), :'uid'::uuid, d.name, d.applies_to, d.icon, d.color, d.sort_order, TRUE, d.is_fallback
   FROM finance.default_categories d
- WHERE d.is_active;
+ WHERE d.is_active AND d.language = 'es';
 
 -- Jardin no tiene ningun movimiento: es el caso de la categoria vacia.
 INSERT INTO finance.categories (id, user_id, name, applies_to, icon, color, sort_order)
@@ -616,7 +616,7 @@ INSERT INTO finance.categories
 SELECT gen_random_uuid(), p.id, d.name, d.applies_to, d.icon, d.color, d.sort_order, TRUE, d.is_fallback
   FROM finance.default_categories d
  CROSS JOIN (VALUES (:'carlos'::uuid), (:'valentina'::uuid), (:'andres'::uuid)) AS p(id)
- WHERE d.is_active;
+ WHERE d.is_active AND d.language = 'es';
 
 INSERT INTO finance.accounts (id, user_id, name, type, currency_code, initial_balance)
 VALUES
@@ -637,17 +637,18 @@ VALUES
     (:'af_sofia'::uuid,     :'uid'::uuid,       :'sofia_email',  NULL,            'REQUESTED',
      now() - INTERVAL '20 days', now() - INTERVAL '20 days');
 
--- Cortesia sin fin (FIN-31) para el usuario y las dos personas que comparten gastos con el. Andres
--- queda sin ella: es el usuario del plan gratis de la demo.
-INSERT INTO finance.courtesies (user_id)
-VALUES (:'uid'::uuid), (:'carlos'::uuid), (:'valentina'::uuid);
+-- Plan COURTESY sin fin (FIN-31, FIN-176) para el usuario y las dos personas que comparten gastos
+-- con el. Andres queda sin el: es el usuario del plan gratis de la demo.
+UPDATE finance.users
+   SET plan = 'COURTESY'
+ WHERE id IN (:'uid'::uuid, :'carlos'::uuid, :'valentina'::uuid);
 
 
 -- -----------------------------------------------------------------------------
 -- Lo compartido (FIN-30)
 --
 -- Las filas que el API habria dejado (TransactionR2dbcAdapter, PartesDelAlta,
--- TransactionUseCase): si cambia como las escribe, esto se queda
+-- PendingApprovalUseCase): si cambia como las escribe, esto se queda
 -- viejo sin que nada falle. Todo en COP.
 --   G7 hace 240 d el usuario paga el hostal; Carlos y Valentina pagan su parte,
 --                 y los dos ingresos estan aprobados

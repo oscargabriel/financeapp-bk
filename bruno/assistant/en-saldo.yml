@@ -1,0 +1,42 @@
+info:
+  name: En inglés — saldo
+  type: http
+  seq: 116
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "consultar_saldo"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistenteEn}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: GET_BALANCE
+  scripts:
+    - type: tests
+      code: |-
+        test("el saldo sale en inglés", function() {
+          const m = res.getBody().message;
+          expect(m).to.contain("All time");
+          expect(m).to.contain("expenses");
+          expect(m).to.not.contain("Desde siempre");
+          expect(m).to.not.contain("neto");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

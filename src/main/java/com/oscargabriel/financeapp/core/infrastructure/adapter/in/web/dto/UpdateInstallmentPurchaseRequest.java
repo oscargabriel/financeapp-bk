@@ -12,13 +12,13 @@ import com.oscargabriel.financeapp.core.infrastructure.adapter.in.web.dto.valida
 /** El parche de PATCH /installment-purchases/{id}: scope siempre, y null como "no cambia" en lo demas. */
 public record UpdateInstallmentPurchaseRequest(
 
-        @NotBlank(message = "El alcance es obligatorio: FUTURE o ALL")
-        @ValorDeEnum(value = GroupScope.class, message = "El alcance debe ser FUTURE o ALL")
+        @NotBlank(message = "error.validacion.alcance-obligatorio")
+        @ValorDeEnum(value = GroupScope.class, message = "error.validacion.alcance-valores")
         String scope,
 
         @Pattern(regexp = Formatos.NO_EN_BLANCO,
-                message = "La descripcion no puede ir en blanco: para no cambiarla, omitela")
-        @Size(max = 255, message = "La descripcion no puede superar los 255 caracteres")
+                message = "error.validacion.descripcion-en-blanco")
+        @Size(max = 255, message = "error.validacion.descripcion-max-255")
         String description,
 
         String categoryId) {

@@ -6,12 +6,12 @@ import java.util.List;
 import java.util.UUID;
 
 import lombok.AllArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
-import com.oscargabriel.financeapp.compartido.domain.exceptions.responses.ErrorDetail;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
 import com.oscargabriel.financeapp.core.domain.model.Category;
 import com.oscargabriel.financeapp.core.domain.model.CategoryScope;
 import com.oscargabriel.financeapp.core.domain.model.CreateCategoryCommand;
@@ -61,9 +61,9 @@ public class CategoryUseCase implements CategoryPort {
                 .switchIfEmpty(Mono.error(CategoryUseCase::noEncontrada))
                 .flatMap(guardada -> {
                     Category resultante = aplicar(guardada, parche);
-                    List<ErrorDetail> bloqueados = camposBloqueados(guardada, resultante);
+                    List<DomainError> bloqueados = camposBloqueados(guardada, resultante);
                     if (!bloqueados.isEmpty()) {
-                        return Mono.error(new BadRequestException(HttpStatus.CONFLICT, bloqueados));
+                        return Mono.error(new DomainException(ErrorCategory.CONFLICT, bloqueados));
                     }
                     return alcanceCompatible(guardada, resultante.appliesTo())
                             .then(Mono.defer(() -> categorias.update(userId, resultante)));
@@ -81,16 +81,14 @@ public class CategoryUseCase implements CategoryPort {
         return categorias.findActiveByIdAndUser(categoryId, userId)
                 .switchIfEmpty(Mono.error(CategoryUseCase::noEncontrada))
                 .flatMap(guardada -> guardada.isFallback()
-                        ? Mono.<Long>error(new BadRequestException(HttpStatus.CONFLICT, ErrorCodes.INVALID_STATE,
-                                "Una categoria de respaldo no se borra", "id"))
+                        ? Mono.<Long>error(new DomainException(ErrorCategory.CONFLICT, ErrorCodes.INVALID_STATE,
+                                "error.categoria.respaldo-no-se-borra", "id"))
                         : series.countActiveByCategory(categoryId, userId))
                 .flatMap(activas -> activas == 0
                         ? categorias.softDelete(categoryId, userId)
-                        : Mono.error(new BadRequestException(HttpStatus.CONFLICT, ErrorCodes.RESOURCE_IN_USE,
-                                "La categoria la usa" + (activas == 1 ? " " : "n ")
-                                        + AccountUseCase.seriesActivas(activas)
-                                        + ": cancelalas o cambiales la categoria antes de borrarla",
-                                "id")))
+                        : Mono.error(new DomainException(ErrorCategory.CONFLICT, List.of(
+                                DomainError.of(ErrorCodes.RESOURCE_IN_USE.getCode(),
+                                        "error.categoria.en-uso-por-series", "id", activas)))))
                 .flatMap(borrada -> borrada
                         ? Mono.<Void>empty()
                         : Mono.error(noEncontrada()));
@@ -123,18 +121,18 @@ public class CategoryUseCase implements CategoryPort {
      * Una categoria de respaldo conserva nombre y tipo (FIN-144). Se compara ya normalizado, asi que repetir el
      * valor guardado no es un cambio, pero cambiar solo las mayusculas del nombre si.
      */
-    private static List<ErrorDetail> camposBloqueados(Category guardada, Category resultante) {
+    private static List<DomainError> camposBloqueados(Category guardada, Category resultante) {
         if (!guardada.isFallback()) {
             return List.of();
         }
-        List<ErrorDetail> errores = new ArrayList<>();
+        List<DomainError> errores = new ArrayList<>();
         if (!resultante.name().equals(guardada.name())) {
-            errores.add(ErrorDetail.of(ErrorCodes.INVALID_STATE.getCode(),
-                    "Una categoria de respaldo no cambia de nombre", "name"));
+            errores.add(DomainError.of(ErrorCodes.INVALID_STATE.getCode(),
+                    "error.categoria.respaldo-nombre", "name"));
         }
         if (resultante.appliesTo() != guardada.appliesTo()) {
-            errores.add(ErrorDetail.of(ErrorCodes.INVALID_STATE.getCode(),
-                    "Una categoria de respaldo no cambia de tipo", "appliesTo"));
+            errores.add(DomainError.of(ErrorCodes.INVALID_STATE.getCode(),
+                    "error.categoria.respaldo-tipo", "appliesTo"));
         }
         return errores;
     }
@@ -150,15 +148,15 @@ public class CategoryUseCase implements CategoryPort {
         TransactionType opuesto = nuevo == CategoryScope.EXPENSE ? TransactionType.INCOME : TransactionType.EXPENSE;
         return categorias.hasTransactionsOfType(guardada.id(), opuesto)
                 .filter(tiene -> !tiene)
-                .switchIfEmpty(Mono.error(() -> new BadRequestException(HttpStatus.CONFLICT,
+                .switchIfEmpty(Mono.error(() -> new DomainException(ErrorCategory.CONFLICT,
                         ErrorCodes.RESOURCE_IN_USE,
-                        "La categoria tiene movimientos de un tipo que el nuevo alcance no admite", "appliesTo")))
+                        "error.categoria.alcance-con-movimientos", "appliesTo")))
                 .then();
     }
 
     /** Inexistente, borrada y ajena dan lo mismo: distinguirlas confirmaria que el id existe. */
-    private static BadRequestException noEncontrada() {
-        return new BadRequestException(HttpStatus.NOT_FOUND, List.of(
-                ErrorDetail.of(ErrorCodes.NOT_FOUND.getCode(), "La categoria no existe", "id")));
+    private static DomainException noEncontrada() {
+        return new DomainException(ErrorCategory.NOT_FOUND, List.of(
+                DomainError.of(ErrorCodes.NOT_FOUND.getCode(), "error.categoria.no-existe", "id")));
     }
 }

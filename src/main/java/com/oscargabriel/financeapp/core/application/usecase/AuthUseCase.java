@@ -5,13 +5,14 @@ import java.time.Duration;
 import java.time.Instant;
 
 import lombok.AllArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.core.domain.model.GoogleIdentity;
 import com.oscargabriel.financeapp.core.domain.model.GoogleRegistrationCommand;
+import com.oscargabriel.financeapp.core.domain.model.Language;
 import com.oscargabriel.financeapp.core.domain.model.LoginCommand;
 import com.oscargabriel.financeapp.core.domain.model.RefreshToken;
 import com.oscargabriel.financeapp.core.domain.model.RegisteredUser;
@@ -92,7 +93,7 @@ public class AuthUseCase implements AuthPort {
                 .flatMap(identidad -> reglas.emailAdmitido(identidad.email())
                         .then(Mono.defer(() -> reglas.emailDisponible(identidad.email())))
                         .then(Mono.defer(() -> googleDisponible(identidad.sub())))
-                        .then(Mono.fromSupplier(() -> nuevoUsuarioDeGoogle(identidad, command.timezoneOrDefault()))))
+                        .then(Mono.fromSupplier(() -> nuevoUsuarioDeGoogle(identidad, command.timezoneOrDefault(), command.language()))))
                 .flatMap(usuario -> usuarios.createWithDefaultCategories(usuario)
                         .then(Mono.defer(() -> aperturaDeSesion.abrir(usuario.id(), VERSION_INICIAL))));
     }
@@ -150,6 +151,7 @@ public class AuthUseCase implements AuthPort {
                 opcional(command.lastName()),
                 moneda,
                 command.timezoneOrDefault(),
+                command.language(),
                 opcional(command.phone()),
                 null);
     }
@@ -162,9 +164,9 @@ public class AuthUseCase implements AuthPort {
     private Mono<Void> monedaExiste(String moneda) {
         return monedas.exists(moneda)
                 .filter(Boolean::booleanValue)
-                .switchIfEmpty(Mono.error(() -> new BadRequestException(HttpStatus.BAD_REQUEST,
+                .switchIfEmpty(Mono.error(() -> new DomainException(ErrorCategory.INVALID_INPUT,
                         ErrorCodes.VALIDATION_ERROR,
-                        "La moneda no existe en el catalogo", "baseCurrencyCode")))
+                        "error.auth.moneda-no-existe", "baseCurrencyCode")))
                 .then();
     }
 
@@ -173,9 +175,9 @@ public class AuthUseCase implements AuthPort {
         return email.trim().toLowerCase();
     }
 
-    private static BadRequestException credencialesInvalidas() {
-        return new BadRequestException(HttpStatus.UNAUTHORIZED, ErrorCodes.INVALID_CREDENTIALS,
-                "Correo o contrasena incorrectos", "credentials");
+    private static DomainException credencialesInvalidas() {
+        return new DomainException(ErrorCategory.UNAUTHENTICATED, ErrorCodes.INVALID_CREDENTIALS,
+                "error.auth.credenciales-incorrectas", "credentials");
     }
 
     /** Pasa si el usuario cambio su correo despues de registrarse con este mismo Google. */
@@ -187,7 +189,7 @@ public class AuthUseCase implements AuthPort {
     }
 
     /** Sin contrasena y con la moneda por defecto del alta: los dos se cambian luego desde el perfil. */
-    private User nuevoUsuarioDeGoogle(GoogleIdentity identidad, String zona) {
+    private User nuevoUsuarioDeGoogle(GoogleIdentity identidad, String zona, Language idioma) {
         return new User(
                 UuidV7.from(clock.instant()),
                 identidad.email(),
@@ -196,6 +198,7 @@ public class AuthUseCase implements AuthPort {
                 identidad.lastName(),
                 RegistrationCommand.MONEDA_POR_DEFECTO,
                 zona,
+                idioma,
                 null,
                 identidad.sub());
     }
@@ -219,27 +222,27 @@ public class AuthUseCase implements AuthPort {
      * Una credencial del usuario que no sirve, como la contrasena equivocada. No dice por que. El mismo
      * error para el registro y el login con Google (design.md de FIN-52, decision 4).
      */
-    private static BadRequestException tokenInvalido() {
-        return new BadRequestException(HttpStatus.UNAUTHORIZED, ErrorCodes.INVALID_CREDENTIALS,
-                "El token de Google no es valido", "idToken");
+    private static DomainException tokenInvalido() {
+        return new DomainException(ErrorCategory.UNAUTHENTICATED, ErrorCodes.INVALID_CREDENTIALS,
+                "error.auth.token-google-invalido", "idToken");
     }
 
-    private static BadRequestException sinCuenta() {
-        return new BadRequestException(HttpStatus.NOT_FOUND, ErrorCodes.ACCOUNT_NOT_REGISTERED,
-                "No hay una cuenta registrada con esta cuenta de Google", "idToken");
+    private static DomainException sinCuenta() {
+        return new DomainException(ErrorCategory.NOT_FOUND, ErrorCodes.ACCOUNT_NOT_REGISTERED,
+                "error.auth.google-sin-cuenta", "idToken");
     }
 
-    private static BadRequestException vinculadoAOtraCuenta() {
-        return new BadRequestException(HttpStatus.CONFLICT, ErrorCodes.DUPLICATE_RESOURCE,
-                "El correo ya esta vinculado a otra cuenta de Google", "email");
+    private static DomainException vinculadoAOtraCuenta() {
+        return new DomainException(ErrorCategory.CONFLICT, ErrorCodes.DUPLICATE_RESOURCE,
+                "error.auth.correo-vinculado", "email");
     }
 
     /**
      * El mismo 401 y el mismo texto que el resto de la API, en el campo del refresh: el cliente solo
      * tiene que saber que vuelve al login, no cual de los motivos fue.
      */
-    private static BadRequestException refreshInvalido() {
-        return new BadRequestException(HttpStatus.UNAUTHORIZED, ErrorCodes.UNAUTHENTICATED,
-                "Autenticacion requerida", "refreshToken");
+    private static DomainException refreshInvalido() {
+        return new DomainException(ErrorCategory.UNAUTHENTICATED, ErrorCodes.UNAUTHENTICATED,
+                "error.autenticacion.requerida", "refreshToken");
     }
 }

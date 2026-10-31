@@ -8,14 +8,15 @@ import java.util.UUID;
 
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.core.domain.model.ChangePasswordCommand;
 import com.oscargabriel.financeapp.core.domain.model.FirstPasswordCommand;
 import com.oscargabriel.financeapp.core.domain.model.GoogleIdentity;
+import com.oscargabriel.financeapp.core.domain.model.Language;
 import com.oscargabriel.financeapp.core.domain.model.ProfileWithPlan;
 import com.oscargabriel.financeapp.core.domain.model.SavedProfile;
 import com.oscargabriel.financeapp.core.domain.model.UpdateUserProfileCommand;
@@ -69,12 +70,13 @@ public class UserUseCase implements UserPort {
                 .flatMap(actual -> {
                     UserProfile nuevo = aplicar(actual, command);
                     boolean otraMoneda = !nuevo.baseCurrencyCode().equals(actual.baseCurrencyCode());
+                    boolean otroIdioma = nuevo.language() != actual.language();
                     Mono<Void> moneda = otraMoneda ? monedaActiva(nuevo.baseCurrencyCode()) : Mono.empty();
                     Mono<Void> permiso = nuevo.email().equals(actual.email())
                             ? Mono.empty()
                             : Mono.defer(() -> autorizarCorreo(userId, nuevo.email(), command.currentPassword()));
                     Mono<Void> tasa = otraMoneda ? Mono.defer(() -> tasaDeHoy(nuevo.baseCurrencyCode())) : Mono.empty();
-                    return moneda.then(permiso).then(tasa).then(Mono.defer(() -> usuarios.updateProfile(nuevo)))
+                    return moneda.then(permiso).then(tasa).then(Mono.defer(() -> usuarios.updateProfile(nuevo, otroIdioma)))
                             .flatMap(guardado -> avisar(userId, guardado))
                             .flatMap(perfil -> conPlan(userId, perfil));
                 });
@@ -101,7 +103,7 @@ public class UserUseCase implements UserPort {
         if (guardado.unlinkedChatId() == null) {
             return Mono.just(guardado.profile());
         }
-        return telegram.unlinked(userId, guardado.unlinkedChatId())
+        return telegram.unlinked(userId, guardado.unlinkedChatId(), guardado.profile().language())
                 .onErrorResume(error -> {
                     log.warn("No se pudo avisar la desvinculacion de Telegram: {}", error.getClass().getSimpleName());
                     return Mono.empty();
@@ -152,6 +154,7 @@ public class UserUseCase implements UserPort {
                         ? actual.baseCurrencyCode()
                         : command.baseCurrencyCode().trim().toUpperCase(),
                 command.timezone() == null ? actual.timezone() : command.timezone().trim(),
+                command.language() == null ? actual.language() : Language.of(command.language()),
                 actual.hasPassword(),
                 actual.googleLinked(),
                 actual.telegramLinked());
@@ -160,8 +163,8 @@ public class UserUseCase implements UserPort {
     private Mono<Void> monedaActiva(String moneda) {
         return monedas.exists(moneda)
                 .filter(Boolean::booleanValue)
-                .switchIfEmpty(Mono.error(() -> new BadRequestException(HttpStatus.BAD_REQUEST,
-                        ErrorCodes.VALIDATION_ERROR, "La moneda no es una moneda activa del catalogo",
+                .switchIfEmpty(Mono.error(() -> new DomainException(ErrorCategory.INVALID_INPUT,
+                        ErrorCodes.VALIDATION_ERROR, "error.moneda.no-activa",
                         "baseCurrencyCode")))
                 .then();
     }
@@ -179,9 +182,9 @@ public class UserUseCase implements UserPort {
 
     /** El mismo 502 que el alta de movimientos sin tasa (ConversorDeMontos): el proveedor no respondio. */
     private static Throwable sinTasa(Throwable error) {
-        return error instanceof BadRequestException e && e.getHttpStatus() == HttpStatus.NOT_FOUND
-                ? new BadRequestException(HttpStatus.BAD_GATEWAY, ErrorCodes.EXTERNAL_SERVICE_ERROR,
-                        "No hay tasa de cambio para la moneda nueva; intenta de nuevo", "server", error)
+        return error instanceof DomainException e && e.getCategory() == ErrorCategory.NOT_FOUND
+                ? new DomainException(ErrorCategory.UPSTREAM_FAILURE, ErrorCodes.EXTERNAL_SERVICE_ERROR,
+                        "error.tasa.sin-tasa-moneda-nueva", "server", error)
                 : error;
     }
 
@@ -194,16 +197,16 @@ public class UserUseCase implements UserPort {
         return usuarios.findActiveCredentials(userId)
                 .flatMap(UserUseCase::hashOSinContrasena)
                 .flatMap(hash -> claveActual == null || claveActual.isBlank()
-                        ? Mono.error(() -> new BadRequestException(HttpStatus.BAD_REQUEST,
-                                ErrorCodes.VALIDATION_ERROR, "Para cambiar el correo hay que enviar la contrasena actual",
+                        ? Mono.error(() -> new DomainException(ErrorCategory.INVALID_INPUT,
+                                ErrorCodes.VALIDATION_ERROR, "error.usuario.correo-requiere-clave",
                                 "currentPassword"))
                         : Mono.just(hash))
                 .filter(hash -> hasher.matches(claveActual, hash))
                 .switchIfEmpty(Mono.error(UserUseCase::claveActualEquivocada))
                 .then(Mono.defer(() -> usuarios.existsByEmailForOtherUser(email, userId)))
                 .filter(existe -> !existe)
-                .switchIfEmpty(Mono.error(() -> new BadRequestException(HttpStatus.CONFLICT,
-                        ErrorCodes.DUPLICATE_RESOURCE, "Ya hay una cuenta registrada con ese correo", "email")))
+                .switchIfEmpty(Mono.error(() -> new DomainException(ErrorCategory.CONFLICT,
+                        ErrorCodes.DUPLICATE_RESOURCE, "error.alta.correo-registrado", "email")))
                 .then();
     }
 
@@ -238,24 +241,24 @@ public class UserUseCase implements UserPort {
      * El usuario del token ya no esta activo. El mismo 401 y el mismo texto que UnauthenticatedEntryPoint
      * y UsuarioDelToken: para el cliente es una sesion que ya no vale.
      */
-    private static BadRequestException usuarioNoActivo() {
-        return new BadRequestException(HttpStatus.UNAUTHORIZED, ErrorCodes.UNAUTHENTICATED,
-                "Autenticacion requerida", "authorization");
+    private static DomainException usuarioNoActivo() {
+        return new DomainException(ErrorCategory.UNAUTHENTICATED, ErrorCodes.UNAUTHENTICATED,
+                "error.autenticacion.requerida", "authorization");
     }
 
     /** 400 y no 401: el token es valido, y un 401 haria que el front cerrara la sesion. */
-    private static BadRequestException claveActualEquivocada() {
-        return new BadRequestException(HttpStatus.BAD_REQUEST, ErrorCodes.INVALID_CREDENTIALS,
-                "La contrasena actual no es correcta", "currentPassword");
+    private static DomainException claveActualEquivocada() {
+        return new DomainException(ErrorCategory.INVALID_INPUT, ErrorCodes.INVALID_CREDENTIALS,
+                "error.usuario.clave-actual-incorrecta", "currentPassword");
     }
 
     /**
      * Un usuario registrado con Google no tiene contrasena que probar: la define primero con
      * POST /users/me/password (design.md de FIN-53, decision 4).
      */
-    private static BadRequestException sinContrasena() {
-        return new BadRequestException(HttpStatus.CONFLICT, ErrorCodes.INVALID_STATE,
-                "El usuario no tiene contrasena: primero debe definirla", "currentPassword");
+    private static DomainException sinContrasena() {
+        return new DomainException(ErrorCategory.CONFLICT, ErrorCodes.INVALID_STATE,
+                "error.usuario.sin-clave", "currentPassword");
     }
 
     /**
@@ -269,17 +272,17 @@ public class UserUseCase implements UserPort {
     }
 
     /** La primera contrasena se define una vez; despues se cambia con la actual (FIN-53). */
-    private static BadRequestException yaTieneContrasena() {
-        return new BadRequestException(HttpStatus.CONFLICT, ErrorCodes.INVALID_STATE,
-                "El usuario ya tiene contrasena: cambiala con la actual", "newPassword");
+    private static DomainException yaTieneContrasena() {
+        return new DomainException(ErrorCategory.CONFLICT, ErrorCodes.INVALID_STATE,
+                "error.usuario.ya-tiene-clave", "newPassword");
     }
 
     /**
      * Invalido, fuera de la ventana de recencia o de otra cuenta Google: no dice cual. 400 y no 401,
      * por lo mismo que claveActualEquivocada (design.md de FIN-53, decision 3).
      */
-    private static BadRequestException tokenDeGoogleRechazado() {
-        return new BadRequestException(HttpStatus.BAD_REQUEST, ErrorCodes.INVALID_CREDENTIALS,
-                "El token de Google no es valido", "idToken");
+    private static DomainException tokenDeGoogleRechazado() {
+        return new DomainException(ErrorCategory.INVALID_INPUT, ErrorCodes.INVALID_CREDENTIALS,
+                "error.auth.token-google-invalido", "idToken");
     }
 }

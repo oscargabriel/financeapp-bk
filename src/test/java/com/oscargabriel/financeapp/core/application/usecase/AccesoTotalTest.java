@@ -5,9 +5,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.http.HttpStatus;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.support.TextoEnEspanol;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.core.domain.model.Plan;
 import com.oscargabriel.financeapp.core.domain.port.in.ResolvePlanPort;
@@ -32,11 +33,11 @@ class AccesoTotalTest {
 
         StepVerifier.create(AccesoTotal.exigir(planes, USER_ID))
                 .expectErrorSatisfies(e -> {
-                    BadRequestException rechazo = (BadRequestException) e;
-                    assertThat(rechazo.getHttpStatus()).isEqualTo(HttpStatus.FORBIDDEN);
-                    assertThat(rechazo.getErrorResponse().getErrors()).singleElement().satisfies(d -> {
-                        assertThat(d.getCode()).isEqualTo(ErrorCodes.FULL_ACCESS_REQUIRED.getCode());
-                        assertThat(d.getField()).isEqualTo("plan");
+                    DomainException rechazo = (DomainException) e;
+                    assertThat(rechazo.getCategory()).isEqualTo(ErrorCategory.FORBIDDEN);
+                    assertThat(rechazo.getErrors()).singleElement().satisfies(d -> {
+                        assertThat(d.code()).isEqualTo(ErrorCodes.FULL_ACCESS_REQUIRED.getCode());
+                        assertThat(d.field()).isEqualTo("plan");
                     });
                 })
                 .verify();
@@ -44,21 +45,21 @@ class AccesoTotalTest {
 
     @Test
     void elRechazoLlevaElFieldQueSePide() {
-        BadRequestException rechazo = AccesoTotal.rechazo("ids[1]");
+        DomainException rechazo = AccesoTotal.rechazo("ids[1]");
 
-        assertThat(rechazo.getHttpStatus()).isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(rechazo.getErrorResponse().getErrors()).singleElement().satisfies(d -> {
-            assertThat(d.getCode()).isEqualTo("FULL_ACCESS_REQUIRED");
-            assertThat(d.getField()).isEqualTo("ids[1]");
-            assertThat(d.getDescription()).isEqualTo("Requiere acceso total");
+        assertThat(rechazo.getCategory()).isEqualTo(ErrorCategory.FORBIDDEN);
+        assertThat(rechazo.getErrors()).singleElement().satisfies(d -> {
+            assertThat(d.code()).isEqualTo("FULL_ACCESS_REQUIRED");
+            assertThat(d.field()).isEqualTo("ids[1]");
+            assertThat(TextoEnEspanol.es(d)).isEqualTo("Requiere acceso total");
         });
     }
 
     @Test
     void elDetalleLlevaElCodeYElFieldQueSePide() {
         assertThat(AccesoTotal.detalle("ids[2]")).satisfies(d -> {
-            assertThat(d.getCode()).isEqualTo(ErrorCodes.FULL_ACCESS_REQUIRED.getCode());
-            assertThat(d.getField()).isEqualTo("ids[2]");
+            assertThat(d.code()).isEqualTo(ErrorCodes.FULL_ACCESS_REQUIRED.getCode());
+            assertThat(d.field()).isEqualTo("ids[2]");
         });
     }
 }

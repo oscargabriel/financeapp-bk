@@ -11,13 +11,14 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.core.io.buffer.DefaultDataBufferFactory;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.codec.multipart.FilePartEvent;
 import org.springframework.http.codec.multipart.FormPartEvent;
 import org.springframework.http.codec.multipart.PartEvent;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.support.TextoEnEspanol;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantFile;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantFileType;
@@ -81,12 +82,13 @@ class LectorDeMensajeMultipartTest {
 
     private static void esError(Mono<AssistantMessage> lectura, String campo, Consumer<String> descripcion) {
         StepVerifier.create(lectura)
-                .verifyErrorSatisfies(e -> assertThat(e).isInstanceOfSatisfying(BadRequestException.class, bre -> {
-                    assertThat(bre.getHttpStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
-                    assertThat(bre.getErrorResponse().getErrors()).singleElement().satisfies(detalle -> {
-                        assertThat(detalle.getCode()).isEqualTo(ErrorCodes.VALIDATION_ERROR.getCode());
-                        assertThat(detalle.getField()).isEqualTo(campo);
-                        descripcion.accept(detalle.getDescription());
+                .verifyErrorSatisfies(e -> assertThat(e).isInstanceOfSatisfying(DomainException.class, bre -> {
+                    assertThat(bre.getCategory()).isEqualTo(ErrorCategory.INVALID_INPUT);
+                    assertThat(bre.getErrors()).singleElement().satisfies(detalle -> {
+                        assertThat(detalle.code()).isEqualTo(ErrorCodes.VALIDATION_ERROR.getCode());
+                        assertThat(detalle.field()).isEqualTo(campo);
+                        assertThat(detalle.clave()).startsWith("error.asistente.");
+                        descripcion.accept(TextoEnEspanol.es(detalle));
                     });
                 }));
     }

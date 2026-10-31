@@ -23,6 +23,7 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.reactive.CorsConfigurationSource;
 import org.springframework.web.cors.reactive.UrlBasedCorsConfigurationSource;
 
+import com.oscargabriel.financeapp.compartido.domain.port.out.TextoTraducidoPort;
 import com.oscargabriel.financeapp.compartido.infrastructure.adapter.in.web.UnauthenticatedEntryPoint;
 
 import tools.jackson.databind.ObjectMapper;
@@ -113,6 +114,7 @@ public class SecurityConfig {
                 .oauth2ResourceServer(oauth2 -> oauth2
                         .authenticationEntryPoint(entryPoint)
                         .jwt(jwt -> {}))
+                .addFilterAfter(new IdiomaDelToken(), SecurityWebFiltersOrder.AUTHENTICATION)
                 // Tambien para el 401 que nace fuera del resource server, como una ruta
                 // desconocida que no lleva token.
                 .exceptionHandling(handling -> handling.authenticationEntryPoint(entryPoint))
@@ -128,19 +130,19 @@ public class SecurityConfig {
     }
 
     @Bean
-    public UnauthenticatedEntryPoint basicEntryPoint(ObjectMapper objectMapper) {
-        return new UnauthenticatedEntryPoint(objectMapper, "Basic");
+    public UnauthenticatedEntryPoint basicEntryPoint(ObjectMapper objectMapper, TextoTraducidoPort textos) {
+        return new UnauthenticatedEntryPoint(objectMapper, textos, "Basic");
     }
 
     @Bean
-    public UnauthenticatedEntryPoint bearerEntryPoint(ObjectMapper objectMapper) {
-        return new UnauthenticatedEntryPoint(objectMapper, "Bearer");
+    public UnauthenticatedEntryPoint bearerEntryPoint(ObjectMapper objectMapper, TextoTraducidoPort textos) {
+        return new UnauthenticatedEntryPoint(objectMapper, textos, "Bearer");
     }
 
     /** Telegram no lee el reto, pero un 401 sin WWW-Authenticate no es valido en HTTP. */
     @Bean
-    public UnauthenticatedEntryPoint telegramEntryPoint(ObjectMapper objectMapper) {
-        return new UnauthenticatedEntryPoint(objectMapper, "Telegram");
+    public UnauthenticatedEntryPoint telegramEntryPoint(ObjectMapper objectMapper, TextoTraducidoPort textos) {
+        return new UnauthenticatedEntryPoint(objectMapper, textos, "Telegram");
     }
 
     /**

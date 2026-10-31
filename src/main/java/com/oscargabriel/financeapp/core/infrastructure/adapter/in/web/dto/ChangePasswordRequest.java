@@ -12,11 +12,11 @@ import com.oscargabriel.financeapp.core.infrastructure.adapter.in.web.dto.valida
  */
 public record ChangePasswordRequest(
 
-        @NotBlank(message = "La contrasena actual es obligatoria")
+        @NotBlank(message = "error.validacion.clave-actual-obligatoria")
         String currentPassword,
 
-        @NotBlank(message = "La contrasena nueva es obligatoria")
-        @Pattern(regexp = Formatos.AL_MENOS_8, message = "La contrasena debe tener al menos 8 caracteres")
-        @MaxBytesUtf8(value = 72, message = "La contrasena no puede superar los 72 bytes")
+        @NotBlank(message = "error.validacion.clave-nueva-obligatoria")
+        @Pattern(regexp = Formatos.AL_MENOS_8, message = "error.validacion.clave-minimo-8")
+        @MaxBytesUtf8(value = 72, message = "error.validacion.clave-maximo-72-bytes")
         String newPassword) {
 }

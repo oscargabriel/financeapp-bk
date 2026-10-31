@@ -21,11 +21,12 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.http.HttpStatus;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.support.TextoEnEspanol;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
-import com.oscargabriel.financeapp.compartido.domain.exceptions.responses.ErrorDetail;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
 import com.oscargabriel.financeapp.core.domain.model.Category;
 import com.oscargabriel.financeapp.core.domain.model.CategoryScope;
 import com.oscargabriel.financeapp.core.domain.model.CreateCategoryCommand;
@@ -158,12 +159,12 @@ class CategoryUseCaseTest {
 
         @Test
         void propagaElConflictoQueReportaElRepositorio() {
-            when(categorias.create(any())).thenReturn(Mono.error(new BadRequestException(HttpStatus.CONFLICT,
+            when(categorias.create(any())).thenReturn(Mono.error(new DomainException(ErrorCategory.CONFLICT,
                     ErrorCodes.DUPLICATE_RESOURCE, "Ya hay una categoria con ese nombre", "name")));
 
             StepVerifier.create(useCase().create(CategoryMother.USER_ID, CategoryMother.altaPlantas()))
-                    .expectErrorSatisfies(error -> assertThat(((BadRequestException) error).getHttpStatus())
-                            .isEqualTo(HttpStatus.CONFLICT))
+                    .expectErrorSatisfies(error -> assertThat(((DomainException) error).getCategory())
+                            .isEqualTo(ErrorCategory.CONFLICT))
                     .verify();
         }
 
@@ -246,7 +247,7 @@ class CategoryUseCaseTest {
 
             StepVerifier.create(useCase().update(CategoryMother.USER_ID, CategoryMother.PLANTAS_ID,
                             new UpdateCategoryCommand("Huerta", null, null, null)))
-                    .expectErrorSatisfies(error -> esError(error, HttpStatus.NOT_FOUND, ErrorCodes.NOT_FOUND, "id"))
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.NOT_FOUND, ErrorCodes.NOT_FOUND, "id"))
                     .verify();
 
             verify(categorias, never()).update(any(), any());
@@ -260,7 +261,7 @@ class CategoryUseCaseTest {
 
             StepVerifier.create(useCase().update(CategoryMother.USER_ID, CategoryMother.PLANTAS_ID,
                             new UpdateCategoryCommand(null, "income", null, "#000000")))
-                    .expectErrorSatisfies(error -> esError(error, HttpStatus.CONFLICT, ErrorCodes.RESOURCE_IN_USE,
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.CONFLICT, ErrorCodes.RESOURCE_IN_USE,
                             "appliesTo"))
                     .verify();
 
@@ -275,7 +276,7 @@ class CategoryUseCaseTest {
 
             StepVerifier.create(useCase().update(CategoryMother.USER_ID, CategoryMother.SALARIO_ID,
                             new UpdateCategoryCommand(null, "EXPENSE", null, null)))
-                    .expectErrorSatisfies(error -> esError(error, HttpStatus.CONFLICT, ErrorCodes.RESOURCE_IN_USE,
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.CONFLICT, ErrorCodes.RESOURCE_IN_USE,
                             "appliesTo"))
                     .verify();
         }
@@ -326,12 +327,12 @@ class CategoryUseCaseTest {
         @Test
         void propagaElConflictoDeNombreQueReportaElRepositorio() {
             guardada(CategoryMother.plantasCreada());
-            when(categorias.update(any(), any())).thenReturn(Mono.error(new BadRequestException(HttpStatus.CONFLICT,
+            when(categorias.update(any(), any())).thenReturn(Mono.error(new DomainException(ErrorCategory.CONFLICT,
                     ErrorCodes.DUPLICATE_RESOURCE, "Ya hay una categoria con ese nombre", "name")));
 
             StepVerifier.create(useCase().update(CategoryMother.USER_ID, CategoryMother.PLANTAS_ID,
                             new UpdateCategoryCommand("Bonos", null, null, null)))
-                    .expectErrorSatisfies(error -> esError(error, HttpStatus.CONFLICT, ErrorCodes.DUPLICATE_RESOURCE,
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.CONFLICT, ErrorCodes.DUPLICATE_RESOURCE,
                             "name"))
                     .verify();
         }
@@ -344,7 +345,7 @@ class CategoryUseCaseTest {
 
             StepVerifier.create(useCase().update(CategoryMother.USER_ID, CategoryMother.PLANTAS_ID,
                             new UpdateCategoryCommand("Huerta", null, null, null)))
-                    .expectErrorSatisfies(error -> esError(error, HttpStatus.NOT_FOUND, ErrorCodes.NOT_FOUND, "id"))
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.NOT_FOUND, ErrorCodes.NOT_FOUND, "id"))
                     .verify();
         }
 
@@ -354,7 +355,7 @@ class CategoryUseCaseTest {
 
             StepVerifier.create(useCase().update(CategoryMother.USER_ID, CategoryMother.OTROS_GASTOS_ID,
                             new UpdateCategoryCommand("Varios", null, null, null)))
-                    .expectErrorSatisfies(error -> esError(error, HttpStatus.CONFLICT, ErrorCodes.INVALID_STATE, "name"))
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.CONFLICT, ErrorCodes.INVALID_STATE, "name"))
                     .verify();
 
             verify(categorias, never()).update(any(), any());
@@ -366,7 +367,7 @@ class CategoryUseCaseTest {
 
             StepVerifier.create(useCase().update(CategoryMother.USER_ID, CategoryMother.OTROS_GASTOS_ID,
                             new UpdateCategoryCommand("OTROS GASTOS", null, null, null)))
-                    .expectErrorSatisfies(error -> esError(error, HttpStatus.CONFLICT, ErrorCodes.INVALID_STATE, "name"))
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.CONFLICT, ErrorCodes.INVALID_STATE, "name"))
                     .verify();
         }
 
@@ -377,7 +378,7 @@ class CategoryUseCaseTest {
 
             StepVerifier.create(useCase().update(CategoryMother.USER_ID, CategoryMother.OTROS_INGRESOS_ID,
                             new UpdateCategoryCommand(null, "EXPENSE", null, "#000000")))
-                    .expectErrorSatisfies(error -> esError(error, HttpStatus.CONFLICT, ErrorCodes.INVALID_STATE,
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.CONFLICT, ErrorCodes.INVALID_STATE,
                             "appliesTo"))
                     .verify();
 
@@ -392,10 +393,10 @@ class CategoryUseCaseTest {
             StepVerifier.create(useCase().update(CategoryMother.USER_ID, CategoryMother.OTROS_GASTOS_ID,
                             new UpdateCategoryCommand("Varios", "INCOME", null, null)))
                     .expectErrorSatisfies(error -> {
-                        BadRequestException bre = (BadRequestException) error;
-                        assertThat(bre.getHttpStatus()).isEqualTo(HttpStatus.CONFLICT);
-                        assertThat(bre.getErrorResponse().getErrors())
-                                .extracting(ErrorDetail::getCode, ErrorDetail::getField)
+                        DomainException bre = (DomainException) error;
+                        assertThat(bre.getCategory()).isEqualTo(ErrorCategory.CONFLICT);
+                        assertThat(bre.getErrors())
+                                .extracting(DomainError::code, DomainError::field)
                                 .containsExactlyInAnyOrder(
                                         tuple(ErrorCodes.INVALID_STATE.getCode(), "name"),
                                         tuple(ErrorCodes.INVALID_STATE.getCode(), "appliesTo"));
@@ -446,7 +447,7 @@ class CategoryUseCaseTest {
             guardada(CategoryMother.otrosGastos());
 
             StepVerifier.create(useCase().delete(CategoryMother.USER_ID, CategoryMother.OTROS_GASTOS_ID))
-                    .expectErrorSatisfies(error -> esError(error, HttpStatus.CONFLICT, ErrorCodes.INVALID_STATE, "id"))
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.CONFLICT, ErrorCodes.INVALID_STATE, "id"))
                     .verify();
 
             verifyNoInteractions(series);
@@ -459,7 +460,7 @@ class CategoryUseCaseTest {
                     .thenReturn(Mono.empty());
 
             StepVerifier.create(useCase().delete(CategoryMother.USER_ID, CategoryMother.PLANTAS_ID))
-                    .expectErrorSatisfies(error -> esError(error, HttpStatus.NOT_FOUND, ErrorCodes.NOT_FOUND, "id"))
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.NOT_FOUND, ErrorCodes.NOT_FOUND, "id"))
                     .verify();
 
             verifyNoInteractions(series);
@@ -485,7 +486,7 @@ class CategoryUseCaseTest {
             when(categorias.softDelete(CategoryMother.PLANTAS_ID, CategoryMother.USER_ID)).thenReturn(Mono.just(false));
 
             StepVerifier.create(useCase().delete(CategoryMother.USER_ID, CategoryMother.PLANTAS_ID))
-                    .expectErrorSatisfies(error -> esError(error, HttpStatus.NOT_FOUND, ErrorCodes.NOT_FOUND, "id"))
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.NOT_FOUND, ErrorCodes.NOT_FOUND, "id"))
                     .verify();
         }
 
@@ -496,9 +497,8 @@ class CategoryUseCaseTest {
 
             StepVerifier.create(useCase().delete(CategoryMother.USER_ID, CategoryMother.PLANTAS_ID))
                     .expectErrorSatisfies(error -> {
-                        esError(error, HttpStatus.CONFLICT, ErrorCodes.RESOURCE_IN_USE, "id");
-                        assertThat(((BadRequestException) error).getErrorResponse().getErrors().getFirst()
-                                .getDescription()).contains("1 serie activa");
+                        esError(error, ErrorCategory.CONFLICT, ErrorCodes.RESOURCE_IN_USE, "id");
+                        assertThat(TextoEnEspanol.es(((DomainException) error).getErrors().getFirst())).contains("1 serie activa");
                     })
                     .verify();
 
@@ -520,11 +520,11 @@ class CategoryUseCaseTest {
         return new CategoryUseCase(query, categorias, series, RELOJ);
     }
 
-    private static void esError(Throwable error, HttpStatus status, ErrorCodes codigo, String campo) {
-        BadRequestException bre = (BadRequestException) error;
-        assertThat(bre.getHttpStatus()).isEqualTo(status);
-        assertThat(bre.getErrorResponse().getErrors())
-                .extracting(ErrorDetail::getCode, ErrorDetail::getField)
+    private static void esError(Throwable error, ErrorCategory categoria, ErrorCodes codigo, String campo) {
+        DomainException bre = (DomainException) error;
+        assertThat(bre.getCategory()).isEqualTo(categoria);
+        assertThat(bre.getErrors())
+                .extracting(DomainError::code, DomainError::field)
                 .containsExactly(tuple(codigo.getCode(), campo));
     }
 }

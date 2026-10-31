@@ -26,7 +26,8 @@ import org.springframework.security.test.web.reactive.server.SecurityMockServerC
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.core.domain.model.CreateAccountCommand;
 import com.oscargabriel.financeapp.core.domain.model.UpdateAccountCommand;
@@ -288,7 +289,7 @@ class AccountControllerTest {
     @Test
     void devuelveElErrorDeValidacionDelCasoDeUso() {
         when(cuentas.create(eq(AccountMother.USER_ID), any()))
-                .thenReturn(Mono.error(new BadRequestException(HttpStatus.BAD_REQUEST, ErrorCodes.VALIDATION_ERROR,
+                .thenReturn(Mono.error(new DomainException(ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR,
                         "La moneda no existe en el catalogo o no esta activa", "currencyCode")));
 
         webTestClient.mutateWith(tokenDelUsuario()).post().uri(URI_BASE)
@@ -411,17 +412,17 @@ class AccountControllerTest {
 
     static Stream<Arguments> erroresDelCasoDeUso() {
         return Stream.of(
-                Arguments.of(HttpStatus.NOT_FOUND, ErrorCodes.NOT_FOUND, "id"),
-                Arguments.of(HttpStatus.BAD_REQUEST, ErrorCodes.VALIDATION_ERROR, "creditLimit"),
-                Arguments.of(HttpStatus.CONFLICT, ErrorCodes.RESOURCE_IN_USE, "currencyCode"),
-                Arguments.of(HttpStatus.CONFLICT, ErrorCodes.DUPLICATE_RESOURCE, "name"));
+                Arguments.of(ErrorCategory.NOT_FOUND, HttpStatus.NOT_FOUND, ErrorCodes.NOT_FOUND, "id"),
+                Arguments.of(ErrorCategory.INVALID_INPUT, HttpStatus.BAD_REQUEST, ErrorCodes.VALIDATION_ERROR, "creditLimit"),
+                Arguments.of(ErrorCategory.CONFLICT, HttpStatus.CONFLICT, ErrorCodes.RESOURCE_IN_USE, "currencyCode"),
+                Arguments.of(ErrorCategory.CONFLICT, HttpStatus.CONFLICT, ErrorCodes.DUPLICATE_RESOURCE, "name"));
     }
 
-    @ParameterizedTest(name = "{1} en {2}")
+    @ParameterizedTest(name = "{2} en {3}")
     @MethodSource("erroresDelCasoDeUso")
-    void propagaElErrorDelCasoDeUsoConSuCodigoYCampo(HttpStatus status, ErrorCodes codigo, String campo) {
+    void propagaElErrorDelCasoDeUsoConSuCodigoYCampo(ErrorCategory categoria, HttpStatus status, ErrorCodes codigo, String campo) {
         when(cuentas.update(eq(AccountMother.USER_ID), eq(AccountMother.VISA_ID), any()))
-                .thenReturn(Mono.error(new BadRequestException(status, codigo, "error del caso de uso", campo)));
+                .thenReturn(Mono.error(new DomainException(categoria, codigo, "error del caso de uso", campo)));
 
         webTestClient.mutateWith(tokenDelUsuario()).patch().uri(URI_BASE + "/" + AccountMother.VISA_ID)
                 .contentType(MediaType.APPLICATION_JSON)
@@ -470,15 +471,15 @@ class AccountControllerTest {
 
     static Stream<Arguments> erroresDelBorrado() {
         return Stream.of(
-                Arguments.of(HttpStatus.NOT_FOUND, ErrorCodes.NOT_FOUND, "id"),
-                Arguments.of(HttpStatus.CONFLICT, ErrorCodes.RESOURCE_IN_USE, "currentBalance"));
+                Arguments.of(ErrorCategory.NOT_FOUND, HttpStatus.NOT_FOUND, ErrorCodes.NOT_FOUND, "id"),
+                Arguments.of(ErrorCategory.CONFLICT, HttpStatus.CONFLICT, ErrorCodes.RESOURCE_IN_USE, "currentBalance"));
     }
 
-    @ParameterizedTest(name = "{1} en {2}")
+    @ParameterizedTest(name = "{2} en {3}")
     @MethodSource("erroresDelBorrado")
-    void propagaElErrorDelBorradoConSuCodigoYCampo(HttpStatus status, ErrorCodes codigo, String campo) {
+    void propagaElErrorDelBorradoConSuCodigoYCampo(ErrorCategory categoria, HttpStatus status, ErrorCodes codigo, String campo) {
         when(cuentas.delete(AccountMother.USER_ID, AccountMother.CAJA_CHICA_ID))
-                .thenReturn(Mono.error(new BadRequestException(status, codigo, "error del caso de uso", campo)));
+                .thenReturn(Mono.error(new DomainException(categoria, codigo, "error del caso de uso", campo)));
 
         webTestClient.mutateWith(tokenDelUsuario()).delete().uri(URI_BASE + "/" + AccountMother.CAJA_CHICA_ID)
                 .exchange()

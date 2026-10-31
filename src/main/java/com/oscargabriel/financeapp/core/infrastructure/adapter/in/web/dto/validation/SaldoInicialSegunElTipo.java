@@ -24,7 +24,7 @@ import com.oscargabriel.financeapp.core.infrastructure.adapter.in.web.dto.Create
 @Constraint(validatedBy = SaldoInicialSegunElTipo.Validador.class)
 public @interface SaldoInicialSegunElTipo {
 
-    String message() default "Solo una cuenta CREDIT puede tener saldo inicial negativo";
+    String message() default "error.cuenta.saldo-negativo-solo-credito";
 
     Class<?>[] groups() default {};
 

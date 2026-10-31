@@ -14,12 +14,12 @@ import java.util.UUID;
 import java.util.stream.IntStream;
 
 import lombok.AllArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
-import com.oscargabriel.financeapp.compartido.domain.exceptions.responses.ErrorDetail;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
 import com.oscargabriel.financeapp.core.domain.model.Account;
 import com.oscargabriel.financeapp.core.domain.model.CreateInstallmentPurchaseCommand;
 import com.oscargabriel.financeapp.core.domain.model.CreatedInstallmentPurchase;
@@ -147,19 +147,19 @@ public class InstallmentPurchaseUseCase implements InstallmentPurchasePort {
             return Mono.just(Optional.empty());
         }
         return ReferenciasDelUsuario.de(userId, cuentas, categorias).map(referencias -> {
-            List<ErrorDetail> errores = new ArrayList<>();
+            List<DomainError> errores = new ArrayList<>();
             UUID id = referencias.categoria(categoryId, TransactionType.EXPENSE, "categoryId", errores);
             if (!errores.isEmpty()) {
-                throw new BadRequestException(HttpStatus.BAD_REQUEST, errores);
+                throw new DomainException(ErrorCategory.INVALID_INPUT, errores);
             }
             return Optional.of(id);
         });
     }
 
     /** Inexistente, ajena y cancelada dan lo mismo: distinguirlas confirmaria que el id existe. */
-    private static BadRequestException noEncontrada() {
-        return new BadRequestException(HttpStatus.NOT_FOUND, List.of(
-                ErrorDetail.of(ErrorCodes.NOT_FOUND.getCode(), "La compra no existe", "id")));
+    private static DomainException noEncontrada() {
+        return new DomainException(ErrorCategory.NOT_FOUND, List.of(
+                DomainError.of(ErrorCodes.NOT_FOUND.getCode(), "error.compra.no-existe", "id")));
     }
 
     /**
@@ -179,7 +179,7 @@ public class InstallmentPurchaseUseCase implements InstallmentPurchasePort {
 
         private static PlanDeCompra preparar(CreateInstallmentPurchaseCommand compra,
                 ReferenciasDelUsuario referencias, Map<String, Currency> activas, ZoneId zona, Instant ahora) {
-            List<ErrorDetail> errores = new ArrayList<>();
+            List<DomainError> errores = new ArrayList<>();
             Account tarjeta = referencias.tarjetaParaCuotas(compra.accountId(), "accountId", activas, errores);
             UUID categoria = referencias.categoria(compra.categoryId(), TransactionType.EXPENSE, "categoryId",
                     errores);
@@ -188,10 +188,10 @@ public class InstallmentPurchaseUseCase implements InstallmentPurchasePort {
                 capitalMinimo(compra, moneda, errores);
             }
             if (compra.purchaseDate().isAfter(LocalDate.ofInstant(ahora, zona))) {
-                errores.add(ReferenciasDelUsuario.detalle("La fecha de compra no puede ser futura", "purchaseDate"));
+                errores.add(ReferenciasDelUsuario.detalle("error.compra.fecha-futura", "purchaseDate"));
             }
             if (!errores.isEmpty()) {
-                throw new BadRequestException(HttpStatus.BAD_REQUEST, errores);
+                throw new DomainException(ErrorCategory.INVALID_INPUT, errores);
             }
             InstallmentPlan plan = new InstallmentPlan(compra.amount(), compra.installmentCount(), tasa(tarjeta),
                     compra.purchaseDate(), tarjeta.statementDay(), tarjeta.paymentDueDay(),
@@ -205,11 +205,11 @@ public class InstallmentPurchaseUseCase implements InstallmentPurchasePort {
          * valida el request.
          */
         private static void capitalMinimo(CreateInstallmentPurchaseCommand compra, Currency moneda,
-                List<ErrorDetail> errores) {
+                List<DomainError> errores) {
             BigDecimal unidad = BigDecimal.ONE.movePointLeft(moneda.decimalPlaces());
             if (compra.amount().compareTo(unidad.multiply(BigDecimal.valueOf(compra.installmentCount()))) < 0) {
-                errores.add(ReferenciasDelUsuario.detalle("El monto tiene que alcanzar para al menos "
-                        + unidad.toPlainString() + " " + moneda.code() + " de capital por cuota", "amount"));
+                errores.add(ReferenciasDelUsuario.detalle("error.compra.monto-minimo", "amount",
+                        unidad.toPlainString(), moneda.code()));
             }
         }
 

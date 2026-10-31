@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Profile;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.telegram.domain.model.RespuestaDelBot;
 import com.oscargabriel.financeapp.telegram.domain.model.TecladoDelBot;
@@ -40,7 +40,7 @@ class StubTelegramBotAdapterTest {
     @Test
     void dejaElEnvioEnElLogConSuTecladoEnVezDeLlamarATelegram() {
         StepVerifier.create(new StubTelegramBotAdapter().enviar(TelegramMother.CHAT,
-                        new RespuestaDelBot("hola", TecladoDelBot.PEDIR_CONTACTO)))
+                        new RespuestaDelBot("hola", new TecladoDelBot.PedirContacto("Compartir mi número"))))
                 .verifyComplete();
 
         assertThat(logs.list).singleElement().satisfies(evento ->
@@ -58,7 +58,7 @@ class StubTelegramBotAdapterTest {
         UUID grupo = UUID.fromString("71000000-0000-7000-8000-000000000009");
 
         StepVerifier.create(new StubTelegramBotAdapter().enviar(TelegramMother.CHAT,
-                        new RespuestaDelBot("registre", new TecladoDelBot.ConfirmarODescartar(grupo))))
+                        new RespuestaDelBot("registre", new TecladoDelBot.ConfirmarODescartar(grupo, "Confirmar", "Descartar"))))
                 .verifyComplete();
 
         assertThat(logs.list).singleElement().satisfies(evento ->
@@ -84,9 +84,13 @@ class StubTelegramBotAdapterTest {
     void otroFileIdFallaComoSiTelegramNoLoEntregara() {
         StepVerifier.create(new StubTelegramBotAdapter().descargar("otro"))
                 .verifyErrorSatisfies(error -> assertThat(error)
-                        .isInstanceOfSatisfying(BadRequestException.class, e ->
-                                assertThat(e.getErrorResponse().getErrors().getFirst().getCode())
-                                        .isEqualTo(ErrorCodes.EXTERNAL_SERVICE_ERROR.name())));
+                        .isInstanceOfSatisfying(DomainException.class, e ->
+                                {
+                                    assertThat(e.getErrors().getFirst().code())
+                                            .isEqualTo(ErrorCodes.EXTERNAL_SERVICE_ERROR.name());
+                                    assertThat(e.getErrors().getFirst().clave())
+                                            .isEqualTo("error.telegram.no-descargado");
+                                }));
     }
 
     @Test

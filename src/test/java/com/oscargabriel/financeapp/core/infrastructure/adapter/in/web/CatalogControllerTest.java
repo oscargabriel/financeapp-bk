@@ -19,7 +19,9 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.core.domain.model.CategoryScope;
+import com.oscargabriel.financeapp.core.domain.model.Currency;
 import com.oscargabriel.financeapp.core.domain.port.in.CatalogPort;
+import com.oscargabriel.financeapp.compartido.infrastructure.config.IdiomaConfig;
 import com.oscargabriel.financeapp.compartido.infrastructure.config.JwtConfig;
 import com.oscargabriel.financeapp.compartido.support.SesionSiempreAbierta;
 import com.oscargabriel.financeapp.compartido.infrastructure.config.SecurityConfig;
@@ -30,7 +32,7 @@ import reactor.core.publisher.Flux;
 
 /** Sin el base-path /api, igual que el resto de slices: la ruta completa la cubre CatalogsIT. */
 @WebFluxTest(CatalogController.class)
-@Import({SecurityConfig.class, JwtConfig.class, SesionSiempreAbierta.class})
+@Import({SecurityConfig.class, JwtConfig.class, SesionSiempreAbierta.class, IdiomaConfig.class})
 class CatalogControllerTest {
 
     private static final String URI_BASE = "/catalogs";
@@ -43,6 +45,10 @@ class CatalogControllerTest {
 
     private static JwtMutator tokenDelUsuario() {
         return mockJwt().jwt(jwt -> jwt.subject(CategoryMother.USER_ID.toString()));
+    }
+
+    private static JwtMutator tokenEnIngles() {
+        return mockJwt().jwt(jwt -> jwt.subject(CategoryMother.USER_ID.toString()).claim(JwtConfig.CLAIM_IDIOMA, "en"));
     }
 
     @ParameterizedTest
@@ -92,6 +98,58 @@ class CatalogControllerTest {
                 .expectBody().json("""
                         [{"code": "COP", "name": "Peso colombiano", "symbol": "$"},
                          {"code": "USD", "name": "Dólar estadounidense", "symbol": "US$"}]
+                        """, true);
+    }
+
+    @Test
+    void devuelveLosTiposDeCuentaEnInglesConUsuarioEn() {
+        webTestClient.mutateWith(tokenEnIngles()).get().uri(URI_BASE + "/account-types")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody().json("""
+                        [{"code": "CASH", "description": "Cash"},
+                         {"code": "DEBIT", "description": "Debit account"},
+                         {"code": "CREDIT", "description": "Credit card"},
+                         {"code": "SAVINGS", "description": "Savings account"},
+                         {"code": "INVESTMENT", "description": "Investment"},
+                         {"code": "OTHER", "description": "Other"}]
+                        """, true);
+    }
+
+    @Test
+    void devuelveLosTiposDeMovimientoEnInglesConUsuarioEn() {
+        webTestClient.mutateWith(tokenEnIngles()).get().uri(URI_BASE + "/transaction-types")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody().json("""
+                        [{"code": "EXPENSE", "description": "Expense"},
+                         {"code": "INCOME", "description": "Income"},
+                         {"code": "TRANSFER", "description": "Transfer"}]
+                        """, true);
+    }
+
+    @Test
+    void devuelveLasMonedasConSuNombreEnInglesConUsuarioEn() {
+        when(catalogo.listCurrencies()).thenReturn(Flux.just(CurrencyMother.cop(), CurrencyMother.usd()));
+
+        webTestClient.mutateWith(tokenEnIngles()).get().uri(URI_BASE + "/currencies")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody().json("""
+                        [{"code": "COP", "name": "Colombian peso", "symbol": "$"},
+                         {"code": "USD", "name": "US dollar", "symbol": "US$"}]
+                        """, true);
+    }
+
+    @Test
+    void devuelveElNombreGuardadoDeUnaMonedaSinTraduccion() {
+        when(catalogo.listCurrencies()).thenReturn(Flux.just(new Currency("XTS", "Moneda de prueba", "X", 2)));
+
+        webTestClient.mutateWith(tokenEnIngles()).get().uri(URI_BASE + "/currencies")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody().json("""
+                        [{"code": "XTS", "name": "Moneda de prueba", "symbol": "X"}]
                         """, true);
     }
 

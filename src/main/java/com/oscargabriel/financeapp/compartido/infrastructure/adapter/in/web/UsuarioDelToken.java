@@ -2,10 +2,10 @@ package com.oscargabriel.financeapp.compartido.infrastructure.adapter.in.web;
 
 import java.util.UUID;
 
-import org.springframework.http.HttpStatus;
 import org.springframework.security.oauth2.jwt.Jwt;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 
 /**
@@ -26,8 +26,8 @@ public final class UsuarioDelToken {
         try {
             return UUID.fromString(jwt.getSubject());
         } catch (IllegalArgumentException e) {
-            throw new BadRequestException(HttpStatus.UNAUTHORIZED, ErrorCodes.UNAUTHENTICATED,
-                    "Autenticacion requerida", "authorization", e);
+            throw new DomainException(ErrorCategory.UNAUTHENTICATED, ErrorCodes.UNAUTHENTICATED,
+                    "error.autenticacion.requerida", "authorization", e);
         }
     }
 }

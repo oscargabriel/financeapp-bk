@@ -24,7 +24,7 @@ import jakarta.validation.Payload;
 @Constraint(validatedBy = FechaConOffset.Validador.class)
 public @interface FechaConOffset {
 
-    String message() default "La fecha debe ser ISO-8601 con offset, por ejemplo 2026-09-20T10:15:00-05:00";
+    String message() default "error.validacion.fecha-offset-formato";
 
     Class<?>[] groups() default {};
 

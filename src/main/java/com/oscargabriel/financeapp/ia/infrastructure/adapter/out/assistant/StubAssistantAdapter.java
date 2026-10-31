@@ -5,10 +5,10 @@ import java.util.List;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Profile;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantContext;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantDecision;
@@ -48,8 +48,8 @@ public class StubAssistantAdapter implements AssistantModelPort {
         if (mensaje.texto() == null) {
             return Mono.just(new AssistantDecision.SinFuncion());
         }
-        return Mono.fromCallable(() -> decision(mensaje.texto().strip(), contexto)).onErrorMap(e -> new BadRequestException(HttpStatus.BAD_GATEWAY, ErrorCodes.EXTERNAL_SERVICE_ERROR,
-                "El asistente no esta disponible en este momento; intenta de nuevo", "server", e));
+        return Mono.fromCallable(() -> decision(mensaje.texto().strip(), contexto)).onErrorMap(e -> new DomainException(ErrorCategory.UPSTREAM_FAILURE, ErrorCodes.EXTERNAL_SERVICE_ERROR,
+                "error.asistente.no-disponible", "server", e));
     }
 
     private AssistantDecision decision(String texto, AssistantContext contexto) {

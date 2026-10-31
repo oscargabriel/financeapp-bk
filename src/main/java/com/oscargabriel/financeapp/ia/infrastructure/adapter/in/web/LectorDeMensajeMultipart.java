@@ -3,17 +3,20 @@ package com.oscargabriel.financeapp.ia.infrastructure.adapter.in.web;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.core.io.buffer.DataBufferLimitException;
 import org.springframework.core.io.buffer.DataBufferUtils;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.codec.multipart.FormPartEvent;
 import org.springframework.http.codec.multipart.PartEvent;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantFile;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantFileType;
@@ -37,16 +40,22 @@ final class LectorDeMensajeMultipart {
     /** UTF-8 usa hasta 4 bytes por caracter: el tope de caracteres se mide despues, como en el JSON. */
     private static final int TOPE_TEXTO_BYTES = AssistantMessageRequest.TOPE * 4;
 
-    private static final String SIN_MENSAJE = "El mensaje es obligatorio: envia un texto, un archivo o los dos";
-    private static final String TEXTO_LARGO = "El mensaje no puede superar los " + AssistantMessageRequest.TOPE
-            + " caracteres";
-    private static final String TEXTO_REPETIDO = "El texto del mensaje va una sola vez";
-    private static final String TIPO_NO_ADMITIDO = "El archivo tiene que ser una imagen JPEG, PNG, WEBP, HEIC o HEIF, "
-            + "o un audio OGG, MP3, WAV, AAC, FLAC, WEBM o MP4";
-    private static final String ARCHIVO_GRANDE = "El archivo no puede superar los 5 MB";
-    private static final String TOTAL_GRANDE = "Los archivos no pueden superar los 10 MB entre todos";
-    private static final String ARCHIVO_VACIO = "El archivo esta vacio";
-    private static final String AUDIO_REPETIDO = "El mensaje lleva como mucho un audio";
+    private static final String SIN_MENSAJE = "error.asistente.sin-mensaje";
+    private static final String TEXTO_LARGO = "error.asistente.texto-largo";
+    private static final String TEXTO_REPETIDO = "error.asistente.texto-repetido";
+    private static final String TIPO_NO_ADMITIDO = "error.asistente.tipo-no-admitido";
+    private static final String ARCHIVO_GRANDE = "error.asistente.archivo-grande";
+    private static final String TOTAL_GRANDE = "error.asistente.total-grande";
+    private static final String ARCHIVO_VACIO = "error.asistente.archivo-vacio";
+    private static final String AUDIO_REPETIDO = "error.asistente.audio-repetido";
+    private static final String CAMPO_NO_ADMITIDO = "error.asistente.campo-no-admitido";
+    private static final String DEMASIADAS_IMAGENES = "error.asistente.demasiadas-imagenes";
+
+    /** La clave de un error de archivo cuando hay varios: lleva el numero del archivo como primer argumento. */
+    private static final Map<String, String> DEL_ARCHIVO_N = Map.of(
+            TIPO_NO_ADMITIDO, "error.asistente.archivo-n-tipo-no-admitido",
+            ARCHIVO_GRANDE, "error.asistente.archivo-n-grande",
+            ARCHIVO_VACIO, "error.asistente.archivo-n-vacio");
 
     private LectorDeMensajeMultipart() {
     }
@@ -66,8 +75,7 @@ final class LectorDeMensajeMultipart {
     private static Mono<Parte> parte(PartEvent primero, Flux<PartEvent> eventos, Lectura lectura) {
         String nombre = primero.name();
         if (!DATA.equals(nombre) && !FILE.equals(nombre)) {
-            return Mono.error(invalido(nombre == null || nombre.isBlank() ? "request" : nombre,
-                    "Campo no admitido: el mensaje solo lleva data y file"));
+            return Mono.error(invalido(nombre == null || nombre.isBlank() ? "request" : nombre, CAMPO_NO_ADMITIDO));
         }
         if (DATA.equals(nombre) && lectura.conTexto) {
             return Mono.error(invalido(DATA, TEXTO_REPETIDO));
@@ -75,13 +83,15 @@ final class LectorDeMensajeMultipart {
         if (DATA.equals(nombre)) {
             lectura.conTexto = true;
         } else if (++lectura.archivos > lectura.maxImagenes + AssistantMessage.MAX_AUDIOS) {
-            return Mono.error(invalido(FILE, demasiados(lectura.maxImagenes)));
+            return Mono.error(invalido(FILE, DEMASIADAS_IMAGENES, lectura.maxImagenes));
         }
         int numero = lectura.archivos;
         int tope = DATA.equals(nombre) ? TOPE_TEXTO_BYTES
                 : Math.min(AssistantFile.TOPE_BYTES, AssistantMessage.TOPE_TOTAL_BYTES - lectura.bytes);
-        String porEncima = DATA.equals(nombre) ? TEXTO_LARGO
-                : tope == AssistantFile.TOPE_BYTES ? delArchivo(numero, numero > 1, ARCHIVO_GRANDE) : TOTAL_GRANDE;
+        Supplier<DomainException> porEncima = DATA.equals(nombre)
+                ? () -> invalido(DATA, TEXTO_LARGO, AssistantMessageRequest.TOPE)
+                : tope == AssistantFile.TOPE_BYTES ? () -> delArchivo(numero, numero > 1, ARCHIVO_GRANDE)
+                : () -> invalido(FILE, TOTAL_GRANDE);
         MediaType tipo = primero.headers().getContentType();
         Mono<byte[]> contenido = primero instanceof FormPartEvent campo
                 ? Mono.just(campo.value().getBytes(StandardCharsets.UTF_8))
@@ -89,9 +99,9 @@ final class LectorDeMensajeMultipart {
                         .map(LectorDeMensajeMultipart::bytes)
                         .defaultIfEmpty(new byte[0]);
         return contenido
-                .onErrorMap(DataBufferLimitException.class, e -> invalido(nombre, porEncima))
+                .onErrorMap(DataBufferLimitException.class, e -> porEncima.get())
                 .flatMap(valor -> valor.length > tope
-                        ? Mono.error(invalido(nombre, porEncima))
+                        ? Mono.error(porEncima)
                         : Mono.just(new Parte(nombre, tipo, valor)))
                 .doOnNext(leida -> lectura.bytes += FILE.equals(nombre) ? leida.contenido().length : 0);
     }
@@ -103,7 +113,7 @@ final class LectorDeMensajeMultipart {
                 .findFirst().orElse(null);
         List<Parte> archivos = partes.stream().filter(p -> FILE.equals(p.nombre())).toList();
         if (texto != null && texto.length() > AssistantMessageRequest.TOPE) {
-            return Mono.error(invalido(DATA, TEXTO_LARGO));
+            return Mono.error(invalido(DATA, TEXTO_LARGO, AssistantMessageRequest.TOPE));
         }
         if (archivos.isEmpty() && texto == null) {
             return Mono.error(invalido(DATA, SIN_MENSAJE));
@@ -113,7 +123,7 @@ final class LectorDeMensajeMultipart {
             Optional<AssistantFile> archivo = archivo(archivos.get(i));
             if (archivo.isEmpty()) {
                 String motivo = archivos.get(i).contenido().length == 0 ? ARCHIVO_VACIO : TIPO_NO_ADMITIDO;
-                return Mono.error(invalido(FILE, delArchivo(i + 1, archivos.size() > 1, motivo)));
+                return Mono.error(delArchivo(i + 1, archivos.size() > 1, motivo));
             }
             validos.add(archivo.get());
         }
@@ -122,7 +132,7 @@ final class LectorDeMensajeMultipart {
             return Mono.error(invalido(FILE, AUDIO_REPETIDO));
         }
         if (validos.size() - audios > maxImagenes) {
-            return Mono.error(invalido(FILE, demasiados(maxImagenes)));
+            return Mono.error(invalido(FILE, DEMASIADAS_IMAGENES, maxImagenes));
         }
         return Mono.just(new AssistantMessage(texto, validos));
     }
@@ -137,15 +147,8 @@ final class LectorDeMensajeMultipart {
     }
 
     /** Con un solo archivo el mensaje queda como antes de FIN-113; con varios dice cual fallo, contado desde 1. */
-    private static String delArchivo(int numero, boolean varios, String motivo) {
-        return varios
-                ? "Archivo " + numero + ": " + Character.toLowerCase(motivo.charAt(0)) + motivo.substring(1)
-                : motivo;
-    }
-
-    private static String demasiados(int maxImagenes) {
-        return "El mensaje lleva como mucho " + maxImagenes + (maxImagenes == 1 ? " imagen" : " imagenes")
-                + " y un audio";
+    private static DomainException delArchivo(int numero, boolean varios, String motivo) {
+        return varios ? invalido(FILE, DEL_ARCHIVO_N.get(motivo), numero) : invalido(FILE, motivo);
     }
 
     private static byte[] bytes(DataBuffer junto) {
@@ -158,8 +161,9 @@ final class LectorDeMensajeMultipart {
         }
     }
 
-    private static BadRequestException invalido(String campo, String descripcion) {
-        return new BadRequestException(HttpStatus.BAD_REQUEST, ErrorCodes.VALIDATION_ERROR, descripcion, campo);
+    private static DomainException invalido(String campo, String clave, Object... argumentos) {
+        return new DomainException(ErrorCategory.INVALID_INPUT, List.of(
+                DomainError.of(ErrorCodes.VALIDATION_ERROR.getCode(), clave, campo, argumentos)));
     }
 
     private record Parte(String nombre, MediaType tipo, byte[] contenido) {

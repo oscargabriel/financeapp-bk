@@ -1,0 +1,49 @@
+info:
+  name: Registro con Google en ingles
+  type: http
+  seq: 37
+
+http:
+  method: POST
+  url: "{{baseUrl}}/auth/google/register"
+  headers:
+    - name: Accept-Language
+      value: "en-GB"
+  body:
+    type: json
+    data: |-
+      {
+        "idToken": "{{tokenGoogleIngles}}",
+        "timezone": "Europe/London"
+      }
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+  scripts:
+    - type: before-request
+      code: |-
+        // Un usuario nuevo por corrida: el registro no es idempotente.
+        const ts = Date.now();
+        bru.setVar("tokenGoogleIngles", "stub|gen-" + ts + "|google-en-" + ts + "@bruno.local|Emma|Stone");
+    - type: tests
+      code: |-
+        test("guarda el access para leer el perfil y las categorias", function() {
+          expect(res.getBody().accessToken).to.be.a("string").and.not.be.empty;
+          bru.setVar("accessGoogleIngles", res.getBody().accessToken);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Registro con Google con Accept-Language en ingles (FIN-188)
+
+  `en-GB` se recorta a `en`: el usuario queda en ingles y recibe la semilla en ingles. Los dos
+  requests siguientes lo comprueban.

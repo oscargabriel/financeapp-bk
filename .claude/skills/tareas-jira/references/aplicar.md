@@ -11,10 +11,20 @@ igual para seguir un change que quedó a medias. Desde aquí, esta sesión coord
 2. Tiene que existir `openspec/changes/fin-<n>-*/`, y la rama actual tiene que ser
    `feature/fin-<n>-<slug>` (`git branch --show-current`). Si es otra, `git checkout` a esa rama;
    si se niega por cambios del working tree, decirlo y parar.
-3. Leer `proposal.md`, `design.md` si existe, `tasks.md` y las deltas de `specs/` del change. No se
-   relee el issue completo, ni el epic, ni el código explorado: lo que importa de ellos ya quedó en
-   el change, y `tasks.md` dice qué archivos y métodos toca cada tarea.
+3. Leer `tasks.md`, para partir los tramos y saber qué queda, y `proposal.md`. `design.md` y las
+   deltas de `specs/` las lee el `aplicador`; aquí se leen solo si un reporte trae un bloqueo o un
+   desvío que lo pida, y al archivar (paso 7), donde la skill de archivo ya las lee. No se relee el
+   issue completo, ni el epic, ni el código explorado: lo que importa de ellos ya quedó en el
+   change, y `tasks.md` dice qué archivos y métodos toca cada tarea.
 4. Si `tasks.md` tiene casillas marcadas, se sigue desde la primera sin marcar.
+5. Con `tasks.md` se revisa qué va a necesitar el change del entorno del usuario —Docker Desktop
+   abierto, un update de `docs/database/update/` aplicado a mano, un puerto libre, un servicio
+   externo— y se le pide todo junto antes de lanzar el primer tramo, no al llegar a la casilla:
+   una casilla que espera al usuario deja la sesión parada a mitad del tramo.
+
+Todo comando que el usuario tenga que copiar (los `!` que corre en esta sesión, como el de cerrar
+procesos) va solo en su propio bloque de código, sin nada detrás: al final de una frase se copia
+con el punto y falla.
 
 ## 5. Implementar
 
@@ -24,18 +34,34 @@ tests quedan en el subagente; aquí quedan el change y las decisiones sobre lo q
 
 ### Por tramos
 
-1. Los grupos de implementación de `tasks.md` con casillas sin marcar se parten, en orden, en tramos
-   de hasta 3 grupos. El grupo de verificación no va en ningún tramo: es el paso 6.
+1. Las casillas sin marcar de los grupos de implementación de `tasks.md` van en tramos (normalmente
+   1 a 3), en orden y sin partir un grupo. El grupo de verificación no va en ningún tramo: es el
+   paso 6.
+   - Hasta unas 8 casillas, un solo tramo.
+   - Con más, se juntan grupos seguidos hasta unas 8 casillas por tramo.
+   - Un grupo pesado va solo en su tramo: cambios en lote sobre muchos archivos (`bruno/`,
+     `docs/database/`), una migración, o uno que crea muchos archivos nuevos.
+   - Más de unas 24 casillas es un change demasiado grande: se le dice al usuario antes de lanzar
+     el primer tramo.
+
+   Cada tramo cuesta unos $0,40 fijos (arranque del aplicador, turnos de esta sesión, `verificar`) y
+   un turno con mucho contexto cuesta apenas un 50% más que uno al principio: partir de más cuesta
+   más de lo que ahorra. El corte sirve para verificar temprano y no pasar de ~60 turnos por tramo.
 2. Por cada tramo, `Agent` con `subagent_type: aplicador` y un prompt con el change y el rango
    («fin-<n>-<slug>, grupos 4 a 6»). Si el tramo toca `bruno/`, el prompt lleva también lo que dice
-   la memoria `convencion-coleccion-bruno`: el subagente no carga las memorias de la sesión. Un
-   tramo a la vez, nunca en paralelo: comparten el working tree y `tasks.md`.
+   la memoria `convencion-coleccion-bruno`: el subagente no carga las memorias de la sesión. Desde
+   el segundo tramo, lleva además en 2 a 4 líneas, sacadas de los reportes anteriores, lo que
+   dejaron los tramos previos y este usa (clases o archivos creados, nombres de claves o códigos):
+   así el aplicador no lo redescubre. Un tramo a la vez, nunca en paralelo: comparten el working
+   tree y `tasks.md`.
 3. Con el reporte:
    - **Bloqueos**: si el diseño no alcanza, esta sesión corrige el change con `/opsx:update` y
      relanza el tramo; sigue desde la primera casilla sin marcar.
    - **Desvíos**: uno que se aparta de lo aprobado se dice en chat; no se acepta en silencio.
    - **Descubrimientos**: se deciden con el paso 10.
    - **Skills cargadas**: se anotan para el `## Skills cargadas` del PR.
+   - **Procesos**: si quedó alguno abierto, se le da al usuario `! taskkill //F //T //PID <pid>`
+     por cada uno antes de verificar.
 4. Paso 6 sobre el tramo. Con verde, el tramo siguiente; tras el último, el paso 7.
 
 El trabajo queda en el working tree de la rama; no se commitea a medias.
@@ -56,6 +82,23 @@ de `openspec/config.yaml`, que también dice cómo leer y editar sin gastar de m
   de la memoria `convencion-coleccion-bruno` que trae el prompt.
 - Si apply revela que el diseño no alcanza, se para y se reporta: el change lo corrige la sesión
   que lanzó el tramo. No se implementa algo distinto de lo aprobado sin decirlo.
+
+### Verificaciones manuales
+
+Si el change pide una verificación manual —el modelo real de `integracion-llm`, una sección de
+`docs/verificaciones-manuales.md`, la app levantada en otro puerto, consultas a la base local—, se
+hace **al final**, después del paso 6 en verde, con `Agent` `subagent_type: probador`
+(`.claude/agents/probador.md`, Sonnet high). El prompt lleva el change, qué comprobar (los criterios
+o el grupo de verificación de `tasks.md`) y lo que dice la memoria `front-usa-base-local`: el
+subagente no carga las memorias de la sesión. Esta sesión no corre esas comprobaciones: solo lee el
+reporte.
+
+Si el reporte trae fallas, se relanza el `aplicador` con el hallazgo, después el paso 6, y el
+`probador` una sola vez más. Si sigue fallando, se para y se le dice al usuario qué falla. Lo que la
+prueba encuentre no se corrige editando desde esta sesión, tampoco los datos de `docs/database/`.
+Los bloqueos del reporte (la app que no arranca, sin clave del modelo) se le dicen al usuario. Si
+trae procesos que quedaron abiertos, se le da al usuario el comando para cerrarlos
+(`! taskkill //F //T //PID <pid>`) antes de seguir con el paso 7.
 
 ## 6. Verificar
 
@@ -113,7 +156,9 @@ El discriminador es una sola pregunta:
   tipo correspondiente, prioridad `Medium` salvo que sea un bug o una urgencia, y bajo
   `## Contexto` **por qué surgió y en qué issue apareció**. El epic es el de la tarea en curso,
   también cuando el issue es del otro repo o es un bug. Si de verdad es de otro tema, se usa el epic
-  de ese tema; si ninguno encaja, se pregunta, porque este repo no crea epics. Sus dependencias
+  de ese tema; si ninguno encaja, el issue no se crea, porque este repo no crea epics: va como
+  viñeta de **Pendiente para ti** (*En chat* de `entregar.md`) para `crear-tareas` de la raíz,
+  igual que un hallazgo de revisión. Sus dependencias
   se resuelven con *Dependencias y orden* antes de crearlo: haber surgido del issue en curso no es
   una dependencia.
 - **No** —el código no compila, la suite no pasa, el endpoint queda roto sin eso— es parte del issue

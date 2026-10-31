@@ -1,18 +1,15 @@
 package com.oscargabriel.financeapp.core.infrastructure.adapter.in.web;
 
 import java.time.LocalDate;
-import java.time.format.DateTimeParseException;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import lombok.AllArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -20,8 +17,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
+import com.oscargabriel.financeapp.compartido.infrastructure.adapter.in.web.DiaDelQuery;
 import com.oscargabriel.financeapp.compartido.infrastructure.adapter.in.web.UsuarioDelToken;
 import com.oscargabriel.financeapp.core.domain.model.ReportedTransaction;
 import com.oscargabriel.financeapp.core.domain.model.TransactionType;
@@ -36,8 +35,6 @@ import reactor.core.publisher.Mono;
 @RequestMapping("/reports")
 @AllArgsConstructor
 public class TransactionReportController {
-
-    private static final Pattern FORMATO_DIA = Pattern.compile("[0-9]{4}-[0-9]{2}-[0-9]{2}");
 
     private final TransactionReportPort reportes;
     private final DescribeSharingPort compartido;
@@ -56,11 +53,11 @@ public class TransactionReportController {
             @RequestParam(name = "type", required = false) List<String> types) {
         return Mono.defer(() -> reportes.transactions(
                         UsuarioDelToken.de(jwt),
-                        parseDay(from, "from"),
-                        parseDay(to, "to"),
-                        parseAll(categoryIds, "categoryId", "Cada categoryId debe ser un UUID", UUID::fromString),
-                        parseAll(accountIds, "accountId", "Cada accountId debe ser un UUID", UUID::fromString),
-                        parseAll(types, "type", "El tipo debe ser EXPENSE, INCOME o TRANSFER",
+                        DiaDelQuery.parse(from, "from"),
+                        DiaDelQuery.parse(to, "to"),
+                        parseAll(categoryIds, "categoryId", "error.validacion.category-id-uuid", UUID::fromString),
+                        parseAll(accountIds, "accountId", "error.validacion.account-id-uuid", UUID::fromString),
+                        parseAll(types, "type", "error.validacion.tipo-movimiento-valores",
                                 v -> TransactionType.valueOf(v.toUpperCase(Locale.ROOT)))))
                 .flatMap(reporte -> compartido.describe(UsuarioDelToken.de(jwt),
                                 reporte.transactions().stream().map(ReportedTransaction::id).toList())
@@ -79,21 +76,7 @@ public class TransactionReportController {
     }
 
     private static LocalDate parseOptionalDay(String valor, String campo) {
-        return valor == null || valor.isBlank() ? null : parseDay(valor, campo);
-    }
-
-    private static LocalDate parseDay(String valor, String campo) {
-        if (valor == null || valor.isBlank()) {
-            throw invalido("La fecha es obligatoria, en formato YYYY-MM-DD", campo, null);
-        }
-        try {
-            if (!FORMATO_DIA.matcher(valor).matches()) {
-                throw new DateTimeParseException("formato invalido", valor, 0);
-            }
-            return LocalDate.parse(valor);
-        } catch (DateTimeParseException e) {
-            throw invalido("La fecha debe ser un dia existente en formato YYYY-MM-DD", campo, e);
-        }
+        return valor == null || valor.isBlank() ? null : DiaDelQuery.parse(valor, campo);
     }
 
     private static <T> Set<T> parseAll(List<String> valores, String campo, String mensaje, Function<String, T> parser) {
@@ -114,7 +97,7 @@ public class TransactionReportController {
                 .collect(Collectors.toUnmodifiableSet());
     }
 
-    private static BadRequestException invalido(String mensaje, String campo, Exception causa) {
-        return new BadRequestException(HttpStatus.BAD_REQUEST, ErrorCodes.VALIDATION_ERROR, mensaje, campo, causa);
+    private static DomainException invalido(String mensaje, String campo, Exception causa) {
+        return new DomainException(ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR, mensaje, campo, causa);
     }
 }

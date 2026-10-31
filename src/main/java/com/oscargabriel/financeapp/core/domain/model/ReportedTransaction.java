@@ -16,6 +16,7 @@ public record ReportedTransaction(
         UUID id,
         TransactionType type,
         UUID accountId,
+        String accountName,
         UUID destinationAccountId,
         UUID categoryId,
         String categoryName,

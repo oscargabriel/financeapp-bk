@@ -15,11 +15,12 @@ import java.util.stream.Collectors;
 import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.HttpStatus;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.support.TextoEnEspanol;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
-import com.oscargabriel.financeapp.compartido.domain.exceptions.responses.ErrorDetail;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
 import com.oscargabriel.financeapp.compartido.support.RelojFijo;
 import com.oscargabriel.financeapp.core.domain.model.Account;
 import com.oscargabriel.financeapp.core.domain.model.Category;
@@ -48,7 +49,7 @@ class AprobacionDePendientesTest {
     @Test
     void unaCuentaDesactivadaEsUnConflictoSobreLaCuenta() {
         assertThatThrownBy(() -> aprobacion.exigir(gasto(TransactionMother.INACTIVA_ID, "1000")))
-                .satisfies(e -> errores(e, HttpStatus.CONFLICT, tuple("accountId", ErrorCodes.INVALID_STATE.getCode())));
+                .satisfies(e -> errores(e, ErrorCategory.CONFLICT, tuple("accountId", ErrorCodes.INVALID_STATE.getCode())));
     }
 
     @Test
@@ -56,7 +57,7 @@ class AprobacionDePendientesTest {
         Transaction pendiente = conCategoria(gasto(TransactionMother.ORIGEN_ID, "1000"), UUID.randomUUID());
 
         assertThatThrownBy(() -> aprobacion.exigir(pendiente))
-                .satisfies(e -> errores(e, HttpStatus.CONFLICT, tuple("categoryId", ErrorCodes.INVALID_STATE.getCode())));
+                .satisfies(e -> errores(e, ErrorCategory.CONFLICT, tuple("categoryId", ErrorCodes.INVALID_STATE.getCode())));
     }
 
     @Test
@@ -64,7 +65,7 @@ class AprobacionDePendientesTest {
         Transaction pendiente = conCategoria(gasto(TransactionMother.ORIGEN_ID, "1000"), TransactionMother.SALARIO_ID);
 
         assertThatThrownBy(() -> aprobacion.exigir(pendiente))
-                .satisfies(e -> errores(e, HttpStatus.CONFLICT, tuple("categoryId", ErrorCodes.INVALID_STATE.getCode())));
+                .satisfies(e -> errores(e, ErrorCategory.CONFLICT, tuple("categoryId", ErrorCodes.INVALID_STATE.getCode())));
     }
 
     /** Un pendiente compartido se aprueba uno a uno, con la cuenta y la categoria que elija quien lo recibe (FIN-66). */
@@ -76,7 +77,7 @@ class AprobacionDePendientesTest {
                 UUID.randomUUID(), TransactionMother.USUARIO_B, UUID.randomUUID());
 
         assertThatThrownBy(() -> aprobacion.exigirGrupo(List.of(gasto(TransactionMother.ORIGEN_ID, "1000"), sinCuenta)))
-                .satisfies(e -> errores(e, HttpStatus.CONFLICT,
+                .satisfies(e -> errores(e, ErrorCategory.CONFLICT,
                         tuple("[1].accountId", ErrorCodes.INVALID_STATE.getCode())));
     }
 
@@ -93,7 +94,7 @@ class AprobacionDePendientesTest {
         Transaction pendiente = conCategoria(gasto(TransactionMother.INACTIVA_ID, "900000"), UUID.randomUUID());
 
         assertThatThrownBy(() -> aprobacion.exigir(pendiente))
-                .satisfies(e -> errores(e, HttpStatus.CONFLICT,
+                .satisfies(e -> errores(e, ErrorCategory.CONFLICT,
                         tuple("accountId", ErrorCodes.INVALID_STATE.getCode()),
                         tuple("categoryId", ErrorCodes.INVALID_STATE.getCode())));
     }
@@ -101,7 +102,7 @@ class AprobacionDePendientesTest {
     @Test
     void sinSaldoEsUnConflictoSobreElMonto() {
         assertThatThrownBy(() -> aprobacion.exigir(gasto(TransactionMother.ORIGEN_ID, "1500000")))
-                .satisfies(e -> errores(e, HttpStatus.CONFLICT, tuple("amount", ErrorCodes.INSUFFICIENT_FUNDS.getCode())));
+                .satisfies(e -> errores(e, ErrorCategory.CONFLICT, tuple("amount", ErrorCodes.INSUFFICIENT_FUNDS.getCode())));
     }
 
     @Test
@@ -110,7 +111,7 @@ class AprobacionDePendientesTest {
                 conCategoria(gasto(TransactionMother.INACTIVA_ID, "1000"), UUID.randomUUID()));
 
         assertThatThrownBy(() -> aprobacion.exigirGrupo(grupo))
-                .satisfies(e -> errores(e, HttpStatus.CONFLICT,
+                .satisfies(e -> errores(e, ErrorCategory.CONFLICT,
                         tuple("[1].accountId", ErrorCodes.INVALID_STATE.getCode()),
                         tuple("[1].categoryId", ErrorCodes.INVALID_STATE.getCode())));
     }
@@ -121,7 +122,7 @@ class AprobacionDePendientesTest {
                 gasto(TransactionMother.ORIGEN_ID, "600000"));
 
         assertThatThrownBy(() -> aprobacion.exigirGrupo(grupo))
-                .satisfies(e -> errores(e, HttpStatus.CONFLICT,
+                .satisfies(e -> errores(e, ErrorCategory.CONFLICT,
                         tuple("[1].amount", ErrorCodes.INSUFFICIENT_FUNDS.getCode())));
     }
 
@@ -145,11 +146,11 @@ class AprobacionDePendientesTest {
         void elSegundoGastoYaNoCabe() {
             Transaction segundo = TransactionMother.conId(gasto(TransactionMother.DESTINO_ID, "70000"), UUID.randomUUID());
 
-            Map<UUID, List<ErrorDetail>> fallidos = aprobacion.enOrden(List.of(primero, segundo));
+            Map<UUID, List<DomainError>> fallidos = aprobacion.enOrden(List.of(primero, segundo));
 
             assertThat(fallidos).containsOnlyKeys(segundo.id());
             assertThat(fallidos.get(segundo.id()))
-                    .extracting(ErrorDetail::getField, ErrorDetail::getCode, ErrorDetail::getDescription)
+                    .extracting(DomainError::field, DomainError::code, TextoEnEspanol::es)
                     .containsExactly(tuple("amount", ErrorCodes.INSUFFICIENT_FUNDS.getCode(),
                             "Saldo insuficiente en Ahorros: quedaría en -40000 COP"));
         }
@@ -158,10 +159,10 @@ class AprobacionDePendientesTest {
         void unIngresoPosteriorNoRescataUnGastoAnterior() {
             Transaction gasto = TransactionMother.conId(gasto(TransactionMother.DESTINO_ID, "150000"), UUID.randomUUID());
 
-            Map<UUID, List<ErrorDetail>> fallidos = aprobacion.enOrden(List.of(gasto, ingreso("100000")));
+            Map<UUID, List<DomainError>> fallidos = aprobacion.enOrden(List.of(gasto, ingreso("100000")));
 
             assertThat(fallidos).containsOnlyKeys(gasto.id());
-            assertThat(fallidos.get(gasto.id())).extracting(ErrorDetail::getField, ErrorDetail::getCode)
+            assertThat(fallidos.get(gasto.id())).extracting(DomainError::field, DomainError::code)
                     .containsExactly(tuple("amount", ErrorCodes.INSUFFICIENT_FUNDS.getCode()));
         }
 
@@ -177,10 +178,10 @@ class AprobacionDePendientesTest {
             Transaction borrada = TransactionMother.conId(conCategoria(primero, UUID.randomUUID()), UUID.randomUUID());
             Transaction segundo = TransactionMother.conId(gasto(TransactionMother.DESTINO_ID, "70000"), UUID.randomUUID());
 
-            Map<UUID, List<ErrorDetail>> fallidos = aprobacion.enOrden(List.of(borrada, segundo));
+            Map<UUID, List<DomainError>> fallidos = aprobacion.enOrden(List.of(borrada, segundo));
 
             assertThat(fallidos).containsOnlyKeys(borrada.id());
-            assertThat(fallidos.get(borrada.id())).extracting(ErrorDetail::getField, ErrorDetail::getCode)
+            assertThat(fallidos.get(borrada.id())).extracting(DomainError::field, DomainError::code)
                     .containsExactly(tuple("categoryId", ErrorCodes.INVALID_STATE.getCode()));
         }
 
@@ -188,10 +189,10 @@ class AprobacionDePendientesTest {
         void unaCuentaDesactivadaFallaSobreLaCuentaYLosDemasPasan() {
             Transaction inactiva = TransactionMother.conId(gasto(TransactionMother.INACTIVA_ID, "1000"), UUID.randomUUID());
 
-            Map<UUID, List<ErrorDetail>> fallidos = aprobacion.enOrden(List.of(inactiva, primero));
+            Map<UUID, List<DomainError>> fallidos = aprobacion.enOrden(List.of(inactiva, primero));
 
             assertThat(fallidos).containsOnlyKeys(inactiva.id());
-            assertThat(fallidos.get(inactiva.id())).extracting(ErrorDetail::getField, ErrorDetail::getCode)
+            assertThat(fallidos.get(inactiva.id())).extracting(DomainError::field, DomainError::code)
                     .containsExactly(tuple("accountId", ErrorCodes.INVALID_STATE.getCode()));
         }
 
@@ -202,10 +203,10 @@ class AprobacionDePendientesTest {
                     TransactionMother.INSTANTE, TransactionStatus.PENDING, TransactionOrigin.WEB, null, null, null,
                     null, UUID.randomUUID(), TransactionMother.USUARIO_B, UUID.randomUUID());
 
-            Map<UUID, List<ErrorDetail>> fallidos = aprobacion.enOrden(List.of(primero, sinCuenta));
+            Map<UUID, List<DomainError>> fallidos = aprobacion.enOrden(List.of(primero, sinCuenta));
 
             assertThat(fallidos).containsOnlyKeys(sinCuenta.id());
-            assertThat(fallidos.get(sinCuenta.id())).extracting(ErrorDetail::getField, ErrorDetail::getCode)
+            assertThat(fallidos.get(sinCuenta.id())).extracting(DomainError::field, DomainError::code)
                     .containsExactly(tuple("accountId", ErrorCodes.INVALID_STATE.getCode()));
         }
 
@@ -234,11 +235,11 @@ class AprobacionDePendientesTest {
         return TransactionMother.conCategoria(t, categoria);
     }
 
-    private static void errores(Throwable error, HttpStatus status, Tuple... esperados) {
-        BadRequestException bre = (BadRequestException) error;
-        assertThat(bre.getHttpStatus()).isEqualTo(status);
-        assertThat(bre.getErrorResponse().getErrors())
-                .extracting(ErrorDetail::getField, ErrorDetail::getCode)
+    private static void errores(Throwable error, ErrorCategory categoria, Tuple... esperados) {
+        DomainException bre = (DomainException) error;
+        assertThat(bre.getCategory()).isEqualTo(categoria);
+        assertThat(bre.getErrors())
+                .extracting(DomainError::field, DomainError::code)
                 .containsExactlyInAnyOrder(esperados);
     }
 }

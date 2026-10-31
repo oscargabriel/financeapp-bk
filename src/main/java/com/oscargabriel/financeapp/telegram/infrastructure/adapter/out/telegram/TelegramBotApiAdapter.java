@@ -9,13 +9,13 @@ import java.util.regex.Pattern;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.telegram.domain.model.ArchivoDeTelegram;
 import com.oscargabriel.financeapp.telegram.domain.model.RespuestaDelBot;
@@ -42,9 +42,9 @@ import tools.jackson.databind.json.JsonMapper;
 @Slf4j
 public class TelegramBotApiAdapter implements BotDeTelegramPort {
 
-    private static final String NO_ENVIADO = "Telegram no recibio el mensaje del bot";
+    private static final String NO_ENVIADO = "error.telegram.no-enviado";
 
-    private static final String NO_DESCARGADO = "Telegram no entrego el archivo";
+    private static final String NO_DESCARGADO = "error.telegram.no-descargado";
 
     /**
      * El file_path lo devuelve Telegram y va pegado a la ruta: solo caracteres de ruta y nada de .., para que
@@ -53,12 +53,6 @@ public class TelegramBotApiAdapter implements BotDeTelegramPort {
     private static final Pattern RUTA_DE_ARCHIVO = Pattern.compile("^[A-Za-z0-9_\\-/.]+$");
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
-
-    /** request_contact comparte el contacto propio del que toca el boton, y solo funciona en chats privados. */
-    private static final Map<String, Object> PEDIR_CONTACTO = Map.of(
-            "keyboard", List.of(List.of(Map.of("text", "Compartir mi número", "request_contact", true))),
-            "one_time_keyboard", true,
-            "resize_keyboard", true);
 
     private static final Map<String, Object> QUITAR = Map.of("remove_keyboard", true);
 
@@ -133,18 +127,21 @@ public class TelegramBotApiAdapter implements BotDeTelegramPort {
         cuerpo.put("chat_id", chatId);
         cuerpo.put("text", respuesta.texto());
         switch (respuesta.teclado()) {
-            case TecladoDelBot.PedirContacto p -> cuerpo.put("reply_markup", PEDIR_CONTACTO);
+            case TecladoDelBot.PedirContacto p -> cuerpo.put("reply_markup", Map.of(
+                    "keyboard", List.of(List.of(Map.of("text", p.compartir(), "request_contact", true))),
+                    "one_time_keyboard", true,
+                    "resize_keyboard", true));
             case TecladoDelBot.Quitar q -> cuerpo.put("reply_markup", QUITAR);
             case TecladoDelBot.Ninguno n -> { }
             case TecladoDelBot.ConfirmarODescartar botones -> cuerpo.put("reply_markup", Map.of(
                     "inline_keyboard", List.of(List.of(
-                            Map.of("text", "Confirmar", "callback_data", botones.datosDeConfirmar()),
-                            Map.of("text", "Descartar", "callback_data", botones.datosDeDescartar())))));
+                            Map.of("text", botones.confirmar(), "callback_data", botones.datosDeConfirmar()),
+                            Map.of("text", botones.descartar(), "callback_data", botones.datosDeDescartar())))));
             case TecladoDelBot.ConfirmarDesvinculacion c -> cuerpo.put("reply_markup", Map.of(
                     "inline_keyboard", List.of(List.of(
-                            Map.of("text", "Desvincular", "callback_data",
+                            Map.of("text", c.desvincular(), "callback_data",
                                     TecladoDelBot.ConfirmarDesvinculacion.DESVINCULAR),
-                            Map.of("text", "Cancelar", "callback_data",
+                            Map.of("text", c.cancelar(), "callback_data",
                                     TecladoDelBot.ConfirmarDesvinculacion.CANCELAR)))));
         }
         return cuerpo;
@@ -161,7 +158,7 @@ public class TelegramBotApiAdapter implements BotDeTelegramPort {
 
     private static Function<Throwable, Throwable> fallo(String metodo, String descripcion) {
         return e -> {
-            if (e instanceof BadRequestException yaLogueado) {
+            if (e instanceof DomainException yaLogueado) {
                 return yaLogueado;
             }
             if (e instanceof WebClientResponseException respuesta) {
@@ -173,8 +170,8 @@ public class TelegramBotApiAdapter implements BotDeTelegramPort {
         };
     }
 
-    private static BadRequestException noDisponible(String descripcion) {
-        return new BadRequestException(HttpStatus.BAD_GATEWAY, ErrorCodes.EXTERNAL_SERVICE_ERROR, descripcion,
+    private static DomainException noDisponible(String descripcion) {
+        return new DomainException(ErrorCategory.UPSTREAM_FAILURE, ErrorCodes.EXTERNAL_SERVICE_ERROR, descripcion,
                 "server");
     }
 }

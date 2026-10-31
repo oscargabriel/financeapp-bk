@@ -8,12 +8,12 @@ import java.util.Map;
 import java.util.UUID;
 
 import lombok.AllArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
-import com.oscargabriel.financeapp.compartido.domain.exceptions.responses.ErrorDetail;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
 import com.oscargabriel.financeapp.core.domain.model.Account;
 import com.oscargabriel.financeapp.core.domain.model.AccountType;
 import com.oscargabriel.financeapp.core.domain.model.CreateAccountCommand;
@@ -93,10 +93,10 @@ public class AccountUseCase implements AccountPort {
                 .flatMap(cuenta -> Mono.zip(cuentas.countScheduled(accountId),
                                 series.countActiveByAccount(accountId, userId))
                         .flatMap(enUso -> {
-                            List<ErrorDetail> errores = impedimentos(cuenta, enUso.getT1(), enUso.getT2());
+                            List<DomainError> errores = impedimentos(cuenta, enUso.getT1(), enUso.getT2());
                             return errores.isEmpty()
                                     ? cuentas.softDelete(accountId, userId)
-                                    : Mono.error(new BadRequestException(HttpStatus.CONFLICT, errores));
+                                    : Mono.error(new DomainException(ErrorCategory.CONFLICT, errores));
                         }))
                 .flatMap(borrada -> borrada
                         ? Mono.<Void>empty()
@@ -125,8 +125,8 @@ public class AccountUseCase implements AccountPort {
     private Mono<Void> monedaActiva(String moneda) {
         return monedas.exists(moneda)
                 .filter(Boolean::booleanValue)
-                .switchIfEmpty(Mono.error(() -> new BadRequestException(HttpStatus.BAD_REQUEST,
-                        ErrorCodes.VALIDATION_ERROR, "La moneda no existe en el catalogo o no esta activa",
+                .switchIfEmpty(Mono.error(() -> new DomainException(ErrorCategory.INVALID_INPUT,
+                        ErrorCodes.VALIDATION_ERROR, "error.cuenta.moneda-no-activa",
                         "currencyCode")))
                 .then();
     }
@@ -173,28 +173,28 @@ public class AccountUseCase implements AccountPort {
         if (tipo == AccountType.CREDIT) {
             return;
         }
-        List<ErrorDetail> errores = new ArrayList<>();
+        List<DomainError> errores = new ArrayList<>();
         if (parche.initialBalance() != null && parche.initialBalance().signum() < 0) {
-            errores.add(invalido("Solo una cuenta CREDIT puede tener saldo inicial negativo", "initialBalance"));
+            errores.add(invalido("error.cuenta.saldo-negativo-solo-credito", "initialBalance"));
         }
         if (parche.creditLimit() != null) {
-            errores.add(invalido("Solo una cuenta CREDIT tiene cupo", "creditLimit"));
+            errores.add(invalido("error.cuenta.cupo-solo-credito", "creditLimit"));
         }
         if (parche.statementDay() != null) {
-            errores.add(invalido("Solo una cuenta CREDIT tiene dia de corte", "statementDay"));
+            errores.add(invalido("error.cuenta.corte-solo-credito", "statementDay"));
         }
         if (parche.paymentDueDay() != null) {
-            errores.add(invalido("Solo una cuenta CREDIT tiene dia de pago", "paymentDueDay"));
+            errores.add(invalido("error.cuenta.pago-solo-credito", "paymentDueDay"));
         }
         if (parche.monthlyInterestRate() != null) {
-            errores.add(invalido("Solo una cuenta CREDIT tiene tasa de interes", "monthlyInterestRate"));
+            errores.add(invalido("error.cuenta.tasa-solo-credito", "monthlyInterestRate"));
         }
         if (parche.chargesSingleInstallmentInterest() != null) {
-            errores.add(invalido("Solo una cuenta CREDIT cobra interes en las compras a 1 cuota",
+            errores.add(invalido("error.cuenta.interes-una-cuota-solo-credito",
                     "chargesSingleInstallmentInterest"));
         }
         if (!errores.isEmpty()) {
-            throw new BadRequestException(HttpStatus.BAD_REQUEST, errores);
+            throw new DomainException(ErrorCategory.INVALID_INPUT, errores);
         }
     }
 
@@ -209,9 +209,9 @@ public class AccountUseCase implements AccountPort {
         return monedaActiva(nueva)
                 .then(Mono.defer(() -> cuentas.hasTransactions(guardada.id())))
                 .filter(tiene -> !tiene)
-                .switchIfEmpty(Mono.error(() -> new BadRequestException(HttpStatus.CONFLICT,
+                .switchIfEmpty(Mono.error(() -> new DomainException(ErrorCategory.CONFLICT,
                         ErrorCodes.RESOURCE_IN_USE,
-                        "La cuenta tiene movimientos: su moneda ya no se puede cambiar", "currencyCode")))
+                        "error.cuenta.moneda-con-movimientos", "currencyCode")))
                 .then();
     }
 
@@ -226,20 +226,18 @@ public class AccountUseCase implements AccountPort {
         return series.countActiveByAccount(guardada.id(), userId)
                 .flatMap(activas -> activas == 0
                         ? Mono.<Void>empty()
-                        : Mono.error(new BadRequestException(HttpStatus.CONFLICT, ErrorCodes.RESOURCE_IN_USE,
-                                "La cuenta tiene " + seriesActivas(activas)
-                                        + ": cancelalas o muevelas a otra cuenta antes de desactivarla",
-                                "isActive")));
+                        : Mono.error(new DomainException(ErrorCategory.CONFLICT, List.of(
+                                enUso("error.cuenta.desactivar-con-series", "isActive", activas)))));
     }
 
     /** Los dos juntos: el usuario no descubre el segundo despues de resolver el primero. */
-    private static List<ErrorDetail> impedimentos(Account cuenta, long programados, long seriesActivas) {
-        List<ErrorDetail> errores = new ArrayList<>();
+    private static List<DomainError> impedimentos(Account cuenta, long programados, long seriesActivas) {
+        List<DomainError> errores = new ArrayList<>();
         if (cuenta.currentBalance().signum() != 0) {
-            errores.add(enUso("La cuenta tiene saldo: dejalo en cero antes de borrarla", "currentBalance"));
+            errores.add(enUso("error.cuenta.borrar-con-saldo", "currentBalance"));
         }
         if (programados > 0 || seriesActivas > 0) {
-            errores.add(enUso(enUsoPor(programados, seriesActivas), "id"));
+            errores.add(enUsoPor(programados, seriesActivas));
         }
         return errores;
     }
@@ -249,36 +247,27 @@ public class AccountUseCase implements AccountPort {
      * lo mismo. Una serie cuya programada se borro a mano bloquea igual (FA-116), o seguiria creando
      * ocurrencias en la cuenta borrada.
      */
-    private static String enUsoPor(long programados, long seriesActivas) {
-        List<String> partes = new ArrayList<>();
-        if (seriesActivas > 0) {
-            partes.add(seriesActivas(seriesActivas));
+    private static DomainError enUsoPor(long programados, long seriesActivas) {
+        if (programados == 0) {
+            return enUso("error.cuenta.borrar-con-series", "id", seriesActivas);
         }
-        if (programados > 0) {
-            partes.add(programados + (programados == 1 ? " movimiento programado" : " movimientos programados"));
+        if (seriesActivas == 0) {
+            return enUso("error.cuenta.borrar-con-programados", "id", programados);
         }
-        String solucion = programados > 0
-                ? "cancela la serie o la compra en cuotas, o borra esos movimientos, antes de borrarla"
-                : "cancela " + (seriesActivas == 1 ? "la serie" : "las series") + " antes de borrarla";
-        return "La cuenta tiene " + String.join(" y ", partes) + ": " + solucion;
+        return enUso("error.cuenta.borrar-con-series-y-programados", "id", seriesActivas, programados);
     }
 
-    /** «1 serie activa», «3 series activas»: lo usan tambien los borrados de cuentas y categorias. */
-    static String seriesActivas(long cuantas) {
-        return cuantas + (cuantas == 1 ? " serie activa" : " series activas");
+    private static DomainError invalido(String clave, String campo) {
+        return DomainError.of(ErrorCodes.VALIDATION_ERROR.getCode(), clave, campo);
     }
 
-    private static ErrorDetail invalido(String descripcion, String campo) {
-        return ErrorDetail.of(ErrorCodes.VALIDATION_ERROR.getCode(), descripcion, campo);
-    }
-
-    private static ErrorDetail enUso(String descripcion, String campo) {
-        return ErrorDetail.of(ErrorCodes.RESOURCE_IN_USE.getCode(), descripcion, campo);
+    private static DomainError enUso(String clave, String campo, Object... argumentos) {
+        return DomainError.of(ErrorCodes.RESOURCE_IN_USE.getCode(), clave, campo, argumentos);
     }
 
     /** Inexistente, borrada y ajena dan lo mismo: distinguirlas confirmaria que el id existe. */
-    private static BadRequestException noEncontrada() {
-        return new BadRequestException(HttpStatus.NOT_FOUND, List.of(
-                ErrorDetail.of(ErrorCodes.NOT_FOUND.getCode(), "La cuenta no existe", "id")));
+    private static DomainException noEncontrada() {
+        return new DomainException(ErrorCategory.NOT_FOUND, List.of(
+                DomainError.of(ErrorCodes.NOT_FOUND.getCode(), "error.cuenta.no-existe", "id")));
     }
 }

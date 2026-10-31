@@ -25,11 +25,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.http.HttpStatus;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.support.TextoEnEspanol;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
-import com.oscargabriel.financeapp.compartido.domain.exceptions.responses.ErrorDetail;
+import com.oscargabriel.financeapp.core.application.config.TasasProperties;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
 import com.oscargabriel.financeapp.core.domain.model.Currency;
 import com.oscargabriel.financeapp.core.domain.model.UsdRate;
 import com.oscargabriel.financeapp.core.domain.port.out.CurrencyQueryPort;
@@ -60,7 +62,7 @@ class ResolveExchangeRateUseCaseTest {
     @BeforeEach
     void setUp() {
         casoDeUso = new ResolveExchangeRateUseCase(tasas, proveedor, monedas,
-                new ConsultasAlProveedor(RELOJ, Duration.ofHours(1)), RELOJ);
+                new ConsultasAlProveedor(RELOJ, new TasasProperties(Duration.ofHours(1))), RELOJ);
         lenient().when(monedas.exists(anyString())).thenReturn(Mono.just(true));
     }
 
@@ -72,12 +74,12 @@ class ResolveExchangeRateUseCaseTest {
         return new Currency(codigo, codigo, codigo, 2);
     }
 
-    private static void esError(Throwable error, HttpStatus status, ErrorCodes codigo, String campo) {
-        BadRequestException bre = (BadRequestException) error;
-        assertThat(bre.getHttpStatus()).isEqualTo(status);
-        assertThat(bre.getErrorResponse().getErrors()).singleElement().satisfies(detalle -> {
-            assertThat(detalle.getCode()).isEqualTo(codigo.getCode());
-            assertThat(detalle.getField()).isEqualTo(campo);
+    private static void esError(Throwable error, ErrorCategory categoria, ErrorCodes codigo, String campo) {
+        DomainException bre = (DomainException) error;
+        assertThat(bre.getCategory()).isEqualTo(categoria);
+        assertThat(bre.getErrors()).singleElement().satisfies(detalle -> {
+            assertThat(detalle.code()).isEqualTo(codigo.getCode());
+            assertThat(detalle.field()).isEqualTo(campo);
         });
     }
 
@@ -195,9 +197,9 @@ class ResolveExchangeRateUseCaseTest {
 
         StepVerifier.create(casoDeUso.resolve("USD", "COP", HOY))
                 .expectErrorSatisfies(error -> {
-                    esError(error, HttpStatus.NOT_FOUND, ErrorCodes.NOT_FOUND, "date");
-                    assertThat(((BadRequestException) error).getErrorResponse().getErrors())
-                            .extracting(ErrorDetail::getDescription)
+                    esError(error, ErrorCategory.NOT_FOUND, ErrorCodes.NOT_FOUND, "date");
+                    assertThat(((DomainException) error).getErrors())
+                            .extracting(TextoEnEspanol::es)
                             .noneMatch(descripcion -> descripcion.contains("caido"));
                 })
                 .verify();
@@ -325,7 +327,7 @@ class ResolveExchangeRateUseCaseTest {
         when(tasas.findLatestFromUsd("COP", antigua)).thenReturn(Mono.empty());
 
         StepVerifier.create(casoDeUso.resolve("USD", "COP", antigua))
-                .expectErrorSatisfies(error -> esError(error, HttpStatus.NOT_FOUND, ErrorCodes.NOT_FOUND, "date"))
+                .expectErrorSatisfies(error -> esError(error, ErrorCategory.NOT_FOUND, ErrorCodes.NOT_FOUND, "date"))
                 .verify();
 
         verifyNoInteractions(proveedor);
@@ -336,7 +338,7 @@ class ResolveExchangeRateUseCaseTest {
         when(monedas.exists("XTS")).thenReturn(Mono.just(false));
 
         StepVerifier.create(casoDeUso.resolve("XTS", "COP", HOY))
-                .expectErrorSatisfies(error -> esError(error, HttpStatus.BAD_REQUEST, ErrorCodes.VALIDATION_ERROR, "from"))
+                .expectErrorSatisfies(error -> esError(error, ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR, "from"))
                 .verify();
 
         verifyNoInteractions(tasas, proveedor);
@@ -347,7 +349,7 @@ class ResolveExchangeRateUseCaseTest {
         when(monedas.exists("XTS")).thenReturn(Mono.just(false));
 
         StepVerifier.create(casoDeUso.resolve("USD", "XTS", HOY))
-                .expectErrorSatisfies(error -> esError(error, HttpStatus.BAD_REQUEST, ErrorCodes.VALIDATION_ERROR, "to"))
+                .expectErrorSatisfies(error -> esError(error, ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR, "to"))
                 .verify();
 
         verifyNoInteractions(tasas, proveedor);

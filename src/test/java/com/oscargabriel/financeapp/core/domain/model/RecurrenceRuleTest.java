@@ -11,7 +11,7 @@ import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.Test;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.responses.ErrorDetail;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
 
 class RecurrenceRuleTest {
 
@@ -142,10 +142,10 @@ class RecurrenceRuleTest {
     @Test
     void losErroresSonDeValidacion() {
         assertThat(RecurrenceRule.errores(Frequency.MONTHLY, 0, null, 32))
-                .extracting(ErrorDetail::getCode).containsOnly("VALIDATION_ERROR");
+                .extracting(DomainError::code).containsOnly("VALIDATION_ERROR");
     }
 
-    private static List<String> campos(List<ErrorDetail> errores) {
-        return errores.stream().map(ErrorDetail::getField).toList();
+    private static List<String> campos(List<DomainError> errores) {
+        return errores.stream().map(DomainError::field).toList();
     }
 }

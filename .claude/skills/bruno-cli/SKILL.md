@@ -15,16 +15,11 @@ Claude los lee/edita directamente. El CLI `bru` corre los requests.
 
 ## Contexto
 
-- CLI `bru` **4.1.0** (npm global bajo `C:\nvm4w\nodejs`, en PATH) y app de escritorio **4.1.0**.
+- CLI `bru` **4.2.0** (npm global, en PATH) y app de escritorio **4.3.0**.
   Shell = PowerShell 7. La app y el CLI comparten los mismos archivos: editar y refrescar en la app.
-- **Hub ACME**: `~\trabajo\ACME\COLECCIONES\api-collections\` — 39
-  colecciones en formato `.bru` (Emisión Flotillas, Pricing, Multirramo, catálogos…). Cada
-  subcarpeta con `bruno.json` es una colección propia. **No** usa carpeta `environments/`: separa
-  por carpetas anidadas de ambiente/producto.
-- **Colecciones en YAML** (referencia del esquema real, escrito por la app):
-  `Desktop\importante\final\academic-report-system-back\bruno\` y
-  `Desktop\importante\newsletter-generator-una\bruno\`.
-- **financeapp-bk**: `proyectos\1-finanzas\financeapp-bk\bruno\` — YAML, con
+- **Colecciones heredadas en `.bru`**: un hub puede reunir varias colecciones (cada subcarpeta con
+  `bruno.json` es una) y separar los ambientes por carpetas anidadas en lugar de `environments/`.
+- **Colecciones del repo**: la carpeta `bruno/`, en YAML (el formato que escribe la app), con
   `environments/local.yml` y `prod.yml`.
 
 ## El MCP oficial
@@ -174,14 +169,14 @@ Todos los flags, recetas de reporters/CI y data-driven: `references/bru-cli.md`.
 
 ## Precauciones (Red Flags)
 
-- **Verificar `--env` antes de correr.** `bru run` hace HTTP real; las colecciones de **Emisión
-  crean pólizas/recibos reales**. Preferir ambientes Dev/Qa; nunca correr Emisión contra prod sin
+- **Verificar `--env` antes de correr.** `bru run` hace HTTP real; las colecciones que **crean
+  datos** los crean de verdad. Preferir ambientes Dev/Qa; nunca correrlas contra prod sin
   confirmación explícita del usuario.
 - `bru run` **no** está auto-permitido en `settings.json` (pide confirmación a propósito). No
   sortear ese prompt.
 - No asumir `.bru`: mirar primero si la colección tiene `opencollection.yml`. Escribir un `.bru` en
   una colección YAML (o al revés) produce archivos que la app no muestra.
-- `body:json` tolera comentarios `//` (JSONC), como en los payloads grandes de ACME — no romperlos
+- `body:json` tolera comentarios `//` (JSONC), como en los payloads grandes — no romperlos
   al editar.
 - No existe subcomando `environments`: el ambiente se elige con `bru run --env <name>`.
 

@@ -1,0 +1,41 @@
+info:
+  name: Idioma - crear otros gastos
+  type: http
+  seq: 53
+
+http:
+  method: POST
+  url: "{{baseUrl}}/categories"
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Otros gastos",
+        "appliesTo": "EXPENSE",
+        "icon": "tag",
+        "color": "#455A64"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenIdioma}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+  scripts:
+    - type: tests
+      code: |-
+        bru.setVar("idOtrosGastosTemporal", res.getBody().id);
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Se crea y se borra en el request siguiente (FIN-188)
+
+  Una categoria borrada con el nombre de destino no impide el renombre.

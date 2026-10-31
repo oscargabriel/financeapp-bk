@@ -65,13 +65,35 @@ class TelegramUpdateRequestTest {
     @Test
     void unBotonLlegaConSuChatSuMensajeYSusDatos() {
         assertThat(evento(TelegramMother.boton("confirmar:abc")))
-                .isEqualTo(new BotonDeTelegram("cb-1", TelegramMother.CHAT, true, 50L, "confirmar:abc"));
+                .isEqualTo(new BotonDeTelegram("cb-1", TelegramMother.CHAT, true, 50L, "confirmar:abc", null));
     }
 
     @Test
     void unBotonSinMensajeLlegaSinChatNiMensaje() {
         assertThat(evento(TelegramMother.botonSinMensaje()))
-                .isEqualTo(new BotonDeTelegram("cb-2", null, false, null, "confirmar:x"));
+                .isEqualTo(new BotonDeTelegram("cb-2", null, false, null, "confirmar:x", null));
+    }
+
+    @Test
+    void unMensajeLlevaElLanguageCodeDeSuRemitente() {
+        assertThat(mensaje(TelegramMother.mensajeDeTextoConIdioma("en-US")).codigoDeIdioma()).isEqualTo("en-US");
+    }
+
+    @Test
+    void unMensajeSinLanguageCodeOSinFromLlegaSinCodigo() {
+        assertThat(mensaje(TelegramMother.mensajeDeTexto()).codigoDeIdioma()).isNull();
+        assertThat(mensaje(TelegramMother.sinFrom()).codigoDeIdioma()).isNull();
+    }
+
+    @Test
+    void unBotonLlevaElLanguageCodeDeQuienLoToca() {
+        assertThat(evento(TelegramMother.botonConIdioma("confirmar:abc", "en")))
+                .isEqualTo(new BotonDeTelegram("cb-1", TelegramMother.CHAT, true, 50L, "confirmar:abc", "en"));
+    }
+
+    @Test
+    void unBotonSinFromLlegaSinCodigo() {
+        assertThat(((BotonDeTelegram) evento(TelegramMother.botonSinFrom())).codigoDeIdioma()).isNull();
     }
 
     @Test

@@ -16,6 +16,15 @@ java {
 
 repositories {
 	mavenCentral()
+	// OpenPDF en la version que pide jasperreports-pdf (un fork de Jaspersoft) no esta en Central.
+	// El filtro limita este repositorio a esa pieza: nada mas se resuelve de aqui.
+	maven {
+		url = uri('https://jaspersoft.jfrog.io/artifactory/third-party-ce-artifacts/')
+		content {
+			includeModule 'com.github.librepdf', 'openpdf'
+			includeModule 'com.github.librepdf', 'openpdf-parent'
+		}
+	}
 }
 
 dependencies {
@@ -30,19 +39,44 @@ dependencies {
 	implementation 'org.springframework.security:spring-security-oauth2-resource-server'
 	implementation 'org.springframework.boot:spring-boot-starter-webflux'
 	implementation 'org.springframework.boot:spring-boot-starter-validation'
+	// Version fija: el BOM de Spring Boot no gestiona JasperReports. Las cuatro piezas van en la misma:
+	//   jasperreports       -> el motor
+	//   jasperreports-pdf   -> el exportador a PDF (OpenPDF)
+	//   jasperreports-fonts -> DejaVu dentro del jar, para no depender de las fuentes del sistema
+	//   jasperreports-jdt   -> el compilador ECJ de las plantillas, que lee el class loader (el de JDK
+	//                          usa java.class.path y no ve las dependencias anidadas del jar de Boot)
+	def jasperreports = '7.1.0'
+	implementation "net.sf.jasperreports:jasperreports:${jasperreports}"
+	implementation "net.sf.jasperreports:jasperreports-pdf:${jasperreports}"
+	implementation "net.sf.jasperreports:jasperreports-fonts:${jasperreports}"
+	implementation "net.sf.jasperreports:jasperreports-jdt:${jasperreports}"
+	// La grafica del resumen en PDF (FIN-210). Version fija, la misma que usa jasperreports-charts 7.1.0; se usa
+	// JFreeChart directo y no ese modulo, que arrastra ademas Batik.
+	implementation 'org.jfree:jfreechart:1.5.6'
 	compileOnly 'org.projectlombok:lombok'
 	runtimeOnly 'org.postgresql:r2dbc-postgresql'
 	annotationProcessor 'org.projectlombok:lombok'
 	testImplementation 'org.springframework.boot:spring-boot-starter-data-r2dbc-test'
 	testImplementation 'org.springframework.boot:spring-boot-starter-security-test'
 	testImplementation 'org.springframework.boot:spring-boot-starter-webflux-test'
+	// Version fija: el BOM de Spring Boot no gestiona ArchUnit.
+	testImplementation 'com.tngtech.archunit:archunit:1.5.1'
+	// Version fija: el BOM de Spring Boot no gestiona BlockHound. Las dos piezas van en la misma.
+	def blockhound = '1.0.18.RELEASE'
+	testImplementation "io.projectreactor.tools:blockhound:${blockhound}"
 	testCompileOnly 'org.projectlombok:lombok'
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+	// Instala BlockHound al empezar la corrida, para todos los tests.
+	testRuntimeOnly "io.projectreactor.tools:blockhound-junit-platform:${blockhound}"
 	testAnnotationProcessor 'org.projectlombok:lombok'
 }
 
 tasks.named('test') {
 	useJUnitPlatform()
+	// BlockHound redefine clases del JDK para agregarles las comprobaciones: desde JDK 13 exige
+	// AllowRedefinitionToAddDeleteMethods. ByteBuddy se adjunta en caliente y JDK 21+ lo advierte
+	// salvo con EnableDynamicAgentLoading.
+	jvmArgs '-XX:+AllowRedefinitionToAddDeleteMethods', '-XX:+EnableDynamicAgentLoading'
 	// FIN-143: con el formato corto, el log de Cloud Build solo traia la linea del fallo, sin stack
 	// ni causas. Con 'full' sale el diagnostico de DiagnosticoDeFallos y la cadena Caused by completa.
 	testLogging {

@@ -17,7 +17,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.compartido.infrastructure.adapter.in.web.UsuarioDelToken;
 import com.oscargabriel.financeapp.core.domain.port.in.RecurrencePort;
@@ -56,8 +57,8 @@ public class RecurrenceController {
         return Mono.defer(() -> {
                     UUID serie = parseId(id);
                     if (parche.sinCambios()) {
-                        throw new BadRequestException(HttpStatus.BAD_REQUEST, ErrorCodes.VALIDATION_ERROR,
-                                "El parche no trae ningun campo para modificar, ademas del alcance", "body");
+                        throw new DomainException(ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR,
+                                "error.validacion.parche-vacio-con-alcance", "body");
                     }
                     return series.update(UsuarioDelToken.de(jwt), serie, parche.toCommand());
                 })
@@ -76,8 +77,8 @@ public class RecurrenceController {
         try {
             return UUID.fromString(valor);
         } catch (IllegalArgumentException e) {
-            throw new BadRequestException(HttpStatus.BAD_REQUEST, ErrorCodes.VALIDATION_ERROR,
-                    "El id de la serie debe ser un UUID", "id", e);
+            throw new DomainException(ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR,
+                    "error.validacion.id-serie-uuid", "id", e);
         }
     }
 }

@@ -1,6 +1,7 @@
 package com.oscargabriel.financeapp.telegram.application.usecase;
 
 import java.time.ZoneId;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -9,6 +10,7 @@ import java.util.regex.Pattern;
 
 import org.springframework.stereotype.Service;
 
+import com.oscargabriel.financeapp.compartido.domain.port.out.TextoTraducidoPort;
 import com.oscargabriel.financeapp.telegram.domain.exceptions.GrupoYaNoPendienteException;
 import com.oscargabriel.financeapp.telegram.domain.model.ArchivoDeTelegram;
 import com.oscargabriel.financeapp.telegram.domain.model.BotonDeTelegram;
@@ -36,60 +38,13 @@ import reactor.core.publisher.Mono;
  * chat vinculado habla con el asistente, y sus botones confirman o descartan lo que registro (FIN-61). /desvincular
  * pide confirmacion con botones (FIN-149). Un update se atiende como mucho una vez. Ni los telefonos ni el texto del
  * usuario van al log. Un chat vinculado a un usuario sin acceso total no recibe respuesta a nada (FIN-171): el plan
- * se consulta en cada update y el vinculo no se toca.
+ * se consulta en cada update y el vinculo no se toca. Los textos salen en el idioma del usuario vinculado y, mientras
+ * no se conoce, en el que indica Telegram (FIN-201).
  */
 @Service
 @AllArgsConstructor
 @Slf4j
 public class AtenderUpdateUseCase implements AtenderUpdatePort {
-
-    static final RespuestaDelBot SOLO_PRIVADOS = new RespuestaDelBot(
-            "Este bot solo atiende chats privados.", TecladoDelBot.NINGUNO);
-
-    static final RespuestaDelBot SIN_VINCULAR = new RespuestaDelBot(
-            "Este chat todavía no está vinculado a una cuenta de FinanceApp. Comparte tu número con el botón de"
-                    + " abajo para vincularlo.",
-            TecladoDelBot.PEDIR_CONTACTO);
-
-    static final RespuestaDelBot CONTACTO_AJENO = new RespuestaDelBot(
-            "Solo puedo vincular este chat con tu propio número. Compártelo con el botón de abajo.",
-            TecladoDelBot.PEDIR_CONTACTO);
-
-    /** El mismo texto para todo motivo: no dice si el telefono esta admitido ni si es de alguien. */
-    static final RespuestaDelBot NO_VINCULADO = new RespuestaDelBot(
-            "No pude vincular este chat con ese número.", TecladoDelBot.QUITAR);
-
-    /** Quita el boton como NO_VINCULADO: tocarlo otra vez no cambiaria nada (FIN-171). */
-    static final RespuestaDelBot SIN_ACCESO_TOTAL = new RespuestaDelBot(
-            "Telegram requiere acceso total.", TecladoDelBot.QUITAR);
-
-    static final RespuestaDelBot REINTENTAR = new RespuestaDelBot(
-            "No pude procesar tu mensaje. Intenta de nuevo en un momento.", TecladoDelBot.NINGUNO);
-
-    static final RespuestaDelBot NO_ADMITIDO = new RespuestaDelBot(
-            "Solo entiendo texto, notas de voz, audios y fotos.", TecladoDelBot.NINGUNO);
-
-    static final RespuestaDelBot ARCHIVO_NO_ADMITIDO = new RespuestaDelBot(
-            "No pude leer ese archivo. Manda una foto o una nota de voz de hasta 5 MB.", TecladoDelBot.NINGUNO);
-
-    static final RespuestaDelBot YA_NO_PENDIENTE = new RespuestaDelBot(
-            "Esos movimientos ya no están pendientes.", TecladoDelBot.NINGUNO);
-
-    /** Deja los botones: se puede reintentar o resolver en la web (design.md de FIN-61, decision 5). */
-    static final RespuestaDelBot NO_GUARDADO = new RespuestaDelBot(
-            "No pude guardar los movimientos ahora. Intenta de nuevo o revísalos en Pendientes de la web.",
-            TecladoDelBot.NINGUNO);
-
-    static final RespuestaDelBot DESCARTADOS = new RespuestaDelBot(
-            "Descarté los movimientos. No se guardó nada.", TecladoDelBot.NINGUNO);
-
-    static final RespuestaDelBot CONFIRMAR_DESVINCULAR = new RespuestaDelBot(
-            "¿Quieres desvincular este chat de tu cuenta de FinanceApp? Para volver a vincularlo tendrás que"
-                    + " compartir tu número otra vez.",
-            TecladoDelBot.CONFIRMAR_DESVINCULACION);
-
-    static final RespuestaDelBot SIGUE_VINCULADO = new RespuestaDelBot(
-            "Listo, este chat sigue vinculado a tu cuenta de FinanceApp.", TecladoDelBot.NINGUNO);
 
     /** La misma expresion E.164 que el phone del alta (FIN-59): telegram no importa el core. */
     private static final Pattern E164 = Pattern.compile("^\\+[1-9][0-9]{6,14}$");
@@ -105,6 +60,7 @@ public class AtenderUpdateUseCase implements AtenderUpdatePort {
     private final GruposDelBotPort grupos;
     private final ChatDesvinculadoPort desvinculado;
     private final PlanDelBotPort planes;
+    private final TextoTraducidoPort textos;
 
     /**
      * Termina vacio aun si algo falla, para que el webhook de 200 y Telegram no reintente: el fallo se responde en el
@@ -121,17 +77,18 @@ public class AtenderUpdateUseCase implements AtenderUpdatePort {
     private Mono<Void> atenderMensaje(long updateId, MensajeDeTelegram mensaje) {
         return updates.primeraVez(updateId)
                 .filter(Boolean::booleanValue)
-                .flatMap(primera -> responder(mensaje))
-                .onErrorResume(error -> fallo(updateId, error, REINTENTAR))
+                .flatMap(primera -> responder(updateId, mensaje))
+                .onErrorResume(error -> fallo(updateId, error, textosDe(mensaje).reintentar()))
                 .flatMap(respuesta -> enviar(mensaje.chatId(), respuesta));
     }
 
-    private Mono<RespuestaDelBot> responder(MensajeDeTelegram mensaje) {
+    private Mono<RespuestaDelBot> responder(long updateId, MensajeDeTelegram mensaje) {
         if (!mensaje.privado()) {
-            return Mono.just(SOLO_PRIVADOS);
+            return Mono.just(textosDe(mensaje).soloPrivados());
         }
         return chats.usuarioDelChat(mensaje.chatId())
-                .map(usuario -> soloConAccesoTotal(usuario, mensaje.chatId(), () -> vinculado(usuario, mensaje)))
+                .map(usuario -> soloConAccesoTotal(usuario, mensaje.chatId(),
+                        () -> vinculado(updateId, usuario, mensaje)))
                 .defaultIfEmpty(Mono.defer(() -> sinVincular(mensaje)))
                 .flatMap(respuesta -> respuesta);
     }
@@ -153,49 +110,58 @@ public class AtenderUpdateUseCase implements AtenderUpdatePort {
                 });
     }
 
-    private Mono<RespuestaDelBot> vinculado(UsuarioDelBot usuario, MensajeDeTelegram mensaje) {
+    /** Captura su propio fallo para responderlo en el idioma del usuario (design.md de FIN-201, decision 4). */
+    private Mono<RespuestaDelBot> vinculado(long updateId, UsuarioDelBot usuario, MensajeDeTelegram mensaje) {
+        TextosDelBot textosDelUsuario = textosDe(usuario);
+        return respuestaVinculada(usuario, mensaje, textosDelUsuario)
+                .onErrorResume(error -> fallo(updateId, error, textosDelUsuario.reintentar()));
+    }
+
+    private Mono<RespuestaDelBot> respuestaVinculada(UsuarioDelBot usuario, MensajeDeTelegram mensaje,
+            TextosDelBot textosDelUsuario) {
         if (mensaje.contactoCompartido().isPresent() || mensaje.esStart()) {
-            return Mono.just(yaVinculado(usuario));
+            return Mono.just(textosDelUsuario.yaVinculado(usuario.nombre()));
         }
         if (mensaje.esDesvincular()) {
-            return Mono.just(CONFIRMAR_DESVINCULAR);
+            return Mono.just(textosDelUsuario.confirmarDesvincular());
         }
         if (mensaje.sinContenido()) {
-            return Mono.just(NO_ADMITIDO);
+            return Mono.just(textosDelUsuario.noAdmitido());
         }
         ArchivoDeTelegram archivo = mensaje.archivo();
         if (archivo == null) {
             return asistente.atender(usuario.id(), mensaje.texto(), null, null)
-                    .map(respuesta -> respuesta(respuesta, usuario.zona()));
+                    .map(respuesta -> respuesta(respuesta, usuario.zona(), textosDelUsuario));
         }
         if (archivo.tamano() != null && archivo.tamano() > ArchivoDeTelegram.TOPE_ARCHIVO) {
-            return Mono.just(ARCHIVO_NO_ADMITIDO);
+            return Mono.just(textosDelUsuario.archivoNoAdmitido());
         }
         return bot.descargar(archivo.fileId())
                 .flatMap(bytes -> asistente.atender(usuario.id(), mensaje.texto(), archivo.mime(), bytes))
-                .map(respuesta -> respuesta(respuesta, usuario.zona()));
+                .map(respuesta -> respuesta(respuesta, usuario.zona(), textosDelUsuario));
     }
 
     /** Sin default: una respuesta nueva del asistente sin texto no compila. */
-    private static RespuestaDelBot respuesta(RespuestaDelAsistente respuesta, ZoneId zona) {
+    private static RespuestaDelBot respuesta(RespuestaDelAsistente respuesta, ZoneId zona, TextosDelBot textos) {
         return switch (respuesta) {
             case RespuestaDelAsistente.Texto texto -> new RespuestaDelBot(texto.mensaje(), TecladoDelBot.NINGUNO);
-            case RespuestaDelAsistente.Registro registro -> new RespuestaDelBot(TextosDelBot.registro(registro, zona),
-                    new TecladoDelBot.ConfirmarODescartar(registro.grupo()));
+            case RespuestaDelAsistente.Registro registro -> new RespuestaDelBot(textos.registro(registro, zona),
+                    textos.confirmarODescartar(registro.grupo()));
             case RespuestaDelAsistente.Movimientos consulta -> new RespuestaDelBot(
-                    TextosDelBot.movimientos(consulta, zona), TecladoDelBot.NINGUNO);
-            case RespuestaDelAsistente.Saldo saldo -> new RespuestaDelBot(TextosDelBot.saldo(saldo),
+                    textos.movimientos(consulta, zona), TecladoDelBot.NINGUNO);
+            case RespuestaDelAsistente.Saldo saldo -> new RespuestaDelBot(textos.saldo(saldo),
                     TecladoDelBot.NINGUNO);
-            case RespuestaDelAsistente.ArchivoNoAdmitido noAdmitido -> ARCHIVO_NO_ADMITIDO;
+            case RespuestaDelAsistente.ArchivoNoAdmitido noAdmitido -> textos.archivoNoAdmitido();
         };
     }
 
     private Mono<RespuestaDelBot> sinVincular(MensajeDeTelegram mensaje) {
+        TextosDelBot deTelegram = textosDe(mensaje);
         if (mensaje.contactoCompartido().isEmpty()) {
-            return Mono.just(SIN_VINCULAR);
+            return Mono.just(deTelegram.sinVincular());
         }
         if (!mensaje.esContactoPropio()) {
-            return Mono.just(CONTACTO_AJENO);
+            return Mono.just(deTelegram.contactoAjeno());
         }
         return telefonoE164(mensaje.contacto().telefono())
                 .map(telefono -> chats.usuarioConElTelefono(telefono)
@@ -205,19 +171,20 @@ public class AtenderUpdateUseCase implements AtenderUpdatePort {
                 .orElseGet(Mono::empty)
                 .switchIfEmpty(Mono.fromSupplier(() -> {
                     log.info("No se pudo vincular el chat {}", mensaje.chatId());
-                    return NO_VINCULADO;
+                    return deTelegram.noVinculado();
                 }));
     }
 
+    /** El saludo de un chat recien vinculado sale en el idioma del usuario del telefono, no en el de Telegram. */
     private Mono<RespuestaDelBot> vincular(long chatId, String telefono) {
         return chats.vincular(chatId, telefono)
                 .doOnNext(usuario -> log.info("Chat {} vinculado al usuario {}", chatId, usuario.id()))
-                .map(AtenderUpdateUseCase::recienVinculado);
+                .map(usuario -> textosDe(usuario).recienVinculado(usuario.nombre()));
     }
 
-    private static Mono<RespuestaDelBot> sinAccesoTotal(long chatId, UsuarioDelBot usuario) {
+    private Mono<RespuestaDelBot> sinAccesoTotal(long chatId, UsuarioDelBot usuario) {
         log.info("Chat {} no se vincula: el usuario {} no tiene acceso total", chatId, usuario.id());
-        return Mono.just(SIN_ACCESO_TOTAL);
+        return Mono.just(textosDe(usuario).sinAccesoTotal());
     }
 
     /**
@@ -228,7 +195,7 @@ public class AtenderUpdateUseCase implements AtenderUpdatePort {
         return updates.primeraVez(updateId)
                 .filter(Boolean::booleanValue)
                 .flatMap(primera -> cerrarEspera(boton).then(Mono.defer(() -> responder(boton))))
-                .onErrorResume(error -> fallo(updateId, error, NO_GUARDADO))
+                .onErrorResume(error -> fallo(updateId, error, textosDe(boton).noGuardado()))
                 .flatMap(respuesta -> boton.chatId() == null ? Mono.empty() : enviar(boton.chatId(), respuesta));
     }
 
@@ -237,20 +204,22 @@ public class AtenderUpdateUseCase implements AtenderUpdatePort {
             return Mono.empty();
         }
         if (!boton.privado()) {
-            return Mono.just(SOLO_PRIVADOS);
+            return Mono.just(textosDe(boton).soloPrivados());
         }
         return chats.usuarioDelChat(boton.chatId())
                 .map(usuario -> soloConAccesoTotal(usuario, boton.chatId(), () -> resolverBoton(usuario, boton)))
-                .defaultIfEmpty(Mono.just(SIN_VINCULAR))
+                .defaultIfEmpty(Mono.fromSupplier(() -> textosDe(boton).sinVincular()))
                 .flatMap(respuesta -> respuesta);
     }
 
     private Mono<RespuestaDelBot> resolverBoton(UsuarioDelBot usuario, BotonDeTelegram boton) {
         String datos = boton.datos() == null ? "" : boton.datos();
+        TextosDelBot textosDelUsuario = textosDe(usuario);
         return switch (datos) {
-            case TecladoDelBot.ConfirmarDesvinculacion.DESVINCULAR -> desvincular(usuario, boton);
-            case TecladoDelBot.ConfirmarDesvinculacion.CANCELAR -> quitarBotones(boton).thenReturn(SIGUE_VINCULADO);
-            default -> resolverGrupo(usuario, datos, boton);
+            case TecladoDelBot.ConfirmarDesvinculacion.DESVINCULAR -> desvincular(usuario, boton, textosDelUsuario);
+            case TecladoDelBot.ConfirmarDesvinculacion.CANCELAR ->
+                    quitarBotones(boton).thenReturn(textosDelUsuario.sigueVinculado());
+            default -> resolverGrupo(usuario, datos, boton, textosDelUsuario);
         };
     }
 
@@ -258,21 +227,23 @@ public class AtenderUpdateUseCase implements AtenderUpdatePort {
      * El aviso y el olvido de la conversacion los hace ChatDesvinculadoPort, el mismo de la cuenta: no queda otra
      * respuesta que enviar. Si no se pudo quitar el chat, los botones quedan para reintentar (design.md de FIN-149).
      */
-    private Mono<RespuestaDelBot> desvincular(UsuarioDelBot usuario, BotonDeTelegram boton) {
+    private Mono<RespuestaDelBot> desvincular(UsuarioDelBot usuario, BotonDeTelegram boton,
+            TextosDelBot textosDelUsuario) {
         return chats.desvincular(usuario.id(), boton.chatId())
                 .doOnSuccess(hecho -> log.info("Chat {} desvinculado del usuario {} desde el bot", boton.chatId(),
                         usuario.id()))
                 .then(Mono.defer(() -> quitarBotones(boton)))
-                .then(Mono.defer(() -> desvinculado.atender(usuario.id(), boton.chatId())))
+                .then(Mono.defer(() -> desvinculado.atender(usuario.id(), boton.chatId(), usuario.idioma())))
                 .then(Mono.<RespuestaDelBot>empty())
                 .onErrorResume(error -> {
                     log.warn("No se pudo desvincular el chat {}: {}", boton.chatId(), error.getClass().getSimpleName());
-                    return Mono.just(REINTENTAR);
+                    return Mono.just(textosDelUsuario.reintentar());
                 });
     }
 
     /** Datos que no son de ConfirmarODescartar: nada mas que la espera ya cerrada. */
-    private Mono<RespuestaDelBot> resolverGrupo(UsuarioDelBot usuario, String datosDelBoton, BotonDeTelegram boton) {
+    private Mono<RespuestaDelBot> resolverGrupo(UsuarioDelBot usuario, String datosDelBoton, BotonDeTelegram boton,
+            TextosDelBot textosDelUsuario) {
         Matcher datos = DATOS_DEL_BOTON.matcher(datosDelBoton);
         if (!datos.matches()) {
             return Mono.empty();
@@ -280,15 +251,16 @@ public class AtenderUpdateUseCase implements AtenderUpdatePort {
         UUID grupo = UUID.fromString(datos.group(2));
         Mono<RespuestaDelBot> resultado = datos.group(1).equals("confirmar")
                 ? grupos.confirmar(usuario.id(), grupo)
-                        .map(cuantos -> new RespuestaDelBot(TextosDelBot.confirmados(cuantos), TecladoDelBot.NINGUNO))
-                : grupos.descartar(usuario.id(), grupo).thenReturn(DESCARTADOS);
+                        .map(cuantos -> new RespuestaDelBot(textosDelUsuario.confirmados(cuantos),
+                                TecladoDelBot.NINGUNO))
+                : grupos.descartar(usuario.id(), grupo).thenReturn(textosDelUsuario.descartados());
         return resultado
-                .onErrorResume(GrupoYaNoPendienteException.class, yaNo -> Mono.just(YA_NO_PENDIENTE))
+                .onErrorResume(GrupoYaNoPendienteException.class, yaNo -> Mono.just(textosDelUsuario.yaNoPendiente()))
                 .flatMap(respuesta -> quitarBotones(boton).thenReturn(respuesta))
                 .onErrorResume(error -> {
                     log.warn("No se pudo resolver el grupo {} del chat {}: {}", grupo, boton.chatId(),
                             error.getClass().getSimpleName());
-                    return Mono.just(NO_GUARDADO);
+                    return Mono.just(textosDelUsuario.noGuardado());
                 });
     }
 
@@ -310,23 +282,23 @@ public class AtenderUpdateUseCase implements AtenderUpdatePort {
         return Mono.just(respuesta);
     }
 
+    private TextosDelBot textosDe(EventoDeTelegram evento) {
+        return textosDe(evento.idiomaDeTelegram());
+    }
+
+    private TextosDelBot textosDe(UsuarioDelBot usuario) {
+        return textosDe(usuario.idioma());
+    }
+
+    private TextosDelBot textosDe(Locale idioma) {
+        return new TextosDelBot(textos, idioma);
+    }
+
     /** Telegram manda phone_number a veces sin +. */
     private static Optional<String> telefonoE164(String telefono) {
         return Optional.ofNullable(telefono)
                 .map(String::trim)
                 .map(t -> t.startsWith("+") ? t : "+" + t)
                 .filter(t -> E164.matcher(t).matches());
-    }
-
-    private static RespuestaDelBot yaVinculado(UsuarioDelBot usuario) {
-        return new RespuestaDelBot(
-                "Hola, %s. Este chat ya está vinculado a tu cuenta de FinanceApp.".formatted(usuario.nombre()),
-                TecladoDelBot.NINGUNO);
-    }
-
-    private static RespuestaDelBot recienVinculado(UsuarioDelBot usuario) {
-        return new RespuestaDelBot(
-                "Hola, %s. Este chat quedó vinculado a tu cuenta de FinanceApp.".formatted(usuario.nombre()),
-                TecladoDelBot.QUITAR);
     }
 }

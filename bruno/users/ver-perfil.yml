@@ -20,8 +20,8 @@ runtime:
       code: |-
         test("trae exactamente las claves del contrato", function() {
           expect(Object.keys(res.getBody()).sort()).to.deep.equal(
-            ["baseCurrencyCode", "email", "firstName", "googleLinked", "hasPassword", "id", "lastName",
-             "phone", "plan", "telegramLinked", "timezone"]);
+            ["baseCurrencyCode", "email", "firstName", "googleLinked", "hasPassword", "id", "language",
+             "lastName", "phone", "plan", "telegramLinked", "timezone"]);
         });
 
         test("recien registrado por correo, sin cortesia, esta en el plan gratis (FIN-31)", function() {
@@ -31,6 +31,10 @@ runtime:
         test("se registro con contrasena y nunca entro con Google (FIN-53)", function() {
           expect(res.getBody().hasPassword).to.equal(true);
           expect(res.getBody().googleLinked).to.equal(false);
+        });
+
+        test("recien registrado sin Accept-Language, queda en espanol (FIN-188)", function() {
+          expect(res.getBody().language).to.equal("es");
         });
 
         test("recien registrado, sin chat de Telegram (FIN-60)", function() {

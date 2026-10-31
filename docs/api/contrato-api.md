@@ -12,15 +12,15 @@ de su recurso en el mismo PR; aquí, solo su fila de la tabla.
 
 | Método | Ruta | Autenticación | Para qué | Archivo |
 |---|---|---|---|---|
-| `POST` | `/api/auth/register` | Basic | Crear un usuario | [auth.md](auth.md) |
+| `POST` | `/api/auth/register` | Basic | Crear un usuario (idioma de `Accept-Language`) | [auth.md](auth.md) |
 | `POST` | `/api/auth/login` | Basic | Abrir una sesión: access y refresh | [auth.md](auth.md) |
-| `POST` | `/api/auth/google/register` | Basic | Crear un usuario con su cuenta de Google y abrirle la sesión | [auth.md](auth.md) |
+| `POST` | `/api/auth/google/register` | Basic | Crear un usuario con su cuenta de Google y abrirle la sesión (idioma de `Accept-Language`) | [auth.md](auth.md) |
 | `POST` | `/api/auth/google/login` | Basic | Abrir una sesión con la cuenta de Google | [auth.md](auth.md) |
 | `POST` | `/api/auth/refresh` | Basic | Cambiar un refresh vigente por un access y un refresh nuevos | [auth.md](auth.md) |
 | `POST` | `/api/auth/logout` | Basic | Cerrar la sesión de un refresh | [auth.md](auth.md) |
 | `GET` | `/api/status` | Basic | Estado del servicio y de la base | [auth.md](auth.md) |
-| `GET` | `/api/users/me` | Bearer | Perfil y plan del usuario del token | [usuarios.md](usuarios.md) |
-| `PATCH` | `/api/users/me` | Bearer | Modificar el perfil | [usuarios.md](usuarios.md) |
+| `GET` | `/api/users/me` | Bearer | Perfil, idioma y plan del usuario del token | [usuarios.md](usuarios.md) |
+| `PATCH` | `/api/users/me` | Bearer | Modificar el perfil, incluido el idioma (`language`) | [usuarios.md](usuarios.md) |
 | `DELETE` | `/api/users/me/telegram` | Bearer | Desvincular el chat de Telegram, y opcionalmente borrar el celular | [usuarios.md](usuarios.md) |
 | `PUT` | `/api/users/me/password` | Bearer | Cambiar la contraseña | [usuarios.md](usuarios.md) |
 | `POST` | `/api/users/me/password` | Bearer | Definir la primera contraseña, confirmando con Google | [usuarios.md](usuarios.md) |
@@ -59,8 +59,9 @@ de su recurso en el mismo PR; aquí, solo su fila de la tabla.
 | `GET` | `/api/monthly-spending` | Bearer | Gasto e ingreso mensual, y el gasto contra la meta | [reportes.md](reportes.md) |
 | `GET` | `/api/reports/transactions` | Bearer | Movimientos y totales de un rango de días | [reportes.md](reportes.md) |
 | `GET` | `/api/reports/balance` | Bearer | Ingresos menos gastos de un rango y de siempre, el saldo débito total en la moneda base y las cuentas | [reportes.md](reportes.md) |
+| `GET` | `/api/reports/summary/pdf` | Bearer | El resumen general de un rango de días como PDF descargable: totales, categorías y detalle de ingresos y gastos | [reportes.md](reportes.md) |
 | `GET` | `/api/reports/home` | Bearer | Lo que muestra la pantalla de Inicio, ya calculado: serie de 6 meses, variación del gasto, últimos y más costosos, saldo débito y cupo usado | [reportes.md](reportes.md) |
-| `POST` | `/api/assistant/messages` | Bearer | Registrar o consultar con un mensaje en lenguaje natural | [asistente.md](asistente.md) |
+| `POST` | `/api/assistant/messages` | Bearer | Registrar o consultar con un mensaje en lenguaje natural; el `message` de la respuesta sale en el idioma del usuario | [asistente.md](asistente.md) |
 | `GET` | `/api/assistant/limits` | Bearer | Cuántas imágenes y audios, de qué tipos y tamaño, y cuánto texto admite un mensaje al asistente | [asistente.md](asistente.md) |
 | `GET` | `/api/affiliations` | Bearer | Con acceso total: solicitudes de afiliación abiertas y afiliaciones aceptadas, con `person.fullAccess` | [afiliaciones.md](afiliaciones.md) |
 | `POST` | `/api/affiliations` | Bearer | Con acceso total: enviar una solicitud de afiliación a un correo | [afiliaciones.md](afiliaciones.md) |
@@ -87,7 +88,7 @@ de su recurso en el mismo PR; aquí, solo su fila de la tabla.
 | [compartidos.md](compartidos.md) | Gastos y transferencias compartidos con afiliados: cómo se piden en el alta de movimientos y cómo salen en la respuesta |
 | [recurrentes.md](recurrentes.md) | Las series recurrentes (`/api/recurrences`) |
 | [cuotas.md](cuotas.md) | Las compras con tarjeta en cuotas (`/api/installment-purchases`) |
-| [reportes.md](reportes.md) | El gasto mensual (`/api/monthly-spending`), los reportes de movimientos y de balance, y el resumen de Inicio (`/api/reports/*`) |
+| [reportes.md](reportes.md) | El gasto mensual (`/api/monthly-spending`), los reportes de movimientos y de balance, el resumen de Inicio y el resumen en PDF (`/api/reports/*`) |
 | [asistente.md](asistente.md) | El asistente en lenguaje natural (`/api/assistant/messages`) y sus límites (`/api/assistant/limits`) |
 | [afiliaciones.md](afiliaciones.md) | Las afiliaciones entre usuarios y lo que se deben (`/api/affiliations`) |
 | [telegram.md](telegram.md) | El webhook del bot de Telegram (`/api/telegram/webhook`) |

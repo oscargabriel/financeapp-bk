@@ -1,0 +1,47 @@
+info:
+  name: En inglés — consultar movimientos
+  type: http
+  seq: 115
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "consultar_movimientos {\"tipo\": \"EXPENSE\"}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistenteEn}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: LIST_TRANSACTIONS
+  scripts:
+    - type: tests
+      code: |-
+        test("el resumen sale en inglés", function() {
+          const m = res.getBody().message;
+          expect(m).to.contain("transactions");
+          expect(m).to.contain("Income");
+          expect(m).to.contain("expenses");
+          expect(m).to.not.contain("movimientos");
+          expect(m).to.not.contain("neto");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  Los gastos de este usuario siguen pendientes: el reporte solo cuenta los confirmados, así que los
+  montos del resumen son cero. El formato `en-US` de los montos lo comprueba `En inglés — registrar`.

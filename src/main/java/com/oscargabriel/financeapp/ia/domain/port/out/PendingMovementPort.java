@@ -11,7 +11,7 @@ import reactor.core.publisher.Mono;
 
 /**
  * Registra sin confirmar los movimientos de un mensaje, con el origen del canal por el que entro: todos en un grupo o
- * ninguno (FIN-58). Lo que el alta rechace sale como BadRequestException 400 con sus errores.
+ * ninguno (FIN-58). Lo que el alta rechace sale como DomainException INVALID_INPUT con sus errores.
  */
 public interface PendingMovementPort {
 

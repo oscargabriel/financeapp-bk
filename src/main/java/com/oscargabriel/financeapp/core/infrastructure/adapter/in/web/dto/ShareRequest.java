@@ -16,12 +16,12 @@ import com.oscargabriel.financeapp.core.infrastructure.adapter.in.web.dto.valida
  */
 public record ShareRequest(
 
-        @NotBlank(message = "La afiliacion es obligatoria")
+        @NotBlank(message = "error.validacion.afiliacion-obligatoria")
         String affiliationId,
 
-        @NotNull(message = "El monto de la parte es obligatorio")
-        @Positive(message = "El monto de la parte debe ser mayor que cero")
-        @MontoNumeric(message = "El monto de la parte admite hasta 4 decimales y menos de 14 digitos enteros")
+        @NotNull(message = "error.validacion.monto-parte-obligatorio")
+        @Positive(message = "error.validacion.monto-parte-positivo")
+        @MontoNumeric(message = "error.validacion.monto-parte-formato")
         BigDecimal amount) {
 
     public ShareCommand toCommand() {

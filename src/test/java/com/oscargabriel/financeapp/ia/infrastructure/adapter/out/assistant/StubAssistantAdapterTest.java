@@ -9,9 +9,9 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.convert.ApplicationConversionService;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
-import org.springframework.http.HttpStatus;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantContext;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantConversation;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantDecision;
@@ -190,8 +190,11 @@ class StubAssistantAdapterTest {
     @Test
     void argumentosQueNoSonJsonSonUn502() {
         StepVerifier.create(stub.interpretar(AssistantMessage.deTexto("crear_movimiento {no es json"), CONTEXTO))
-                .verifyErrorSatisfies(error -> assertThat(error).isInstanceOfSatisfying(BadRequestException.class,
-                        bre -> assertThat(bre.getHttpStatus()).isEqualTo(HttpStatus.BAD_GATEWAY)));
+                .verifyErrorSatisfies(error -> assertThat(error).isInstanceOfSatisfying(DomainException.class,
+                        bre -> {
+                            assertThat(bre.getCategory()).isEqualTo(ErrorCategory.UPSTREAM_FAILURE);
+                            assertThat(bre.getErrors().getFirst().clave()).isEqualTo("error.asistente.no-disponible");
+                        }));
     }
 
     /** El conversor de Boot, que en la app lee "20s" como Duration y el runner no trae. */

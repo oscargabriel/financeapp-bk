@@ -1,0 +1,41 @@
+info:
+  name: Idioma - categorias tras el mismo idioma
+  type: http
+  seq: 59
+
+http:
+  method: GET
+  url: "{{baseUrl}}/categories"
+  auth:
+    type: bearer
+    token: "{{tokenIdioma}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        const nombres = function () {
+          return res.getBody().map(function (c) { return c.name; });
+        };
+        const porNombre = function (nombre) {
+          return res.getBody().find(function (c) { return c.name === nombre; });
+        };
+
+        test("no renombra ninguna categoria", function() {
+          expect(porNombre("Other income").id).to.equal(bru.getVar("idRespaldoIngresoIdioma"));
+          expect(nombres()).to.not.include("Otros ingresos");
+          expect(nombres()).to.include("Otros gastos");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # El mismo idioma no renombra (FIN-188)

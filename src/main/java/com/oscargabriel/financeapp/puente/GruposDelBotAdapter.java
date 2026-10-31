@@ -3,11 +3,11 @@ package com.oscargabriel.financeapp.puente;
 import java.util.UUID;
 
 import lombok.AllArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
-import com.oscargabriel.financeapp.core.domain.port.in.TransactionPort;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
+import com.oscargabriel.financeapp.core.domain.port.in.PendingApprovalPort;
 import com.oscargabriel.financeapp.telegram.domain.exceptions.GrupoYaNoPendienteException;
 import com.oscargabriel.financeapp.telegram.domain.port.out.GruposDelBotPort;
 
@@ -21,7 +21,7 @@ import reactor.core.publisher.Mono;
 @AllArgsConstructor
 public class GruposDelBotAdapter implements GruposDelBotPort {
 
-    private final TransactionPort transacciones;
+    private final PendingApprovalPort transacciones;
 
     @Override
     public Mono<Integer> confirmar(UUID usuario, UUID grupo) {
@@ -41,9 +41,9 @@ public class GruposDelBotAdapter implements GruposDelBotPort {
      * regla del alta lleva el indice del pendiente en el field y no es esto.
      */
     private static boolean yaNoPendiente(Throwable error) {
-        return error instanceof BadRequestException rechazo
-                && (rechazo.getHttpStatus() == HttpStatus.NOT_FOUND
-                        || rechazo.getHttpStatus() == HttpStatus.CONFLICT && rechazo.getErrorResponse().getErrors()
-                                .stream().anyMatch(detalle -> "status".equals(detalle.getField())));
+        return error instanceof DomainException rechazo
+                && (rechazo.getCategory() == ErrorCategory.NOT_FOUND
+                        || rechazo.getCategory() == ErrorCategory.CONFLICT && rechazo.getErrors()
+                                .stream().anyMatch(detalle -> "status".equals(detalle.field())));
     }
 }

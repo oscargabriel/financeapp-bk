@@ -26,8 +26,7 @@ public final class Formatos {
     public static final String CELULAR = "^\\s*(\\+[1-9][0-9]{6,14})?\\s*$";
 
     /** Compartido por el alta y el parche del perfil, que validan el mismo campo. */
-    public static final String MENSAJE_CELULAR = "El celular va en formato internacional: + e indicativo,"
-            + " de 7 a 15 digitos en total, sin espacios ni separadores";
+    public static final String MENSAJE_CELULAR = "error.validacion.celular-formato";
 
     /** Vacio, o al menos 8 caracteres de cualquier tipo, espacios incluidos. */
     public static final String AL_MENOS_8 = "^\\s*$|^[\\s\\S]{8,}$";
@@ -37,6 +36,12 @@ public final class Formatos {
      * hay @NotBlank que reporte el vacio. @Pattern deja pasar el null, asi que solo cae el texto en blanco.
      */
     public static final String NO_EN_BLANCO = "^[\\s\\S]*\\S[\\s\\S]*$";
+
+    /**
+     * es o en en cualquier caja, sin espacios: solo el selector del front lo manda (FIN-188, decision 5).
+     * Acepta el blanco, como los demas formatos: lo rechaza NO_EN_BLANCO, y asi no salen dos errores.
+     */
+    public static final String IDIOMA = "^(?:(?i:es|en)|\\s*)$";
 
     private Formatos() {
     }

@@ -2,6 +2,8 @@ package com.oscargabriel.financeapp.core.domain.model;
 
 import java.time.YearMonth;
 
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ArgumentoInvalidoException;
+
 /** Rango de meses cerrado por ambos extremos. */
 public record MonthRange(YearMonth from, YearMonth to) {
 
@@ -9,8 +11,7 @@ public record MonthRange(YearMonth from, YearMonth to) {
 
     public MonthRange {
         if (from.isAfter(to)) {
-            throw new IllegalArgumentException(
-                    "El mes inicial (" + from + ") es posterior al mes final (" + to + ")");
+            throw new ArgumentoInvalidoException("error.rango.mes-inicial-posterior", from, to);
         }
     }
 

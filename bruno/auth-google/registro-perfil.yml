@@ -36,6 +36,9 @@ runtime:
     - expression: res.body.plan
       operator: eq
       value: FREE
+    - expression: res.body.language
+      operator: eq
+      value: es
   scripts:
     - type: tests
       code: |-

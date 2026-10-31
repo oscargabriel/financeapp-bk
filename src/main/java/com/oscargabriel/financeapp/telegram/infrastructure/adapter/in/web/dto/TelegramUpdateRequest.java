@@ -17,13 +17,13 @@ import jakarta.validation.constraints.NotNull;
  * Un update de la Bot API, con solo lo que el bot usa: Telegram manda mucho mas, y el resto se
  * ignora. Sin message ni callback_query (un mensaje editado, un cambio de miembros) el update es valido
  * y no se atiende. update_id es obligatorio porque sin el no hay como saber si ya se atendio (FIN-61).
- * from, chat.type, contact y el mensaje de un boton no se validan: si faltan, el caso de uso lo trata
- * como un mensaje que no vincula o un boton sin chat, sin un 4xx que haria a Telegram reintentar.
+ * from (con su language_code), chat.type, contact y el mensaje de un boton no se validan: si faltan, el caso
+ * de uso lo trata como un mensaje que no vincula o un boton sin chat, sin un 4xx que haria a Telegram reintentar.
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record TelegramUpdateRequest(
 
-        @NotNull(message = "El update no trae su update_id")
+        @NotNull(message = "error.telegram.update-sin-id")
         @JsonProperty("update_id")
         Long updateId,
 
@@ -56,7 +56,12 @@ public record TelegramUpdateRequest(
                 m.from() == null ? null : m.from().id(),
                 m.contact() == null ? null : new MensajeDeTelegram.Contacto(m.contact().userId(), m.contact().phoneNumber()),
                 m.text() != null ? m.text() : m.caption(),
-                archivo(m));
+                archivo(m),
+                codigoDeIdioma(m.from()));
+    }
+
+    private static String codigoDeIdioma(From from) {
+        return from == null ? null : from.languageCode();
     }
 
     /** La foto en su tamano mas grande, que Telegram pone al final; si no, la nota de voz; si no, el audio. */
@@ -82,13 +87,14 @@ public record TelegramUpdateRequest(
                 chat == null ? null : chat.id(),
                 chat != null && PRIVADO.equals(chat.type()),
                 c.message() == null ? null : c.message().messageId(),
-                c.data());
+                c.data(),
+                codigoDeIdioma(c.from()));
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record Message(
 
-            @NotNull(message = "El mensaje no trae el chat")
+            @NotNull(message = "error.telegram.mensaje-sin-chat")
             @Valid
             Chat chat,
 
@@ -110,14 +116,19 @@ public record TelegramUpdateRequest(
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record Chat(
 
-            @NotNull(message = "El chat no trae su id")
+            @NotNull(message = "error.telegram.chat-sin-id")
             Long id,
 
             String type) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record From(Long id) {
+    public record From(
+
+            Long id,
+
+            @JsonProperty("language_code")
+            String languageCode) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -164,8 +175,10 @@ public record TelegramUpdateRequest(
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record CallbackQuery(
 
-            @NotNull(message = "El boton no trae su id")
+            @NotNull(message = "error.telegram.boton-sin-id")
             String id,
+
+            From from,
 
             CallbackMessage message,
 

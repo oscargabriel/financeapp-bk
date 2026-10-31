@@ -54,8 +54,8 @@ logging.level.mx.com.empresa.miapp=INFO
 
 ```
 14-03-2026 10:00:01.123 [reactor-http-nio-3] INFO  mx.com.MiServicio    [a1b2c3d4-e5f6-...] - Procesando solicitud para id=123
-14-03-2026 10:00:01.145 [boundedElastic-1]   DEBUG mx.com.MiRepositorio [a1b2c3d4-e5f6-...] - Consultando coleccion polizas
-14-03-2026 10:00:01.200 [reactor-http-nio-3] INFO  mx.com.MiServicio    [a1b2c3d4-e5f6-...] - Respuesta enviada con 3 polizas
+14-03-2026 10:00:01.145 [boundedElastic-1]   DEBUG mx.com.MiRepositorio [a1b2c3d4-e5f6-...] - Consultando coleccion pedidos
+14-03-2026 10:00:01.200 [reactor-http-nio-3] INFO  mx.com.MiServicio    [a1b2c3d4-e5f6-...] - Respuesta enviada con 3 pedidos
 ```
 
 Notar que aunque los logs vienen de hilos distintos (`reactor-http-nio-3` y `boundedElastic-1`),

@@ -10,6 +10,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import com.oscargabriel.financeapp.core.domain.model.Language;
 import com.oscargabriel.financeapp.core.support.UserMother;
 import com.oscargabriel.financeapp.compartido.support.Violaciones;
 
@@ -21,6 +22,11 @@ class RegisterUserRequestTest {
     }
 
     /** Moneda y zona son opcionales: el caso de uso las completa con el DEFAULT de la tabla. */
+    @Test
+    void elComandoLlevaElIdiomaQueSeLeDa() {
+        assertThat(valido().toCommand(Language.EN)).isEqualTo(UserMother.unAltaEn());
+    }
+
     @Test
     void lasPreferenciasVaciasSonValidas() {
         assertThat(Violaciones.de(new RegisterUserRequest(

@@ -12,11 +12,10 @@ import java.util.UUID;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
-import org.springframework.http.HttpStatus;
-
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
-import com.oscargabriel.financeapp.compartido.domain.exceptions.responses.ErrorDetail;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
 import com.oscargabriel.financeapp.core.domain.model.Account;
 import com.oscargabriel.financeapp.core.domain.model.Category;
 import com.oscargabriel.financeapp.core.domain.model.CategoryScope;
@@ -84,12 +83,12 @@ final class AprobacionDePendientes {
      * se acumula en ese orden: cada uno se valida sumado a los que pasaron antes que el, y lo que falla no cuenta para
      * los que siguen. Un ingreso posterior no rescata un gasto anterior. Solo salen los que fallan.
      */
-    Map<UUID, List<ErrorDetail>> enOrden(List<Transaction> pendientes) {
+    Map<UUID, List<DomainError>> enOrden(List<Transaction> pendientes) {
         SaldoNoNegativo saldo = new SaldoNoNegativo(cuentas);
         Map<UUID, BigDecimal> acumulado = new HashMap<>();
-        Map<UUID, List<ErrorDetail>> fallidos = new LinkedHashMap<>();
+        Map<UUID, List<DomainError>> fallidos = new LinkedHashMap<>();
         for (Transaction pendiente : pendientes) {
-            List<ErrorDetail> errores = deEstado(pendiente, "");
+            List<DomainError> errores = deEstado(pendiente, "");
             if (!errores.isEmpty()) {
                 fallidos.put(pendiente.id(), errores);
                 continue;
@@ -112,27 +111,27 @@ final class AprobacionDePendientes {
                 t.original(), t.groupId(), t.sharedByUserId(), t.shareId());
     }
 
-    private List<ErrorDetail> deEstado(Transaction t, String prefijo) {
-        List<ErrorDetail> errores = new ArrayList<>();
+    private List<DomainError> deEstado(Transaction t, String prefijo) {
+        List<DomainError> errores = new ArrayList<>();
         // Un pendiente compartido llega sin cuenta: se aprueba uno a uno, eligiendola (FIN-66, FIN-155).
         if (t.accountId() == null) {
-            errores.add(invalido("El pendiente no tiene cuenta: se aprueba uno a uno, eligiendo la cuenta",
+            errores.add(invalido("error.aprobacion.sin-cuenta",
                     prefijo + "accountId"));
             return errores;
         }
         if (desactivada(t.accountId())) {
-            errores.add(invalido("La cuenta esta desactivada", prefijo + "accountId"));
+            errores.add(invalido("error.aprobacion.cuenta-desactivada", prefijo + "accountId"));
         }
         if (desactivada(t.destinationAccountId())) {
-            errores.add(invalido("La cuenta destino esta desactivada", prefijo + "destinationAccountId"));
+            errores.add(invalido("error.aprobacion.destino-desactivado", prefijo + "destinationAccountId"));
         }
         if (t.type() != TransactionType.TRANSFER) {
             Category categoria = categorias.get(t.categoryId());
             if (categoria == null) {
-                errores.add(invalido("La categoria esta borrada", prefijo + "categoryId"));
+                errores.add(invalido("error.aprobacion.categoria-borrada", prefijo + "categoryId"));
             } else if (!alcance(t.type()).compatibles().contains(categoria.appliesTo())) {
-                errores.add(invalido("La categoria no aplica a un movimiento de tipo " + t.type(),
-                        prefijo + "categoryId"));
+                errores.add(invalido("error.categoria.no-aplica",
+                        prefijo + "categoryId", t.type().name()));
             }
         }
         return errores;
@@ -147,13 +146,13 @@ final class AprobacionDePendientes {
         return tipo == TransactionType.EXPENSE ? CategoryScope.EXPENSE : CategoryScope.INCOME;
     }
 
-    private static ErrorDetail invalido(String descripcion, String campo) {
-        return ErrorDetail.of(ErrorCodes.INVALID_STATE.getCode(), descripcion, campo);
+    private static DomainError invalido(String clave, String campo, Object... argumentos) {
+        return DomainError.of(ErrorCodes.INVALID_STATE.getCode(), clave, campo, argumentos);
     }
 
-    private static void rechazarSiHay(List<ErrorDetail> errores) {
+    private static void rechazarSiHay(List<DomainError> errores) {
         if (!errores.isEmpty()) {
-            throw new BadRequestException(HttpStatus.CONFLICT, errores);
+            throw new DomainException(ErrorCategory.CONFLICT, errores);
         }
     }
 }

@@ -23,7 +23,8 @@ import org.springframework.security.test.web.reactive.server.SecurityMockServerC
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.core.domain.model.ChangePasswordCommand;
 import com.oscargabriel.financeapp.core.domain.model.FirstPasswordCommand;
@@ -81,6 +82,7 @@ class UserControllerTest {
                 .jsonPath("$.phone").isEqualTo("+573001234567")
                 .jsonPath("$.baseCurrencyCode").isEqualTo("COP")
                 .jsonPath("$.timezone").isEqualTo("America/Bogota")
+                .jsonPath("$.language").isEqualTo("es")
                 .jsonPath("$.hasPassword").isEqualTo(true)
                 .jsonPath("$.googleLinked").isEqualTo(false)
                 .jsonPath("$.telegramLinked").isEqualTo(false)
@@ -99,7 +101,7 @@ class UserControllerTest {
                 })
                 .value(cuerpo -> assertThat(cuerpo)
                         .containsOnlyKeys("id", "email", "firstName", "lastName", "phone", "baseCurrencyCode",
-                                "timezone", "hasPassword", "googleLinked", "telegramLinked", "plan")
+                                "timezone", "language", "hasPassword", "googleLinked", "telegramLinked", "plan")
                         .containsEntry("telegramLinked", true));
     }
 
@@ -149,7 +151,7 @@ class UserControllerTest {
                 .jsonPath("$.plan").isEqualTo("PAID");
 
         verify(usuarios).update(UserMother.ID, new UpdateUserProfileCommand(
-                " Ana ", "", "Ana@Ejemplo.com", "+573001234567", "America/Bogota", " usd ", "unaClaveLarga"));
+                " Ana ", "", "Ana@Ejemplo.com", "+573001234567", "America/Bogota", " usd ", null, "unaClaveLarga"));
     }
 
     @ParameterizedTest
@@ -179,7 +181,38 @@ class UserControllerTest {
                 .expectStatus().isOk();
 
         verify(usuarios).update(UserMother.ID,
-                new UpdateUserProfileCommand(null, null, null, null, null, "USD", null));
+                new UpdateUserProfileCommand(null, null, null, null, null, "USD", null, null));
+    }
+
+    @Test
+    void elIdiomaSoloLlegaAlCasoDeUsoYElPatchLoDevuelve() {
+        when(usuarios.update(any(), any())).thenReturn(Mono.just(UserMother.conPlan(UserMother.unPerfilEnIngles())));
+
+        webTestClient.mutateWith(tokenDelUsuario()).patch().uri(URI_PERFIL)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"language\": \"en\"}")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.language").isEqualTo("en");
+
+        verify(usuarios).update(UserMother.ID,
+                new UpdateUserProfileCommand(null, null, null, null, null, null, "en", null));
+    }
+
+    @Test
+    void unIdiomaNoAdmitidoEsUn400EnLanguageSinLlamarAlCasoDeUso() {
+        webTestClient.mutateWith(tokenDelUsuario()).patch().uri(URI_PERFIL)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"language\": \"pt\"}")
+                .exchange()
+                .expectStatus().isBadRequest()
+                .expectBody()
+                .jsonPath("$.errors.length()").isEqualTo(1)
+                .jsonPath("$.errors[0].code").isEqualTo("VALIDATION_ERROR")
+                .jsonPath("$.errors[0].field").isEqualTo("language");
+
+        verifyNoInteractions(usuarios);
     }
 
     @ParameterizedTest
@@ -254,8 +287,8 @@ class UserControllerTest {
     /** 400 y no 401: un 401 haria que el front cerrara una sesion que sigue siendo valida. */
     @Test
     void laClaveActualEquivocadaSaleComo400() {
-        when(usuarios.changePassword(any(), any())).thenReturn(Mono.error(new BadRequestException(
-                HttpStatus.BAD_REQUEST, ErrorCodes.INVALID_CREDENTIALS, "La contrasena actual no es correcta",
+        when(usuarios.changePassword(any(), any())).thenReturn(Mono.error(new DomainException(
+                ErrorCategory.INVALID_INPUT, ErrorCodes.INVALID_CREDENTIALS, "La contrasena actual no es correcta",
                 "currentPassword")));
 
         webTestClient.mutateWith(tokenDelUsuario()).put().uri(URI_CLAVE)
@@ -326,13 +359,13 @@ class UserControllerTest {
     /** Los errores del caso de uso salen con su status: 400 y no 401 para el token (decision 3 de FIN-53). */
     @ParameterizedTest
     @CsvSource({
-        "BAD_REQUEST, INVALID_CREDENTIALS, idToken",
-        "CONFLICT, INVALID_STATE, newPassword",
-        "BAD_GATEWAY, EXTERNAL_SERVICE_ERROR, idToken"
+        "INVALID_INPUT, BAD_REQUEST, INVALID_CREDENTIALS, idToken",
+        "CONFLICT, CONFLICT, INVALID_STATE, newPassword",
+        "UPSTREAM_FAILURE, BAD_GATEWAY, EXTERNAL_SERVICE_ERROR, idToken"
     })
-    void losErroresDeLaPrimeraClaveSalenConSuStatus(HttpStatus status, ErrorCodes codigo, String campo) {
+    void losErroresDeLaPrimeraClaveSalenConSuStatus(ErrorCategory categoria, HttpStatus status, ErrorCodes codigo, String campo) {
         when(usuarios.setFirstPassword(any(), any())).thenReturn(Mono.error(
-                new BadRequestException(status, codigo, "rechazado", campo)));
+                new DomainException(categoria, codigo, "rechazado", campo)));
 
         webTestClient.mutateWith(tokenDelUsuario()).post().uri(URI_CLAVE)
                 .contentType(MediaType.APPLICATION_JSON)
@@ -354,7 +387,20 @@ class UserControllerTest {
                 .expectBody()
                 .jsonPath("$.telegramLinked").isEqualTo(false)
                 .jsonPath("$.phone").isEqualTo("+573001234567")
+                .jsonPath("$.language").isEqualTo("es")
                 .jsonPath("$.plan").isEqualTo("PAID");
+    }
+
+    @Test
+    void desvincularTraeElIdiomaDelUsuario() {
+        when(usuarios.unlinkTelegram(UserMother.ID, false))
+                .thenReturn(Mono.just(UserMother.conPlan(UserMother.unPerfilEnIngles())));
+
+        webTestClient.mutateWith(tokenDelUsuario()).delete().uri(URI_TELEGRAM)
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.language").isEqualTo("en");
     }
 
     @ParameterizedTest
@@ -385,8 +431,8 @@ class UserControllerTest {
 
     @Test
     void elUsuarioInactivoSaleComo401ConElFormatoDelProyecto() {
-        when(usuarios.get(UserMother.ID)).thenReturn(Mono.error(new BadRequestException(
-                HttpStatus.UNAUTHORIZED, ErrorCodes.UNAUTHENTICATED, "Autenticacion requerida", "authorization")));
+        when(usuarios.get(UserMother.ID)).thenReturn(Mono.error(new DomainException(
+                ErrorCategory.UNAUTHENTICATED, ErrorCodes.UNAUTHENTICATED, "Autenticacion requerida", "authorization")));
 
         webTestClient.mutateWith(tokenDelUsuario()).get().uri(URI_PERFIL)
                 .exchange()

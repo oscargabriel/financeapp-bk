@@ -1,0 +1,41 @@
+info:
+  name: Idioma - crear otros ingresos
+  type: http
+  seq: 52
+
+http:
+  method: POST
+  url: "{{baseUrl}}/categories"
+  body:
+    type: json
+    data: |-
+      {
+        "name": "otros ingresos",
+        "appliesTo": "INCOME",
+        "icon": "tag",
+        "color": "#455A64"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenIdioma}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+  scripts:
+    - type: tests
+      code: |-
+        bru.setVar("idOtrosIngresosPropia", res.getBody().id);
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Una categoria viva con el nombre que tomaria la de respaldo (FIN-188)
+
+  Con ella viva, `Other income` conserva su nombre al pasar a espanol.

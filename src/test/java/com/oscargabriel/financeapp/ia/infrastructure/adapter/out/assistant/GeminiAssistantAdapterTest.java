@@ -22,9 +22,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
-import org.springframework.http.HttpStatus;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantContext;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantContext.CategoriaConAmbito;
@@ -637,12 +637,13 @@ class GeminiAssistantAdapterTest {
     }
 
     private static void esServicioExternoCaido(Throwable error) {
-        assertThat(error).isInstanceOf(BadRequestException.class);
-        BadRequestException bre = (BadRequestException) error;
-        assertThat(bre.getHttpStatus()).isEqualTo(HttpStatus.BAD_GATEWAY);
-        assertThat(bre.getErrorResponse().getErrors()).singleElement().satisfies(detalle -> {
-            assertThat(detalle.getCode()).isEqualTo(ErrorCodes.EXTERNAL_SERVICE_ERROR.getCode());
-            assertThat(detalle.getField()).isEqualTo("server");
+        assertThat(error).isInstanceOf(DomainException.class);
+        DomainException bre = (DomainException) error;
+        assertThat(bre.getCategory()).isEqualTo(ErrorCategory.UPSTREAM_FAILURE);
+        assertThat(bre.getErrors()).singleElement().satisfies(detalle -> {
+            assertThat(detalle.code()).isEqualTo(ErrorCodes.EXTERNAL_SERVICE_ERROR.getCode());
+            assertThat(detalle.field()).isEqualTo("server");
+            assertThat(detalle.clave()).isEqualTo("error.asistente.no-disponible");
         });
     }
 }

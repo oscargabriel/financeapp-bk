@@ -7,10 +7,10 @@ import java.util.Set;
 import java.util.UUID;
 
 import lombok.AllArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.core.domain.model.AffiliateBalance;
 import com.oscargabriel.financeapp.core.domain.model.Affiliation;
@@ -18,7 +18,6 @@ import com.oscargabriel.financeapp.core.domain.model.AffiliationAction;
 import com.oscargabriel.financeapp.core.domain.model.AffiliationStatus;
 import com.oscargabriel.financeapp.core.domain.model.AffiliationView;
 import com.oscargabriel.financeapp.core.domain.model.AffiliationWithAccess;
-import com.oscargabriel.financeapp.core.domain.model.Plan;
 import com.oscargabriel.financeapp.core.domain.model.ShareWithAffiliate;
 import com.oscargabriel.financeapp.core.domain.model.UserCredentials;
 import com.oscargabriel.financeapp.core.domain.model.UuidV7;
@@ -124,13 +123,13 @@ public class AffiliationUseCase implements AffiliationPort {
         if (vista.personId() == null) {
             return Mono.just(new AffiliationWithAccess(vista, null));
         }
-        return planes.effective(vista.personId()).map(plan -> new AffiliationWithAccess(vista, plan == Plan.PAID));
+        return planes.effective(vista.personId()).map(plan -> new AffiliationWithAccess(vista, plan.daAccesoTotal()));
     }
 
     private Mono<AffiliationView> enviar(UUID userId, String correo, UUID destinatario) {
         if (userId.equals(destinatario)) {
-            return Mono.error(new BadRequestException(HttpStatus.BAD_REQUEST, ErrorCodes.VALIDATION_ERROR,
-                    "No puedes enviarte una solicitud a ti mismo", "email"));
+            return Mono.error(new DomainException(ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR,
+                    "error.afiliacion.a-ti-mismo", "email"));
         }
         return afiliaciones.existsOpenVisible(userId, correo, destinatario)
                 .flatMap(existe -> existe
@@ -149,33 +148,33 @@ public class AffiliationUseCase implements AffiliationPort {
         return relacion.sentBy(userId) ? relacion.addresseeId() : relacion.requesterId();
     }
 
-    private static BadRequestException duplicada() {
-        return new BadRequestException(HttpStatus.CONFLICT, ErrorCodes.DUPLICATE_RESOURCE,
-                "Ya tienes una solicitud abierta o una afiliacion con esa persona", "email");
+    private static DomainException duplicada() {
+        return new DomainException(ErrorCategory.CONFLICT, ErrorCodes.DUPLICATE_RESOURCE,
+                "error.afiliacion.duplicada", "email");
     }
 
-    private static BadRequestException solicitudNoEncontrada() {
-        return new BadRequestException(HttpStatus.NOT_FOUND, ErrorCodes.NOT_FOUND,
-                "La solicitud de afiliacion no existe", "id");
+    private static DomainException solicitudNoEncontrada() {
+        return new DomainException(ErrorCategory.NOT_FOUND, ErrorCodes.NOT_FOUND,
+                "error.afiliacion.solicitud-no-existe", "id");
     }
 
-    private static BadRequestException accionInvalida(AffiliationAction action) {
-        return new BadRequestException(HttpStatus.CONFLICT, ErrorCodes.INVALID_STATE,
+    private static DomainException accionInvalida(AffiliationAction action) {
+        return new DomainException(ErrorCategory.CONFLICT, ErrorCodes.INVALID_STATE,
                 switch (action) {
-                    case ACCEPT -> "Solo quien recibe una solicitud abierta puede aceptarla";
-                    case REJECT -> "Solo quien recibe una solicitud abierta puede rechazarla";
-                    case CANCEL -> "Solo quien envia una solicitud abierta puede cancelarla";
-                    case UNLINK -> "Solo se puede desvincular una afiliacion aceptada";
+                    case ACCEPT -> "error.afiliacion.aceptar-invalido";
+                    case REJECT -> "error.afiliacion.rechazar-invalido";
+                    case CANCEL -> "error.afiliacion.cancelar-invalido";
+                    case UNLINK -> "error.afiliacion.desvincular-invalido";
                 }, "status");
     }
 
-    private static BadRequestException afiliacionNoEncontrada() {
-        return new BadRequestException(HttpStatus.NOT_FOUND, ErrorCodes.NOT_FOUND,
-                "La afiliacion no existe", "id");
+    private static DomainException afiliacionNoEncontrada() {
+        return new DomainException(ErrorCategory.NOT_FOUND, ErrorCodes.NOT_FOUND,
+                "error.afiliacion.no-existe", "id");
     }
 
-    private static BadRequestException sinPartes() {
-        return new BadRequestException(HttpStatus.CONFLICT, ErrorCodes.INVALID_STATE,
-                "Solo hay partes con una afiliacion aceptada o desvinculada", "status");
+    private static DomainException sinPartes() {
+        return new DomainException(ErrorCategory.CONFLICT, ErrorCodes.INVALID_STATE,
+                "error.afiliacion.sin-partes", "status");
     }
 }

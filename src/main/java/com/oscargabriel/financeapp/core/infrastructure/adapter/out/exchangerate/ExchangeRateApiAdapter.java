@@ -7,12 +7,12 @@ import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.core.domain.port.out.ExchangeRateProviderPort;
 
@@ -32,7 +32,7 @@ import tools.jackson.databind.ObjectMapper;
 @Slf4j
 public class ExchangeRateApiAdapter implements ExchangeRateProviderPort {
 
-    private static final String NO_DISPONIBLE = "El proveedor de tasas de cambio no esta disponible";
+    private static final String NO_DISPONIBLE = "error.tasa.proveedor-no-disponible";
 
     /** NUMERIC(20,10) de exchange_rates: diez digitos enteros como mucho. */
     private static final BigDecimal TOPE = BigDecimal.TEN.pow(10);
@@ -60,7 +60,7 @@ public class ExchangeRateApiAdapter implements ExchangeRateProviderPort {
                         .bodyToMono(String.class)
                         .timeout(timeout)
                         .map(this::tasas))
-                .onErrorMap(e -> !(e instanceof BadRequestException), ExchangeRateApiAdapter::noDisponible);
+                .onErrorMap(e -> !(e instanceof DomainException), ExchangeRateApiAdapter::noDisponible);
     }
 
     /** Solo una respuesta exitosa con base USD; de ella, las tasas numericas en (0, 10^10). */
@@ -69,7 +69,7 @@ public class ExchangeRateApiAdapter implements ExchangeRateProviderPort {
         if (!"success".equals(cuerpo.path("result").asString(""))
                 || !"USD".equals(cuerpo.path("base_code").asString(""))) {
             log.warn("ExchangeRate-API respondio sin exito o con otra moneda base");
-            throw new BadRequestException(HttpStatus.BAD_GATEWAY, ErrorCodes.EXTERNAL_SERVICE_ERROR, NO_DISPONIBLE,
+            throw new DomainException(ErrorCategory.UPSTREAM_FAILURE, ErrorCodes.EXTERNAL_SERVICE_ERROR, NO_DISPONIBLE,
                     "server");
         }
         return cuerpo.path("rates").properties().stream()
@@ -79,13 +79,13 @@ public class ExchangeRateApiAdapter implements ExchangeRateProviderPort {
                 .collect(Collectors.toMap(Map.Entry::getKey, tasa -> tasa.getValue().decimalValue()));
     }
 
-    private static BadRequestException noDisponible(Throwable e) {
+    private static DomainException noDisponible(Throwable e) {
         if (e instanceof WebClientResponseException respuesta) {
             log.warn("ExchangeRate-API respondio status={}", respuesta.getStatusCode().value());
         } else {
             log.warn("ExchangeRate-API fallo: {}", e.getClass().getSimpleName());
         }
-        return new BadRequestException(HttpStatus.BAD_GATEWAY, ErrorCodes.EXTERNAL_SERVICE_ERROR, NO_DISPONIBLE,
+        return new DomainException(ErrorCategory.UPSTREAM_FAILURE, ErrorCodes.EXTERNAL_SERVICE_ERROR, NO_DISPONIBLE,
                 "server", e);
     }
 }

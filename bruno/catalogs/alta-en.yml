@@ -1,0 +1,53 @@
+info:
+  name: Catalogos - alta en ingles
+  type: http
+  seq: 12
+
+http:
+  method: POST
+  url: "{{baseUrl}}/auth/register"
+  headers:
+    - name: Accept-Language
+      value: "en-US,en;q=0.9"
+  body:
+    type: json
+    data: |-
+      {
+        "email": "{{emailCatalogosEn}}",
+        "password": "{{claveCatalogosEn}}",
+        "firstName": "Catalogos",
+        "timezone": "America/Bogota"
+      }
+  auth:
+    type: basic
+    username: "{{basicUser}}"
+    password: "{{basicPass}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+  scripts:
+    - type: before-request
+      code: |-
+        // Un usuario por corrida: el alta no es idempotente. test-data.sql limpia el dominio @bruno.local.
+        bru.setVar("emailCatalogosEn", "catalogos-" + Date.now() + "@bruno.local");
+        bru.setVar("claveCatalogosEn", "unaClaveLarga");
+    - type: tests
+      code: |-
+        test("el alta responde con el correo pedido", function() {
+          expect(res.getBody().email).to.equal(bru.getVar("emailCatalogosEn"));
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Alta del usuario en ingles (FIN-191)
+
+  El navegador prefiere `en`, asi que el usuario queda con `language` `en`. Los tres requests `-en`
+  siguientes lo usan para probar que los catalogos salen en ingles.

@@ -34,13 +34,15 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.http.HttpStatus;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
-import com.oscargabriel.financeapp.compartido.domain.exceptions.responses.ErrorDetail;
+import com.oscargabriel.financeapp.compartido.support.TextoEnEspanol;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.core.domain.model.CreateRecurrenceCommand;
 import com.oscargabriel.financeapp.core.domain.model.Frequency;
 import com.oscargabriel.financeapp.core.domain.model.GroupScope;
+import com.oscargabriel.financeapp.core.domain.model.Language;
 import com.oscargabriel.financeapp.core.domain.model.Recurrence;
 import com.oscargabriel.financeapp.core.domain.model.RecurrenceStatus;
 import com.oscargabriel.financeapp.core.domain.model.RecurrenceTemplateChange;
@@ -174,7 +176,7 @@ class RecurrenceUseCaseTest {
 
             StepVerifier.create(useCase().create(USER_ID, alta))
                     .verifyErrorSatisfies(e -> assertThat(errores(e))
-                            .extracting(ErrorDetail::getField, ErrorDetail::getDescription)
+                            .extracting(DomainError::field, TextoEnEspanol::es)
                             .containsExactly(tuple("accountId", "La cuenta no existe")));
 
             verify(series, never()).save(any(), anyList());
@@ -204,7 +206,7 @@ class RecurrenceUseCaseTest {
 
             StepVerifier.create(useCase().create(USER_ID, alta))
                     .verifyErrorSatisfies(e -> assertThat(errores(e))
-                            .extracting(ErrorDetail::getField, ErrorDetail::getDescription)
+                            .extracting(DomainError::field, TextoEnEspanol::es)
                             .containsExactly(tuple("accountId", "La moneda de la cuenta no esta activa")));
 
             verify(series, never()).save(any(), anyList());
@@ -215,7 +217,7 @@ class RecurrenceUseCaseTest {
             CreateRecurrenceCommand alta = unAlta().categoryId(TransactionMother.SALARIO_ID.toString()).build();
 
             StepVerifier.create(useCase().create(USER_ID, alta))
-                    .verifyErrorSatisfies(e -> assertThat(errores(e)).extracting(ErrorDetail::getField)
+                    .verifyErrorSatisfies(e -> assertThat(errores(e)).extracting(DomainError::field)
                             .containsExactly("categoryId"));
         }
 
@@ -224,7 +226,7 @@ class RecurrenceUseCaseTest {
             CreateRecurrenceCommand alta = unAlta().semanal(DayOfWeek.MONDAY).hasta(HOY.plusYears(10)).build();
 
             StepVerifier.create(useCase().create(USER_ID, alta))
-                    .verifyErrorSatisfies(e -> assertThat(errores(e)).extracting(ErrorDetail::getField)
+                    .verifyErrorSatisfies(e -> assertThat(errores(e)).extracting(DomainError::field)
                             .containsExactly("endDate"));
 
             verify(series, never()).save(any(), anyList());
@@ -236,7 +238,7 @@ class RecurrenceUseCaseTest {
                     .build();
 
             StepVerifier.create(useCase().create(USER_ID, alta))
-                    .verifyErrorSatisfies(e -> assertThat(errores(e)).extracting(ErrorDetail::getField)
+                    .verifyErrorSatisfies(e -> assertThat(errores(e)).extracting(DomainError::field)
                             .containsExactly("startDate"));
         }
 
@@ -246,15 +248,15 @@ class RecurrenceUseCaseTest {
                     .build();
 
             StepVerifier.create(useCase().create(USER_ID, alta))
-                    .verifyErrorSatisfies(e -> assertThat(errores(e)).extracting(ErrorDetail::getField)
+                    .verifyErrorSatisfies(e -> assertThat(errores(e)).extracting(DomainError::field)
                             .containsExactly("endDate"));
         }
 
-        private static List<ErrorDetail> errores(Throwable e) {
-            assertThat(e).isInstanceOf(BadRequestException.class);
-            BadRequestException error = (BadRequestException) e;
-            assertThat(error.getHttpStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
-            return error.getErrorResponse().getErrors();
+        private static List<DomainError> errores(Throwable e) {
+            assertThat(e).isInstanceOf(DomainException.class);
+            DomainException error = (DomainException) e;
+            assertThat(error.getCategory()).isEqualTo(ErrorCategory.INVALID_INPUT);
+            return error.getErrors();
         }
     }
 
@@ -340,10 +342,10 @@ class RecurrenceUseCaseTest {
 
             StepVerifier.create(useCase().update(USER_ID, SERIE_ID, unParche(GroupScope.ALL).amount("1").build()))
                     .verifyErrorSatisfies(e -> {
-                        BadRequestException error = (BadRequestException) e;
-                        assertThat(error.getHttpStatus()).isEqualTo(HttpStatus.NOT_FOUND);
-                        assertThat(error.getErrorResponse().getErrors()).extracting(ErrorDetail::getCode,
-                                ErrorDetail::getField).containsExactly(tuple("NOT_FOUND", "id"));
+                        DomainException error = (DomainException) e;
+                        assertThat(error.getCategory()).isEqualTo(ErrorCategory.NOT_FOUND);
+                        assertThat(error.getErrors()).extracting(DomainError::code,
+                                DomainError::field).containsExactly(tuple("NOT_FOUND", "id"));
                     });
 
             verify(series, never()).update(any(), any(), any(), any(), any());
@@ -391,8 +393,8 @@ class RecurrenceUseCaseTest {
 
             StepVerifier.create(useCase().update(USER_ID, SERIE_ID, unParche(GroupScope.ALL)
                             .accountId(TransactionMother.USD_ID.toString()).build()))
-                    .verifyErrorSatisfies(e -> assertThat(((BadRequestException) e).getErrorResponse().getErrors())
-                            .extracting(ErrorDetail::getField, ErrorDetail::getDescription)
+                    .verifyErrorSatisfies(e -> assertThat(((DomainException) e).getErrors())
+                            .extracting(DomainError::field, TextoEnEspanol::es)
                             .containsExactly(tuple("accountId",
                                     "La cuenta tiene que estar en COP, la moneda de la serie")));
 
@@ -405,8 +407,8 @@ class RecurrenceUseCaseTest {
 
             StepVerifier.create(useCase().update(USER_ID, SERIE_ID, unParche(GroupScope.ALL)
                             .accountId(TransactionMother.DESTINO_ID.toString()).build()))
-                    .verifyErrorSatisfies(e -> assertThat(((BadRequestException) e).getErrorResponse().getErrors())
-                            .extracting(ErrorDetail::getField, ErrorDetail::getDescription)
+                    .verifyErrorSatisfies(e -> assertThat(((DomainException) e).getErrors())
+                            .extracting(DomainError::field, TextoEnEspanol::es)
                             .containsExactly(tuple("accountId",
                                     "La cuenta tiene que estar en USD, la moneda de la serie")));
 
@@ -530,8 +532,8 @@ class RecurrenceUseCaseTest {
             when(series.update(any(), any(), any(), any(), any())).thenReturn(Mono.just(false));
 
             StepVerifier.create(useCase().update(USER_ID, SERIE_ID, unParche(GroupScope.ALL).amount("1").build()))
-                    .verifyErrorSatisfies(e -> assertThat(((BadRequestException) e).getHttpStatus())
-                            .isEqualTo(HttpStatus.NOT_FOUND));
+                    .verifyErrorSatisfies(e -> assertThat(((DomainException) e).getCategory())
+                            .isEqualTo(ErrorCategory.NOT_FOUND));
         }
 
         @Test
@@ -560,9 +562,9 @@ class RecurrenceUseCaseTest {
         }
 
         private static List<String> campos(Throwable e) {
-            BadRequestException error = (BadRequestException) e;
-            assertThat(error.getHttpStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
-            return error.getErrorResponse().getErrors().stream().map(ErrorDetail::getField).toList();
+            DomainException error = (DomainException) e;
+            assertThat(error.getCategory()).isEqualTo(ErrorCategory.INVALID_INPUT);
+            return error.getErrors().stream().map(DomainError::field).toList();
         }
     }
 
@@ -584,9 +586,9 @@ class RecurrenceUseCaseTest {
 
             StepVerifier.create(useCase().cancel(USER_ID, SERIE_ID))
                     .verifyErrorSatisfies(e -> {
-                        BadRequestException error = (BadRequestException) e;
-                        assertThat(error.getHttpStatus()).isEqualTo(HttpStatus.NOT_FOUND);
-                        assertThat(error.getErrorResponse().getErrors()).extracting(ErrorDetail::getField)
+                        DomainException error = (DomainException) e;
+                        assertThat(error.getCategory()).isEqualTo(ErrorCategory.NOT_FOUND);
+                        assertThat(error.getErrors()).extracting(DomainError::field)
                                 .containsExactly("id");
                     });
         }
@@ -598,7 +600,7 @@ class RecurrenceUseCaseTest {
     }
 
     private static Mono<UserProfile> perfilEn(String zona) {
-        return Mono.just(new UserProfile(USER_ID, "ana@ejemplo.com", "Ana", null, null, "COP", zona, true, false,
+        return Mono.just(new UserProfile(USER_ID, "ana@ejemplo.com", "Ana", null, null, "COP", zona, Language.ES, true, false,
                 false));
     }
 }

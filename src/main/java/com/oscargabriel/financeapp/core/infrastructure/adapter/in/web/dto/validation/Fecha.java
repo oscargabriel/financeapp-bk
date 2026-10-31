@@ -24,7 +24,7 @@ import jakarta.validation.Payload;
 @Constraint(validatedBy = Fecha.Validador.class)
 public @interface Fecha {
 
-    String message() default "La fecha debe ser YYYY-MM-DD, por ejemplo 2026-10-15";
+    String message() default "error.validacion.fecha-formato";
 
     Class<?>[] groups() default {};
 

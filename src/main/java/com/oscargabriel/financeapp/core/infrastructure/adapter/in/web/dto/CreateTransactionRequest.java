@@ -30,37 +30,37 @@ import com.oscargabriel.financeapp.core.infrastructure.adapter.in.web.dto.valida
 @ReglasDePartes
 public record CreateTransactionRequest(
 
-        @NotBlank(message = "El tipo es obligatorio")
-        @ValorDeEnum(value = TransactionType.class, message = "El tipo debe ser EXPENSE, INCOME o TRANSFER")
+        @NotBlank(message = "error.validacion.tipo-obligatorio")
+        @ValorDeEnum(value = TransactionType.class, message = "error.validacion.tipo-movimiento-valores")
         String type,
 
-        @NotBlank(message = "La cuenta es obligatoria")
+        @NotBlank(message = "error.validacion.cuenta-obligatoria")
         String accountId,
 
         String destinationAccountId,
 
         String categoryId,
 
-        @NotNull(message = "El monto es obligatorio")
-        @Positive(message = "El monto debe ser mayor que cero: el signo lo da el tipo")
-        @MontoNumeric(message = "El monto admite hasta 4 decimales y menos de 14 digitos enteros")
+        @NotNull(message = "error.validacion.monto-obligatorio")
+        @Positive(message = "error.validacion.monto-positivo-signo-por-tipo")
+        @MontoNumeric(message = "error.validacion.monto-formato")
         BigDecimal amount,
 
         /** Lo que entra al destino de una transferencia entre monedas distintas, en la moneda del destino (FA-51). */
-        @Positive(message = "El monto de destino debe ser mayor que cero")
-        @MontoNumeric(message = "El monto de destino admite hasta 4 decimales y menos de 14 digitos enteros")
+        @Positive(message = "error.validacion.monto-destino-positivo")
+        @MontoNumeric(message = "error.validacion.monto-destino-formato")
         BigDecimal destinationAmount,
 
         /** Opcional: sin el, el monto esta en la moneda de la cuenta; con otra, se convierte y queda pendiente (FA-51). */
-        @Pattern(regexp = "^\\s*[A-Za-z]{3}\\s*$", message = "La moneda debe ser un codigo ISO 4217 de 3 letras")
+        @Pattern(regexp = "^\\s*[A-Za-z]{3}\\s*$", message = "error.validacion.moneda-iso")
         String currencyCode,
 
-        @NotBlank(message = "La descripcion es obligatoria")
-        @Size(max = 255, message = "La descripcion no puede superar los 255 caracteres")
+        @NotBlank(message = "error.validacion.descripcion-obligatoria")
+        @Size(max = 255, message = "error.validacion.descripcion-max-255")
         String description,
 
         /** notes es TEXT; el tope lo fija FA-27 para que un lote de 500 no pase del MB del codec por las notas. */
-        @Size(max = 1000, message = "Las notas no pueden superar los 1000 caracteres")
+        @Size(max = 1000, message = "error.validacion.notas-max-1000")
         String notes,
 
         /** Opcional: sin fecha, el caso de uso pone el instante de la peticion (FA-60). */
@@ -68,7 +68,7 @@ public record CreateTransactionRequest(
         String occurredAt,
 
         /** Opcional: las personas con quienes se comparte un gasto o una transferencia (FIN-66). */
-        List<@NotNull(message = "La parte no puede ser nula") @Valid ShareRequest> shares) {
+        List<@NotNull(message = "error.validacion.parte-nula") @Valid ShareRequest> shares) {
 
     public CreateTransactionCommand toCommand() {
         return new CreateTransactionCommand(type, accountId, destinationAccountId, categoryId, amount,

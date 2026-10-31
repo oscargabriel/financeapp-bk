@@ -32,7 +32,6 @@ erDiagram
     default_categories ..|| categories    : "se copia al registrarse"
     users           ||--o{ refresh_tokens : "sesiones de"
     users           ||--o{ assistant_conversations : "aclaración pendiente"
-    users           ||--o| courtesies     : "acceso total de"
     users           ||--o{ affiliations   : solicita
     users           |o--o{ affiliations   : recibe
     users           ||--o{ expense_shares : "paga"
@@ -57,6 +56,9 @@ erDiagram
         timestamptz deleted_at
         int token_version
         varchar google_sub UK
+        varchar plan
+        timestamptz plan_ends_at
+        char language
     }
 
     accounts {
@@ -200,18 +202,12 @@ erDiagram
         char color
         smallint sort_order
         boolean is_fallback
+        char language UK
     }
 
     registration_allowlist {
         varchar entry PK
         timestamptz created_at
-    }
-
-    courtesies {
-        uuid user_id PK, FK
-        timestamptz ends_at
-        timestamptz created_at
-        timestamptz updated_at
     }
 
     telegram_updates {
@@ -539,8 +535,11 @@ pendiente. El porqué está en el `design.md` del change de FA-51.
 
 ### Categorías
 
-`default_categories` es el catálogo semilla. Al registrarse un usuario se copian
-sus filas a `categories` con `is_system = TRUE`. Desde ahí cada quien edita,
+`default_categories` es el catálogo semilla, con una semilla por idioma (FIN-188):
+cada categoría tiene una fila `es` y una `en`, con el mismo tipo, icono, color,
+orden y marca de respaldo, y el único es `(language, name)` (`Freelance` se
+repite en los dos idiomas). Al registrarse un usuario se copian las filas de **su
+idioma** (`users.language`) a `categories` con `is_system = TRUE`. Desde ahí cada quien edita,
 agrega o borra las suyas sin afectar a nadie más, y cambiar la semilla no toca a
 los usuarios existentes.
 
@@ -549,7 +548,11 @@ ingresos», marcadas con `is_fallback` en la semilla y en la copia (FIN-144): el
 asistente registra ahí lo que no sabe clasificar, así que cada usuario tiene viva
 una por tipo (`ux_categories_user_fallback`). No se borran (`ck_categories_fallback_viva`)
 ni cambian de nombre o de tipo, aunque sí de icono y color. Lo segundo lo hace
-cumplir el caso de uso, no la base.
+cumplir el caso de uso, no la base. El nombre sí cambia en un caso: al cambiar el
+idioma del usuario, el back renombra las dos de respaldo al nombre de la semilla
+del idioma nuevo (salvo la que choque con otra categoría viva del usuario, que
+conserva el suyo); las demás categorías no se traducen. Ver
+[Idioma del usuario](#idioma-del-usuario).
 
 `applies_to` (`EXPENSE` / `INCOME` / `BOTH`) evita ofrecer «Salario» al registrar
 un gasto.
@@ -569,27 +572,60 @@ modifican, por eso no lleva `updated_at`. Se mantiene a mano: las sentencias
 están en `docs/despliegue.md`. El porqué del diseño está en el `design.md` de
 `openspec/changes/archive/2026-10-09-fa-103-registro-admitidos/`.
 
-### Cortesías
+### Plan del usuario
 
-`courtesies` guarda el acceso total que el dueño asigna a mano a un usuario
-(FIN-31): una fila por usuario (`user_id` es la PK) y un `ends_at` opcional. Es
-una tabla aparte y no columnas de `users` porque «sin cortesía» y «cortesía sin
-fin» tienen que distinguirse: con una columna haría falta otra booleana o el
-valor `'infinity'`, que el driver R2DBC no convierte a `Instant` de forma
-fiable. Además, la suscripción de la etapa 2 traerá su propia tabla, y así las
-dos fuentes del plan quedan en paralelo.
+`users` guarda el plan en dos columnas (FIN-176): `plan` (`FREE`, `COURTESY` o
+`PAID`, con `ck_users_plan`) y `plan_ends_at`, un fin opcional. Todo usuario
+nace `FREE` por el `DEFAULT`; `COURTESY` es el acceso total que el dueño asigna a
+mano con SQL y `PAID` el de la suscripción de la etapa 2, que escribirá el mismo
+campo. Antes (FIN-31) vivía en una tabla aparte, una fila por cortesía.
 
-`ends_at` es un **instante exclusivo**, no una fecha: la cortesía vale mientras
-`ends_at` sea nulo o posterior al momento de la consulta, y el dueño lo escribe
-con su zona. Una cortesía vencida no se borra ni hay job que la procese: la app
-la ignora al calcular el plan. Renovar es un `UPDATE` de `ends_at`, por eso
-lleva `updated_at` y su trigger.
+Son columnas y no una tabla porque el valor de `plan` distingue «sin cortesía»
+(`FREE`) de «cortesía sin fin» (`COURTESY` con `plan_ends_at` nulo), que era lo
+que obligaba a la tabla aparte, y porque el pago escribe el mismo campo: no hay
+dos fuentes en paralelo que sumar. Tampoco es una tabla catálogo de planes: un
+plan no tiene atributos ni lo referencia otra tabla, así que un `CHECK` basta.
+
+`plan_ends_at` es un **instante exclusivo**, no una fecha: el plan vale mientras
+`plan_ends_at` sea nulo o posterior al momento de la consulta, y el dueño lo
+escribe con su zona. `ck_users_plan_fin` impide un `FREE` con fecha, así que
+bajar a `FREE` deja la fecha nula en la misma sentencia.
+
+Consecuencias (spec `planes`): todo usuario nace `FREE`; un plan vencido no se
+borra ni hay job que lo procese, se queda `COURTESY` con su fecha y la app lo
+resuelve como `FREE`; `PAID` pisa la cortesía y, al vencer, queda `FREE`; no hay
+historial de planes.
 
 La base no calcula el plan. Lo resuelve la app en un solo lugar, `ResolvePlanPort`
-del core, y es ahí donde la etapa 2 sumará la suscripción sin cambiar a quienes
-lo consultan; copiar la regla en SQL la partiría en dos. Se mantiene a mano: las
-sentencias están en `docs/despliegue.md`. El porqué está en el `design.md` del
-change `fin-31-plan-efectivo-cortesia`.
+del core, y es ahí donde la etapa 2 hará que el pago escriba `PAID` sin cambiar a
+quienes lo consultan; copiar la regla en SQL la partiría en dos. Se mantiene a
+mano: las sentencias están en `docs/despliegue.md`. El porqué está en el
+`design.md` del change `fin-176-plan-en-users`.
+
+### Idioma del usuario
+
+`users.language` (FIN-188) guarda el idioma de la persona: `es` o `en`
+(`ck_users_language`), `es` por defecto, así que los usuarios existentes quedan
+en español. Es `CHAR(2)` y no una tabla de idiomas porque no tiene atributos ni
+otra tabla lo referencia; el enum `Language` del core es quien conoce los valores
+y el `CHECK` los respalda. Es un dato del usuario, no de la sesión: el front lo
+lee y lo cambia por `/api/users/me`, y sin sesión el API cae a `Accept-Language`.
+
+De dónde sale en el alta: `POST /api/auth/register` y `POST /api/auth/google/register`
+toman el idioma de `Accept-Language` (`en` si entre `es` y `en` el preferido es
+`en`; si no, `es`) y copian de `default_categories` la semilla de ese idioma. Los
+datos de prueba y de demo copian solo la semilla `es`.
+
+Por qué una fila por idioma en `default_categories` y no una columna `name_en`:
+las categorías son datos del usuario (se copian y desde ahí se editan), así que
+lo que se copia es un nombre ya traducido; con `name_en` habría que decidir en
+cada copia qué columna leer y un tercer idioma sería otra columna y otra
+migración, mientras que con una fila por idioma basta agregar filas. El único
+`(language, name)` admite el mismo nombre en dos idiomas.
+
+Lo creó el update
+[`20261027_01_idioma_del_usuario.sql`](update/20261027_01_idioma_del_usuario.sql),
+que modifica tablas (reinicia los datos locales) y va antes de desplegar la app.
 
 ### Updates de Telegram atendidos
 
@@ -916,6 +952,53 @@ programados incluidos, y el `destination_amount` de las transferencias entre
 monedas. Si alguna cuenta no cuadra, termina con error. `verificar-bruno.ps1` lo
 corre después de cada corrida de la colección, así que cubre también los lotes
 que dan de alta los usuarios de `bruno/transactions/`.
+
+### Datos locales
+
+Front, back y desarrollador comparten la base local y se separan por usuario. Cada script borra y
+recrea solo lo suyo:
+
+| Lado | Usuarios | Los recrea o limpia |
+|---|---|---|
+| Back (`bruno/`) | `prueba@`, `inactivo@`, `pendientes@`, `invitado@`, `borrado@`, `borrado-perfil@`, `gratis@`, `cortesia-vencida@`, `pausa@`, `pausa-par@`, `afiliados-{a,b,c}@`, `compartidos-{a,b,c}@`, `saldos-{a,b,c}@`, `lote-{a,b,c}@`, `aprobar-{a,b}@` y `telegram*@financeapp.local`, `*@bruno.local` | `test-data.sql` |
+| Front | `demo@financeapp.local`, sus personas afiliadas `*@demo.financeapp.local`, `*@front.local` | `demo-data.sql` |
+| Desarrollador | `dev@financeapp.local`, sus personas afiliadas `*@dev.financeapp.local` | `demo-data.sql` con `email` y `u = 1` |
+
+Nadie entra como `prueba@` para probar a mano: le cambiaría a la colección los totales que verifica.
+Para eso está `dev@`.
+
+**Carpetas de `bruno/` que solo pasan con `test-data.sql` recién cargado.** Las que modifican datos
+sembrados no se pueden correr dos veces seguidas; `verificar-bruno.ps1 -RecargarDatos` recarga antes
+de cada corrida.
+
+- `pending/` (FA-76): `pendientes@financeapp.local` tiene los movimientos pendientes de aprobación, y
+  la carpeta los aprueba y los rechaza. Una segunda corrida sin recargar falla.
+- `auth/`: registra a `invitado@`.
+- `telegram/` (FIN-60): vincula el chat de `telegram@` y después le cambia el celular.
+- Compartir exige acceso total (FIN-170) y un usuario que se registra entra en gratis, así que las
+  carpetas que afilian o comparten no registran a los suyos: `affiliations/`, `shares/`,
+  `affiliate-balances/`, `pending-batch/` y `pending-approve-batch/` entran con los usuarios
+  sembrados de arriba, que tienen cortesía sin fin, y `shared-plan/` con `pausa@` (gratis) y
+  `pausa-par@` (con cortesía).
+
+**Quién puede registrarse.** El alta solo acepta los correos de `finance.registration_allowlist`
+(FA-103). `test-data.sql` admite `@bruno.local` y el correo exacto `invitado@financeapp.local`, y
+`demo-data.sql` admite `@front.local`. Un request de alta nuevo en `bruno/` usa un correo
+`@bruno.local`, o recibe 403. La lista admite además los teléfonos E.164 de los `telegram*@`
+(FIN-60), que solo sirven para vincular un chat del bot.
+
+**La demo.** `docs/database/demo-data.sql` (FA-93) crea un usuario con cuentas de cada tipo y doce
+meses de movimientos, unos 30 por mes (FIN-97). Se carga para dos usuarios: `demo@financeapp.local`,
+que usa el front, y `dev@financeapp.local`, para las pruebas a mano del desarrollador. Los dos tienen
+el mismo escenario con ids propios, y la misma contraseña que el usuario de `test-data.sql`
+(`claveDePrueba123`). Los montos de la demo no los fija ninguna spec ni ningún assert: se cambian
+cuando el front lo necesite. Los usuarios que el front registre desde la interfaz van con correo
+`@front.local`, que la recarga de la demo borra. Las fechas se calculan al cargarla y no avanzan: al
+cambiar de mes, el mes en curso queda sin movimientos hasta la siguiente recarga.
+
+**Un fixture sin uso.** `src/test/resources/db/monthly-spending-fixture.sql` quedó sin uso al salir
+Testcontainers. Se conserva porque sus fechas absolutas y su segundo usuario son la base del
+escenario que falta montar en Bruno.
 
 ### Reiniciar el estado
 

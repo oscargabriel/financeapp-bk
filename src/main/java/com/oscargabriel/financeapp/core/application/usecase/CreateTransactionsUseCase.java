@@ -21,7 +21,6 @@ import com.oscargabriel.financeapp.core.domain.model.Category;
 import com.oscargabriel.financeapp.core.domain.model.CategoryScope;
 import com.oscargabriel.financeapp.core.domain.model.CreateTransactionCommand;
 import com.oscargabriel.financeapp.core.domain.model.Currency;
-import com.oscargabriel.financeapp.core.domain.model.Plan;
 import com.oscargabriel.financeapp.core.domain.model.ShareCommand;
 import com.oscargabriel.financeapp.core.domain.model.Transaction;
 import com.oscargabriel.financeapp.core.domain.model.TransactionOrigin;
@@ -100,7 +99,7 @@ public class CreateTransactionsUseCase implements CreateTransactionsPort {
             Iterator<UUID> ids = idsCrecientes(lote.size());
             return Mono.zip(suyas, vivas, activas, afiliadas)
                     .flatMap(referencias -> {
-                        List<Borrador> borradores = new TransactionBatchValidator(userId, referencias.getT1(),
+                        List<Borrador> borradores = new ValidacionDelLote(userId, referencias.getT1(),
                                 referencias.getT2(), referencias.getT3(), referencias.getT4().aceptadas(),
                                 referencias.getT4().gratis(), ids::next, ahora, origen, estado).aBorradores(lote);
                         return convertir(borradores, referencias.getT3())
@@ -131,14 +130,14 @@ public class CreateTransactionsUseCase implements CreateTransactionsPort {
         Set<UUID> personas = lote.stream()
                 .flatMap(e -> e.shares().stream())
                 .map(ShareCommand::affiliationId)
-                .map(TransactionBatchValidator::uuid)
+                .map(ValidacionDelLote::uuid)
                 .filter(afiliacion -> afiliacion != null)
                 .map(aceptadas::get)
                 .filter(persona -> persona != null)
                 .collect(Collectors.toCollection(LinkedHashSet::new));
         return Flux.fromIterable(personas)
                 .concatMap(persona -> planes.effective(persona)
-                        .filter(plan -> plan == Plan.FREE)
+                        .filter(plan -> !plan.daAccesoTotal())
                         .map(plan -> persona))
                 .collect(Collectors.toSet());
     }

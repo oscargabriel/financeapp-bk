@@ -18,6 +18,7 @@ El perfil del usuario del token. **Bearer.**
   "phone": "+573001234567",
   "baseCurrencyCode": "COP",
   "timezone": "America/Bogota",
+  "language": "es",
   "hasPassword": true,
   "googleLinked": false,
   "telegramLinked": false,
@@ -25,7 +26,10 @@ El perfil del usuario del token. **Bearer.**
 }
 ```
 
-`lastName` y `phone` pueden venir en `null`. La respuesta nunca trae la contraseña, su hash, el
+`lastName` y `phone` pueden venir en `null`. `language` (FIN-188) es `es` o `en`, nunca `null`: el idioma
+que eligió el usuario, o el que se tomó de `Accept-Language` al registrarse
+([auth.md](auth.md)); los usuarios anteriores quedaron en `es`. También viene en las respuestas de
+`PATCH /users/me` y de `DELETE /users/me/telegram`. La respuesta nunca trae la contraseña, su hash, el
 identificador de la cuenta Google ni el del chat de Telegram.
 
 `telegramLinked` (FIN-60) es `true` si el usuario vinculó un chat del bot de Telegram compartiendo su
@@ -33,9 +37,11 @@ contacto **y** su `phone` sigue en la lista de admitidos. Es el mismo criterio c
 atiende cada mensaje: si el teléfono sale de la lista, el campo pasa a `false` y el bot trata el chat
 como sin vincular desde el siguiente mensaje. Cómo se vincula está en [telegram.md](telegram.md).
 
-`plan` (FIN-31) es `FREE` o `PAID`. `PAID` da acceso total y hoy sale de una cortesía que el dueño
-asigna a mano, con o sin fecha de fin; un usuario que acaba de registrarse, por correo o con Google, es
-`FREE`. Se calcula en cada petición y no viaja en el token: un cambio aplica en la petición siguiente,
+`plan` (FIN-31, FIN-176) es `FREE`, `COURTESY` o `PAID`. `COURTESY` y `PAID` dan acceso total:
+`COURTESY` es el que el dueño asigna a mano, con o sin fecha de fin, y `PAID` el de pago (hoy no lo
+tiene nadie). Un plan con fecha de fin vencida sale `FREE`; la fecha de fin no se expone. Un usuario
+que acaba de registrarse, por correo o con Google, es `FREE`. **Comparar contra `PAID` para decidir el
+acceso es un error**: el acceso total es cualquier valor distinto de `FREE`. Se calcula en cada petición y no viaja en el token: un cambio aplica en la petición siguiente,
 sin renovar la sesión. También viene en las respuestas de `PATCH /users/me` y de
 `DELETE /users/me/telegram`. Un cliente que no lo conozca puede ignorarlo.
 
@@ -64,12 +70,14 @@ Modifica el perfil del usuario del token. **Bearer.** Se envían solo los campos
 | `phone` | string | Las reglas del alta: `+` e indicativo (`+573001234567`). **En blanco lo borra** |
 | `timezone` | string | Zona IANA, no en blanco |
 | `baseCurrencyCode` | string | Código de 3 letras de una moneda **activa** del catálogo, no en blanco. Sin distinguir mayúsculas; se guarda en mayúsculas |
+| `language` | string | `es` o `en`, sin distinguir mayúsculas y sin espacios en el borde; no en blanco. Se guarda en minúsculas |
 | `currentPassword` | string | La contraseña actual. Solo se mira si el correo cambia |
 
 - **Ausente o `null` es "no cambia".** Para vaciar el apellido o el celular se manda el texto en
   blanco (`""`).
 - Un parche sin ningún campo modificable es 400 en `body`. `currentPassword` no cuenta;
-  `baseCurrencyCode` sí: `{"baseCurrencyCode": "USD"}` solo es un parche válido.
+  `baseCurrencyCode` y `language` sí: `{"baseCurrencyCode": "USD"}` o `{"language": "en"}` solos son
+  un parche válido.
 - El correo cuenta como cambiado si difiere del guardado después de recortarlo y pasarlo a
   minúsculas. Mandar el mismo en otra caja no exige la contraseña.
 - Cambiar el correo no invalida el token: sigue sirviendo hasta que vence.
@@ -88,6 +96,20 @@ la tasa de la fecha de cada movimiento. Los saldos de las cuentas siguen en la m
 - Antes de guardar una moneda distinta de la actual y de `USD`, el API asegura que exista una tasa
   `USD→<moneda>`, con las mismas reglas que `GET /api/exchange-rates` para hoy. Si no hay ninguna
   guardada y el proveedor no responde, es 502 y no se aplica nada del parche.
+
+**Cambiar el idioma** (FIN-188). Cambia el idioma del usuario. Las categorías son datos suyos y no se
+traducen, salvo las dos de respaldo (`isFallback`): al pasar a un idioma **distinto** del actual toman
+el nombre de la categoría de respaldo de su mismo tipo en la semilla del idioma nuevo (`Otros gastos` y
+`Otros ingresos` en `es`; `Other expenses` y `Other income` en `en`), con el mismo `id`, icono, color,
+orden y movimientos.
+
+- Mandar el idioma que ya tiene, en cualquier caja, es 200 sin efecto: no renombra nada.
+- **Si el usuario ya tiene otra categoría viva con ese nombre** (sin distinguir mayúsculas), la de
+  respaldo conserva el suyo y el idioma cambia igual: cada una de las dos se resuelve por separado.
+  Una categoría borrada con ese nombre no cuenta.
+- El renombre ocurre en la misma transacción que el cambio del perfil: un parche rechazado, como el
+  409 del celular, no cambia el idioma ni renombra.
+- Las demás categorías no cambian.
 
 **Orden de los errores.** Sale solo el primer paso que falle, y ningún error aplica nada:
 
@@ -117,6 +139,7 @@ la tasa de la fecha de cada movimiento. Los saldos de las cuentas siguen en la m
 |---|---|---|---|
 | 400 | `VALIDATION_ERROR` | `body` | El parche no trae ningún campo modificable |
 | 400 | `VALIDATION_ERROR` | el campo | Formato inválido o campo obligatorio en blanco, uno por campo |
+| 400 | `VALIDATION_ERROR` | `language` | No es `es` ni `en`, va en blanco o trae espacios en el borde |
 | 400 | `VALIDATION_ERROR` | `baseCurrencyCode` | La moneda no existe en el catálogo o está inactiva |
 | 400 | `VALIDATION_ERROR` | `currentPassword` | El correo cambia y no vino la contraseña actual |
 | 400 | `INVALID_CREDENTIALS` | `currentPassword` | El correo cambia y la contraseña actual no es correcta |

@@ -13,12 +13,12 @@ import java.util.Objects;
 import java.util.UUID;
 
 import lombok.AllArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.BadRequestException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
-import com.oscargabriel.financeapp.compartido.domain.exceptions.responses.ErrorDetail;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
 import com.oscargabriel.financeapp.core.domain.model.CreateRecurrenceCommand;
 import com.oscargabriel.financeapp.core.domain.model.Currency;
 import com.oscargabriel.financeapp.core.domain.model.Frequency;
@@ -115,11 +115,11 @@ public class RecurrenceUseCase implements RecurrencePort {
     /** La serie toma la moneda de su cuenta, que ya no cambia (FA-123). */
     private Nueva preparar(UUID userId, CreateRecurrenceCommand alta, ReferenciasDelUsuario referencias,
             Map<String, Currency> activas, ZoneId zona) {
-        List<ErrorDetail> errores = new ArrayList<>();
+        List<DomainError> errores = new ArrayList<>();
         UUID cuenta = referencias.cuentaEnMonedaActiva(alta.accountId(), "accountId", activas, errores);
         UUID categoria = referencias.categoria(alta.categoryId(), alta.type(), "categoryId", errores);
         if (!errores.isEmpty()) {
-            throw new BadRequestException(HttpStatus.BAD_REQUEST, errores);
+            throw new DomainException(ErrorCategory.INVALID_INPUT, errores);
         }
 
         Instant ahora = clock.instant();
@@ -142,13 +142,11 @@ public class RecurrenceUseCase implements RecurrencePort {
     private static void validarCantidad(Recurrence serie, List<LocalDate> fechas) {
         if (fechas.size() > Recurrence.TOPE) {
             throw serie.openEnded()
-                    ? invalido("La serie crearia mas de " + Recurrence.TOPE
-                            + " ocurrencias hasta hoy: acerca la fecha de inicio", "startDate")
-                    : invalido("La serie crearia mas de " + Recurrence.TOPE
-                            + " ocurrencias: acerca la fecha de fin", "endDate");
+                    ? invalido("error.serie.tope-hasta-hoy", "startDate", Recurrence.TOPE)
+                    : invalido("error.serie.tope-con-fin", "endDate", Recurrence.TOPE);
         }
         if (fechas.isEmpty()) {
-            throw invalido("La serie no tiene ninguna ocurrencia antes de su fecha de fin", "endDate");
+            throw invalido("error.serie.sin-ocurrencias", "endDate");
         }
     }
 
@@ -161,8 +159,9 @@ public class RecurrenceUseCase implements RecurrencePort {
                 .orElse(null);
     }
 
-    private static BadRequestException invalido(String descripcion, String campo) {
-        return new BadRequestException(HttpStatus.BAD_REQUEST, ErrorCodes.VALIDATION_ERROR, descripcion, campo);
+    private static DomainException invalido(String clave, String campo, Object... argumentos) {
+        return new DomainException(ErrorCategory.INVALID_INPUT, List.of(
+                DomainError.of(ErrorCodes.VALIDATION_ERROR.getCode(), clave, campo, argumentos)));
     }
 
     private static boolean sinProxima(RecurrenceView vista) {
@@ -196,9 +195,9 @@ public class RecurrenceUseCase implements RecurrencePort {
     }
 
     /** Inexistente, ajena y cancelada dan lo mismo: distinguirlas confirmaria que el id existe. */
-    private static BadRequestException noEncontrada() {
-        return new BadRequestException(HttpStatus.NOT_FOUND, List.of(
-                ErrorDetail.of(ErrorCodes.NOT_FOUND.getCode(), "La serie no existe", "id")));
+    private static DomainException noEncontrada() {
+        return new DomainException(ErrorCategory.NOT_FOUND, List.of(
+                DomainError.of(ErrorCodes.NOT_FOUND.getCode(), "error.serie.no-existe", "id")));
     }
 
     private record Nueva(Recurrence serie, List<Transaction> ocurrencias, RecurrenceView vista) {
@@ -215,7 +214,7 @@ public class RecurrenceUseCase implements RecurrencePort {
         private final ReferenciasDelUsuario referencias;
         private final ZoneId zona;
         private final Instant ahora;
-        private final List<ErrorDetail> errores = new ArrayList<>();
+        private final List<DomainError> errores = new ArrayList<>();
 
         Edicion(ReferenciasDelUsuario referencias, ZoneId zona, Instant ahora) {
             this.referencias = referencias;
@@ -226,7 +225,7 @@ public class RecurrenceUseCase implements RecurrencePort {
         Hecha aplicar(Recurrence guardada, UpdateRecurrenceCommand parche) {
             UUID cuenta = parche.accountId() == null
                     ? null
-                    : referencias.cuentaEnMoneda(parche.accountId(), "accountId", guardada.currencyCode(), "la serie",
+                    : referencias.cuentaEnMoneda(parche.accountId(), "accountId", guardada.currencyCode(),
                             errores);
             UUID categoria = parche.categoryId() == null
                     ? null
@@ -235,7 +234,7 @@ public class RecurrenceUseCase implements RecurrencePort {
             RecurrenceRule regla = regla(guardada.rule(), parche);
 
             if (!errores.isEmpty()) {
-                throw new BadRequestException(HttpStatus.BAD_REQUEST, errores);
+                throw new DomainException(ErrorCategory.INVALID_INPUT, errores);
             }
 
             RecurrenceTemplateChange cambios = new RecurrenceTemplateChange(cuenta, categoria, parche.amount(),
@@ -269,8 +268,7 @@ public class RecurrenceUseCase implements RecurrencePort {
         private Hecha rehacer(Recurrence serie, RecurrenceTemplateChange cambios) {
             List<LocalDate> fechas = serie.pendientes(LocalDate.ofInstant(ahora, zona));
             if (fechas.size() > Recurrence.TOPE) {
-                throw invalido("La serie crearia mas de " + Recurrence.TOPE
-                        + " ocurrencias con la regla nueva: acerca la fecha de fin", "endDate");
+                throw invalido("error.serie.tope-regla-nueva", "endDate", Recurrence.TOPE);
             }
             List<Transaction> rehechas = fechas.stream()
                     .map(fecha -> serie.ocurrencia(UuidV7.from(ahora), fecha, zona))
