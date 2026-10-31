@@ -99,6 +99,20 @@ public final class VistaMother {
                 v.columnasDelDetalle(), v.detalle());
     }
 
+    /** El detalle de {@link #conMovimientos()} repetido {@code veces} veces: ocupa varias paginas. */
+    public static VistaDelResumen conDetalleLargo(int veces) {
+        VistaDelResumen v = conMovimientos();
+        List<FilaDelDetalle> detalle = new ArrayList<>();
+        for (int i = 0; i < veces; i++) {
+            detalle.addAll(v.detalle());
+        }
+        return new VistaDelResumen(v.titulo(), v.rangoRotulo(), v.rango(), v.monedaRotulo(), v.moneda(),
+                v.ingresosRotulo(), v.ingresos(), v.gastosRotulo(), v.gastos(), v.netoRotulo(), v.neto(),
+                v.movimientosRotulo(), v.movimientos(), "", false, v.grafica(), v.tituloDeIngresos(), v.sinIngresos(),
+                v.tituloDeGastos(), v.sinGastos(), v.columnasDeCategoria(), v.categoriasDeIngreso(),
+                v.categoriasDeGasto(), v.tituloDelDetalle(), v.columnasDelDetalle(), detalle);
+    }
+
     /** Solo gastos: el bloque de ingresos trae su linea de "sin ingresos" y el resto sigue igual. */
     public static VistaDelResumen sinIngresos() {
         VistaDelResumen v = conMovimientos();
