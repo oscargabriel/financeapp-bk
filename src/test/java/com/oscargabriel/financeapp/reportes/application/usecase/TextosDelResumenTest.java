@@ -203,7 +203,7 @@ class TextosDelResumenTest {
         assertThat(enEspanol.categoriasDeIngreso()).isEmpty();
         assertThat(enEspanol.categoriasDeGasto()).isEmpty();
         assertThat(enEspanol.detalle()).isEmpty();
-        assertThat(enIngles.aviso()).isEqualTo("There is no income or expenses in the selected range.");
+        assertThat(enIngles.aviso()).isEqualTo("There is no income or expense in the selected range.");
     }
 
     @Test

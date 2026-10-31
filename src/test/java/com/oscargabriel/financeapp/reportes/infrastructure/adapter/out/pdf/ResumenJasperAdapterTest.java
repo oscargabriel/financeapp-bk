@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
@@ -12,6 +14,12 @@ import com.lowagie.text.pdf.parser.PdfTextExtractor;
 import com.oscargabriel.financeapp.reportes.support.VistaMother;
 
 import net.sf.jasperreports.engine.JRException;
+import net.sf.jasperreports.engine.JRPrintElement;
+import net.sf.jasperreports.engine.JRPrintFrame;
+import net.sf.jasperreports.engine.JRPrintImage;
+import net.sf.jasperreports.engine.JRPrintPage;
+import net.sf.jasperreports.engine.JRPrintText;
+import net.sf.jasperreports.engine.JasperPrint;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 import reactor.test.StepVerifier;
@@ -154,6 +162,128 @@ class ResumenJasperAdapterTest {
                         .flatMap(nuevo::resumen))
                 .assertNext(pdf -> assertThat(pdf).isNotEmpty())
                 .verifyComplete();
+    }
+
+    @Test
+    void losEncabezadosDeLasTablasDeCategoriasVanEnNegrita() throws JRException {
+        List<Texto> textos = textosDe(vistaLlena(false));
+        int desde = indiceDe(textos, "Ingresos por categoría");
+        int hasta = indiceDe(textos, "Detalle de movimientos");
+
+        List<Texto> encabezados = textos.subList(desde, hasta).stream()
+                .filter(t -> List.of("Categoría", "Total", "%", "Movimientos").contains(t.texto()))
+                .toList();
+
+        assertThat(encabezados).hasSize(8).allSatisfy(t -> assertThat(t.fuente()).isEqualTo("DejaVu Sans Bold"));
+    }
+
+    @Test
+    void elTituloDelDetalleQuedaJuntoASusEncabezados() throws JRException {
+        List<Texto> textos = textosDe(vistaLlena(false));
+        Texto titulo = textos.get(indiceDe(textos, "Detalle de movimientos"));
+        Texto fecha = textos.get(indiceDe(textos, "Fecha"));
+
+        assertThat(fecha.y() - titulo.fondo()).isLessThanOrEqualTo(6);
+    }
+
+    @Test
+    void losEncabezadosDelDetalleNoTocanLaPrimeraFila() throws JRException {
+        List<Texto> textos = textosDe(vistaLlena(false));
+        Texto fecha = textos.get(indiceDe(textos, "Fecha"));
+        Texto primera = textos.get(indiceDe(textos, "27/10/2026"));
+
+        assertThat(primera.y() - fecha.fondo()).isGreaterThanOrEqualTo(3);
+    }
+
+    @Test
+    void unaFilaDeDosLineasNoSePegaALaSiguiente() throws JRException {
+        List<Texto> textos = textosDe(vistaLlena(false));
+        List<String> fechas = List.of("27/10/2026", "26/10/2026", "25/10/2026", "24/10/2026", "23/10/2026");
+
+        assertThat(textos.get(indiceDe(textos, "Regalo de cumpleaños para la abuela")).alto()).isGreaterThan(14);
+        for (int i = 0; i < fechas.size() - 1; i++) {
+            Texto fila = textos.get(indiceDe(textos, fechas.get(i)));
+            int fondo = textos.stream().filter(t -> t.y() == fila.y()).mapToInt(Texto::fondo).max().orElseThrow();
+            Texto siguiente = textos.get(indiceDe(textos, fechas.get(i + 1)));
+
+            assertThat(siguiente.y() - fondo).as("entre %s y %s", fechas.get(i), fechas.get(i + 1))
+                    .isGreaterThanOrEqualTo(3);
+        }
+    }
+
+    @Test
+    void bancolombiaNominaCabeEnUnaLinea() throws JRException {
+        List<Texto> textos = textosDe(vistaLlena(false));
+
+        assertThat(textos.get(indiceDe(textos, "Bancolombia Nómina")).alto()).isEqualTo(14);
+    }
+
+    @Test
+    void laDescripcionQuedaSeparadaDeLaCategoria() throws JRException {
+        List<Texto> textos = textosDe(vistaLlena(false));
+        Texto descripcion = textos.get(indiceDe(textos, "Mercado para el paseo"));
+        Texto categoria = textos.stream()
+                .filter(t -> t.texto().equals("Mercado") && t.y() == descripcion.y()).findFirst().orElseThrow();
+
+        assertThat(categoria.x() - (descripcion.x() + descripcion.ancho())).isGreaterThanOrEqualTo(10);
+    }
+
+    @Test
+    void laGraficaNoTocaElBloqueDeIngresos() throws JRException {
+        JasperPrint impreso = vistaLlena(false);
+        List<Texto> textos = textosDe(impreso);
+        JRPrintImage grafica = impreso.getPages().get(0).getElements().stream()
+                .filter(JRPrintImage.class::isInstance).map(JRPrintImage.class::cast).findFirst().orElseThrow();
+
+        assertThat(textos.get(indiceDe(textos, "Ingresos por categoría")).y())
+                .isGreaterThanOrEqualTo(grafica.getY() + grafica.getHeight() + 6);
+    }
+
+    @Test
+    void laMaquetacionDelDetalleSeSostieneEnIngles() throws JRException {
+        List<Texto> textos = textosDe(vistaLlena(true));
+        Texto encabezado = textos.get(indiceDe(textos, "Amount in account"));
+
+        assertThat(encabezado.altoDelTexto()).isLessThanOrEqualTo(encabezado.alto());
+        assertThat(textos.get(indiceDe(textos, "Bancolombia Nómina")).alto()).isEqualTo(14);
+    }
+
+    private JasperPrint vistaLlena(boolean ingles) throws JRException {
+        return adapter.llenar(adapter.plantilla(), VistaMother.conFilasLargas(ingles));
+    }
+
+    private static int indiceDe(List<Texto> textos, String texto) {
+        for (int i = 0; i < textos.size(); i++) {
+            if (textos.get(i).texto().equals(texto)) {
+                return i;
+            }
+        }
+        throw new AssertionError("No hay un texto «" + texto + "» en el PDF: " + textos.stream().map(Texto::texto).toList());
+    }
+
+    private static List<Texto> textosDe(JasperPrint impreso) {
+        List<Texto> textos = new ArrayList<>();
+        for (JRPrintPage pagina : impreso.getPages()) {
+            aplanar(pagina.getElements(), 0, 0, textos);
+        }
+        return textos;
+    }
+
+    private static void aplanar(List<JRPrintElement> elementos, int x, int y, List<Texto> salida) {
+        for (JRPrintElement elemento : elementos) {
+            if (elemento instanceof JRPrintFrame marco) {
+                aplanar(marco.getElements(), x + marco.getX(), y + marco.getY(), salida);
+            } else if (elemento instanceof JRPrintText texto) {
+                salida.add(new Texto(texto.getFullText(), x + texto.getX(), y + texto.getY(), texto.getWidth(),
+                        texto.getHeight(), (int) Math.ceil(texto.getTextHeight()), texto.getFontName()));
+            }
+        }
+    }
+
+    private record Texto(String texto, int x, int y, int ancho, int alto, int altoDelTexto, String fuente) {
+        int fondo() {
+            return y + alto;
+        }
     }
 
     private static int paginasDe(byte[] pdf) {

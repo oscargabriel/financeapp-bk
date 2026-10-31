@@ -70,7 +70,7 @@
     <field name="monto" class="java.lang.String"/>
     <field name="montoDeLaCuenta" class="java.lang.String"/>
 
-    <title height="538">
+    <title height="528">
         <element kind="textField" style="Negrita" x="0" y="0" width="515" height="24" fontSize="16">
             <expression><![CDATA[$P{titulo}]]></expression>
         </element>
@@ -119,17 +119,17 @@
             <expression><![CDATA[$P{grafica}]]></expression>
         </element>
 
-        <element kind="textField" x="0" y="378" width="515" height="16">
+        <element kind="textField" x="0" y="386" width="515" height="16">
             <printWhenExpression><![CDATA[$P{vacio}]]></printWhenExpression>
             <expression><![CDATA[$P{aviso}]]></expression>
         </element>
 
-        <element kind="textField" style="Negrita" positionType="Float" x="0" y="378" width="515" height="16"
+        <element kind="textField" style="Negrita" positionType="Float" x="0" y="386" width="515" height="16"
                  fontSize="11">
             <printWhenExpression><![CDATA[!$P{vacio}]]></printWhenExpression>
             <expression><![CDATA[$P{tituloDeIngresos}]]></expression>
         </element>
-        <element kind="component" positionType="Float" x="0" y="396" width="515" height="30">
+        <element kind="component" positionType="Float" x="0" y="404" width="515" height="30">
             <printWhenExpression><![CDATA[!$P{vacio}]]></printWhenExpression>
             <component kind="table" whenNoDataType="NoDataCell">
                 <datasetRun subDataset="categorias">
@@ -196,12 +196,12 @@
             </component>
         </element>
 
-        <element kind="textField" style="Negrita" positionType="Float" x="0" y="436" width="515" height="16"
+        <element kind="textField" style="Negrita" positionType="Float" x="0" y="444" width="515" height="16"
                  fontSize="11">
             <printWhenExpression><![CDATA[!$P{vacio}]]></printWhenExpression>
             <expression><![CDATA[$P{tituloDeGastos}]]></expression>
         </element>
-        <element kind="component" positionType="Float" x="0" y="454" width="515" height="30">
+        <element kind="component" positionType="Float" x="0" y="462" width="515" height="30">
             <printWhenExpression><![CDATA[!$P{vacio}]]></printWhenExpression>
             <component kind="table" whenNoDataType="NoDataCell">
                 <datasetRun subDataset="categorias">
@@ -268,69 +268,74 @@
             </component>
         </element>
 
-        <element kind="textField" style="Negrita" positionType="Float" x="0" y="500" width="515" height="16"
+        <element kind="textField" style="Negrita" positionType="Float" x="0" y="508" width="515" height="16"
                  fontSize="11">
             <printWhenExpression><![CDATA[!$P{vacio}]]></printWhenExpression>
             <expression><![CDATA[$P{tituloDelDetalle}]]></expression>
         </element>
     </title>
 
+
     <!--
-        Columnas del detalle (ancho 515, 4 pt entre columnas, letra de 8 pt: DejaVu Sans es ancha). Medidas con el texto
-        mas largo de cada caso en es y en: "27/10/2026" (46 pt), "Expense" (34 pt), "Entretenimiento" (65 pt) y
-        "Cuenta en dolares" (73 pt) y "-1.241.500,75 COP" (75 pt). Lo que no cabe baja de linea por palabras
-        (textAdjust StretchHeight); "Monto en la cuenta" baja a dos lineas en el encabezado.
+        Columnas del detalle (ancho 515, letra de 8 pt: DejaVu Sans es ancha), x / ancho, iguales en la cabecera y en la
+        fila. Medidas con el texto mas largo de cada una, en es y en en: Fecha 0 / 50 ("27/10/2026", 46 pt; 50 en
+        negrita), Tipo 54 / 36 ("Expense", 34 pt), Descripcion 94 / 86 (baja de linea por palabras), Categoria 190 / 68
+        ("Entretenimiento", 65 pt; 10 pt desde la descripcion), Cuenta 264 / 88 ("Bancolombia Nomina", 85 pt),
+        Monto 356 / 78 ("-1.241.500,75 COP", 76 pt) y Monto en la cuenta 438 / 77. Los dos encabezados de monto en la
+        cuenta ocupan dos lineas, por eso el elemento mide 20 y sube sobre el fondo de la banda (4 pt hasta la fila);
+        la fila de 17 deja 3 pt libres bajo una descripcion de una linea, y el elemento que se estira (textAdjust
+        StretchHeight) estira la banda con el mismo espacio.
     -->
-    <columnHeader height="26">
+    <columnHeader height="24">
         <printWhenExpression><![CDATA[!$P{vacio}]]></printWhenExpression>
-        <element kind="textField" style="Negrita" x="0" y="0" width="52" height="26" fontSize="8"
+        <element kind="textField" style="Negrita" x="0" y="0" width="50" height="20" fontSize="8"
                  vTextAlign="Bottom">
             <expression><![CDATA[$P{colFecha}]]></expression>
         </element>
-        <element kind="textField" style="Negrita" x="56" y="0" width="38" height="26" fontSize="8"
+        <element kind="textField" style="Negrita" x="54" y="0" width="36" height="20" fontSize="8"
                  vTextAlign="Bottom">
             <expression><![CDATA[$P{colTipo}]]></expression>
         </element>
-        <element kind="textField" style="Negrita" x="98" y="0" width="92" height="26" fontSize="8"
+        <element kind="textField" style="Negrita" x="94" y="0" width="86" height="20" fontSize="8"
                  vTextAlign="Bottom">
             <expression><![CDATA[$P{colDescripcion}]]></expression>
         </element>
-        <element kind="textField" style="Negrita" x="194" y="0" width="70" height="26" fontSize="8"
+        <element kind="textField" style="Negrita" x="190" y="0" width="68" height="20" fontSize="8"
                  vTextAlign="Bottom">
             <expression><![CDATA[$P{colCategoria}]]></expression>
         </element>
-        <element kind="textField" style="Negrita" x="268" y="0" width="78" height="26" fontSize="8"
+        <element kind="textField" style="Negrita" x="264" y="0" width="88" height="20" fontSize="8"
                  vTextAlign="Bottom">
             <expression><![CDATA[$P{colCuenta}]]></expression>
         </element>
-        <element kind="textField" style="Negrita" x="350" y="0" width="84" height="26" fontSize="8"
+        <element kind="textField" style="Negrita" x="356" y="0" width="78" height="20" fontSize="8"
                  hTextAlign="Right" vTextAlign="Bottom">
             <expression><![CDATA[$P{colMonto}]]></expression>
         </element>
-        <element kind="textField" style="Negrita" x="438" y="0" width="77" height="26" fontSize="8"
+        <element kind="textField" style="Negrita" x="438" y="0" width="77" height="20" fontSize="8"
                  hTextAlign="Right" vTextAlign="Bottom">
             <expression><![CDATA[$P{colMontoDeLaCuenta}]]></expression>
         </element>
     </columnHeader>
 
     <detail>
-        <band height="14">
-            <element kind="textField" x="0" y="0" width="52" height="14" fontSize="8" textAdjust="StretchHeight">
+        <band height="17">
+            <element kind="textField" x="0" y="0" width="50" height="14" fontSize="8" textAdjust="StretchHeight">
                 <expression><![CDATA[$F{fecha}]]></expression>
             </element>
-            <element kind="textField" x="56" y="0" width="38" height="14" fontSize="8" textAdjust="StretchHeight">
+            <element kind="textField" x="54" y="0" width="36" height="14" fontSize="8" textAdjust="StretchHeight">
                 <expression><![CDATA[$F{tipo}]]></expression>
             </element>
-            <element kind="textField" x="98" y="0" width="92" height="14" fontSize="8" textAdjust="StretchHeight">
+            <element kind="textField" x="94" y="0" width="86" height="14" fontSize="8" textAdjust="StretchHeight">
                 <expression><![CDATA[$F{descripcion}]]></expression>
             </element>
-            <element kind="textField" x="194" y="0" width="70" height="14" fontSize="8" textAdjust="StretchHeight">
+            <element kind="textField" x="190" y="0" width="68" height="14" fontSize="8" textAdjust="StretchHeight">
                 <expression><![CDATA[$F{categoria}]]></expression>
             </element>
-            <element kind="textField" x="268" y="0" width="78" height="14" fontSize="8" textAdjust="StretchHeight">
+            <element kind="textField" x="264" y="0" width="88" height="14" fontSize="8" textAdjust="StretchHeight">
                 <expression><![CDATA[$F{cuenta}]]></expression>
             </element>
-            <element kind="textField" x="350" y="0" width="84" height="14" fontSize="8" hTextAlign="Right"
+            <element kind="textField" x="356" y="0" width="78" height="14" fontSize="8" hTextAlign="Right"
                      textAdjust="StretchHeight">
                 <expression><![CDATA[$F{monto}]]></expression>
             </element>
