@@ -244,6 +244,42 @@ class ResumenJasperAdapterTest {
     }
 
     @Test
+    void elTituloDelDetalleNoQuedaSoloAlPieDeUnaPagina() throws JRException {
+        var plantillas = adapter.plantillas();
+        for (int porTipo = 1; porTipo <= 40; porTipo++) {
+            List<Texto> textos = textosDe(adapter.llenar(plantillas, VistaMother.conMuchasCategorias(porTipo)));
+            Texto titulo = textos.get(indiceDe(textos, "Detalle de movimientos"));
+            Texto fecha = textos.get(indiceDe(textos, "Fecha"));
+            Texto fila = textos.get(indiceDe(textos, "20/10/2026"));
+
+            assertThat(fecha.pagina()).as("con %d categorías por tipo", porTipo).isEqualTo(titulo.pagina());
+            assertThat(fila.pagina()).as("con %d categorías por tipo", porTipo).isEqualTo(titulo.pagina());
+            assertThat(titulo.y()).as("con %d categorías por tipo", porTipo).isLessThan(fecha.y());
+            assertThat(fecha.y()).as("con %d categorías por tipo", porTipo).isLessThan(fila.y());
+        }
+    }
+
+    @Test
+    void losEncabezadosDelDetalleSeRepitenSinElTitulo() throws JRException {
+        List<Texto> textos = textosDe(adapter.llenar(adapter.plantillas(), VistaMother.conDetalleLargo(40)));
+        int paginas = textos.stream().mapToInt(Texto::pagina).max().orElseThrow() + 1;
+
+        assertThat(paginas).isGreaterThan(1);
+        assertThat(textos.stream().filter(t -> t.texto().equals("Detalle de movimientos"))).hasSize(1);
+        for (int pagina = 1; pagina < paginas; pagina++) {
+            int actual = pagina;
+            List<Texto> encabezados = textos.stream()
+                    .filter(t -> t.pagina() == actual && t.texto().equals("Fecha")).toList();
+            List<Texto> filas = textos.stream()
+                    .filter(t -> t.pagina() == actual && t.texto().matches("\\d\\d/\\d\\d/\\d{4}")).toList();
+
+            assertThat(encabezados).as("encabezados de la página %d", actual).hasSize(1);
+            assertThat(filas).as("filas de la página %d", actual).isNotEmpty()
+                    .allSatisfy(f -> assertThat(f.y()).isGreaterThan(encabezados.get(0).y()));
+        }
+    }
+
+    @Test
     void unaFilaDeDosLineasNoSePegaALaSiguiente() throws JRException {
         List<Texto> textos = textosDe(vistaLlena(false));
         List<String> fechas = List.of("27/10/2026", "26/10/2026", "25/10/2026", "24/10/2026", "23/10/2026");
@@ -311,24 +347,25 @@ class ResumenJasperAdapterTest {
 
     private static List<Texto> textosDe(JasperPrint impreso) {
         List<Texto> textos = new ArrayList<>();
-        for (JRPrintPage pagina : impreso.getPages()) {
-            aplanar(pagina.getElements(), 0, 0, textos);
+        List<JRPrintPage> paginas = impreso.getPages();
+        for (int i = 0; i < paginas.size(); i++) {
+            aplanar(paginas.get(i).getElements(), i, 0, 0, textos);
         }
         return textos;
     }
 
-    private static void aplanar(List<JRPrintElement> elementos, int x, int y, List<Texto> salida) {
+    private static void aplanar(List<JRPrintElement> elementos, int pagina, int x, int y, List<Texto> salida) {
         for (JRPrintElement elemento : elementos) {
             if (elemento instanceof JRPrintFrame marco) {
-                aplanar(marco.getElements(), x + marco.getX(), y + marco.getY(), salida);
+                aplanar(marco.getElements(), pagina, x + marco.getX(), y + marco.getY(), salida);
             } else if (elemento instanceof JRPrintText texto) {
-                salida.add(new Texto(texto.getFullText(), x + texto.getX(), y + texto.getY(), texto.getWidth(),
+                salida.add(new Texto(pagina, texto.getFullText(), x + texto.getX(), y + texto.getY(), texto.getWidth(),
                         texto.getHeight(), (int) Math.ceil(texto.getTextHeight()), texto.getFontName()));
             }
         }
     }
 
-    private record Texto(String texto, int x, int y, int ancho, int alto, int altoDelTexto, String fuente) {
+    private record Texto(int pagina, String texto, int x, int y, int ancho, int alto, int altoDelTexto, String fuente) {
         int fondo() {
             return y + alto;
         }
