@@ -28,7 +28,7 @@ import reactor.core.scheduler.Schedulers;
  * Dibuja el resumen general con la plantilla {@code reportes/resumen-general.jrxml} (FIN-209, design.md, decisiones 4
  * y 5). Compilar y llenar leen recursos y fuentes: todo corre en {@code boundedElastic}, nunca en el hilo que
  * suscribe. Las dos plantillas (la principal y la de categorias, FIN-221) se compilan en la primera peticion y se
- * guardan.
+ * guardan, junto con la paleta de la grafica que se lee de la hoja de estilos (FIN-225).
  */
 @Component
 public class ResumenJasperAdapter implements GeneradorDePdfPort {
@@ -36,7 +36,7 @@ public class ResumenJasperAdapter implements GeneradorDePdfPort {
     private static final String RESUMEN = "/reportes/resumen-general.jrxml";
     private static final String CATEGORIAS = "/reportes/resumen-categorias.jrxml";
 
-    record Plantillas(JasperReport resumen, JasperReport categorias) {
+    record Plantillas(JasperReport resumen, JasperReport categorias, PaletaDeLaGrafica paleta) {
     }
 
     private volatile Plantillas compiladas;
@@ -53,7 +53,7 @@ public class ResumenJasperAdapter implements GeneradorDePdfPort {
             synchronized (this) {
                 listas = compiladas;
                 if (listas == null) {
-                    listas = new Plantillas(compilar(RESUMEN), compilar(CATEGORIAS));
+                    listas = new Plantillas(compilar(RESUMEN), compilar(CATEGORIAS), PaletaDeLaGrafica.cargar());
                     compiladas = listas;
                 }
             }
@@ -87,7 +87,7 @@ public class ResumenJasperAdapter implements GeneradorDePdfPort {
         return new JRMapCollectionDataSource(filas.stream()
                 .<Map<String, ?>>map(f -> Map.of("fecha", f.fecha(), "tipo", f.tipo(),
                         "descripcion", f.descripcion(), "categoria", f.categoria(), "cuenta", f.cuenta(),
-                        "monto", f.monto(), "montoDeLaCuenta", f.montoDeLaCuenta()))
+                        "monto", f.monto(), "montoDeLaCuenta", f.montoDeLaCuenta(), "ingreso", f.ingreso()))
                 .toList());
     }
 
@@ -112,9 +112,10 @@ public class ResumenJasperAdapter implements GeneradorDePdfPort {
         p.put("gastos", vista.gastos());
         p.put("netoRotulo", vista.netoRotulo());
         p.put("neto", vista.neto());
+        p.put("netoNegativo", vista.netoNegativo());
         p.put("movimientosRotulo", vista.movimientosRotulo());
         p.put("movimientos", vista.movimientos());
-        p.put("grafica", new GraficaRenderable(vista.grafica()));
+        p.put("grafica", new GraficaRenderable(vista.grafica(), plantillas.paleta()));
         p.put("tituloDeLaGrafica", vista.grafica().titulo());
         p.put("aviso", vista.aviso());
         p.put("vacio", vista.vacio());
@@ -132,6 +133,7 @@ public class ResumenJasperAdapter implements GeneradorDePdfPort {
         p.put("colCuenta", vista.columnasDelDetalle().cuenta());
         p.put("colMonto", vista.columnasDelDetalle().monto());
         p.put("colMontoDeLaCuenta", vista.columnasDelDetalle().montoDeLaCuenta());
+        p.put("piePagina", vista.piePagina());
         return p;
     }
 

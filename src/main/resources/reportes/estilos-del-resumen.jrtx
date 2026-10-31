@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    Estilos del resumen general (FIN-225): la unica fuente de colores de resumen-general.jrxml y
+    resumen-categorias.jrxml, que la declaran con <template>; ninguna plantilla lleva un hex. Cada estilo nombra el
+    token del tema claro del front del que sale su color (sin los dos guiones iniciales, que un comentario XML no
+    admite). La grafica no es una plantilla: PaletaDeLaGrafica lee de aqui los cuatro estilos Grafica* y Rotulo.
+-->
+<jasperTemplate>
+
+    <style name="Base" default="true" fontName="DejaVu Sans" fontSize="9" forecolor="#1B2427"
+           pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" pdfEmbedded="true"/>
+    <style name="Negrita" style="Base" fontName="DejaVu Sans Bold" bold="true"
+           pdfFontName="DejaVu Sans Bold" pdfEncoding="Identity-H" pdfEmbedded="true"/>
+
+    <!-- text-muted -->
+    <style name="Rotulo" style="Base" forecolor="#56636A"/>
+    <!-- text-subtitle -->
+    <style name="TituloDeSeccion" style="Negrita" fontSize="11" forecolor="#0D6E6A"/>
+
+    <!-- surface-dark -->
+    <style name="Banda" style="Base" mode="Opaque" backcolor="#143A40">
+        <pen lineWidth="0"/>
+    </style>
+    <!-- text-on-dark -->
+    <style name="TituloSobreBanda" style="Negrita" fontSize="16" forecolor="#FFFFFF"/>
+    <!-- text-on-dark-muted -->
+    <style name="RotuloSobreBanda" style="Negrita" forecolor="#A9C4C4"/>
+    <!-- text-on-dark -->
+    <style name="ValorSobreBanda" style="Base" forecolor="#FFFFFF"/>
+    <!-- state-success-on-dark -->
+    <style name="MontoPositivoSobreBanda" style="Base" forecolor="#4FC98D"/>
+    <!-- state-danger-on-dark -->
+    <style name="MontoNegativoSobreBanda" style="Base" forecolor="#FF9B8F"/>
+
+    <!-- surface-table-head y border-table -->
+    <style name="CabeceraDeTabla" style="Negrita" mode="Opaque" backcolor="#F1F4F4">
+        <box>
+            <bottomPen lineWidth="0.75" lineColor="#E2E8E9"/>
+        </box>
+    </style>
+    <!-- surface-table-head -->
+    <style name="FondoDeCabecera" style="Base" mode="Opaque" backcolor="#F1F4F4">
+        <pen lineWidth="0"/>
+    </style>
+    <!-- border-table -->
+    <style name="LineaDeTabla" style="Base" forecolor="#E2E8E9">
+        <pen lineWidth="0.75" lineColor="#E2E8E9"/>
+    </style>
+    <!-- surface-subtle -->
+    <style name="FilaAlterna" style="Base" mode="Opaque" backcolor="#F7F9F9">
+        <pen lineWidth="0"/>
+    </style>
+    <!-- state-success-text -->
+    <style name="MontoDeIngreso" style="Base" forecolor="#0B7A3E"/>
+
+    <!-- chart-income, chart-expense y chart-grid -->
+    <style name="GraficaIngresos" forecolor="#2E9E6A"/>
+    <style name="GraficaGastos" forecolor="#D4683A"/>
+    <style name="GraficaRejilla" forecolor="#E2E8E9"/>
+</jasperTemplate>

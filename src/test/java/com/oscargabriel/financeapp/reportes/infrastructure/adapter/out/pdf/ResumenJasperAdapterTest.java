@@ -2,6 +2,7 @@ package com.oscargabriel.financeapp.reportes.infrastructure.adapter.out.pdf;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.awt.Color;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -26,9 +27,12 @@ import net.sf.jasperreports.engine.JasperReport;
 import net.sf.jasperreports.engine.JRPrintElement;
 import net.sf.jasperreports.engine.JRPrintFrame;
 import net.sf.jasperreports.engine.JRPrintImage;
+import net.sf.jasperreports.engine.JRPrintLine;
 import net.sf.jasperreports.engine.JRPrintPage;
+import net.sf.jasperreports.engine.JRPrintRectangle;
 import net.sf.jasperreports.engine.JRPrintText;
 import net.sf.jasperreports.engine.JasperPrint;
+import net.sf.jasperreports.engine.type.ModeEnum;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 import reactor.test.StepVerifier;
@@ -118,22 +122,30 @@ class ResumenJasperAdapterTest {
     }
 
     @Test
-    void unBloqueSinFilasMuestraSuLineaDeSinMovimientos() {
+    void unBloqueSinFilasMuestraSuLineaDeSinMovimientos() throws JRException {
         StepVerifier.create(adapter.resumen(VistaMother.sinIngresos()))
                 .assertNext(pdf -> assertThat(textoDe(pdf)).contains("Ingresos por categoría",
                         "Sin ingresos en el período", "Mercado")
                         .doesNotContain("Sin gastos en el período"))
                 .verifyComplete();
+
+        List<Texto> textos = textosDe(adapter.llenar(adapter.plantillas(), VistaMother.sinIngresos()));
+        assertThat(primero(textos, "Sin ingresos en el período").color()).isEqualTo(color("#56636a"));
     }
 
     @Test
-    void conElRangoVacioSoloDibujaElEncabezadoYElAviso() {
+    void conElRangoVacioSoloDibujaElEncabezadoYElAviso() throws JRException {
         StepVerifier.create(adapter.resumen(VistaMother.vacia()))
                 .assertNext(pdf -> assertThat(textoDe(pdf))
-                        .contains("Resumen de movimientos", "Período", "No hay movimientos en el período seleccionado.")
+                        .contains("Resumen de movimientos", "Período", "No hay movimientos en el período seleccionado.",
+                                "Página 1 de 1")
                         .doesNotContain("Ingresos por categoría", "Gastos por categoría", "Sin ingresos en el período",
                                 "Sin gastos en el período", "Detalle de movimientos", "Salario", "Mercado"))
                 .verifyComplete();
+
+        List<Texto> textos = textosDe(adapter.llenar(adapter.plantillas(), VistaMother.vacia()));
+        assertThat(primero(textos, "No hay movimientos en el período seleccionado.").color())
+                .isEqualTo(color("#56636a"));
     }
 
     @Test
@@ -174,7 +186,8 @@ class ResumenJasperAdapterTest {
     @Test
     void elSubreportRecibeLosParametrosQueDeclaraSuPlantilla() throws JRException {
         var plantillas = adapter.plantillas();
-        JRSubreport subreport = Arrays.stream(plantillas.resumen().getTitle().getElements())
+        JRSubreport subreport = Arrays.stream(plantillas.resumen().getGroups()[0].getGroupHeaderSection().getBands()[0]
+                        .getElements())
                 .filter(JRSubreport.class::isInstance).map(JRSubreport.class::cast).findFirst().orElseThrow();
 
         assertThat(Arrays.stream(subreport.getParameters()).map(JRSubreportParameter::getName).toList())
@@ -332,6 +345,143 @@ class ResumenJasperAdapterTest {
         assertThat(textos.get(indiceDe(textos, "Bancolombia Nómina")).alto()).isEqualTo(14);
     }
 
+    @Test
+    void elEncabezadoVaSobreLaBandaOscura() throws JRException {
+        JasperPrint impreso = vistaLlena(false);
+        List<Texto> textos = textosDe(impreso);
+        List<Forma> bandas = rectangulosDe(formasDe(impreso), "#143a40");
+        Texto titulo = primero(textos, "Resumen de movimientos");
+        Texto movimientos = primero(textos, "Movimientos");
+
+        assertThat(bandas).hasSize(1);
+        assertThat(bandas.get(0).pagina()).isZero();
+        assertThat(bandas.get(0).contiene(titulo)).isTrue();
+        assertThat(bandas.get(0).contiene(movimientos)).isTrue();
+        assertThat(titulo.color()).isEqualTo(color("#ffffff"));
+        assertThat(primero(textos, "COP").color()).isEqualTo(color("#ffffff"));
+        assertThat(primero(textos, "Período").color()).isEqualTo(color("#a9c4c4"));
+        assertThat(primero(textos, "Neto").color()).isEqualTo(color("#a9c4c4"));
+        assertThat(primero(textos, "5.300.000 COP").color()).isEqualTo(color("#4fc98d"));
+        assertThat(primero(textos, "4.058.499,25 COP").color()).isEqualTo(color("#4fc98d"));
+        assertThat(primero(textos, "1.241.500,75 COP").color()).isEqualTo(color("#ff9b8f"));
+    }
+
+    @Test
+    void unNetoNegativoSaleEnElColorDeGastoSobreLaBanda() throws JRException {
+        List<Texto> netos = textosDe(adapter.llenar(adapter.plantillas(), VistaMother.conNetoNegativo())).stream()
+                .filter(t -> t.texto().equals("-620.000 COP")).toList();
+
+        assertThat(netos).hasSize(1);
+        assertThat(netos.get(0).color()).isEqualTo(color("#ff9b8f"));
+    }
+
+    @Test
+    void losTitulosDeSeccionSalenEnElColorDeSubtitulo() throws JRException {
+        List<Texto> textos = textosDe(vistaLlena(false));
+
+        for (String titulo : List.of("Ingresos y gastos en el período", "Ingresos por categoría",
+                "Gastos por categoría", "Detalle de movimientos")) {
+            assertThat(primero(textos, titulo).color()).as(titulo).isEqualTo(color("#0d6e6a"));
+        }
+    }
+
+    @Test
+    void lasCabecerasDeCategoriasTienenFondoYLinea() throws JRException {
+        List<Texto> textos = textosDe(vistaLlena(false));
+        int desde = indiceDe(textos, "Ingresos por categoría");
+        int hasta = indiceDe(textos, "Detalle de movimientos");
+
+        List<Texto> encabezados = textos.subList(desde, hasta).stream()
+                .filter(t -> List.of("Categoría", "Total", "%", "Movimientos").contains(t.texto()))
+                .toList();
+
+        assertThat(encabezados).hasSize(8).allSatisfy(t -> {
+            assertThat(t.elemento().getMode()).isEqualTo(ModeEnum.OPAQUE);
+            assertThat(t.elemento().getBackcolor()).isEqualTo(color("#f1f4f4"));
+            assertThat(t.elemento().getLineBox().getBottomPen().getLineColor()).isEqualTo(color("#e2e8e9"));
+        });
+    }
+
+    @Test
+    void lasCabecerasDelDetalleTienenFondoYLinea() throws JRException {
+        JasperPrint impreso = adapter.llenar(adapter.plantillas(), VistaMother.conMovimientos());
+        List<Texto> textos = textosDe(impreso);
+        List<Forma> formas = formasDe(impreso);
+        Texto fecha = primero(textos, "Fecha");
+        Texto primeraFila = primero(textos, "20/10/2026");
+
+        assertThat(rectangulosDe(formas, "#f1f4f4")).anySatisfy(r -> assertThat(r.contiene(fecha)).isTrue());
+        assertThat(formas).anySatisfy(f -> {
+            assertThat(f.tipo()).isEqualTo("linea");
+            assertThat(f.linea()).isEqualTo(color("#e2e8e9"));
+            assertThat(f.y()).isGreaterThan(fecha.y()).isLessThan(primeraFila.y());
+        });
+    }
+
+    @Test
+    void lasFilasDelDetalleAlternan() throws JRException {
+        JasperPrint impreso = adapter.llenar(adapter.plantillas(), VistaMother.conMovimientos());
+        List<Forma> alternas = rectangulosDe(formasDe(impreso), "#f7f9f9");
+
+        assertThat(alternas).hasSize(1);
+        assertThat(alternas.get(0).y()).isEqualTo(primero(textosDe(impreso), "15/10/2026").y());
+    }
+
+    @Test
+    void elMontoDeUnIngresoSaleEnVerdeYElDeUnGastoEnElColorDelTexto() throws JRException {
+        List<Texto> textos = textosDe(adapter.llenar(adapter.plantillas(), VistaMother.conMovimientos()));
+
+        assertThat(deLaFila(textos, "05/10/2026", "5.300.000 COP")).hasSize(1)
+                .allSatisfy(t -> assertThat(t.color()).isEqualTo(color("#0b7a3e")));
+        assertThat(deLaFila(textos, "20/10/2026", "41.000 COP")).hasSize(1)
+                .allSatisfy(t -> assertThat(t.color()).isEqualTo(color("#1b2427")));
+        assertThat(deLaFila(textos, "20/10/2026", "10 USD")).hasSize(1)
+                .allSatisfy(t -> assertThat(t.color()).isEqualTo(color("#56636a")));
+    }
+
+    private static List<Texto> deLaFila(List<Texto> textos, String fecha, String contenido) {
+        Texto fila = primero(textos, fecha);
+        return textos.stream().filter(t -> t.y() == fila.y() && t.texto().equals(contenido)).toList();
+    }
+
+    @Test
+    void cadaPaginaLlevaSuPie() throws JRException {
+        verificarElPieDeCadaPagina(textosDe(adapter.llenar(adapter.plantillas(), VistaMother.conDetalleLargo(40))));
+    }
+
+    @Test
+    void laPaginaEnQueLasCategoriasPasanDePaginaTambienLlevaSuPie() throws JRException {
+        List<Texto> textos = textosDe(adapter.llenar(adapter.plantillas(), VistaMother.conMuchasCategorias(60)));
+
+        assertThat(textos.stream().filter(t -> t.pagina() == 1 && t.texto().startsWith("Gasto 0")))
+                .as("las categorías continúan en la página 2").isNotEmpty();
+        verificarElPieDeCadaPagina(textos);
+    }
+
+    private static void verificarElPieDeCadaPagina(List<Texto> textos) {
+        int paginas = textos.stream().mapToInt(Texto::pagina).max().orElseThrow() + 1;
+
+        assertThat(paginas).isGreaterThan(1);
+        for (int pagina = 0; pagina < paginas; pagina++) {
+            int actual = pagina;
+            String pie = "Página %d de %d".formatted(actual + 1, paginas);
+            List<Texto> delPie = textos.stream().filter(t -> t.pagina() == actual && t.texto().equals(pie)).toList();
+
+            assertThat(delPie).as(pie).hasSize(1);
+            assertThat(delPie.get(0).color()).as(pie).isEqualTo(color("#56636a"));
+            assertThat(textos.stream().filter(t -> t.pagina() == actual && t != delPie.get(0))
+                    .mapToInt(Texto::fondo).max().orElseThrow()).as(pie).isLessThanOrEqualTo(delPie.get(0).y());
+        }
+    }
+
+    @Test
+    void elPieSaleEnIngles() throws JRException {
+        List<Texto> textos = textosDe(vistaLlena(true));
+
+        assertThat(textos.stream().mapToInt(Texto::pagina).max().orElseThrow()).isZero();
+        assertThat(primero(textos, "Page 1 of 1").color()).isEqualTo(color("#56636a"));
+    }
+
     private JasperPrint vistaLlena(boolean ingles) throws JRException {
         return adapter.llenar(adapter.plantillas(), VistaMother.conFilasLargas(ingles));
     }
@@ -347,28 +497,67 @@ class ResumenJasperAdapterTest {
 
     private static List<Texto> textosDe(JasperPrint impreso) {
         List<Texto> textos = new ArrayList<>();
-        List<JRPrintPage> paginas = impreso.getPages();
-        for (int i = 0; i < paginas.size(); i++) {
-            aplanar(paginas.get(i).getElements(), i, 0, 0, textos);
-        }
+        recorrer(impreso, textos, new ArrayList<>());
         return textos;
     }
 
-    private static void aplanar(List<JRPrintElement> elementos, int pagina, int x, int y, List<Texto> salida) {
+    private static List<Forma> formasDe(JasperPrint impreso) {
+        List<Forma> formas = new ArrayList<>();
+        recorrer(impreso, new ArrayList<>(), formas);
+        return formas;
+    }
+
+    private static void recorrer(JasperPrint impreso, List<Texto> textos, List<Forma> formas) {
+        List<JRPrintPage> paginas = impreso.getPages();
+        for (int i = 0; i < paginas.size(); i++) {
+            aplanar(paginas.get(i).getElements(), i, 0, 0, textos, formas);
+        }
+    }
+
+    private static void aplanar(List<JRPrintElement> elementos, int pagina, int x, int y, List<Texto> salida,
+            List<Forma> formas) {
         for (JRPrintElement elemento : elementos) {
             if (elemento instanceof JRPrintFrame marco) {
-                aplanar(marco.getElements(), pagina, x + marco.getX(), y + marco.getY(), salida);
+                aplanar(marco.getElements(), pagina, x + marco.getX(), y + marco.getY(), salida, formas);
             } else if (elemento instanceof JRPrintText texto) {
                 salida.add(new Texto(pagina, texto.getFullText(), x + texto.getX(), y + texto.getY(), texto.getWidth(),
-                        texto.getHeight(), (int) Math.ceil(texto.getTextHeight()), texto.getFontName()));
+                        texto.getHeight(), (int) Math.ceil(texto.getTextHeight()), texto.getFontName(),
+                        texto.getForecolor(), texto));
+            } else if (elemento instanceof JRPrintRectangle rectangulo) {
+                formas.add(new Forma(pagina, "rectangulo", x + rectangulo.getX(), y + rectangulo.getY(),
+                        rectangulo.getWidth(), rectangulo.getHeight(), rectangulo.getBackcolor(),
+                        rectangulo.getLinePen().getLineColor()));
+            } else if (elemento instanceof JRPrintLine linea) {
+                formas.add(new Forma(pagina, "linea", x + linea.getX(), y + linea.getY(), linea.getWidth(),
+                        linea.getHeight(), linea.getBackcolor(), linea.getLinePen().getLineColor()));
             }
         }
     }
 
-    private record Texto(int pagina, String texto, int x, int y, int ancho, int alto, int altoDelTexto, String fuente) {
+    private record Texto(int pagina, String texto, int x, int y, int ancho, int alto, int altoDelTexto, String fuente,
+            Color color, JRPrintText elemento) {
         int fondo() {
             return y + alto;
         }
+    }
+
+    private record Forma(int pagina, String tipo, int x, int y, int ancho, int alto, Color fondo, Color linea) {
+        boolean contiene(Texto t) {
+            return pagina == t.pagina() && x <= t.x() && y <= t.y() && x + ancho >= t.x() + t.ancho()
+                    && y + alto >= t.fondo();
+        }
+    }
+
+    private static Color color(String hex) {
+        return Color.decode(hex);
+    }
+
+    private static Texto primero(List<Texto> textos, String texto) {
+        return textos.get(indiceDe(textos, texto));
+    }
+
+    private static List<Forma> rectangulosDe(List<Forma> formas, String hex) {
+        return formas.stream().filter(f -> f.tipo().equals("rectangulo") && color(hex).equals(f.fondo())).toList();
     }
 
     private static int paginasDe(byte[] pdf) {
