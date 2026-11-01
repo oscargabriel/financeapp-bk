@@ -36,3 +36,7 @@ docs: |
   `en-US`, y los nombres y la descripción tal como los dijo. Es un usuario aparte para no cambiar la conversación del
   usuario en español, que `bruno/telegram/` espera. Los dos últimos requests usan al usuario en español: con
   `Accept-Language: en` su `message` sigue en español, y una descripción en inglés no se traduce.
+
+  Del `seq` 121 al 125 se ejerce el cupo disponible del saldo (FIN-227): una tarjeta con cupo de 3.000.000 y una
+  compra de 600.000 a 3 cuotas dan `availableCredit` 2.400.000, y las demás cuentas lo traen en `null`.
+  `saldo-con-cupo-api` lo compara con `GET /api/reports/balance`.

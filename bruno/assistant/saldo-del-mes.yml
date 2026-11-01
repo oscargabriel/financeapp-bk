@@ -33,7 +33,8 @@ runtime:
 
         test("las cuentas son las del saldo, con su nombre, moneda y saldo vigente", function() {
           expect(asistente.accounts).to.deep.equal(api.accounts.map(function (c) {
-            return { name: c.name, currencyCode: c.currencyCode, currentBalance: c.currentBalance };
+            return { name: c.name, currencyCode: c.currencyCode, currentBalance: c.currentBalance,
+              availableCredit: c.availableCredit };
           }));
         });
 

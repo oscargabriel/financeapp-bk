@@ -199,14 +199,16 @@ class AsistenteDelBotAdapterTest {
     @Test
     void traduceElSaldoConLosTotalesYCadaCuenta() {
         AssistantBalance saldo = AssistantBalance.of(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 31),
-                AsistenteMother.sumas(), List.of(AsistenteMother.saldoDeEfectivo()));
+                AsistenteMother.sumas(), List.of(AsistenteMother.saldoDeEfectivo(), AsistenteMother.saldoDeTarjeta()));
         responde(AssistantReply.saldo("Tu saldo", saldo));
 
         StepVerifier.create(puente.atender(USUARIO, "mi saldo", null, null))
                 .expectNext(new RespuestaDelAsistente.Saldo(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 31),
                         "COP", new BigDecimal("3000000"), new BigDecimal("1200000"), new BigDecimal("1800000"),
                         new BigDecimal("1500000"),
-                        List.of(new RespuestaDelAsistente.Cuenta("Efectivo", "COP", new BigDecimal("250000")))))
+                        List.of(new RespuestaDelAsistente.Cuenta("Efectivo", "COP", new BigDecimal("250000"), null),
+                                new RespuestaDelAsistente.Cuenta("Visa", "COP", new BigDecimal("-658000"),
+                                        new BigDecimal("4342000")))))
                 .verifyComplete();
     }
 

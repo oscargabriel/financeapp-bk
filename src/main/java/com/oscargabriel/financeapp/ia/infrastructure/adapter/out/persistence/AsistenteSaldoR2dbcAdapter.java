@@ -44,10 +44,15 @@ public class AsistenteSaldoR2dbcAdapter implements BalanceQueryPort {
              GROUP BY u.base_currency_code
             """;
 
-    /** El saldo sin lo programado, como lo muestra /accounts. */
+    /**
+     * El saldo sin lo programado, como lo muestra /accounts, y el cupo disponible de la tarjeta (FIN-227): NULL
+     * sin credit_limit, que ck_accounts_credit_fields deja solo a las CREDIT.
+     */
     private static final String CUENTAS = """
             SELECT name, currency_code,
-                   current_balance - finance.scheduled_balance_delta(id) AS current_balance
+                   current_balance - finance.scheduled_balance_delta(id) AS current_balance,
+                   credit_limit + current_balance - finance.scheduled_balance_delta(id)
+                       - finance.committed_credit(id) AS available_credit
               FROM finance.accounts
              WHERE user_id = :userId
                AND deleted_at IS NULL
@@ -72,7 +77,8 @@ public class AsistenteSaldoR2dbcAdapter implements BalanceQueryPort {
         return databaseClient.sql(CUENTAS)
                 .bind("userId", userId)
                 .map((row, metadata) -> new AssistantBalance.AccountBalance(row.get("name", String.class),
-                        row.get("currency_code", String.class), row.get("current_balance", BigDecimal.class)))
+                        row.get("currency_code", String.class), row.get("current_balance", BigDecimal.class),
+                        row.get("available_credit", BigDecimal.class)))
                 .all();
     }
 

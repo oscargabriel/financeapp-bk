@@ -1,0 +1,34 @@
+info:
+  name: Compra en cuotas con la tarjeta
+  type: http
+  seq: 123
+
+http:
+  method: POST
+  url: "{{baseUrl}}/installment-purchases"
+  body:
+    type: json
+    data: |-
+      {
+        "accountId": "{{idVisaAsistente}}",
+        "categoryId": "{{idMercado}}",
+        "amount": 600000,
+        "description": "Mercado en cuotas",
+        "purchaseDate": "{{hoyAsistente}}",
+        "installmentCount": 3
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

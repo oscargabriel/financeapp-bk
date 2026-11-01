@@ -91,7 +91,8 @@ public class AsistenteDelBotAdapter implements AsistenteDelBotPort {
     private static RespuestaDelAsistente.Saldo saldo(AssistantBalance b) {
         return new RespuestaDelAsistente.Saldo(b.from(), b.to(), b.currencyCode(), b.income(), b.expense(), b.net(),
                 b.allTimeNet(), b.accounts().stream()
-                        .map(c -> new RespuestaDelAsistente.Cuenta(c.name(), c.currencyCode(), c.currentBalance()))
+                        .map(c -> new RespuestaDelAsistente.Cuenta(c.name(), c.currencyCode(), c.currentBalance(),
+                                c.availableCredit()))
                         .toList());
     }
 }

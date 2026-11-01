@@ -39,7 +39,8 @@ runtime:
           const b = res.getBody().balance;
           expect(Object.keys(b).sort()).to.deep.equal(["accounts", "allTimeNet", "currencyCode", "expense", "from",
             "income", "net", "to"]);
-          expect(Object.keys(b.accounts[0]).sort()).to.deep.equal(["currencyCode", "currentBalance", "name"]);
+          expect(Object.keys(b.accounts[0]).sort()).to.deep.equal(["availableCredit", "currencyCode",
+            "currentBalance", "name"]);
         });
 
 settings:

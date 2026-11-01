@@ -1,0 +1,45 @@
+info:
+  name: Tarjeta con cupo
+  type: http
+  seq: 121
+
+http:
+  method: POST
+  url: "{{baseUrl}}/accounts"
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Visa",
+        "type": "CREDIT",
+        "currencyCode": "COP",
+        "initialBalance": 0,
+        "creditLimit": 3000000,
+        "statementDay": 20,
+        "paymentDueDay": 5
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+  scripts:
+    - type: after-response
+      code: |-
+        bru.setVar("idVisaAsistente", res.getBody().id);
+
+        const dos = function (n) { return String(n).padStart(2, "0"); };
+        const comoDia = function (f) {
+          return f.getFullYear() + "-" + dos(f.getMonth() + 1) + "-" + dos(f.getDate());
+        };
+        bru.setVar("hoyAsistente", comoDia(new Date()));
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

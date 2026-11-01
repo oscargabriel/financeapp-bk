@@ -15,7 +15,8 @@ public record AssistantBalance(
         BigDecimal allTimeNet,
         List<AccountBalance> accounts) {
 
-    public record AccountBalance(String name, String currencyCode, BigDecimal currentBalance) {
+    public record AccountBalance(String name, String currencyCode, BigDecimal currentBalance,
+            BigDecimal availableCredit) {
     }
 
     public record Sums(String currencyCode, BigDecimal periodIncome, BigDecimal periodExpense,

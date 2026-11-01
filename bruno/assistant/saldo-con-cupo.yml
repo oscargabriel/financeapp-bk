@@ -1,0 +1,51 @@
+info:
+  name: Saldo con el cupo de la tarjeta
+  type: http
+  seq: 124
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "consultar_saldo"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: GET_BALANCE
+  scripts:
+    - type: tests
+      code: |-
+        bru.setVar("saldoConCupo", JSON.stringify(res.getBody().balance));
+
+        const cuenta = function (nombre) {
+          return res.getBody().balance.accounts.find(function (c) { return c.name === nombre; });
+        };
+
+        test("la tarjeta con cupo trae el cupo con las cuotas comprometidas descontadas (FIN-227)", function() {
+          expect(cuenta("Visa").currentBalance).to.equal(0);
+          expect(cuenta("Visa").availableCredit).to.equal(2400000);
+        });
+
+        test("las cuentas sin cupo traen availableCredit en null, con la clave presente", function() {
+          ["Tarjeta sin cupo", "Efectivo", "Ahorros"].forEach(function (nombre) {
+            expect(cuenta(nombre)).to.have.property("availableCredit", null);
+          });
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
