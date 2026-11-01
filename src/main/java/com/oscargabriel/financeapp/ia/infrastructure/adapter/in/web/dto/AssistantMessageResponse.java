@@ -94,10 +94,11 @@ public record AssistantMessageResponse(
         }
     }
 
-    public record AccountView(String name, String currencyCode, BigDecimal currentBalance) {
+    public record AccountView(String name, String currencyCode, BigDecimal currentBalance,
+            BigDecimal availableCredit) {
 
         static AccountView from(AssistantBalance.AccountBalance c) {
-            return new AccountView(c.name(), c.currencyCode(), c.currentBalance());
+            return new AccountView(c.name(), c.currencyCode(), c.currentBalance(), c.availableCredit());
         }
     }
 

@@ -104,9 +104,9 @@ Nadie copia la regla en SQL ni la calcula; el módulo que lo necesite lo pide co
 y un adaptador de `puente/` ([El plan](docs/arquitectura.md#el-plan)).
 
 `ia` lee con consultas propias (`Asistente*R2dbcAdapter`) que **copian reglas del core**: solo
-movimientos confirmados, corte de días en la zona del usuario, lo programado fuera y la conversión con
-`finance.in_currency`. Al cambiar una en el core se cambia también ahí (`bruno/assistant/` detecta
-si se separan).
+movimientos confirmados, corte de días en la zona del usuario, lo programado fuera, el cupo disponible
+de la tarjeta y la conversión con `finance.in_currency`. Al cambiar una en el core se cambia también
+ahí (`bruno/assistant/` detecta si se separan).
 
 Un módulo nuevo es un paquete `com.oscargabriel.financeapp.<modulo>` con `domain/`, `application/` e
 `infrastructure/` y tests en el mismo paquete; lo ajeno va por puerto y puente. Los nombres de clase

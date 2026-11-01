@@ -50,6 +50,6 @@ public sealed interface RespuestaDelAsistente {
             String moneda, String descripcion, Instant fecha) {
     }
 
-    record Cuenta(String nombre, String moneda, BigDecimal saldo) {
+    record Cuenta(String nombre, String moneda, BigDecimal saldo, BigDecimal cupoDisponible) {
     }
 }

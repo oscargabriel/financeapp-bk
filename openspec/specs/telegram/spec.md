@@ -370,11 +370,24 @@ el `message` del asistente tal cual, sin botones.
 ### Requirement: Consultar el saldo desde el chat
 Cuando el asistente responde un saldo, el bot SHALL enviar el rango, los ingresos, los gastos, el neto
 del periodo y el neto desde siempre en la moneda del usuario, y cada cuenta con su nombre, su saldo y
-su moneda.
+su moneda. Una cuenta con cupo disponible SHALL mostrar ese cupo, seguido de la palabra «disponible»,
+en lugar de su saldo.
 
 #### Scenario: Saldo del mes
 - **WHEN** Ana pide su saldo
 - **THEN** el bot envía los totales del mes en curso y una línea por cuenta, como `Billetera: 120.000 COP`
+
+#### Scenario: Tarjeta con cupo
+- **WHEN** Ana pide su saldo y su tarjeta Visa tiene 4.342.000 COP de cupo disponible
+- **THEN** la línea de esa cuenta es `Visa: 4.342.000 COP disponible`
+
+#### Scenario: Tarjeta con el cupo en cero
+- **WHEN** Ana pide su saldo y su tarjeta Visa tiene 0 COP de cupo disponible
+- **THEN** la línea de esa cuenta es `Visa: 0 COP disponible`
+
+#### Scenario: Tarjeta sin cupo cargado
+- **WHEN** Ana pide su saldo y su tarjeta no tiene cupo cargado
+- **THEN** la línea de esa cuenta muestra su saldo, sin la palabra «disponible»
 
 ### Requirement: Consultar movimientos desde el chat
 Cuando el asistente responde una consulta de movimientos, el bot SHALL enviar el rango, cuántos son y
@@ -740,6 +753,7 @@ En inglés, el bot SHALL enviar estos textos en lugar de los españoles de esta 
 | Cuenta:, Categoría:, Monto:, Descripción:, Fecha: | Account:, Category:, Amount:, Description:, Date: |
 | Del <desde> al <hasta> | From <desde> to <hasta> |
 | Ingresos:, Gastos:, Neto:, Neto desde siempre:, Cuentas: | Income:, Expenses:, Net:, All-time net:, Accounts: |
+| <monto> disponible | <monto> available |
 | 1 movimiento / N movimientos | 1 transaction / N transactions |
 | y N más. | and N more. |
 | La lista completa está en la web. | The full list is on the web. |
@@ -750,6 +764,10 @@ En inglés, el bot SHALL enviar estos textos en lugar de los españoles de esta 
 - **THEN** el bot envía «From 01/10/2026 to 28/10/2026:» seguido de «Income: », «Expenses: »,
   «Net: », «All-time net: » con los montos en formato `en-US`, y «Accounts:» con una línea por
   cuenta
+
+#### Scenario: Tarjeta con cupo en inglés
+- **WHEN** Ana, con idioma `en`, pregunta su saldo y su tarjeta Visa tiene 4.342.000 COP de cupo disponible
+- **THEN** la línea de esa cuenta es `Visa: 4,342,000 COP available`
 
 #### Scenario: Movimientos recortados en inglés
 - **WHEN** Ana, con idioma `en`, consulta un rango con 25 movimientos

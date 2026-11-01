@@ -34,6 +34,35 @@ class TextosDelBotTest {
                 new BigDecimal("-45000"), lista);
     }
 
+    private static RespuestaDelAsistente.Saldo saldoDe(RespuestaDelAsistente.Cuenta cuenta) {
+        return new RespuestaDelAsistente.Saldo(DESDE, HASTA, "COP", new BigDecimal("3000000"),
+                new BigDecimal("1200000"), new BigDecimal("1800000"), new BigDecimal("1500000"), List.of(cuenta));
+    }
+
+    @Test
+    void unaTarjetaConCupoMuestraElDisponible() {
+        String texto = es.saldo(saldoDe(new RespuestaDelAsistente.Cuenta("Visa", "COP", new BigDecimal("-658000"),
+                new BigDecimal("4342000"))));
+
+        assertThat(texto).endsWith("Cuentas:\nVisa: 4.342.000 COP disponible");
+    }
+
+    @Test
+    void unaTarjetaConCupoEnInglesMuestraAvailable() {
+        String texto = en.saldo(saldoDe(new RespuestaDelAsistente.Cuenta("Visa", "COP", new BigDecimal("-658000"),
+                new BigDecimal("4342000"))));
+
+        assertThat(texto).endsWith("Accounts:\nVisa: 4,342,000 COP available");
+    }
+
+    @Test
+    void unCupoEnCeroTambienSeMuestra() {
+        String texto = es.saldo(saldoDe(new RespuestaDelAsistente.Cuenta("Visa", "COP", new BigDecimal("-3000000"),
+                BigDecimal.ZERO)));
+
+        assertThat(texto).endsWith("Cuentas:\nVisa: 0 COP disponible");
+    }
+
     @Test
     void unGastoRegistradoMuestraCadaCampoConLaFechaEnLaZonaDelUsuario() {
         String texto = es.registro(new RespuestaDelAsistente.Registro(GRUPO, List.of(gasto("Almuerzo"))),
@@ -97,8 +126,8 @@ class TextosDelBotTest {
         String texto = es.saldo(new RespuestaDelAsistente.Saldo(DESDE, HASTA, "COP",
                 new BigDecimal("3000000"), new BigDecimal("1200000"), new BigDecimal("1800000"),
                 new BigDecimal("1500000"), List.of(new RespuestaDelAsistente.Cuenta("Billetera", "COP",
-                                new BigDecimal("120000")),
-                        new RespuestaDelAsistente.Cuenta("Ahorros USD", "USD", new BigDecimal("250.75")))));
+                                new BigDecimal("120000"), null),
+                        new RespuestaDelAsistente.Cuenta("Ahorros USD", "USD", new BigDecimal("250.75"), null))));
 
         assertThat(texto).isEqualTo("""
                 Del 01/10/2026 al 31/10/2026:
@@ -219,8 +248,8 @@ class TextosDelBotTest {
         String texto = en.saldo(new RespuestaDelAsistente.Saldo(DESDE, HASTA, "COP",
                 new BigDecimal("3000000"), new BigDecimal("1200000"), new BigDecimal("1800000"),
                 new BigDecimal("1500000"), List.of(new RespuestaDelAsistente.Cuenta("Billetera", "COP",
-                                new BigDecimal("120000")),
-                        new RespuestaDelAsistente.Cuenta("Ahorros USD", "USD", new BigDecimal("250.75")))));
+                                new BigDecimal("120000"), null),
+                        new RespuestaDelAsistente.Cuenta("Ahorros USD", "USD", new BigDecimal("250.75"), null))));
 
         assertThat(texto).isEqualTo("""
                 From 01/10/2026 to 31/10/2026:

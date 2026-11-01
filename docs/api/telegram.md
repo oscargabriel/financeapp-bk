@@ -99,7 +99,7 @@ descarga.
 |---|---|---|
 | Registra | `Registré N movimiento(s) sin confirmar:` y cada uno numerado, con tipo, cuenta (`origen → destino` en una transferencia), categoría, monto (`45.000 COP`), descripción y fecha `dd/mm/aaaa` en la zona del usuario. Cierra con `Si no los confirmas aquí, quedan en Pendientes de la web.` | Botones «Confirmar» y «Descartar» del grupo |
 | Consulta movimientos | El rango, cuántos son, ingresos, gastos y neto, y una línea por movimiento (fecha · tipo · monto · descripción · cuenta · categoría), hasta 20. Si hay más: `y N más. La lista completa está en la web.` | — |
-| Consulta el saldo | El rango, ingresos, gastos, neto, neto desde siempre, y una línea por cuenta: `Billetera: 120.000 COP` | — |
+| Consulta el saldo | El rango, ingresos, gastos, neto, neto desde siempre, y una línea por cuenta: `Billetera: 120.000 COP`. Una tarjeta con cupo disponible (aun en 0) muestra el cupo en lugar de su saldo: `Visa: 4.342.000 COP disponible`; sin cupo cargado, su saldo como cualquier cuenta | — |
 | Pide una aclaración o no hace lo pedido | Su `message`, tal cual | — |
 
 Si una lista no cabe en 4096 caracteres, el mensaje muestra los primeros que quepan y dice cuántos
@@ -194,6 +194,7 @@ En inglés el bot manda estos textos en lugar de los de las tablas de arriba.
 | Cuenta:, Categoría:, Monto:, Descripción:, Fecha: | Account:, Category:, Amount:, Description:, Date: |
 | Del <desde> al <hasta> | From <desde> to <hasta> |
 | Ingresos:, Gastos:, Neto:, Neto desde siempre:, Cuentas: | Income:, Expenses:, Net:, All-time net:, Accounts: |
+| <monto> disponible | <monto> available |
 | 1 movimiento / N movimientos | 1 transaction / N transactions |
 | y N más. | and N more. |
 | La lista completa está en la web. | The full list is on the web. |

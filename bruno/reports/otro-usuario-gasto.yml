@@ -16,7 +16,7 @@ http:
           "categoryId": "{{idMercadoReportes}}",
           "amount": 12345,
           "description": "{{descripcionAjena}}",
-          "occurredAt": "{{primerDia}}T12:00:00-05:00"
+          "occurredAt": "{{primerDia}}T00:00:00-05:00"
         }
       ]
   auth:
