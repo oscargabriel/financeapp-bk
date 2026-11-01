@@ -62,9 +62,17 @@ final class TextosDelBot {
                 + "\n" + texto("telegram.rotulo.neto-historico") + " " + dinero(saldo.netoHistorico(), saldo.moneda())
                 + "\n\n" + texto("telegram.rotulo.cuentas");
         List<String> cuentas = saldo.cuentas().stream()
-                .map(c -> c.nombre() + ": " + dinero(c.saldo(), c.moneda()))
+                .map(this::lineaDeCuenta)
                 .toList();
         return recortado(cabecera, cuentas, cuentas.size(), "\n", this::faltanYLaWeb, "");
+    }
+
+    private String lineaDeCuenta(RespuestaDelAsistente.Cuenta cuenta) {
+        if (cuenta.cupoDisponible() != null) {
+            return cuenta.nombre() + ": " + texto("telegram.saldo.disponible",
+                    dinero(cuenta.cupoDisponible(), cuenta.moneda()));
+        }
+        return cuenta.nombre() + ": " + dinero(cuenta.saldo(), cuenta.moneda());
     }
 
     String movimientos(RespuestaDelAsistente.Movimientos consulta, ZoneId zona) {

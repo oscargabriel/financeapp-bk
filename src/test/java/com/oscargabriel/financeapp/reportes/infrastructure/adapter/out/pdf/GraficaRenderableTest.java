@@ -21,7 +21,8 @@ class GraficaRenderableTest {
 
     @Test
     void renderDibujaLaGraficaSobreElGraphics2D() throws JRException {
-        GraficaRenderable renderable = new GraficaRenderable(VistaMother.conGrafica(30, false).grafica());
+        GraficaRenderable renderable = new GraficaRenderable(VistaMother.conGrafica(30, false).grafica(),
+                PaletaDeLaGrafica.cargar());
         BufferedImage imagen = new BufferedImage(ANCHO, ALTO, BufferedImage.TYPE_INT_RGB);
         Graphics2D grafico = imagen.createGraphics();
         grafico.setColor(Color.MAGENTA);

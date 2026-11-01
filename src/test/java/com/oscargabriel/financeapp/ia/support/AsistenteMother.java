@@ -57,6 +57,11 @@ public final class AsistenteMother {
     }
 
     public static AssistantBalance.AccountBalance saldoDeEfectivo() {
-        return new AssistantBalance.AccountBalance("Efectivo", "COP", new BigDecimal("250000"));
+        return new AssistantBalance.AccountBalance("Efectivo", "COP", new BigDecimal("250000"), null);
+    }
+
+    public static AssistantBalance.AccountBalance saldoDeTarjeta() {
+        return new AssistantBalance.AccountBalance("Visa", "COP", new BigDecimal("-658000"),
+                new BigDecimal("4342000"));
     }
 }

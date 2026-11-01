@@ -1,0 +1,32 @@
+info:
+  name: Tarjeta sin cupo
+  type: http
+  seq: 122
+
+http:
+  method: POST
+  url: "{{baseUrl}}/accounts"
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Tarjeta sin cupo",
+        "type": "CREDIT",
+        "currencyCode": "COP",
+        "initialBalance": 0
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

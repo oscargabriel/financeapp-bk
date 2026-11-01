@@ -4,6 +4,8 @@ import static com.oscargabriel.financeapp.reportes.support.ResumenMother.DESDE;
 import static com.oscargabriel.financeapp.reportes.support.ResumenMother.HASTA;
 import static com.oscargabriel.financeapp.reportes.support.ResumenMother.datos;
 import static com.oscargabriel.financeapp.reportes.support.ResumenMother.datosDelMes;
+import static com.oscargabriel.financeapp.reportes.support.ResumenMother.MERCADO_ID;
+import static com.oscargabriel.financeapp.reportes.support.ResumenMother.gasto;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.LocalDate;
@@ -44,7 +46,7 @@ class TextosDelResumenTest {
                 "Moneda", "COP",
                 "Ingresos", "5.300.000 COP",
                 "Gastos", "1.241.500,75 COP",
-                "Neto", "4.058.499,25 COP",
+                "Neto", "4.058.499,25 COP", false,
                 "Movimientos", "3",
                 "", false, vista.grafica(),
                 "Ingresos por categoría", "No hay ingresos en el rango",
@@ -55,12 +57,14 @@ class TextosDelResumenTest {
                         new FilaDeCategoria("Viajes", "41.000 COP", "3,3%", "1")),
                 "Detalle",
                 new FilaDelDetalle("Fecha", "Tipo", "Descripción", "Categoría", "Cuenta", "Monto",
-                        "Monto en la cuenta"),
+                        "Monto en la cuenta", false),
                 List.of(new FilaDelDetalle("20/10/2026", "Gasto", "Gasto", "Viajes", "Billetera USD", "41.000 COP",
-                                "10 USD"),
-                        new FilaDelDetalle("15/10/2026", "Gasto", "Gasto", "Mercado", "Efectivo", "1.200.500,75 COP", ""),
+                                "10 USD", false),
+                        new FilaDelDetalle("15/10/2026", "Gasto", "Gasto", "Mercado", "Efectivo", "1.200.500,75 COP", "",
+                                false),
                         new FilaDelDetalle("05/10/2026", "Ingreso", "Ingreso", "Salario", "Efectivo", "5.300.000 COP",
-                                ""))));
+                                "", true)),
+                "Página {0} de {1}"));
     }
 
     @Test
@@ -73,7 +77,7 @@ class TextosDelResumenTest {
                 "Currency", "COP",
                 "Income", "5,300,000 COP",
                 "Expenses", "1,241,500.75 COP",
-                "Net", "4,058,499.25 COP",
+                "Net", "4,058,499.25 COP", false,
                 "Transactions", "3",
                 "", false, vista.grafica(),
                 "Income by category", "No income in this period",
@@ -83,13 +87,15 @@ class TextosDelResumenTest {
                 List.of(new FilaDeCategoria("Mercado", "1,200,500.75 COP", "96.7%", "1"),
                         new FilaDeCategoria("Viajes", "41,000 COP", "3.3%", "1")),
                 "Details",
-                new FilaDelDetalle("Date", "Type", "Description", "Category", "Account", "Amount", "Account amount"),
+                new FilaDelDetalle("Date", "Type", "Description", "Category", "Account", "Amount", "Account amount",
+                        false),
                 List.of(new FilaDelDetalle("10/20/2026", "Expense", "Gasto", "Viajes", "Billetera USD", "41,000 COP",
-                                "10 USD"),
+                                "10 USD", false),
                         new FilaDelDetalle("10/15/2026", "Expense", "Gasto", "Mercado", "Efectivo", "1,200,500.75 COP",
-                                ""),
+                                "", false),
                         new FilaDelDetalle("10/05/2026", "Income", "Ingreso", "Salario", "Efectivo", "5,300,000 COP",
-                                ""))));
+                                "", true)),
+                "Page {0} of {1}"));
     }
 
     @Test
@@ -199,11 +205,22 @@ class TextosDelResumenTest {
         assertThat(enEspanol.aviso()).isEqualTo("No hay ingresos ni gastos en el rango seleccionado.");
         assertThat(enEspanol.ingresos()).isEqualTo("0 COP");
         assertThat(enEspanol.neto()).isEqualTo("0 COP");
+        assertThat(enEspanol.netoNegativo()).isFalse();
         assertThat(enEspanol.movimientos()).isEqualTo("0");
         assertThat(enEspanol.categoriasDeIngreso()).isEmpty();
         assertThat(enEspanol.categoriasDeGasto()).isEmpty();
         assertThat(enEspanol.detalle()).isEmpty();
         assertThat(enIngles.aviso()).isEqualTo("There is no income or expense in the selected range.");
+    }
+
+    @Test
+    void unNetoNegativoMarcaLaVista() {
+        ResumenGeneral soloGastos = ResumenGeneral.de(DESDE, HASTA,
+                datos(gasto(MERCADO_ID, "Mercado", "620000.0000", "2026-10-15T15:00:00Z")));
+
+        assertThat(es.vista(soloGastos).netoNegativo()).isTrue();
+        assertThat(es.vista(soloGastos).neto()).isEqualTo("-620.000 COP");
+        assertThat(es.vista(delMes()).netoNegativo()).isFalse();
     }
 
     @Test

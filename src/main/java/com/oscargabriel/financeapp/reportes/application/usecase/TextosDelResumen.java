@@ -79,6 +79,7 @@ final class TextosDelResumen {
                 dinero(resumen.gastos(), resumen.moneda()),
                 texto("reporte.resumen.neto"),
                 dinero(resumen.neto(), resumen.moneda()),
+                resumen.neto().signum() < 0,
                 texto("reporte.resumen.movimientos"),
                 entero(resumen.cantidad()),
                 resumen.vacio() ? texto("reporte.resumen.vacio") : "",
@@ -96,8 +97,9 @@ final class TextosDelResumen {
                 new FilaDelDetalle(texto("reporte.resumen.columna.fecha"), texto("reporte.resumen.columna.tipo"),
                         texto("reporte.resumen.columna.descripcion"), texto("reporte.resumen.columna.categoria"),
                         texto("reporte.resumen.columna.cuenta"), texto("reporte.resumen.columna.monto"),
-                        texto("reporte.resumen.columna.monto-cuenta")),
-                resumen.movimientos().stream().map(m -> fila(m, resumen.moneda(), resumen.zona())).toList());
+                        texto("reporte.resumen.columna.monto-cuenta"), false),
+                resumen.movimientos().stream().map(m -> fila(m, resumen.moneda(), resumen.zona())).toList(),
+                texto("reporte.resumen.pagina"));
     }
 
     String archivo(LocalDate desde, LocalDate hasta) {
@@ -139,7 +141,7 @@ final class TextosDelResumen {
                 : texto("reporte.resumen.tipo.gasto");
         return new FilaDelDetalle(fechaDelDetalle.format(m.fecha().atZone(zona)), tipo, m.descripcion(), m.categoria(),
                 m.cuenta(), dinero(m.montoBase(), monedaBase),
-                monedaBase.equals(m.moneda()) ? "" : dinero(m.monto(), m.moneda()));
+                monedaBase.equals(m.moneda()) ? "" : dinero(m.monto(), m.moneda()), m.tipo() == TipoDelResumen.INGRESO);
     }
 
     private String texto(String clave, Object... argumentos) {

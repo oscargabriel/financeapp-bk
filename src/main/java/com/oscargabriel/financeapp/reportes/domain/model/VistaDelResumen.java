@@ -8,7 +8,8 @@ import java.util.Locale;
  * Lo que dibuja la plantilla del resumen: cada rotulo y cada valor ya traducido y formateado como texto, en el idioma
  * del usuario (FIN-209, design.md, decision 3). aviso es el texto de un rango sin movimientos y va vacio en los demas;
  * con vacio las listas de filas vienen vacias. columnasDeCategoria y columnasDelDetalle son las filas de rotulos de
- * cada tabla.
+ * cada tabla. netoNegativo lo usa la plantilla para elegir el color del neto (FIN-225); piePagina es el patron del pie
+ * («Pagina {0} de {1}»), sin formatear: el total de paginas solo lo conoce Jasper al terminar de llenar.
  */
 public record VistaDelResumen(
         String titulo,
@@ -22,6 +23,7 @@ public record VistaDelResumen(
         String gastos,
         String netoRotulo,
         String neto,
+        boolean netoNegativo,
         String movimientosRotulo,
         String movimientos,
         String aviso,
@@ -36,7 +38,8 @@ public record VistaDelResumen(
         List<FilaDeCategoria> categoriasDeGasto,
         String tituloDelDetalle,
         FilaDelDetalle columnasDelDetalle,
-        List<FilaDelDetalle> detalle) {
+        List<FilaDelDetalle> detalle,
+        String piePagina) {
 
     /**
      * La grafica de ingresos y gastos (FIN-210, design.md, decision 2). Es la unica parte de la vista con numeros sin
@@ -52,8 +55,11 @@ public record VistaDelResumen(
     public record FilaDeCategoria(String nombre, String total, String porcentaje, String movimientos) {
     }
 
-    /** montoDeLaCuenta va vacio cuando la cuenta esta en la moneda base. */
+    /**
+     * montoDeLaCuenta va vacio cuando la cuenta esta en la moneda base. ingreso lo usa la plantilla para elegir el
+     * color del monto (FIN-225); es false en la fila de rotulos.
+     */
     public record FilaDelDetalle(String fecha, String tipo, String descripcion, String categoria, String cuenta,
-            String monto, String montoDeLaCuenta) {
+            String monto, String montoDeLaCuenta, boolean ingreso) {
     }
 }

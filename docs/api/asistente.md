@@ -135,7 +135,7 @@ Con `curl`: `curl -H "Authorization: Bearer $TOKEN" -F "file=@recibo.jpg;type=im
 |---|---|---|
 | `CREATE_TRANSACTION` | Registró uno o varios gastos, ingresos o transferencias **sin confirmar**, en un grupo | `group`: el `id` del grupo y `transactions`, lo registrado en el orden del mensaje. Cada elemento trae solo `id`, `type`, `status`, `amount`, `currencyCode`, `description`, `occurredAt` y los nombres `account`, `destinationAccount` y `category` |
 | `LIST_TRANSACTIONS` | Consultó los movimientos | `report`: el rango, los totales en la moneda base y la lista de movimientos, cada uno con las cuentas y la categoría por nombre (ver [`report`](#report)) |
-| `GET_BALANCE` | Consultó ingresos, gastos y cuentas | `balance`: los totales del rango, el neto desde siempre y las cuentas activas con su saldo (ver [`balance`](#balance)) |
+| `GET_BALANCE` | Consultó ingresos, gastos y cuentas | `balance`: los totales del rango, el neto desde siempre y las cuentas activas con su saldo y, las tarjetas con cupo, su cupo disponible (ver [`balance`](#balance)) |
 | `NEEDS_CLARIFICATION` | Nada: le falta o no reconoce un dato, y `message` dice cuál | Ninguno |
 | `UNSUPPORTED` | Nada: lo pedido no es ninguna de las tres acciones | Ninguno |
 
@@ -266,12 +266,14 @@ menos campos (FA-148):
       {
         "name": "Bancolombia",
         "currencyCode": "COP",
-        "currentBalance": 12375000.0000
+        "currentBalance": 12375000.0000,
+        "availableCredit": null
       },
       {
         "name": "Visa",
         "currencyCode": "COP",
-        "currentBalance": -658000.0000
+        "currentBalance": -658000.0000,
+        "availableCredit": 4342000.0000
       }
     ]
   }
@@ -284,10 +286,11 @@ menos campos (FA-148):
 | `currencyCode` | La moneda base del usuario: la de `income`, `expense`, `net` y `allTimeNet` |
 | `income`, `expense`, `net` | Los de `period`: ingresos, gastos y su diferencia en el rango. Las transferencias no cuentan |
 | `allTimeNet` | El `allTime.net`: el neto con todos los movimientos del usuario, sin importar el rango |
-| `accounts` | Las cuentas activas por nombre, cada una con solo su `name`, su `currencyCode` y su `currentBalance` en **su** moneda, sin convertir |
+| `accounts` | Las cuentas activas por nombre, cada una con solo su `name`, su `currencyCode`, su `currentBalance` y su `availableCredit`, en **su** moneda, sin convertir |
+| `availableCredit` | El cupo disponible de la tarjeta, el mismo `availableCredit` de `/reports/balance`: el límite más el saldo, menos el capital de las cuotas que todavía no llegan. `null` si la cuenta no es una tarjeta o no tiene cupo cargado; la clave siempre viene |
 
 De `/reports/balance` no vienen `allTime.income`, `allTime.expense` ni `debitBalance`, y de cada
-cuenta no vienen `id`, `type`, `creditLimit` ni `availableCredit`.
+cuenta no vienen `id`, `type` ni `creditLimit`.
 
 **A tener en cuenta**
 

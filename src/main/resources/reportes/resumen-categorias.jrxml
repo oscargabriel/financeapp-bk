@@ -4,15 +4,13 @@
     bloque y la tabla de categorias: recorre los dos bloques, ingresos y despues gastos, con los campos titulo, sinFilas
     y filas (un JRDataSource con las categorias del bloque). Los rotulos de columna llegan como parametros. La usa
     resumen-general.jrxml como subreport; como Jasper solo carga por ruta un .jasper, el adapter la compila y la pasa.
+    Sus estilos y colores vienen de estilos-del-resumen.jrtx, la misma hoja de resumen-general.jrxml (FIN-225).
 -->
 <jasperReport name="resumen-categorias" language="java" whenNoDataType="AllSectionsNoDetail"
               pageWidth="515" pageHeight="842" columnWidth="515"
               leftMargin="0" rightMargin="0" topMargin="0" bottomMargin="0">
 
-    <style name="Base" default="true" fontName="DejaVu Sans" fontSize="9"
-           pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" pdfEmbedded="true"/>
-    <style name="Negrita" style="Base" fontName="DejaVu Sans Bold" bold="true"
-           pdfFontName="DejaVu Sans Bold" pdfEncoding="Identity-H" pdfEmbedded="true"/>
+    <template><![CDATA["reportes/estilos-del-resumen.jrtx"]]></template>
 
     <dataset name="categorias">
         <parameter name="colNombre" class="java.lang.String"/>
@@ -37,7 +35,7 @@
 
     <detail>
         <band height="58">
-            <element kind="textField" style="Negrita" x="0" y="0" width="515" height="16" fontSize="11">
+            <element kind="textField" style="TituloDeSeccion" x="0" y="0" width="515" height="16">
                 <expression><![CDATA[$F{titulo}]]></expression>
             </element>
             <element kind="component" positionType="Float" x="0" y="18" width="515" height="30">
@@ -52,7 +50,7 @@
                     </datasetRun>
                     <column kind="single" width="255">
                         <columnHeader height="16">
-                            <element kind="textField" x="0" y="0" width="255" height="16" style="Negrita">
+                            <element kind="textField" x="0" y="0" width="255" height="16" style="CabeceraDeTabla">
                                 <expression><![CDATA[$P{colNombre}]]></expression>
                             </element>
                         </columnHeader>
@@ -64,7 +62,7 @@
                     </column>
                     <column kind="single" width="110">
                         <columnHeader height="16">
-                            <element kind="textField" x="0" y="0" width="110" height="16" style="Negrita" hTextAlign="Right">
+                            <element kind="textField" x="0" y="0" width="110" height="16" style="CabeceraDeTabla" hTextAlign="Right">
                                 <expression><![CDATA[$P{colTotal}]]></expression>
                             </element>
                         </columnHeader>
@@ -76,7 +74,7 @@
                     </column>
                     <column kind="single" width="70">
                         <columnHeader height="16">
-                            <element kind="textField" x="0" y="0" width="70" height="16" style="Negrita" hTextAlign="Right">
+                            <element kind="textField" x="0" y="0" width="70" height="16" style="CabeceraDeTabla" hTextAlign="Right">
                                 <expression><![CDATA[$P{colPorcentaje}]]></expression>
                             </element>
                         </columnHeader>
@@ -88,7 +86,7 @@
                     </column>
                     <column kind="single" width="80">
                         <columnHeader height="16">
-                            <element kind="textField" x="0" y="0" width="80" height="16" style="Negrita" hTextAlign="Right">
+                            <element kind="textField" x="0" y="0" width="80" height="16" style="CabeceraDeTabla" hTextAlign="Right">
                                 <expression><![CDATA[$P{colMovimientos}]]></expression>
                             </element>
                         </columnHeader>
@@ -99,7 +97,7 @@
                         </detailCell>
                     </column>
                     <noData height="14">
-                        <element kind="textField" x="0" y="0" width="515" height="14">
+                        <element kind="textField" style="Rotulo" x="0" y="0" width="515" height="14">
                             <expression><![CDATA[$P{sinFilas}]]></expression>
                         </element>
                     </noData>

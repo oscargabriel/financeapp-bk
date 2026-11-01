@@ -219,10 +219,25 @@ class AssistantControllerTest {
                 .jsonPath("$.balance.accounts[0].name").isEqualTo("Efectivo")
                 .jsonPath("$.balance.accounts[0].currentBalance").isEqualTo(250000)
                 .jsonPath("$.balance.accounts[0].id").doesNotExist()
-                .jsonPath("$.balance.accounts[0].availableCredit").doesNotExist()
+                .jsonPath("$.balance.accounts[0].availableCredit").hasJsonPath()
+                .jsonPath("$.balance.accounts[0].availableCredit").isEqualTo(null)
                 .jsonPath("$.balance.period").doesNotExist()
                 .jsonPath("$.group").isEqualTo(null)
                 .jsonPath("$.report").isEqualTo(null);
+    }
+
+    @Test
+    void unaTarjetaConCupoTraeSuCupoDisponible() {
+        responde(AssistantReply.saldo("Neto del mes", AssistantBalance.of(LocalDate.of(2026, 10, 1),
+                LocalDate.of(2026, 10, 31), AsistenteMother.sumas(), List.of(AsistenteMother.saldoDeTarjeta()))));
+
+        envia(Map.of("data", TEXTO))
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.balance.accounts[0].name").isEqualTo("Visa")
+                .jsonPath("$.balance.accounts[0].currentBalance").isEqualTo(-658000)
+                .jsonPath("$.balance.accounts[0].availableCredit").isEqualTo(4342000)
+                .jsonPath("$.balance.accounts[0].id").doesNotExist();
     }
 
     @Test
