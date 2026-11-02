@@ -9,8 +9,8 @@
 -- Modifica tablas: REINICIA LOS DATOS DE LA BASE LOCAL. Después de aplicarlo
 -- en local, correr cargar-datos-local.sql. En producción se aplica ANTES de
 -- desplegar la app de FIN-233: la app nueva lee finance.users.date_format y
--- number_format. Mientras la app siga en pruebas no se aplica en Neon: la
--- promoción recrea el esquema con schema.sql (ver docs/despliegue.md).
+-- number_format. Es el primer update que Neon recibe desde que dejó de
+-- recrearse: es aditivo y no toca las filas existentes (ver docs/despliegue.md).
 --
 -- Rollback:
 --   BEGIN;

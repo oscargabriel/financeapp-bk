@@ -47,15 +47,13 @@ Para inspeccionar, se deja puesto. Al terminar, `Remove-Item env:PGPASSWORD`.
 
 ### Crear la base desde cero
 
-**Mientras la app siga en pruebas, cada promoción recrea la base** en vez de aplicar los `update/`
-(decisión del epic FIN-13, 17-10-2026): se borra el esquema y se carga el `schema.sql` del commit que
-se promueve, con la semilla, una tasa y la demo. FA-128, FIN-43, FIN-134 y FIN-142 se hicieron así.
+**La base de producción ya no se recrea** (decisión del usuario, 02-11-2026): cada promoción aplica
+los `update/` pendientes con *Aplicar un `update/` nuevo* y los datos se conservan. Reemplaza a la
+decisión del epic FIN-13, por la que las promociones hasta el 31-10-2026 borraban el esquema y lo
+cargaban de nuevo. Esta sección queda solo para un proyecto de Neon nuevo.
 
-Si se recrea el proyecto: en la consola de Neon, **New project**, con PostgreSQL 18. De
-**Connect**, con *Connection pooling* apagado, se toman host, base, rol y contraseña. Si se recrea
-solo el esquema en el mismo proyecto (FA-128, FIN-43, FIN-134), el snapshot va primero y después
-`DROP SCHEMA finance CASCADE`, sin quitar la solo lectura hasta ese momento. `drop.sql` no sirve: no
-está versionado y le faltan objetos. Después:
+En la consola de Neon, **New project**, con PostgreSQL 18. De **Connect**, con *Connection pooling*
+apagado, se toman host, base, rol y contraseña. Después:
 
 ```powershell
 psql -X -v ON_ERROR_STOP=1 -f docs/database/schema.sql
@@ -68,16 +66,8 @@ psql -X -v ON_ERROR_STOP=1 -f docs/database/seed.sql
 - El `schema.sql` del día ya incluye todos los `update/` emitidos hasta entonces: **no se
   aplican**. El registro de abajo se reinicia, con el commit del `schema.sql` cargado.
 - La demo va después: ver *La demo en Neon*.
-- **En una promoción, el momento importa.** El esquema nuevo va antes del merge, porque la app nueva
-  no arranca contra el viejo. Si algún update del tramo pide ir *después* del despliegue (como
-  `20261013_03`) o la demo trae datos que la app vieja no sabe leer (los orígenes `EMAIL` y
-  `WEB_CHAT` de `20261015_02` y `20261017_01`), la demo se carga después del despliegue: entre la
-  recreación y el merge, la app vieja corre sobre una base sin usuarios. El porqué está en el
-  `design.md` de FIN-134. En FIN-134 la demo se cargó antes del merge, y la app vieja pudo fallar en
-  los reportes de `demo@` durante esos minutos.
-- La tasa USD→COP no depende de la app: va con el esquema, antes del merge.
-- Si se creó un proyecto nuevo, actualizar las variables `DB_*` y el secreto `db-password` que
-  cambiaron (ver *Variables en texto plano* y *Rotar un secreto*).
+- Actualizar las variables `DB_*` y el secreto `db-password`, que cambiaron (ver *Variables en
+  texto plano* y *Rotar un secreto*).
 
 Para comprobar que no hay datos de `test-data.sql`, en solo lectura:
 
@@ -117,9 +107,9 @@ psql -X -v ON_ERROR_STOP=1 -f docs/database/check-saldos.sql
   usa la primera posterior cuando no hay una anterior, una alcanza para los doce meses. Sin ella, la de
   respaldo queda como la tasa de toda la demo.
 - **Las fechas no avanzan.** Se calculan al cargar: al cambiar de mes, el mes en curso queda sin
-  movimientos. Recargar es correr de nuevo `demo-data.sql`, que borra a `demo@`, a sus personas
-  y a los `@front.local` y los recrea; la tasa ya existe. Lo que se haya aprobado o rechazado
-  entre ellos desde el front se pierde con la recarga.
+  movimientos, y una promoción ya no la renueva. Recargar es correr de nuevo `demo-data.sql`, que
+  borra a `demo@`, a sus personas y a los `@front.local` y los recrea; la tasa ya existe. Lo que se
+  haya aprobado o rechazado entre ellos desde el front se pierde con la recarga.
 - **Riesgos aceptados por el usuario** el 12-10-2026:
   - La contraseña de `demo@` es `claveDePrueba123`, escrita en el repo, que es público. Con la
     Basic, que ve quien abra el front, cualquiera entra a la demo y puede usar el asistente, que
@@ -182,6 +172,10 @@ diferencia, hay un update aplicado que no está en el registro, o uno del regist
 
 ### Aplicar un `update/` nuevo
 
+Una promoción aplica todos los que falten en el registro de abajo. Antes del primero se corre
+*Comparar Neon con el esquema esperado*, con `$hasta` en el último del registro, para no aplicar
+sobre una base que ya se apartó.
+
 1. **Elegir el momento.** El encabezado del script dice si va *antes* o *después* del despliegue de
    su app:
    - *Antes*: se aplica antes del merge a `main`.
@@ -232,6 +226,8 @@ verdad.
 | Update | Aplicado en Neon | Notas |
 |---|---|---|
 | Base recreada: `schema.sql` y `seed.sql` de `083c0f1`, más una tasa USD→COP y la demo de `demo@` | 31-10-2026: esquema, semilla y tasa antes del merge del PR #49; la demo después del despliegue | Decisión del epic FIN-13: se recrea en vez de aplicar `20261026_01` y `20261027_01`, que ese `schema.sql` ya incluye. Los dos modifican tablas y van antes de la app nueva, que lee `finance.users.plan` y `finance.users.language`; entre la recreación y el despliegue, la app anterior (`cf9bdca`) no funcionó, porque lee `finance.courtesies`. La demo se cargó después desde el editor SQL de Neon, con `demo-data.sql` pasado a SQL plano. **Sin snapshot previo**, como en las recreaciones anteriores. Comprobación: 4 usuarios (`demo@` y sus tres personas), 1 tasa USD→COP, 11 cuentas con 395 movimientos, 0 descuadradas. Sin comparación de esquemas |
+
+Esa es la última recreación: desde ahí, cada update aplicado lleva su fila.
 
 Los registros anteriores (el de la promoción del PR #19, con `schema.sql` de `3397d9a` del
 25-10-2026; el del PR #7, que el PR describe con `schema.sql` de `b187726` del
