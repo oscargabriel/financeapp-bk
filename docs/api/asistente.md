@@ -144,10 +144,15 @@ mostrar al usuario, escrito siempre por el servidor y nunca por el modelo. Como 
 no se compara: para decidir se usa `intent`.
 
 `message` sale en el idioma guardado del usuario (`language` de [`/api/users/me`](usuarios.md)),
-no en el del mensaje que mandó ni en el `Accept-Language`, y los montos siguen ese idioma: `20.000,5
-COP` en `es` (`es-CO`) y `20,000.5 COP` en `en` (`en-US`). Las descripciones y los nombres de
-cuentas y categorías no se traducen: salen como el usuario los dijo o como están guardados. El
-«Otros» que el servidor agrega a un recibo es «Other» en inglés. Con el idioma en `en`:
+no en el del mensaje que mandó ni en el `Accept-Language`. Los montos y las fechas del texto siguen,
+en cambio, el `numberFormat` y el `dateFormat` guardados (FIN-236), no el idioma, y se leen en cada
+petición: `20.000,5 COP` con `dot-comma` y `20,000.5 COP` con `comma-dot`, y `01/10/2026` con `dmy`,
+`10/01/2026` con `mdy`, `2026-10-01` con `iso` y `01/oct/2026` con `dmy-text` (`01/Oct/2026` en `en`,
+sin punto). Un usuario en `en` con `dot-comma` recibe el texto en inglés con `20.000,5 COP`. Solo cambia
+el texto: `amount` y las fechas de `group`, `report` y `balance` siguen igual (`2026-10-01`). Las
+descripciones y los nombres de cuentas y categorías no se traducen: salen como el usuario los dijo o
+como están guardados. El «Otros» que el servidor agrega a un recibo es «Other» en inglés. Con el idioma
+en `en` y `comma-dot`:
 
 ```json
 {
@@ -178,7 +183,7 @@ y su lista son los mismos con los mismos parámetros:
 ```json
 {
   "intent": "LIST_TRANSACTIONS",
-  "message": "Del 2026-10-01 al 2026-10-31: 3 movimientos. Ingresos 5.300.000 COP, gastos 410.000 COP, neto 4.890.000 COP.",
+  "message": "Del 01/10/2026 al 31/10/2026: 3 movimientos. Ingresos 5.300.000 COP, gastos 410.000 COP, neto 4.890.000 COP.",
   "group": null,
   "report": {
     "from": "2026-10-01",
@@ -251,7 +256,7 @@ menos campos (FA-148):
 ```json
 {
   "intent": "GET_BALANCE",
-  "message": "Del 2026-10-01 al 2026-10-31: ingresos 5.300.000 COP, gastos 1.905.500 COP, neto 3.394.500 COP. Desde siempre, neto 9.129.500 COP.",
+  "message": "Del 01/10/2026 al 31/10/2026: ingresos 5.300.000 COP, gastos 1.905.500 COP, neto 3.394.500 COP. Desde siempre, neto 9.129.500 COP.",
   "group": null,
   "report": null,
   "balance": {

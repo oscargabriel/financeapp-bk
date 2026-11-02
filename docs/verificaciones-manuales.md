@@ -718,13 +718,14 @@ recibo, el token del bot y el número de celular: ninguno debe dar una línea.
 
 `bruno/telegram/` corre en español y los tests de la suite usan los textos reales, pero ninguno
 recorre el camino completo del idioma: la lectura de `u.language` en `TelegramChatR2dbcAdapter`, el
-cambio de idioma desde el perfil y el aviso de desvinculación (FIN-201). **Correr esto al tocar
-`TextosDelBot`, `AtenderUpdateUseCase`, `ChatDesvinculadoUseCase` o las consultas de
-`TelegramChatR2dbcAdapter`.** Sin bot ni modelo reales: ambos van con stub y las respuestas se leen
-en el log.
+cambio de idioma desde el perfil y el aviso de desvinculación (FIN-201), ni la lectura de
+`u.date_format` y `u.number_format` (FIN-236). **Correr esto al tocar `TextosDelBot`,
+`AtenderUpdateUseCase`, `ChatDesvinculadoUseCase`, las consultas de `TelegramChatR2dbcAdapter` o los
+formatos de `compartido` (FIN-201, FIN-236).** Sin bot ni modelo reales: ambos van con stub y las
+respuestas se leen en el log.
 
-1. Guardar `phone`, `language`, `plan`, `plan_ends_at` y `telegram_chat_id` de
-   `dev@financeapp.local`. Ponerle `phone` `+573009990077` (agregado a
+1. Guardar `phone`, `language`, `date_format`, `number_format`, `plan`, `plan_ends_at` y
+   `telegram_chat_id` de `dev@financeapp.local`. Ponerle `phone` `+573009990077` (agregado a
    `finance.registration_allowlist`), `plan` `COURTESY` y `language` `en`.
 2. Levantar la app con los stubs, en el 8081, con `TELEGRAM_WEBHOOK_SECRET` definido en la terminal:
 
@@ -744,6 +745,10 @@ en el log.
 | `language` `es` por SQL y `/start` | El saludo en español: el cambio vale desde el mensaje siguiente |
 | `language` `en` y el botón `desvincular:confirmar` | El aviso de desvinculación en inglés |
 | Un texto desde el chat 990078, sin vincular, con `from.language_code` `en-US` | El texto de chat sin vincular en inglés y el botón «Share my number» |
+| Con `language` `en`, `date_format` `dmy-text` y `number_format` `comma-dot` (FIN-236), el texto `consultar_saldo {"desde":"2026-11-02","hasta":"2026-11-03"}` | «From 02/Nov/2026 to 03/Nov/2026:» y los montos con coma de miles y punto decimal (`45,000.5 COP`) |
+| `date_format` `iso` por SQL y el mismo saldo | «From 2026-11-02 to 2026-11-03:»: el cambio vale desde el mensaje siguiente, sin reiniciar la app |
+| `language` `es`, `date_format` `dmy-text` y el mismo saldo | «Del 02/nov/2026 al 03/nov/2026:», con el mes en español y sin punto |
+| `number_format` `dot-comma` y el registro del texto de arriba | El monto como `5.000 COP` en «Amount:» o «Monto:», según el idioma |
 
 Al terminar, restaurar los valores guardados de `dev@`, quitar el número de
 `finance.registration_allowlist`, descartar en la web lo que haya quedado pendiente (o, sin la web,

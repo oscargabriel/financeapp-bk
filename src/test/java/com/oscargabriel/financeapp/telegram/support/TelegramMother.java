@@ -9,6 +9,8 @@ import java.util.function.Consumer;
 
 import org.springframework.http.HttpHeaders;
 
+import com.oscargabriel.financeapp.compartido.domain.model.DateFormat;
+import com.oscargabriel.financeapp.compartido.domain.model.NumberFormat;
 import com.oscargabriel.financeapp.telegram.domain.model.ArchivoDeTelegram;
 import com.oscargabriel.financeapp.telegram.domain.model.BotonDeTelegram;
 import com.oscargabriel.financeapp.telegram.domain.model.MensajeDeTelegram;
@@ -48,8 +50,13 @@ public final class TelegramMother {
     }
 
     private static UsuarioDelBot ana(String idioma) {
+        return ana(idioma, DateFormat.DMY, NumberFormat.forLanguage(idioma));
+    }
+
+    /** Ana con los formatos de fecha y de numero que el test necesite. */
+    public static UsuarioDelBot ana(String idioma, DateFormat fechas, NumberFormat numeros) {
         return new UsuarioDelBot(UUID.fromString("10000000-0000-7000-8000-000000000006"), "Ana",
-                ZoneId.of("America/Bogota"), Locale.of(idioma));
+                ZoneId.of("America/Bogota"), Locale.of(idioma), fechas, numeros);
     }
 
     /** Un mensaje del chat privado CHAT, cuyo remitente es el mismo CHAT, con o sin contacto. */

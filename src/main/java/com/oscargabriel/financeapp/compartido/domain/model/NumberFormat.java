@@ -1,4 +1,9 @@
-package com.oscargabriel.financeapp.core.domain.model;
+package com.oscargabriel.financeapp.compartido.domain.model;
+
+import java.math.BigDecimal;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
+import java.util.Locale;
 
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ArgumentoInvalidoException;
 
@@ -18,9 +23,17 @@ public enum NumberFormat {
         return code;
     }
 
-    /** El formato inicial de un alta: el habitual del idioma. */
-    public static NumberFormat forLanguage(Language language) {
-        return language == Language.EN ? COMMA_DOT : DOT_COMMA;
+    /** El formato inicial de un alta: el habitual del idioma ("en" da COMMA_DOT; cualquier otro, DOT_COMMA). */
+    public static NumberFormat forLanguage(String codigoDeIdioma) {
+        return "en".equals(codigoDeIdioma) ? COMMA_DOT : DOT_COMMA;
+    }
+
+    /** El monto con hasta cuatro decimales y los separadores de este formato; una instancia por llamada porque DecimalFormat no es seguro entre hilos. */
+    public String format(BigDecimal value) {
+        DecimalFormatSymbols symbols = new DecimalFormatSymbols(Locale.ROOT);
+        symbols.setGroupingSeparator(this == DOT_COMMA ? '.' : ',');
+        symbols.setDecimalSeparator(this == DOT_COMMA ? ',' : '.');
+        return new DecimalFormat("#,##0.####", symbols).format(value);
     }
 
     /** Sin distinguir mayusculas. El formato ya lo valido el DTO: otro valor es un error de programacion. */

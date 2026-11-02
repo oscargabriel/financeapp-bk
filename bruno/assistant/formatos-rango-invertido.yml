@@ -1,0 +1,47 @@
+info:
+  name: Formatos — rango invertido con dmy-text
+  type: http
+  seq: 129
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "consultar_saldo {\"desde\":\"2026-11-03\",\"hasta\":\"2026-11-02\"}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistenteEn}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: NEEDS_CLARIFICATION
+  scripts:
+    - type: tests
+      code: |-
+        test("la aclaración nombra las dos fechas en dmy-text", function() {
+          const m = res.getBody().message;
+          expect(m).to.contain("03/Nov/2026");
+          expect(m).to.contain("02/Nov/2026");
+          expect(m).to.not.contain("2026-11-03");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # El rango invertido usa el dateFormat (FIN-236)
+
+  La fecha inicial es posterior a la final: el asistente pide aclarar y nombra las dos fechas como las
+  escribe el usuario.

@@ -88,7 +88,7 @@ Un solo proyecto de Gradle y un solo `src/main/resources`. Los módulos son paqu
 | `ia/` | El asistente: modelo de lenguaje, sus lecturas y su endpoint | `compartido` |
 | `telegram/` | El bot: el webhook y el cliente de la Bot API | `compartido` |
 | `reportes/` | Los PDF: plantillas de JasperReports y sus endpoints | `compartido` |
-| `compartido/` | Errores, las tres cadenas de seguridad, trazabilidad, `Clock`, conexión R2DBC | nada |
+| `compartido/` | Errores, las tres cadenas de seguridad, trazabilidad, `Clock`, conexión R2DBC, los formatos de fecha y número del usuario | nada |
 | `puente/` | Adaptadores entre `ia`, `telegram`, `reportes` y `core` | `core`, `ia`, `telegram`, `reportes` |
 
 Un módulo de negocio **no importa nada de otro**: lo que necesita lo declara como puerto de salida

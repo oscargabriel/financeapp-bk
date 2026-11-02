@@ -29,9 +29,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
-import com.oscargabriel.financeapp.core.domain.model.DateFormat;
+import com.oscargabriel.financeapp.compartido.domain.model.DateFormat;
 import com.oscargabriel.financeapp.core.domain.model.Language;
-import com.oscargabriel.financeapp.core.domain.model.NumberFormat;
+import com.oscargabriel.financeapp.compartido.domain.model.NumberFormat;
 import com.oscargabriel.financeapp.core.domain.model.Recurrence;
 import com.oscargabriel.financeapp.core.domain.model.Transaction;
 import com.oscargabriel.financeapp.core.domain.model.UserProfile;

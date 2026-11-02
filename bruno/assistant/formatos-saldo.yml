@@ -1,0 +1,50 @@
+info:
+  name: Formatos — saldo con dmy-text en inglés
+  type: http
+  seq: 127
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "consultar_saldo {\"desde\":\"2026-11-02\",\"hasta\":\"2026-11-03\"}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistenteEn}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: GET_BALANCE
+    - expression: res.body.balance.from
+      operator: eq
+      value: "2026-11-02"
+    - expression: res.body.balance.to
+      operator: eq
+      value: "2026-11-03"
+  scripts:
+    - type: tests
+      code: |-
+        test("las fechas del message salen en dmy-text con el mes en inglés", function() {
+          expect(res.getBody().message).to.contain("From 02/Nov/2026 to 03/Nov/2026");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Las fechas del message siguen el dateFormat (FIN-236)
+
+  El usuario tiene `dmy-text` y `en`: `message` dice `02/Nov/2026`, y `balance.from` y `balance.to` siguen en
+  ISO.

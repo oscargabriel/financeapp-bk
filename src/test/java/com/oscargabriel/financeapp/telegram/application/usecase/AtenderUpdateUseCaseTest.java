@@ -34,6 +34,8 @@ import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.slf4j.LoggerFactory;
 
+import com.oscargabriel.financeapp.compartido.domain.model.DateFormat;
+import com.oscargabriel.financeapp.compartido.domain.model.NumberFormat;
 import com.oscargabriel.financeapp.compartido.domain.port.out.TextoTraducidoPort;
 import com.oscargabriel.financeapp.compartido.support.TextosReales;
 import com.oscargabriel.financeapp.telegram.domain.exceptions.GrupoYaNoPendienteException;
@@ -468,6 +470,25 @@ class AtenderUpdateUseCaseTest {
 
             verify(bot).enviar(TelegramMother.CHAT, new RespuestaDelBot(ES.saldo(saldo),
                     TecladoDelBot.NINGUNO));
+        }
+
+        @Test
+        void losFormatosSeLeenEnCadaUpdateYElRangoSaleEnElDeCadaUno() {
+            envioPosible();
+            when(chats.usuarioDelChat(TelegramMother.CHAT)).thenReturn(
+                    Mono.just(TelegramMother.ana("es", DateFormat.MDY, NumberFormat.COMMA_DOT)),
+                    Mono.just(TelegramMother.ana("es", DateFormat.DMY_TEXT, NumberFormat.DOT_COMMA)));
+            responde(new RespuestaDelAsistente.Saldo(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 31), "COP",
+                    new BigDecimal("45000.5"), BigDecimal.ONE, BigDecimal.ZERO, BigDecimal.ZERO, List.of()));
+
+            atiende(TelegramMother.texto("mi saldo"));
+            atiende(TelegramMother.texto("mi saldo"));
+
+            InOrder orden = inOrder(bot);
+            orden.verify(bot).enviar(eq(TelegramMother.CHAT),
+                    argThat(r -> r.texto().startsWith("Del 10/01/2026 al 10/31/2026:\nIngresos: 45,000.5 COP")));
+            orden.verify(bot).enviar(eq(TelegramMother.CHAT),
+                    argThat(r -> r.texto().startsWith("Del 01/oct/2026 al 31/oct/2026:\nIngresos: 45.000,5 COP")));
         }
 
         @Test

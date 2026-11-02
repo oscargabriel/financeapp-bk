@@ -2,9 +2,9 @@ package com.oscargabriel.financeapp.core.support;
 
 import java.util.UUID;
 
-import com.oscargabriel.financeapp.core.domain.model.DateFormat;
+import com.oscargabriel.financeapp.compartido.domain.model.DateFormat;
 import com.oscargabriel.financeapp.core.domain.model.Language;
-import com.oscargabriel.financeapp.core.domain.model.NumberFormat;
+import com.oscargabriel.financeapp.compartido.domain.model.NumberFormat;
 import com.oscargabriel.financeapp.core.domain.model.Plan;
 import com.oscargabriel.financeapp.core.domain.model.ProfileWithPlan;
 import com.oscargabriel.financeapp.core.domain.model.RegistrationCommand;

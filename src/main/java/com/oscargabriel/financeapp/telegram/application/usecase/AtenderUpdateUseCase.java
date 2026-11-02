@@ -287,7 +287,7 @@ public class AtenderUpdateUseCase implements AtenderUpdatePort {
     }
 
     private TextosDelBot textosDe(UsuarioDelBot usuario) {
-        return textosDe(usuario.idioma());
+        return new TextosDelBot(textos, usuario.idioma(), usuario.fechas(), usuario.numeros());
     }
 
     private TextosDelBot textosDe(Locale idioma) {
