@@ -613,10 +613,17 @@ El jar empaqueta el `application-local.yaml` que haya en disco: al cambiarlo, vo
    `m "Gaste 20mil en la sex Shop con visa gold"`.
 
 3. Apagarla, cerrando el proceso que escucha en el 8081, no el `java` lanzado: el de `javapath` es
-   un lanzador. Este paso lo corre el usuario; un agente no cierra procesos:
+   un lanzador. Este paso lo corre el usuario; un agente no cierra procesos.
+
+   El criterio es el de `QuienEscucha` de `.claude/scripts/servidores.ps1`, sin filtrar por el estado
+   `Listen`: hay builds de Windows que dan otro estado al socket que escucha. El bloque imprime el
+   proceso que cierra; si no imprime nada, no cerró nada.
 
    ```powershell
-   Get-NetTCPConnection -LocalPort 8081 -State Listen | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }
+   Get-NetTCPConnection -LocalPort 8081 -ErrorAction SilentlyContinue |
+       Where-Object { $_.RemotePort -eq 0 -and $_.RemoteAddress -in '0.0.0.0', '::' -and $_.OwningProcess -ne 0 -and $_.State -ne 'Bound' } |
+       Select-Object -First 1 -ExpandProperty OwningProcess |
+       ForEach-Object { Stop-Process -Id $_ -Force -PassThru }
    ```
 
 Después, un ciclo igual con `GEMINI_MODEL=gemini-3.1-flash-lite`, para ver en el log
