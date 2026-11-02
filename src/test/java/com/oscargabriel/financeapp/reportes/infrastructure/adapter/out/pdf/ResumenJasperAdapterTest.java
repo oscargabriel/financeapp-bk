@@ -96,7 +96,7 @@ class ResumenJasperAdapterTest {
     void dibujaElDetalleConSusColumnas() {
         StepVerifier.create(adapter.resumen(VistaMother.conMovimientos()))
                 .assertNext(pdf -> assertThat(textoDe(pdf)).contains("Detalle de movimientos", "Fecha", "Tipo",
-                        "Descripción", "Cuenta", "Monto", "Monto en la", "cuenta", "20/10/2026", "Pasajes a Cartagena",
+                        "Descripción", "Cuenta", "Monto", "Monto en la", "cuenta", "20/10/2026", "Pasajes a", "Cartagena",
                         "Billetera USD", "10 USD", "15/10/2026", "Mercado semanal", "Efectivo", "05/10/2026",
                         "Salario de octubre", "Ingreso"))
                 .verifyComplete();
@@ -108,6 +108,15 @@ class ResumenJasperAdapterTest {
                 .assertNext(pdf -> assertThat(textoDe(pdf))
                         .contains("27/10/2026 Gasto", "Entretenimiento", "Mastercard Oro", "Cuenta en dólares",
                                 "-1.241.500,75 COP")
+                        .doesNotContain("2026Gasto", "2026Ingreso"))
+                .verifyComplete();
+    }
+
+    @Test
+    void laFechaMasAnchaNoBajaDeLineaNiSePegaAlTipo() {
+        StepVerifier.create(adapter.resumen(VistaMother.conFechasAnchas()))
+                .assertNext(pdf -> assertThat(textoDe(pdf))
+                        .contains("28/sept/2026 Gasto", "28/may/2026 Gasto")
                         .doesNotContain("2026Gasto", "2026Ingreso"))
                 .verifyComplete();
     }
@@ -155,12 +164,12 @@ class ResumenJasperAdapterTest {
                     String texto = textoDe(pdf);
                     assertThat(paginasDe(pdf)).isGreaterThan(2);
                     assertThat(texto).contains("Ingreso 001", "Ingreso 060", "Gasto 001", "Gasto 060",
-                            "Pasajes a Cartagena");
+                            "Pasajes a");
                     assertThat(texto.indexOf("Resumen de movimientos"))
                             .isLessThan(texto.indexOf("Ingresos por categoría"));
                     assertThat(texto.indexOf("Ingreso 060")).isLessThan(texto.indexOf("Gastos por categoría"));
                     assertThat(texto.indexOf("Gasto 060")).isLessThan(texto.indexOf("Detalle de movimientos"));
-                    assertThat(texto.indexOf("Detalle de movimientos")).isLessThan(texto.indexOf("Pasajes a Cartagena"));
+                    assertThat(texto.indexOf("Detalle de movimientos")).isLessThan(texto.indexOf("Pasajes a"));
                 })
                 .verifyComplete();
     }

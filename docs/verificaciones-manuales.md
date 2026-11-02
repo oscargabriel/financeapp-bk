@@ -805,3 +805,33 @@ El caso de dos `dateFormat` distintos sobre el mismo campo no se corre: la spec 
 Al terminar, restaurar los valores guardados de `dev@` (el idioma, con el `PATCH` del paso 4), quitar de
 `finance.registration_allowlist` los números agregados, borrar de `finance.refresh_tokens` las filas que
 dejaron los logins de `dev@` y apagar la app con `pwsh -NoProfile -File .claude/scripts/servidores.ps1 -Detener`.
+
+## El PDF del resumen con los formatos del usuario
+
+`bruno/reports/resumen-pdf-*` comprueba el 200 y la consulta, pero no puede leer el contenido del PDF, y
+la suite prueba cada tramo por separado: ninguna recorre el camino del perfil al PDF. **Correr al tocar
+`TextosDelResumen`, `DatosDelResumenAdapter`, `GraficaDelResumen`, `resumen-general.jrxml` o los formatos de
+`compartido` (FIN-237).** Usa `dev@financeapp.local` (`claveDePrueba123`) y la app en el 8081.
+
+1. Guardar `language`, `date_format` y `number_format` de `dev@`.
+2. Levantar la app y entrar con `dev@`; el token vale para todas las filas:
+
+   ```powershell
+   pwsh -NoProfile -File .claude/scripts/servidores.ps1 -Levantar
+   ```
+
+   `POST /api/auth/login` con la credencial Basic de `bruno/.env`. El idioma del PDF es el del token, así que
+   cada cambio de `language` pide un token nuevo.
+3. Por cada fila, `PATCH /api/users/me` con los valores de la fila, `GET /api/reports/summary/pdf?from=2026-10-01&to=2026-10-31`
+   guardado en un archivo de `build/` y leído con `Read`, que muestra también la gráfica.
+
+| Fila | Esperado |
+|---|---|
+| `language` `en`, `dateFormat` `dmy-text`, `numberFormat` `dot-comma` | Textos en inglés (`General summary`), fechas con `/Oct/` en el rango y en el detalle, cada fecha en una sola línea y sin pegarse al tipo, montos como `1.234,5` y el eje Y con punto de miles |
+| `PATCH {"dateFormat":"iso"}` y otro PDF con el mismo token | Rango `2026-10-01 – 2026-10-31` y fechas `2026-10-15`: el cambio se ve sin renovar el token |
+| `language` `es`, `dateFormat` `mdy`, `numberFormat` `comma-dot` | Textos en español, fechas `10/15/2026`, montos como `1,234.5`, eje Y con coma de miles y rótulos de día `MM/dd` |
+| Con `dmy`, un rango de más de un año (`from=2026-01-15&to=2027-03-10`) | Rótulos de mes en el idioma del token, con el año |
+
+Al terminar, restaurar `language` (con `PATCH`, que renombra las categorías de respaldo), `date_format` y
+`number_format` de `dev@`, borrar de `finance.refresh_tokens` las filas que dejaron los logins y apagar la app con
+`pwsh -NoProfile -File .claude/scripts/servidores.ps1 -Detener`.

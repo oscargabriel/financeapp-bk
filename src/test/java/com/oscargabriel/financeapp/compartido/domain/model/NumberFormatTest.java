@@ -53,6 +53,23 @@ class NumberFormatTest {
     }
 
     @Test
+    void decimalFormatAplicaElPatronConLosSimbolosDelFormato() {
+        assertThat(NumberFormat.DOT_COMMA.decimalFormat("#,##0.##").format(new BigDecimal("1234567.891")))
+                .isEqualTo("1.234.567,89");
+        assertThat(NumberFormat.COMMA_DOT.decimalFormat("#,##0.##").format(new BigDecimal("1234567.891")))
+                .isEqualTo("1,234,567.89");
+        assertThat(NumberFormat.DOT_COMMA.decimalFormat("#,##0.0").format(new BigDecimal("100"))).isEqualTo("100,0");
+        assertThat(NumberFormat.COMMA_DOT.decimalFormat("#,##0.0").format(new BigDecimal("100"))).isEqualTo("100.0");
+        assertThat(NumberFormat.DOT_COMMA.decimalFormat("#,##0").format(new BigDecimal("1000"))).isEqualTo("1.000");
+        assertThat(NumberFormat.COMMA_DOT.decimalFormat("#,##0").format(new BigDecimal("1000"))).isEqualTo("1,000");
+    }
+
+    @Test
+    void decimalFormatDevuelveUnaInstanciaNuevaPorLlamada() {
+        assertThat(NumberFormat.DOT_COMMA.decimalFormat("#,##0")).isNotSameAs(NumberFormat.DOT_COMMA.decimalFormat("#,##0"));
+    }
+
+    @Test
     void unValorDesconocidoLanzaArgumentoInvalido() {
         assertThatThrownBy(() -> NumberFormat.of("dot"))
                 .isInstanceOfSatisfying(ArgumentoInvalidoException.class, e -> {

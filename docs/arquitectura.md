@@ -189,8 +189,9 @@ La segunda **cae en español sin avisar**:
 - `IdiomaDeLaPeticion.ADMITIDOS`.
 - `Formatos.IDIOMA`, la regex que valida el idioma del `PATCH /users/me`.
 - `idiomaDe` y `precargar` de `TextoTraducidoMessageSourceAdapter`.
-- El formato de montos `es-CO` / `en-US` de `AssistantUseCase.dinero` y de `TextosDelBot`
-  (`"en".equals(...) ? Locale.US : COLOMBIA`).
+- `NumberFormat.forLanguage`, que da el formato de números inicial de un alta, y el `Locale` del
+  rótulo de mes de `TextosDelResumen` (`"en".equals(...) ? Locale.US : COLOMBIA`). `AssistantUseCase`
+  y `TextosDelBot` ya no lo tienen: leen los formatos del perfil (FIN-236).
 - La regla del `language_code` de `EventoDeTelegram`.
 - En la base, los `CHECK` `ck_users_language` y `ck_default_categories_language`, y la semilla de
   categorías en el idioma nuevo (`schema.sql`, `seed.sql` y su `update/`).

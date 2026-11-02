@@ -30,10 +30,15 @@ public enum NumberFormat {
 
     /** El monto con hasta cuatro decimales y los separadores de este formato; una instancia por llamada porque DecimalFormat no es seguro entre hilos. */
     public String format(BigDecimal value) {
+        return decimalFormat("#,##0.####").format(value);
+    }
+
+    /** Un DecimalFormat nuevo con el patron dado y los separadores de este formato; DecimalFormat no es seguro entre hilos. */
+    public DecimalFormat decimalFormat(String patron) {
         DecimalFormatSymbols symbols = new DecimalFormatSymbols(Locale.ROOT);
         symbols.setGroupingSeparator(this == DOT_COMMA ? '.' : ',');
         symbols.setDecimalSeparator(this == DOT_COMMA ? ',' : '.');
-        return new DecimalFormat("#,##0.####", symbols).format(value);
+        return new DecimalFormat(patron, symbols);
     }
 
     /** Sin distinguir mayusculas. El formato ya lo valido el DTO: otro valor es un error de programacion. */

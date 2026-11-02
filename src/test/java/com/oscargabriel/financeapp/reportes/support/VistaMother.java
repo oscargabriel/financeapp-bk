@@ -3,8 +3,8 @@ package com.oscargabriel.financeapp.reportes.support;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 
+import com.oscargabriel.financeapp.compartido.domain.model.NumberFormat;
 import com.oscargabriel.financeapp.reportes.domain.model.VistaDelResumen;
 import com.oscargabriel.financeapp.reportes.domain.model.VistaDelResumen.FilaDeCategoria;
 import com.oscargabriel.financeapp.reportes.domain.model.VistaDelResumen.FilaDelDetalle;
@@ -98,6 +98,23 @@ public final class VistaMother {
                 ingles ? "Page {0} of {1}" : v.piePagina());
     }
 
+    /** El detalle con las fechas mas anchas de {@code dmy-text} (FIN-237): {@code 28/sept/2026}, {@code 28/may/2026} y {@code 28/Mar/2026}. */
+    public static VistaDelResumen conFechasAnchas() {
+        VistaDelResumen v = conMovimientos();
+        return new VistaDelResumen(v.titulo(), v.rangoRotulo(), v.rango(), v.monedaRotulo(), v.moneda(),
+                v.ingresosRotulo(), v.ingresos(), v.gastosRotulo(), v.gastos(), v.netoRotulo(), v.neto(),
+                v.netoNegativo(), v.movimientosRotulo(), "3", "", false, v.grafica(), v.tituloDeIngresos(),
+                v.sinIngresos(), v.tituloDeGastos(), v.sinGastos(), v.columnasDeCategoria(), v.categoriasDeIngreso(),
+                v.categoriasDeGasto(), v.tituloDelDetalle(), v.columnasDelDetalle(),
+                List.of(new FilaDelDetalle("28/sept/2026", "Gasto", "Cena de cumpleaños", "Restaurantes",
+                                "Mastercard Oro", "-1.241.500,75 COP", "", false),
+                        new FilaDelDetalle("28/may/2026", "Gasto", "Cine con amigos", "Entretenimiento",
+                                "Efectivo", "-41.000 COP", "", false),
+                        new FilaDelDetalle("28/Mar/2026", "Ingreso", "Salario de octubre", "Salario", "Efectivo",
+                                "5.300.000 COP", "", true)),
+                v.piePagina());
+    }
+
     /** Muchas categorias por tipo: los dos bloques juntos pasan de una pagina y el detalle sigue despues. */
     public static VistaDelResumen conMuchasCategorias(int porTipo) {
         VistaDelResumen v = conMovimientos();
@@ -159,10 +176,10 @@ public final class VistaMother {
                     BigDecimal.valueOf(1_000_000L * (i % 4)), BigDecimal.valueOf(250_000L * (i % 7))));
         }
         Grafica grafica = ingles
-                ? new Grafica("Income and expenses over the period", "Day", "COP", "Income", "Expenses", Locale.US,
-                        serie)
+                ? new Grafica("Income and expenses over the period", "Day", "COP", "Income", "Expenses",
+                        NumberFormat.COMMA_DOT, serie)
                 : new Grafica("Ingresos y gastos en el período", "Día", "COP", "Ingresos", "Gastos",
-                        Locale.forLanguageTag("es-CO"), serie);
+                        NumberFormat.DOT_COMMA, serie);
         return new VistaDelResumen(v.titulo(), v.rangoRotulo(), v.rango(), v.monedaRotulo(), v.moneda(),
                 v.ingresosRotulo(), v.ingresos(), v.gastosRotulo(), v.gastos(), v.netoRotulo(), v.neto(),
                 v.netoNegativo(), v.movimientosRotulo(), v.movimientos(), "", false, grafica, v.tituloDeIngresos(),
@@ -180,6 +197,6 @@ public final class VistaMother {
                     enCero ? BigDecimal.ZERO : BigDecimal.valueOf(250_000L * (i + 1))));
         }
         return new Grafica("Ingresos y gastos en el período", "Día", "COP", "Ingresos", "Gastos",
-                Locale.forLanguageTag("es-CO"), puntos);
+                NumberFormat.DOT_COMMA, puntos);
     }
 }
