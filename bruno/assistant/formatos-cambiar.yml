@@ -1,0 +1,45 @@
+info:
+  name: Formatos — cambiar al usuario en inglés
+  type: http
+  seq: 126
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/users/me"
+  body:
+    type: json
+    data: |-
+      {
+        "dateFormat": "dmy-text",
+        "numberFormat": "dot-comma"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistenteEn}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.dateFormat
+      operator: eq
+      value: dmy-text
+    - expression: res.body.numberFormat
+      operator: eq
+      value: dot-comma
+    - expression: res.body.language
+      operator: eq
+      value: en
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Los formatos del usuario en inglés (FIN-236)
+
+  El usuario del asistente en inglés queda con `dmy-text` y `dot-comma`, sin cambiar su idioma: los tres
+  requests siguientes comprueban que el `message` los sigue.

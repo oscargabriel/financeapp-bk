@@ -2,6 +2,8 @@ package com.oscargabriel.financeapp.core.domain.model;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.oscargabriel.financeapp.compartido.domain.model.DateFormat;
+import com.oscargabriel.financeapp.compartido.domain.model.NumberFormat;
 import com.oscargabriel.financeapp.core.support.UserMother;
 import org.junit.jupiter.api.Test;
 

@@ -33,6 +33,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -40,6 +41,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -54,6 +56,8 @@ import org.mockito.quality.Strictness;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
+import com.oscargabriel.financeapp.compartido.domain.model.DateFormat;
+import com.oscargabriel.financeapp.compartido.domain.model.NumberFormat;
 import com.oscargabriel.financeapp.compartido.support.TextosReales;
 import com.oscargabriel.financeapp.ia.application.config.ConversacionProperties;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
@@ -75,15 +79,16 @@ import com.oscargabriel.financeapp.ia.domain.model.CreatedMovement;
 import com.oscargabriel.financeapp.ia.domain.model.NewMovement;
 import com.oscargabriel.financeapp.ia.domain.model.RegisteredGroup;
 import com.oscargabriel.financeapp.ia.domain.model.RegisteredMovement;
+import com.oscargabriel.financeapp.ia.domain.model.PreferenciasDelUsuario;
 import com.oscargabriel.financeapp.ia.domain.model.ReportFilter;
 import com.oscargabriel.financeapp.ia.domain.model.TransactionType;
 import com.oscargabriel.financeapp.ia.domain.model.UserCategory;
 import com.oscargabriel.financeapp.ia.domain.port.out.AssistantModelPort;
 import com.oscargabriel.financeapp.ia.domain.port.out.BalanceQueryPort;
 import com.oscargabriel.financeapp.ia.domain.port.out.ConversationPort;
-import com.oscargabriel.financeapp.ia.domain.port.out.LanguageQueryPort;
 import com.oscargabriel.financeapp.ia.domain.port.out.NamesQueryPort;
 import com.oscargabriel.financeapp.ia.domain.port.out.PendingMovementPort;
+import com.oscargabriel.financeapp.ia.domain.port.out.PreferenciasQueryPort;
 import com.oscargabriel.financeapp.ia.domain.port.out.ReportQueryPort;
 import com.oscargabriel.financeapp.ia.domain.port.out.SeriesCatchUpPort;
 import com.oscargabriel.financeapp.ia.support.AsistenteMother;
@@ -113,7 +118,7 @@ class AssistantUseCaseTest {
     private NamesQueryPort nombres;
 
     @Mock
-    private LanguageQueryPort idiomas;
+    private PreferenciasQueryPort preferencias;
 
     @Mock
     private PendingMovementPort pendientes;
@@ -142,7 +147,7 @@ class AssistantUseCaseTest {
     void escenario() {
         when(nombres.findActiveAccounts(USER_ID)).thenReturn(Flux.fromIterable(AsistenteMother.cuentas()));
         when(nombres.findLiveCategories(USER_ID)).thenAnswer(invocacion -> Flux.fromIterable(categoriasDelUsuario));
-        when(idiomas.findLanguage(USER_ID)).thenReturn(Mono.just(Locale.of("es")));
+        elUsuarioTiene("es", DateFormat.DMY, NumberFormat.DOT_COMMA);
         when(pendientes.register(eq(USER_ID), any(), any())).thenAnswer(invocacion -> Mono.just(registrados(
                 invocacion.<List<NewMovement>>getArgument(2).size())));
         when(series.catchUp(USER_ID)).thenReturn(Mono.empty());
@@ -158,8 +163,14 @@ class AssistantUseCaseTest {
                 .toList());
     }
 
+    /** Las preferencias guardadas del usuario: el idioma y los dos formatos que el message sigue (FIN-236). */
+    private void elUsuarioTiene(String idioma, DateFormat fechas, NumberFormat numeros) {
+        when(preferencias.find(USER_ID)).thenReturn(Mono.just(
+                new PreferenciasDelUsuario(Locale.of(idioma), fechas, numeros)));
+    }
+
     private AssistantUseCase useCase() {
-        return new AssistantUseCase(modelo, nombres, idiomas, pendientes, series, reportes, saldos, conversaciones, RELOJ,
+        return new AssistantUseCase(modelo, nombres, preferencias, pendientes, series, reportes, saldos, conversaciones, RELOJ,
                 new ConversacionProperties(VENCE), TextosReales.puerto());
     }
 
@@ -204,15 +215,29 @@ class AssistantUseCaseTest {
     }
 
     @Test
-    void sinIdiomaGuardadoRespondeEnEspanol() {
-        when(idiomas.findLanguage(USER_ID)).thenReturn(Mono.empty());
+    void sinPreferenciasGuardadasRespondeEnEspanolConDmyYDotComma() {
+        when(preferencias.find(USER_ID)).thenReturn(Mono.empty());
+        when(saldos.findSums(eq(USER_ID), any(), any())).thenReturn(Mono.just(AsistenteMother.sumas()));
+        when(saldos.findAccounts(USER_ID)).thenReturn(Flux.just(AsistenteMother.saldoDeEfectivo()));
+        elModeloDecide(new AssistantDecision.ConsultarSaldo("2026-10-01", "2026-10-31"));
+
+        StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE))
+                .assertNext(respuesta -> assertThat(respuesta.message()).isEqualTo(
+                        "Del 01/10/2026 al 31/10/2026: ingresos 3.000.000 COP, gastos 1.200.000 COP, neto 1.800.000 COP. "
+                                + "Desde siempre, neto 1.500.000 COP."))
+                .verifyComplete();
+
+        verify(preferencias).find(USER_ID);
+    }
+
+    @Test
+    void sinPreferenciasGuardadasElTextoNoSoportadoSigueEnEspanol() {
+        when(preferencias.find(USER_ID)).thenReturn(Mono.empty());
         elModeloDecide(new AssistantDecision.SinFuncion());
 
         StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE))
                 .assertNext(respuesta -> assertThat(respuesta.message()).isEqualTo(NO_SOPORTADO_ES))
                 .verifyComplete();
-
-        verify(idiomas).findLanguage(USER_ID);
     }
 
     @Test
@@ -843,7 +868,7 @@ class AssistantUseCaseTest {
             elModeloDecide(new AssistantDecision.ConsultarMovimientos("2026-10-08", "2026-10-01", null, null, null));
 
             StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT,MENSAJE))
-                    .assertNext(r -> esAclaracion(r, "2026-10-08", "posterior", "2026-10-01"))
+                    .assertNext(r -> esAclaracion(r, "08/10/2026", "posterior", "01/10/2026"))
                     .verifyComplete();
             verifyNoInteractions(series, reportes);
         }
@@ -1066,6 +1091,127 @@ class AssistantUseCaseTest {
         }
     }
 
+    /** FIN-236: las fechas y los montos del message siguen el dateFormat y el numberFormat guardados, no el idioma. */
+    @Nested
+    class Formatos {
+
+        @BeforeEach
+        void lecturas() {
+            when(reportes.findBaseCurrency(USER_ID)).thenReturn(Mono.just("COP"));
+            when(reportes.findMovements(eq(USER_ID), any(), eq(AHORA))).thenReturn(Flux.just(
+                    unMovimiento(TransactionType.INCOME, "100", "400000"),
+                    unMovimiento(TransactionType.EXPENSE, "10", "40000")));
+            when(saldos.findSums(eq(USER_ID), any(), any())).thenReturn(Mono.just(AsistenteMother.sumas()));
+            when(saldos.findAccounts(USER_ID)).thenReturn(Flux.just(AsistenteMother.saldoDeEfectivo()));
+        }
+
+        private void elMessage(AssistantChannel canal, Consumer<String> comprobacion) {
+            StepVerifier.create(useCase().atender(USER_ID, canal, MENSAJE).map(AssistantReply::message))
+                    .assertNext(comprobacion)
+                    .verifyComplete();
+        }
+
+        @ParameterizedTest
+        @CsvSource({"dmy,01/10/2026,31/10/2026", "mdy,10/01/2026,10/31/2026", "iso,2026-10-01,2026-10-31",
+                "dmy-text,01/oct/2026,31/oct/2026"})
+        void elSaldoNombraElRangoEnElDateFormat(String formato, String desde, String hasta) {
+            elUsuarioTiene("es", DateFormat.of(formato), NumberFormat.DOT_COMMA);
+            elModeloDecide(new AssistantDecision.ConsultarSaldo("2026-10-01", "2026-10-31"));
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE))
+                    .assertNext(r -> {
+                        assertThat(r.message()).startsWith("Del " + desde + " al " + hasta + ": ingresos");
+                        assertThat(r.balance().from()).isEqualTo(LocalDate.of(2026, 10, 1));
+                        assertThat(r.balance().to()).isEqualTo(LocalDate.of(2026, 10, 31));
+                    })
+                    .verifyComplete();
+        }
+
+        @ParameterizedTest
+        @CsvSource({"dmy,01/10/2026,31/10/2026", "mdy,10/01/2026,10/31/2026", "iso,2026-10-01,2026-10-31",
+                "dmy-text,01/oct/2026,31/oct/2026"})
+        void losMovimientosNombranElRangoEnElDateFormat(String formato, String desde, String hasta) {
+            elUsuarioTiene("es", DateFormat.of(formato), NumberFormat.DOT_COMMA);
+            elModeloDecide(new AssistantDecision.ConsultarMovimientos("2026-10-01", "2026-10-31", null, null, null));
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE))
+                    .assertNext(r -> {
+                        assertThat(r.message()).startsWith("Del " + desde + " al " + hasta + ": 2 movimientos");
+                        assertThat(r.report().from()).isEqualTo(LocalDate.of(2026, 10, 1));
+                        assertThat(r.report().to()).isEqualTo(LocalDate.of(2026, 10, 31));
+                    })
+                    .verifyComplete();
+        }
+
+        @Test
+        void dmyTextEnEspanolEscribeElMesSinPunto() {
+            elUsuarioTiene("es", DateFormat.DMY_TEXT, NumberFormat.DOT_COMMA);
+            elModeloDecide(new AssistantDecision.ConsultarSaldo("2026-11-02", "2026-11-03"));
+
+            elMessage(WEB_CHAT, m -> assertThat(m).startsWith("Del 02/nov/2026 al 03/nov/2026:"));
+        }
+
+        @Test
+        void dmyTextEnInglesEscribeElMesConMayuscula() {
+            elUsuarioTiene("en", DateFormat.DMY_TEXT, NumberFormat.COMMA_DOT);
+            elModeloDecide(new AssistantDecision.ConsultarSaldo("2026-11-02", "2026-11-03"));
+
+            elMessage(WEB_CHAT, m -> assertThat(m).startsWith("From 02/Nov/2026 to 03/Nov/2026:"));
+        }
+
+        @Test
+        void septiembreEnEspanolNoLlevaPunto() {
+            elUsuarioTiene("es", DateFormat.DMY_TEXT, NumberFormat.DOT_COMMA);
+            elModeloDecide(new AssistantDecision.ConsultarSaldo("2026-09-01", "2026-09-30"));
+
+            elMessage(WEB_CHAT, m -> assertThat(m).startsWith("Del 01/sept/2026 al 30/sept/2026:"));
+        }
+
+        @Test
+        void elNumberFormatNoSigueAlIdioma() {
+            elUsuarioTiene("en", DateFormat.DMY, NumberFormat.DOT_COMMA);
+            elModeloDecide(gasto("20000.5", "Efectivo", "Mercado", "almuerzo", null));
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE))
+                    .assertNext(r -> {
+                        assertThat(r.message()).isEqualTo(
+                                "I registered an expense of 20.000,5 COP in Efectivo (Mercado). Confirm or discard it.");
+                        assertThat(r.group().transactions().getFirst().amount()).isEqualByComparingTo("20000.5");
+                    })
+                    .verifyComplete();
+        }
+
+        @Test
+        void unUsuarioEnEspanolConCommaDotVeElMontoConComaDeMiles() {
+            elUsuarioTiene("es", DateFormat.DMY, NumberFormat.COMMA_DOT);
+            elModeloDecide(gasto("20000.5", "Efectivo", "Mercado", "almuerzo", null));
+
+            elMessage(WEB_CHAT, m -> assertThat(m).isEqualTo(
+                    "Registre un gasto de 20,000.5 COP en Efectivo (Mercado). Confirmalo o descartalo."));
+        }
+
+        @Test
+        void unRangoInvertidoNombraLasFechasEnElDateFormat() {
+            elUsuarioTiene("es", DateFormat.DMY_TEXT, NumberFormat.DOT_COMMA);
+            elModeloDecide(new AssistantDecision.ConsultarSaldo("2026-11-03", "2026-11-02"));
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE))
+                    .assertNext(r -> esAclaracion(r, "La fecha inicial (03/nov/2026) es posterior a la fecha final "
+                            + "(02/nov/2026)."))
+                    .verifyComplete();
+            verifyNoInteractions(series, saldos);
+        }
+
+        @Test
+        void porTelegramLaRespuestaSigueLosMismosFormatos() {
+            elUsuarioTiene("es", DateFormat.DMY_TEXT, NumberFormat.COMMA_DOT);
+            elModeloDecide(new AssistantDecision.ConsultarSaldo("2026-11-02", "2026-11-03"));
+
+            elMessage(AssistantChannel.TELEGRAM, m -> assertThat(m).isEqualTo("Del 02/nov/2026 al 03/nov/2026: "
+                    + "ingresos 3,000,000 COP, gastos 1,200,000 COP, neto 1,800,000 COP. Desde siempre, neto 1,500,000 COP."));
+        }
+    }
+
     /** FIN-200: el message sigue el idioma guardado del usuario; lo demas de la respuesta no cambia. */
     @Nested
     class EnIngles {
@@ -1074,7 +1220,7 @@ class AssistantUseCaseTest {
 
         @BeforeEach
         void ingles() {
-            when(idiomas.findLanguage(USER_ID)).thenReturn(Mono.just(Locale.of("en")));
+            elUsuarioTiene("en", DateFormat.DMY, NumberFormat.COMMA_DOT);
             when(reportes.findBaseCurrency(USER_ID)).thenReturn(Mono.just("COP"));
             when(reportes.findMovements(eq(USER_ID), any(), eq(AHORA))).thenReturn(Flux.just(
                     unMovimiento(TransactionType.INCOME, "100", "400000"),
@@ -1132,7 +1278,7 @@ class AssistantUseCaseTest {
         void consultaMovimientosEnIngles() {
             elModeloDecide(new AssistantDecision.ConsultarMovimientos("2026-10-01", "2026-10-08", null, null, null));
 
-            respuesta(WEB_CHAT, "LIST_TRANSACTIONS", "From 2026-10-01 to 2026-10-08: 3 transactions. Income 400,000 "
+            respuesta(WEB_CHAT, "LIST_TRANSACTIONS", "From 01/10/2026 to 08/10/2026: 3 transactions. Income 400,000 "
                     + "COP, expenses 40,000 COP, net 360,000 COP.");
         }
 
@@ -1140,7 +1286,7 @@ class AssistantUseCaseTest {
         void consultaElSaldoEnIngles() {
             elModeloDecide(new AssistantDecision.ConsultarSaldo(null, null));
 
-            respuesta(WEB_CHAT, "GET_BALANCE", "From 2026-10-01 to 2026-10-31: income 3,000,000 COP, expenses "
+            respuesta(WEB_CHAT, "GET_BALANCE", "From 01/10/2026 to 31/10/2026: income 3,000,000 COP, expenses "
                     + "1,200,000 COP, net 1,800,000 COP. All time, net 1,500,000 COP.");
         }
 
@@ -1167,7 +1313,7 @@ class AssistantUseCaseTest {
         void fechasInvertidasEnIngles() {
             elModeloDecide(new AssistantDecision.ConsultarMovimientos("2026-10-08", "2026-10-01", null, null, null));
 
-            respuesta(WEB_CHAT, "NEEDS_CLARIFICATION", "The start date (2026-10-08) is after the end date (2026-10-01).");
+            respuesta(WEB_CHAT, "NEEDS_CLARIFICATION", "The start date (08/10/2026) is after the end date (01/10/2026).");
             verifyNoInteractions(series, reportes);
         }
 

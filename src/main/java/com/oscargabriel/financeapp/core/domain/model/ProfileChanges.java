@@ -2,6 +2,9 @@ package com.oscargabriel.financeapp.core.domain.model;
 
 import java.util.Objects;
 
+import com.oscargabriel.financeapp.compartido.domain.model.DateFormat;
+import com.oscargabriel.financeapp.compartido.domain.model.NumberFormat;
+
 /**
  * Lo que un parche del perfil cambia respecto del perfil que leyo (FIN-240). Un campo en {@code null}
  * no cambia; {@code lastName} y {@code phone}, donde {@code null} tambien es un valor, lo deciden sus

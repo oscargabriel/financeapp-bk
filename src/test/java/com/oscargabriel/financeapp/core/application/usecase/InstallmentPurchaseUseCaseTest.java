@@ -39,9 +39,9 @@ import com.oscargabriel.financeapp.core.domain.model.CreateInstallmentPurchaseCo
 import com.oscargabriel.financeapp.core.domain.model.GroupScope;
 import com.oscargabriel.financeapp.core.domain.model.InstallmentPurchase;
 import com.oscargabriel.financeapp.core.domain.model.InstallmentRef;
-import com.oscargabriel.financeapp.core.domain.model.DateFormat;
+import com.oscargabriel.financeapp.compartido.domain.model.DateFormat;
 import com.oscargabriel.financeapp.core.domain.model.Language;
-import com.oscargabriel.financeapp.core.domain.model.NumberFormat;
+import com.oscargabriel.financeapp.compartido.domain.model.NumberFormat;
 import com.oscargabriel.financeapp.core.domain.model.ScheduledInstallment;
 import com.oscargabriel.financeapp.core.domain.model.Transaction;
 import com.oscargabriel.financeapp.core.domain.model.TransactionOrigin;

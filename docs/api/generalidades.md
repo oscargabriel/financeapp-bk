@@ -183,7 +183,8 @@ Solo `description` cambia de idioma; `code`, `field` y la forma de la respuesta 
   request body"): no copia el motivo técnico del parser, que es texto en inglés sin traducir.
 - El `message` de las respuestas 200 del asistente sale siempre en el idioma guardado del usuario:
   ni `Accept-Language` ni el idioma en que escribe el mensaje lo cambian, y los montos van en su
-  formato ([`POST /assistant/messages`](asistente.md#post-apiassistantmessages)).
+  formato ([`POST /assistant/messages`](asistente.md#post-apiassistantmessages)). Los montos y las
+  fechas del texto van en el `numberFormat` y el `dateFormat` del usuario, no en los de su idioma.
 
 ### Saldo no negativo
 

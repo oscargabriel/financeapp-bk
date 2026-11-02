@@ -1,7 +1,6 @@
 package com.oscargabriel.financeapp.ia.application.usecase;
 
 import java.math.BigDecimal;
-import java.text.NumberFormat;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -37,6 +36,7 @@ import com.oscargabriel.financeapp.ia.domain.model.CategoryScope;
 import com.oscargabriel.financeapp.ia.domain.model.CreatedGroup;
 import com.oscargabriel.financeapp.ia.domain.model.CreatedMovement;
 import com.oscargabriel.financeapp.ia.domain.model.NewMovement;
+import com.oscargabriel.financeapp.ia.domain.model.PreferenciasDelUsuario;
 import com.oscargabriel.financeapp.ia.domain.model.RegisteredMovement;
 import com.oscargabriel.financeapp.ia.domain.model.ReportFilter;
 import com.oscargabriel.financeapp.ia.domain.model.TransactionType;
@@ -46,9 +46,9 @@ import com.oscargabriel.financeapp.ia.domain.port.in.AssistantPort;
 import com.oscargabriel.financeapp.ia.domain.port.out.AssistantModelPort;
 import com.oscargabriel.financeapp.ia.domain.port.out.BalanceQueryPort;
 import com.oscargabriel.financeapp.ia.domain.port.out.ConversationPort;
-import com.oscargabriel.financeapp.ia.domain.port.out.LanguageQueryPort;
 import com.oscargabriel.financeapp.ia.domain.port.out.NamesQueryPort;
 import com.oscargabriel.financeapp.ia.domain.port.out.PendingMovementPort;
+import com.oscargabriel.financeapp.ia.domain.port.out.PreferenciasQueryPort;
 import com.oscargabriel.financeapp.ia.domain.port.out.ReportQueryPort;
 import com.oscargabriel.financeapp.ia.domain.port.out.SeriesCatchUpPort;
 
@@ -72,13 +72,11 @@ public class AssistantUseCase implements AssistantPort {
     private static final int MAX_DESCRIPCION = 255;
     private static final int MAX_DECIMALES = 4;
     private static final int MAX_ENTEROS = 13;
-    private static final Locale ESPANOL = Locale.of("es");
-    private static final Locale COLOMBIA = Locale.forLanguageTag("es-CO");
     private static final String SUJETO_CUENTA = "asistente.sujeto.cuenta";
 
     private final AssistantModelPort modelo;
     private final NamesQueryPort nombres;
-    private final LanguageQueryPort idiomas;
+    private final PreferenciasQueryPort preferencias;
     private final PendingMovementPort pendientes;
     private final SeriesCatchUpPort series;
     private final ReportQueryPort reportes;
@@ -93,12 +91,13 @@ public class AssistantUseCase implements AssistantPort {
         return Mono.zip(nombres.findActiveAccounts(userId).collectList(),
                         nombres.findLiveCategories(userId).collectList(),
                         vigente(userId, canal),
-                        idiomas.findLanguage(userId).defaultIfEmpty(ESPANOL))
+                        preferencias.find(userId).defaultIfEmpty(PreferenciasDelUsuario.POR_DEFECTO))
                 .flatMap(t -> {
-                    Locale idioma = t.getT4();
+                    PreferenciasDelUsuario prefs = t.getT4();
+                    Locale idioma = prefs.idioma();
                     DelUsuario suyo = new DelUsuario(t.getT1(), t.getT2(), textos, idioma);
                     return modelo.interpretar(mensaje, suyo.contexto(LocalDate.now(clock), t.getT3().orElse(null)))
-                            .flatMap(decision -> ejecutar(userId, canal, decision, suyo, idioma)
+                            .flatMap(decision -> ejecutar(userId, canal, decision, suyo, prefs)
                                     .onErrorResume(Aclaracion.class,
                                             a -> Mono.just(AssistantReply.aclaracion(a.texto(textos, idioma))))
                                     .onErrorResume(AssistantUseCase::esDeValidacion,
@@ -128,15 +127,15 @@ public class AssistantUseCase implements AssistantPort {
     }
 
     private Mono<AssistantReply> ejecutar(UUID userId, AssistantChannel canal, AssistantDecision decision,
-            DelUsuario suyo, Locale idioma) {
+            DelUsuario suyo, PreferenciasDelUsuario prefs) {
         return switch (decision) {
             case AssistantDecision.CrearMovimientos c ->
-                    Mono.defer(() -> crear(userId, canal, c.movimientos(), suyo, idioma));
+                    Mono.defer(() -> crear(userId, canal, c.movimientos(), suyo, prefs));
             case AssistantDecision.ConsultarMovimientos q ->
-                    Mono.defer(() -> consultarMovimientos(userId, q, suyo, idioma));
-            case AssistantDecision.ConsultarSaldo s -> Mono.defer(() -> consultarSaldo(userId, s, idioma));
-            case AssistantDecision.SinFuncion ignorada ->
-                    Mono.just(AssistantReply.noSoportado(textos.texto("asistente.no-soportado", List.of(), idioma)));
+                    Mono.defer(() -> consultarMovimientos(userId, q, suyo, prefs));
+            case AssistantDecision.ConsultarSaldo s -> Mono.defer(() -> consultarSaldo(userId, s, prefs));
+            case AssistantDecision.SinFuncion ignorada -> Mono.just(AssistantReply.noSoportado(
+                    textos.texto("asistente.no-soportado", List.of(), prefs.idioma())));
         };
     }
 
@@ -147,7 +146,8 @@ public class AssistantUseCase implements AssistantPort {
      * cualquier otra llamada.
      */
     private Mono<AssistantReply> crear(UUID userId, AssistantChannel canal,
-            List<AssistantDecision.CrearMovimiento> llamadas, DelUsuario suyo, Locale idioma) {
+            List<AssistantDecision.CrearMovimiento> llamadas, DelUsuario suyo, PreferenciasDelUsuario prefs) {
+        Locale idioma = prefs.idioma();
         llamadas = conOtros(llamadas, textos.texto("asistente.recibo.otros", List.of(), idioma));
         List<Resuelto> resueltos = new ArrayList<>(llamadas.size());
         for (int i = 0; i < llamadas.size(); i++) {
@@ -159,7 +159,7 @@ public class AssistantUseCase implements AssistantPort {
             }
         }
         return pendientes.register(userId, canal, resueltos.stream().map(Resuelto::nuevo).toList())
-                .map(registrado -> AssistantReply.creado(mensaje(resueltos, idioma), new CreatedGroup(registrado.groupId(),
+                .map(registrado -> AssistantReply.creado(mensaje(resueltos, prefs), new CreatedGroup(registrado.groupId(),
                         IntStream.range(0, resueltos.size())
                                 .mapToObj(i -> resueltos.get(i).creado(registrado.movements().get(i)))
                                 .toList())));
@@ -237,18 +237,19 @@ public class AssistantUseCase implements AssistantPort {
         return new Resuelto(tipo, monto, descripcion, cuenta, destino, categoria, instante(c.fecha()));
     }
 
-    private String mensaje(List<Resuelto> resueltos, Locale idioma) {
+    private String mensaje(List<Resuelto> resueltos, PreferenciasDelUsuario prefs) {
         if (resueltos.size() == 1) {
-            return textos.texto("asistente.registro.uno", List.of(resueltos.getFirst().frase(idioma, textos)), idioma);
+            return textos.texto("asistente.registro.uno", List.of(resueltos.getFirst().frase(prefs, textos)),
+                    prefs.idioma());
         }
         return textos.texto("asistente.registro.varios", List.of(resueltos.size(),
-                resueltos.stream().map(r -> r.frase(idioma, textos)).collect(Collectors.joining("; "))), idioma);
+                resueltos.stream().map(r -> r.frase(prefs, textos)).collect(Collectors.joining("; "))), prefs.idioma());
     }
 
     /** Las series se ponen al dia despues de validar: una consulta que pide aclaracion no escribe nada. */
     private Mono<AssistantReply> consultarMovimientos(UUID userId, AssistantDecision.ConsultarMovimientos q,
-            DelUsuario suyo, Locale idioma) {
-        Rango rango = rango(q.desde(), q.hasta());
+            DelUsuario suyo, PreferenciasDelUsuario prefs) {
+        Rango rango = rango(q.desde(), q.hasta(), prefs);
         TransactionType tipo = tipo(q.tipo(), false);
         Set<UUID> categoria = q.categoria() == null ? Set.of() : Set.of(suyo.categoria(q.categoria()).id());
         Set<UUID> cuenta = q.cuenta() == null ? Set.of() : Set.of(suyo.cuenta(q.cuenta(), SUJETO_CUENTA).id());
@@ -258,21 +259,21 @@ public class AssistantUseCase implements AssistantPort {
                 .then(Mono.defer(() -> Mono.zip(reportes.findBaseCurrency(userId),
                         reportes.findMovements(userId, filtro, clock.instant()).collectList())))
                 .map(t -> AssistantReport.of(rango.desde(), rango.hasta(), t.getT1(), t.getT2()))
-                .map(r -> AssistantReply.reporte(resumen(r, idioma), r));
+                .map(r -> AssistantReply.reporte(resumen(r, prefs), r));
     }
 
     private Mono<AssistantReply> consultarSaldo(UUID userId, AssistantDecision.ConsultarSaldo s,
-            Locale idioma) {
-        Rango rango = rango(s.desde(), s.hasta());
+            PreferenciasDelUsuario prefs) {
+        Rango rango = rango(s.desde(), s.hasta(), prefs);
         return series.catchUp(userId)
                 .then(Mono.defer(() -> Mono.zip(saldos.findSums(userId, rango.desde(), rango.hasta()),
                         saldos.findAccounts(userId).collectList())))
                 .map(t -> AssistantBalance.of(rango.desde(), rango.hasta(), t.getT1(), t.getT2()))
-                .map(b -> AssistantReply.saldo(resumen(b, idioma), b));
+                .map(b -> AssistantReply.saldo(resumen(b, prefs), b));
     }
 
     /** Sin rango, el mes en curso, como el resto de los reportes; las mismas reglas que /reports. */
-    private Rango rango(String desde, String hasta) {
+    private Rango rango(String desde, String hasta, PreferenciasDelUsuario prefs) {
         LocalDate inicio = dia(desde);
         LocalDate fin = dia(hasta);
         if ((inicio == null) != (fin == null)) {
@@ -283,7 +284,7 @@ public class AssistantUseCase implements AssistantPort {
             return new Rango(mes.atDay(1), mes.atEndOfMonth());
         }
         if (inicio.isAfter(fin)) {
-            throw new Aclaracion("asistente.rango.invertido", inicio, fin);
+            throw new Aclaracion("asistente.rango.invertido", fecha(inicio, prefs), fecha(fin, prefs));
         }
         return new Rango(inicio, fin);
     }
@@ -348,24 +349,27 @@ public class AssistantUseCase implements AssistantPort {
         return texto;
     }
 
-    private String resumen(AssistantReport r, Locale idioma) {
-        return textos.texto("asistente.resumen.movimientos", List.of(r.from(), r.to(), r.transactions().size(),
-                dinero(r.income(), r.currencyCode(), idioma), dinero(r.expense(), r.currencyCode(), idioma),
-                dinero(r.net(), r.currencyCode(), idioma)), idioma);
+    private String resumen(AssistantReport r, PreferenciasDelUsuario prefs) {
+        return textos.texto("asistente.resumen.movimientos", List.of(fecha(r.from(), prefs), fecha(r.to(), prefs),
+                r.transactions().size(), dinero(r.income(), r.currencyCode(), prefs),
+                dinero(r.expense(), r.currencyCode(), prefs), dinero(r.net(), r.currencyCode(), prefs)), prefs.idioma());
     }
 
-    private String resumen(AssistantBalance b, Locale idioma) {
-        return textos.texto("asistente.resumen.saldo", List.of(b.from(), b.to(),
-                dinero(b.income(), b.currencyCode(), idioma), dinero(b.expense(), b.currencyCode(), idioma),
-                dinero(b.net(), b.currencyCode(), idioma), dinero(b.allTimeNet(), b.currencyCode(), idioma)), idioma);
+    private String resumen(AssistantBalance b, PreferenciasDelUsuario prefs) {
+        return textos.texto("asistente.resumen.saldo", List.of(fecha(b.from(), prefs), fecha(b.to(), prefs),
+                dinero(b.income(), b.currencyCode(), prefs), dinero(b.expense(), b.currencyCode(), prefs),
+                dinero(b.net(), b.currencyCode(), prefs), dinero(b.allTimeNet(), b.currencyCode(), prefs)),
+                prefs.idioma());
     }
 
-    /** El formato de numero sigue al idioma: en-US para en, es-CO para es (design.md de FIN-200, decision 4). */
-    private static String dinero(BigDecimal monto, String moneda, Locale idioma) {
-        NumberFormat formato = NumberFormat.getNumberInstance(
-                "en".equals(idioma.getLanguage()) ? Locale.US : COLOMBIA);
-        formato.setMaximumFractionDigits(MAX_DECIMALES);
-        return formato.format(monto) + " " + moneda;
+    /** La fecha en el dateFormat del usuario (FIN-236); el idioma solo nombra el mes de dmy-text. */
+    private static String fecha(LocalDate fecha, PreferenciasDelUsuario prefs) {
+        return prefs.fechas().format(fecha, prefs.idioma());
+    }
+
+    /** El monto con el numberFormat del usuario, sin importar su idioma (FIN-236). */
+    private static String dinero(BigDecimal monto, String moneda, PreferenciasDelUsuario prefs) {
+        return prefs.numeros().format(monto) + " " + moneda;
     }
 
     /** Lo que rechaza el alta se le explica al usuario; un 502 del modelo no es de este tipo. */
@@ -397,8 +401,9 @@ public class AssistantUseCase implements AssistantPort {
                     categoria == null ? null : categoria.name());
         }
 
-        String frase(Locale idioma, TextoTraducidoPort textos) {
-            String cuanto = dinero(monto, cuenta.currencyCode(), idioma);
+        String frase(PreferenciasDelUsuario prefs, TextoTraducidoPort textos) {
+            Locale idioma = prefs.idioma();
+            String cuanto = dinero(monto, cuenta.currencyCode(), prefs);
             return switch (tipo) {
                 case EXPENSE -> textos.texto("asistente.frase.gasto", List.of(cuanto, cuenta.name(), categoria.name()),
                         idioma);

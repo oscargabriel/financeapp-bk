@@ -1,10 +1,8 @@
 package com.oscargabriel.financeapp.telegram.application.usecase;
 
 import java.math.BigDecimal;
-import java.text.NumberFormat;
 import java.time.LocalDate;
 import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -13,6 +11,8 @@ import java.util.function.IntFunction;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import com.oscargabriel.financeapp.compartido.domain.model.DateFormat;
+import com.oscargabriel.financeapp.compartido.domain.model.NumberFormat;
 import com.oscargabriel.financeapp.compartido.domain.port.out.TextoTraducidoPort;
 import com.oscargabriel.financeapp.telegram.domain.model.RespuestaDelAsistente;
 import com.oscargabriel.financeapp.telegram.domain.model.RespuestaDelBot;
@@ -30,18 +30,21 @@ final class TextosDelBot {
 
     static final int MAX_MOVIMIENTOS = 20;
 
-    private static final Locale COLOMBIA = Locale.forLanguageTag("es-CO");
-    private static final int MAX_DECIMALES = 4;
-    private static final DateTimeFormatter FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy");
-
     private final TextoTraducidoPort textos;
     private final Locale idioma;
-    private final Locale formatoDeMontos;
+    private final DateFormat fechas;
+    private final NumberFormat numeros;
 
+    /** Sin usuario vinculado: dmy y el separador del idioma de Telegram (design.md de FIN-236, decision 5). */
     TextosDelBot(TextoTraducidoPort textos, Locale idioma) {
+        this(textos, idioma, DateFormat.DMY, NumberFormat.forLanguage(idioma.getLanguage()));
+    }
+
+    TextosDelBot(TextoTraducidoPort textos, Locale idioma, DateFormat fechas, NumberFormat numeros) {
         this.textos = textos;
         this.idioma = idioma;
-        this.formatoDeMontos = "en".equals(idioma.getLanguage()) ? Locale.US : COLOMBIA;
+        this.fechas = fechas;
+        this.numeros = numeros;
     }
 
     String registro(RespuestaDelAsistente.Registro registro, ZoneId zona) {
@@ -213,13 +216,13 @@ final class TextosDelBot {
                         m.categoria() == null ? null : texto("telegram.rotulo.categoria") + " " + m.categoria(),
                         texto("telegram.rotulo.monto") + " " + dinero(m.monto(), m.moneda()),
                         m.descripcion() == null ? null : texto("telegram.rotulo.descripcion") + " " + m.descripcion(),
-                        texto("telegram.rotulo.fecha") + " " + FECHA.format(m.fecha().atZone(zona)))
+                        texto("telegram.rotulo.fecha") + " " + fecha(m.fecha().atZone(zona).toLocalDate()))
                 .filter(Objects::nonNull)
                 .collect(Collectors.joining("\n"));
     }
 
     private String linea(RespuestaDelAsistente.Movimiento m, ZoneId zona) {
-        return Stream.of(FECHA.format(m.fecha().atZone(zona)), tipo(m.tipo()), dinero(m.monto(), m.moneda()),
+        return Stream.of(fecha(m.fecha().atZone(zona).toLocalDate()), tipo(m.tipo()), dinero(m.monto(), m.moneda()),
                         m.descripcion(), cuenta(m), m.categoria())
                 .filter(Objects::nonNull)
                 .collect(Collectors.joining(" · "));
@@ -239,7 +242,7 @@ final class TextosDelBot {
     }
 
     private String rango(LocalDate desde, LocalDate hasta) {
-        return texto("telegram.rango", FECHA.format(desde), FECHA.format(hasta));
+        return texto("telegram.rango", fecha(desde), fecha(hasta));
     }
 
     private String totales(BigDecimal ingresos, BigDecimal gastos, BigDecimal neto, String moneda) {
@@ -252,10 +255,11 @@ final class TextosDelBot {
         return cuantos == 1 ? texto("telegram.movimientos.uno") : texto("telegram.movimientos.varios", cuantos);
     }
 
-    /** Como dinero en AssistantUseCase: separadores de es-CO o de en-US segun el idioma, y el codigo de la moneda. */
+    private String fecha(LocalDate fecha) {
+        return fechas.format(fecha, idioma);
+    }
+
     private String dinero(BigDecimal monto, String moneda) {
-        NumberFormat formato = NumberFormat.getNumberInstance(formatoDeMontos);
-        formato.setMaximumFractionDigits(MAX_DECIMALES);
-        return formato.format(monto) + " " + moneda;
+        return numeros.format(monto) + " " + moneda;
     }
 }
