@@ -284,10 +284,10 @@ modificar datos, la recarga se acuerda antes. **Un `update/` que modifique tabla
 locales**: se corre `cargar-datos-local.sql`, el encabezado del update lo dice y el PR lo destaca.
 En Neon no aplica.
 
-**En Neon no se carga el escenario de Bruno.** Van `schema.sql`, `seed.sql`, los `update/` y la demo
-de `demo@`; mientras la app siga en pruebas, una promoción recrea el esquema con el `schema.sql` del
-commit. El encabezado de cada update dice si va antes o después del despliegue de su app.
-Procedimiento: [docs/despliegue.md](docs/despliegue.md#base-de-datos-neon).
+**En Neon no se carga el escenario de Bruno y la base no se recrea**: cada promoción aplica los
+`update/` pendientes, con un snapshot antes, y sus datos se conservan. Por eso un `update/` se
+escribe pensando en las filas que ya existen. Su encabezado dice si va antes o después del despliegue
+de su app. Procedimiento: [docs/despliegue.md](docs/despliegue.md#base-de-datos-neon).
 
 ## Despliegue
 
