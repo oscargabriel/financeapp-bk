@@ -1,0 +1,42 @@
+info:
+  name: Formatos - fecha mdy
+  type: http
+  seq: 68
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/users/me"
+  body:
+    type: json
+    data: |-
+      {
+        "dateFormat": "mdy"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenFormatos}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        test("guarda mdy y conserva numberFormat y language", function() {
+          expect(res.getBody().dateFormat).to.equal("mdy");
+          expect(res.getBody().numberFormat).to.equal("dot-comma");
+          expect(res.getBody().language).to.equal("es");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # PATCH con solo dateFormat: mdy (FIN-233)
+
+  Un parche que solo trae `dateFormat` es valido y no toca el resto del perfil.

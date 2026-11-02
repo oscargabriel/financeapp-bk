@@ -1,0 +1,42 @@
+info:
+  name: Formatos - solo la fecha, en mayusculas
+  type: http
+  seq: 70
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/users/me"
+  body:
+    type: json
+    data: |-
+      {
+        "dateFormat": "ISO"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenFormatos}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        test("acepta mayusculas, guarda iso y conserva dot-comma y es", function() {
+          expect(res.getBody().dateFormat).to.equal("iso");
+          expect(res.getBody().numberFormat).to.equal("dot-comma");
+          expect(res.getBody().language).to.equal("es");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Solo el formato de fecha (FIN-233)
+
+  No distingue mayusculas y se guarda en minusculas.

@@ -21,6 +21,12 @@ runtime:
     - expression: res.body.googleLinked
       operator: eq
       value: "true"
+    - expression: res.body.dateFormat
+      operator: eq
+      value: dmy
+    - expression: res.body.numberFormat
+      operator: eq
+      value: comma-dot
 
 settings:
   encodeUrl: true

@@ -11,7 +11,9 @@ import org.springframework.transaction.reactive.TransactionalOperator;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
+import com.oscargabriel.financeapp.core.domain.model.DateFormat;
 import com.oscargabriel.financeapp.core.domain.model.Language;
+import com.oscargabriel.financeapp.core.domain.model.NumberFormat;
 import com.oscargabriel.financeapp.core.domain.model.SavedProfile;
 import com.oscargabriel.financeapp.core.domain.model.User;
 import com.oscargabriel.financeapp.core.domain.model.UserCredentials;
@@ -94,6 +96,7 @@ public class UserR2dbcAdapter implements UserRepositoryPort {
      */
     private static final String PERFIL_ACTIVO = """
             SELECT id, email, first_name, last_name, phone, base_currency_code, timezone, language,
+                   date_format, number_format,
                    password_hash IS NOT NULL AS has_password, google_sub IS NOT NULL AS google_linked,
                    telegram_chat_id IS NOT NULL
                        AND EXISTS (SELECT 1 FROM finance.registration_allowlist a WHERE a.entry = phone)
@@ -131,6 +134,7 @@ public class UserR2dbcAdapter implements UserRepositoryPort {
      */
     private static final String PERFIL_GUARDADO = """
             RETURNING id, email, first_name, last_name, phone, base_currency_code, timezone, language,
+                      date_format, number_format,
                       password_hash IS NOT NULL AS has_password, google_sub IS NOT NULL AS google_linked,
                       telegram_chat_id IS NOT NULL
                           AND EXISTS (SELECT 1 FROM finance.registration_allowlist a WHERE a.entry = phone)
@@ -154,7 +158,9 @@ public class UserR2dbcAdapter implements UserRepositoryPort {
                    telegram_chat_id = CASE WHEN phone IS DISTINCT FROM :phone THEN NULL ELSE telegram_chat_id END,
                    base_currency_code = :baseCurrencyCode,
                    timezone = :timezone,
-                   language = :language
+                   language = :language,
+                   date_format = :dateFormat,
+                   number_format = :numberFormat
              WHERE id = :id
                AND deleted_at IS NULL
                AND is_active
@@ -204,9 +210,9 @@ public class UserR2dbcAdapter implements UserRepositoryPort {
     private static final String INSERTAR_USUARIO = """
             INSERT INTO finance.users
                    (id, email, password_hash, first_name, last_name, phone, base_currency_code, timezone,
-                    language, google_sub)
+                    language, date_format, number_format, google_sub)
             VALUES (:id, :email, :passwordHash, :firstName, :lastName, :phone, :baseCurrencyCode, :timezone,
-                    :language, :googleSub)
+                    :language, :dateFormat, :numberFormat, :googleSub)
             """;
 
     /**
@@ -335,7 +341,9 @@ public class UserR2dbcAdapter implements UserRepositoryPort {
                 .bind("firstName", profile.firstName())
                 .bind("baseCurrencyCode", profile.baseCurrencyCode())
                 .bind("timezone", profile.timezone())
-                .bind("language", profile.language().code());
+                .bind("language", profile.language().code())
+                .bind("dateFormat", profile.dateFormat().code())
+                .bind("numberFormat", profile.numberFormat().code());
         sentencia = bindOpcional(sentencia, "lastName", profile.lastName());
         sentencia = bindOpcional(sentencia, "phone", profile.phone());
 
@@ -396,6 +404,8 @@ public class UserR2dbcAdapter implements UserRepositoryPort {
                 row.get("base_currency_code", String.class),
                 row.get("timezone", String.class),
                 Language.of(row.get("language", String.class)),
+                DateFormat.of(row.get("date_format", String.class)),
+                NumberFormat.of(row.get("number_format", String.class)),
                 row.get("has_password", Boolean.class),
                 row.get("google_linked", Boolean.class),
                 row.get("telegram_linked", Boolean.class));
@@ -420,7 +430,9 @@ public class UserR2dbcAdapter implements UserRepositoryPort {
                 .bind("firstName", user.firstName())
                 .bind("baseCurrencyCode", user.baseCurrencyCode())
                 .bind("timezone", user.timezone())
-                .bind("language", user.language().code());
+                .bind("language", user.language().code())
+                .bind("dateFormat", user.dateFormat().code())
+                .bind("numberFormat", user.numberFormat().code());
 
         sentencia = bindOpcional(sentencia, "passwordHash", user.passwordHash());
         sentencia = bindOpcional(sentencia, "lastName", user.lastName());

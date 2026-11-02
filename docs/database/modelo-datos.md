@@ -59,6 +59,8 @@ erDiagram
         varchar plan
         timestamptz plan_ends_at
         char language
+        varchar date_format
+        varchar number_format
     }
 
     accounts {
@@ -625,6 +627,32 @@ migración, mientras que con una fila por idioma basta agregar filas. El único
 
 Lo creó el update
 [`20261027_01_idioma_del_usuario.sql`](update/20261027_01_idioma_del_usuario.sql),
+que modifica tablas (reinicia los datos locales) y va antes de desplegar la app.
+
+### Formatos del usuario
+
+`users.date_format` y `users.number_format` (FIN-233) guardan cómo la persona
+quiere ver las fechas y los números. `date_format` es `dmy` (`dd/MM/yyyy`),
+`mdy` (`MM/dd/yyyy`), `iso` (`yyyy-MM-dd`) o `dmy-text` (`dd/MMM/yyyy`), con
+`ck_users_date_format`; `number_format` es `dot-comma` (`1.234.567,89`) o
+`comma-dot` (`1,234,567.89`), con `ck_users_number_format`. Los valores por
+defecto son `dmy` y `dot-comma`, así que los usuarios existentes quedan con
+ellos y a nadie se le migra según su idioma.
+
+Son `VARCHAR(10)` y no una tabla de catálogo o de preferencias: los valores no
+tienen atributos ni los referencia otra tabla, y los enums `DateFormat` y
+`NumberFormat` del core son quienes los conocen, respaldados por el `CHECK`.
+Dos columnas en `users` bastan mientras sean dos preferencias; una tabla de
+preferencias se justificaría cuando crezcan. Son solo de presentación: el API
+sigue enviando las fechas y los montos igual, y el front los formatea.
+
+De dónde salen en el alta: `POST /api/auth/register` y `POST /api/auth/google/register`
+dejan `date_format` en `dmy` y toman `number_format` del idioma (`comma-dot` si es
+`en`, `dot-comma` si no). Desde ahí son independientes del idioma: cambiarlo no los
+cambia.
+
+Los creó el update
+[`20261102_01_formatos_del_usuario.sql`](update/20261102_01_formatos_del_usuario.sql),
 que modifica tablas (reinicia los datos locales) y va antes de desplegar la app.
 
 ### Updates de Telegram atendidos

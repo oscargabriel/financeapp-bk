@@ -6,6 +6,9 @@ info:
 http:
   method: POST
   url: "{{baseUrl}}/auth/google/register"
+  headers:
+    - name: Accept-Language
+      value: "es"
   body:
     type: json
     data: |-

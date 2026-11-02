@@ -19,6 +19,8 @@ El perfil del usuario del token. **Bearer.**
   "baseCurrencyCode": "COP",
   "timezone": "America/Bogota",
   "language": "es",
+  "dateFormat": "dmy",
+  "numberFormat": "dot-comma",
   "hasPassword": true,
   "googleLinked": false,
   "telegramLinked": false,
@@ -31,6 +33,25 @@ que eligió el usuario, o el que se tomó de `Accept-Language` al registrarse
 ([auth.md](auth.md)); los usuarios anteriores quedaron en `es`. También viene en las respuestas de
 `PATCH /users/me` y de `DELETE /users/me/telegram`. La respuesta nunca trae la contraseña, su hash, el
 identificador de la cuenta Google ni el del chat de Telegram.
+
+`dateFormat` y `numberFormat` (FIN-233) son cómo el usuario quiere ver las fechas y los números, nunca
+`null`:
+
+| `dateFormat` | Patrón |
+|---|---|
+| `dmy` | `dd/MM/yyyy` |
+| `mdy` | `MM/dd/yyyy` |
+| `iso` | `yyyy-MM-dd` |
+| `dmy-text` | `dd/MMM/yyyy` |
+
+| `numberFormat` | Ejemplo |
+|---|---|
+| `dot-comma` | `1.234.567,89` |
+| `comma-dot` | `1,234,567.89` |
+
+Los usuarios anteriores quedaron en `dmy` y `dot-comma`. El API sigue enviando las fechas (`yyyy-MM-dd`)
+y los montos (números JSON) igual: darles el formato es del cliente. También vienen en las respuestas
+de `PATCH /users/me` y de `DELETE /users/me/telegram`.
 
 `telegramLinked` (FIN-60) es `true` si el usuario vinculó un chat del bot de Telegram compartiendo su
 contacto **y** su `phone` sigue en la lista de admitidos. Es el mismo criterio con el que el bot
@@ -71,13 +92,15 @@ Modifica el perfil del usuario del token. **Bearer.** Se envían solo los campos
 | `timezone` | string | Zona IANA, no en blanco |
 | `baseCurrencyCode` | string | Código de 3 letras de una moneda **activa** del catálogo, no en blanco. Sin distinguir mayúsculas; se guarda en mayúsculas |
 | `language` | string | `es` o `en`, sin distinguir mayúsculas y sin espacios en el borde; no en blanco. Se guarda en minúsculas |
+| `dateFormat` | string | `dmy`, `mdy`, `iso` o `dmy-text`, sin distinguir mayúsculas y sin espacios en el borde; no en blanco. Se guarda en minúsculas |
+| `numberFormat` | string | `dot-comma` o `comma-dot`, con las mismas reglas que `dateFormat` |
 | `currentPassword` | string | La contraseña actual. Solo se mira si el correo cambia |
 
 - **Ausente o `null` es "no cambia".** Para vaciar el apellido o el celular se manda el texto en
   blanco (`""`).
 - Un parche sin ningún campo modificable es 400 en `body`. `currentPassword` no cuenta;
-  `baseCurrencyCode` y `language` sí: `{"baseCurrencyCode": "USD"}` o `{"language": "en"}` solos son
-  un parche válido.
+  `baseCurrencyCode`, `language`, `dateFormat` y `numberFormat` sí: `{"baseCurrencyCode": "USD"}`,
+  `{"language": "en"}` o `{"dateFormat": "iso"}` solos son un parche válido.
 - El correo cuenta como cambiado si difiere del guardado después de recortarlo y pasarlo a
   minúsculas. Mandar el mismo en otra caja no exige la contraseña.
 - Cambiar el correo no invalida el token: sigue sirviendo hasta que vence.
@@ -111,6 +134,14 @@ orden y movimientos.
   409 del celular, no cambia el idioma ni renombra.
 - Las demás categorías no cambian.
 
+**Cambiar los formatos** (FIN-233). `dateFormat` y `numberFormat` cambian cómo el usuario ve las fechas
+y los números; el API sigue enviándolos igual ([`GET /users/me`](#get-apiusersme)). Un parche que solo
+trae uno de los dos es válido y conserva el otro y el idioma.
+
+- **No renombra categorías**: solo el cambio de idioma lo hace.
+- **Cambiar el idioma no cambia los formatos**: después del registro son independientes. Un usuario con
+  `iso` y `comma-dot` que manda `{"language": "en"}` los conserva.
+
 **Orden de los errores.** Sale solo el primer paso que falle, y ningún error aplica nada:
 
 1. Formato de todos los campos, a la vez (400 en cada campo).
@@ -140,6 +171,8 @@ orden y movimientos.
 | 400 | `VALIDATION_ERROR` | `body` | El parche no trae ningún campo modificable |
 | 400 | `VALIDATION_ERROR` | el campo | Formato inválido o campo obligatorio en blanco, uno por campo |
 | 400 | `VALIDATION_ERROR` | `language` | No es `es` ni `en`, va en blanco o trae espacios en el borde |
+| 400 | `VALIDATION_ERROR` | `dateFormat` | No es `dmy`, `mdy`, `iso` ni `dmy-text`, va en blanco o trae espacios en el borde |
+| 400 | `VALIDATION_ERROR` | `numberFormat` | No es `dot-comma` ni `comma-dot`, va en blanco o trae espacios en el borde |
 | 400 | `VALIDATION_ERROR` | `baseCurrencyCode` | La moneda no existe en el catálogo o está inactiva |
 | 400 | `VALIDATION_ERROR` | `currentPassword` | El correo cambia y no vino la contraseña actual |
 | 400 | `INVALID_CREDENTIALS` | `currentPassword` | El correo cambia y la contraseña actual no es correcta |

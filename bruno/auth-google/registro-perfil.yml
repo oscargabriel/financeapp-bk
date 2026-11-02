@@ -39,6 +39,12 @@ runtime:
     - expression: res.body.language
       operator: eq
       value: es
+    - expression: res.body.dateFormat
+      operator: eq
+      value: dmy
+    - expression: res.body.numberFormat
+      operator: eq
+      value: dot-comma
   scripts:
     - type: tests
       code: |-

@@ -16,6 +16,8 @@ public record User(
         String baseCurrencyCode,
         String timezone,
         Language language,
+        DateFormat dateFormat,
+        NumberFormat numberFormat,
         String phone,
         String googleSub) {
 }

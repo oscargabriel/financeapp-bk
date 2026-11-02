@@ -2,7 +2,9 @@ package com.oscargabriel.financeapp.core.support;
 
 import java.util.UUID;
 
+import com.oscargabriel.financeapp.core.domain.model.DateFormat;
 import com.oscargabriel.financeapp.core.domain.model.Language;
+import com.oscargabriel.financeapp.core.domain.model.NumberFormat;
 import com.oscargabriel.financeapp.core.domain.model.Plan;
 import com.oscargabriel.financeapp.core.domain.model.ProfileWithPlan;
 import com.oscargabriel.financeapp.core.domain.model.RegistrationCommand;
@@ -26,7 +28,7 @@ public final class UserMother {
      * con contrasena, sin Google y sin chat de Telegram.
      */
     public static UserProfile unPerfil() {
-        return new UserProfile(ID, EMAIL, "Ana", null, "+573001234567", "COP", "America/Bogota", Language.ES, true, false,
+        return new UserProfile(ID, EMAIL, "Ana", null, "+573001234567", "COP", "America/Bogota", Language.ES, DateFormat.DMY, NumberFormat.DOT_COMMA, true, false,
                 false);
     }
 
@@ -37,19 +39,25 @@ public final class UserMother {
 
     /** Como unPerfil(), con el idioma en ingles (FIN-188). */
     public static UserProfile unPerfilEnIngles() {
-        return new UserProfile(ID, EMAIL, "Ana", null, "+573001234567", "COP", "America/Bogota", Language.EN, true,
-                false, false);
+        return new UserProfile(ID, EMAIL, "Ana", null, "+573001234567", "COP", "America/Bogota", Language.EN,
+                DateFormat.DMY, NumberFormat.DOT_COMMA, true, false, false);
+    }
+
+    /** Como unPerfil(), con los formatos que no son los de por defecto: iso y comma-dot (FIN-233). */
+    public static UserProfile unPerfilConFormatos() {
+        return new UserProfile(ID, EMAIL, "Ana", null, "+573001234567", "COP", "America/Bogota", Language.ES,
+                DateFormat.ISO, NumberFormat.COMMA_DOT, true, false, false);
     }
 
     /** Registrado con Google, sin contrasena (FIN-52). */
     public static UserProfile unPerfilDeGoogle() {
-        return new UserProfile(ID, EMAIL, "Ana", null, "+573001234567", "COP", "America/Bogota", Language.ES, false, true,
+        return new UserProfile(ID, EMAIL, "Ana", null, "+573001234567", "COP", "America/Bogota", Language.ES, DateFormat.DMY, NumberFormat.DOT_COMMA, false, true,
                 false);
     }
 
     /** Como unPerfil(), con un chat de Telegram vinculado y el celular admitido (FIN-60). */
     public static UserProfile unPerfilConTelegram() {
-        return new UserProfile(ID, EMAIL, "Ana", null, "+573001234567", "COP", "America/Bogota", Language.ES, true, false,
+        return new UserProfile(ID, EMAIL, "Ana", null, "+573001234567", "COP", "America/Bogota", Language.ES, DateFormat.DMY, NumberFormat.DOT_COMMA, true, false,
                 true);
     }
 

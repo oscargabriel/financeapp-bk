@@ -18,6 +18,8 @@ public record UserProfile(
         String baseCurrencyCode,
         String timezone,
         Language language,
+        DateFormat dateFormat,
+        NumberFormat numberFormat,
         boolean hasPassword,
         boolean googleLinked,
         boolean telegramLinked) {

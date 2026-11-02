@@ -1,0 +1,52 @@
+info:
+  name: Formatos - alta en espanol
+  type: http
+  seq: 65
+
+http:
+  method: POST
+  url: "{{baseUrl}}/auth/register"
+  headers:
+    - name: Accept-Language
+      value: "es-CO,es;q=0.9"
+  body:
+    type: json
+    data: |-
+      {
+        "email": "{{emailFormatos}}",
+        "password": "{{claveFormatos}}",
+        "firstName": "Formatos",
+        "timezone": "America/Bogota"
+      }
+  auth:
+    type: basic
+    username: "{{basicUser}}"
+    password: "{{basicPass}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+  scripts:
+    - type: before-request
+      code: |-
+        // Un usuario por corrida: el alta no es idempotente. test-data.sql limpia el dominio @bruno.local.
+        bru.setVar("emailFormatos", "formatos-" + Date.now() + "@bruno.local");
+        bru.setVar("claveFormatos", "unaClaveLarga");
+    - type: tests
+      code: |-
+        test("el alta responde con el correo pedido", function() {
+          expect(res.getBody().email).to.equal(bru.getVar("emailFormatos"));
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Alta con Accept-Language en espanol (FIN-233)
+
+  Este usuario recorre los requests `formatos-*`.
