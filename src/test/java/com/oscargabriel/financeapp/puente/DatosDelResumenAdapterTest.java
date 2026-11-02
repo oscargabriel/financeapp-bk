@@ -29,10 +29,13 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import com.oscargabriel.financeapp.compartido.domain.model.DateFormat;
+import com.oscargabriel.financeapp.compartido.domain.model.NumberFormat;
 import com.oscargabriel.financeapp.core.domain.model.ReportedTransaction;
 import com.oscargabriel.financeapp.core.domain.model.TransactionReport;
 import com.oscargabriel.financeapp.core.domain.model.TransactionType;
 import com.oscargabriel.financeapp.core.domain.port.in.TransactionReportPort;
+import com.oscargabriel.financeapp.core.domain.model.UserProfile;
 import com.oscargabriel.financeapp.core.domain.port.in.UserPort;
 import com.oscargabriel.financeapp.core.support.UserMother;
 import com.oscargabriel.financeapp.reportes.domain.model.MovimientoDelResumen;
@@ -98,6 +101,18 @@ class DatosDelResumenAdapterTest {
     }
 
     @Test
+    void traeLosFormatosDelPerfil() {
+        dadoElReporte(List.of(), UserMother.unPerfilConFormatos());
+
+        StepVerifier.create(puente.datos(USER_ID, DESDE, HASTA))
+                .assertNext(datos -> {
+                    assertThat(datos.fechas()).isEqualTo(DateFormat.ISO);
+                    assertThat(datos.numeros()).isEqualTo(NumberFormat.COMMA_DOT);
+                })
+                .verifyComplete();
+    }
+
+    @Test
     void elErrorDelCoreSePropaga() {
         when(reportes.transactions(any(), any(), any(), any(), any(), any()))
                 .thenReturn(Mono.error(new IllegalStateException("falla del core")));
@@ -109,9 +124,13 @@ class DatosDelResumenAdapterTest {
     }
 
     private void dadoElReporte(List<ReportedTransaction> movimientos) {
+        dadoElReporte(movimientos, UserMother.unPerfil());
+    }
+
+    private void dadoElReporte(List<ReportedTransaction> movimientos, UserProfile perfil) {
         TransactionReport reporte = TransactionReport.of("COP", sinFiltros(), movimientos, AHORA);
         when(reportes.transactions(any(UUID.class), any(), any(), any(), any(), any()))
                 .thenReturn(Mono.just(reporte));
-        when(usuarios.get(USER_ID)).thenReturn(Mono.just(UserMother.conPlan(UserMother.unPerfil())));
+        when(usuarios.get(USER_ID)).thenReturn(Mono.just(UserMother.conPlan(perfil)));
     }
 }

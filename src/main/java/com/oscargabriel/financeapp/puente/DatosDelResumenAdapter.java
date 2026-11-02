@@ -13,6 +13,7 @@ import org.springframework.stereotype.Component;
 import com.oscargabriel.financeapp.core.domain.model.ReportedTransaction;
 import com.oscargabriel.financeapp.core.domain.model.TransactionReport;
 import com.oscargabriel.financeapp.core.domain.model.TransactionType;
+import com.oscargabriel.financeapp.core.domain.model.UserProfile;
 import com.oscargabriel.financeapp.core.domain.port.in.TransactionReportPort;
 import com.oscargabriel.financeapp.core.domain.port.in.UserPort;
 import com.oscargabriel.financeapp.reportes.domain.model.DatosDelResumen;
@@ -45,8 +46,9 @@ public class DatosDelResumenAdapter implements DatosDelResumenPort {
                             .filter(t -> !reporte.scheduled(t))
                             .map(DatosDelResumenAdapter::movimiento)
                             .toList();
-                    return new DatosDelResumen(reporte.currencyCode(),
-                            ZoneId.of(par.getT2().profile().timezone()), movimientos);
+                    UserProfile perfil = par.getT2().profile();
+                    return new DatosDelResumen(reporte.currencyCode(), ZoneId.of(perfil.timezone()),
+                            perfil.dateFormat(), perfil.numberFormat(), movimientos);
                 });
     }
 

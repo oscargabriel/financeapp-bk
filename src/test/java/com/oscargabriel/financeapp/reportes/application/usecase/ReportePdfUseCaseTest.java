@@ -6,6 +6,7 @@ import static com.oscargabriel.financeapp.reportes.support.ResumenMother.datosDe
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -21,6 +22,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.model.DateFormat;
+import com.oscargabriel.financeapp.compartido.domain.model.NumberFormat;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.compartido.support.TextosReales;
@@ -29,6 +32,7 @@ import com.oscargabriel.financeapp.reportes.domain.port.out.DatosDelResumenPort;
 import com.oscargabriel.financeapp.reportes.domain.port.out.GeneradorDePdfPort;
 
 import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 import reactor.test.StepVerifier;
 
 @ExtendWith(MockitoExtension.class)
@@ -91,8 +95,58 @@ class ReportePdfUseCaseTest {
     }
 
     @Test
+    void enInglesConFormatosCruzados() {
+        when(datos.datos(USUARIO, DESDE, HASTA))
+                .thenReturn(Mono.just(datosDelMes(DateFormat.DMY, NumberFormat.DOT_COMMA)));
+        when(generador.resumen(any())).thenReturn(Mono.just(PDF));
+        ArgumentCaptor<VistaDelResumen> vista = ArgumentCaptor.forClass(VistaDelResumen.class);
+
+        StepVerifier.create(casoDeUso.resumen(USUARIO, DESDE, HASTA, Locale.of("en")))
+                .assertNext(pdf -> assertThat(pdf.nombreDeArchivo()).isEqualTo("summary-2026-10-01-2026-10-31.pdf"))
+                .verifyComplete();
+
+        verify(generador).resumen(vista.capture());
+        assertThat(vista.getValue().titulo()).isEqualTo("General summary");
+        assertThat(vista.getValue().ingresos()).isEqualTo("5.300.000 COP");
+        assertThat(vista.getValue().rango()).isEqualTo("01/10/2026 – 31/10/2026");
+    }
+
+    @Test
+    void cadaPeticionUsaLosFormatosQueTraenSusDatos() {
+        when(datos.datos(USUARIO, DESDE, HASTA)).thenReturn(
+                Mono.just(datosDelMes(DateFormat.DMY, NumberFormat.DOT_COMMA)),
+                Mono.just(datosDelMes(DateFormat.ISO, NumberFormat.DOT_COMMA)));
+        when(generador.resumen(any())).thenReturn(Mono.just(PDF));
+        ArgumentCaptor<VistaDelResumen> vista = ArgumentCaptor.forClass(VistaDelResumen.class);
+
+        StepVerifier.create(casoDeUso.resumen(USUARIO, DESDE, HASTA, Locale.of("es"))).expectNextCount(1)
+                .verifyComplete();
+        StepVerifier.create(casoDeUso.resumen(USUARIO, DESDE, HASTA, Locale.of("es"))).expectNextCount(1)
+                .verifyComplete();
+
+        verify(generador, times(2)).resumen(vista.capture());
+        assertThat(vista.getAllValues()).extracting(VistaDelResumen::rango)
+                .containsExactly("01/10/2026 – 31/10/2026", "2026-10-01 – 2026-10-31");
+    }
+
+    @Test
+    void conDmyTextEnUnHiloNoBloqueanteNoBloquea() {
+        when(datos.datos(USUARIO, DESDE, HASTA)).thenReturn(
+                Mono.just(datosDelMes(DateFormat.DMY_TEXT, NumberFormat.DOT_COMMA)).publishOn(Schedulers.parallel()));
+        when(generador.resumen(any())).thenReturn(Mono.just(PDF));
+        ArgumentCaptor<VistaDelResumen> vista = ArgumentCaptor.forClass(VistaDelResumen.class);
+
+        StepVerifier.create(casoDeUso.resumen(USUARIO, DESDE, HASTA, Locale.of("es"))).expectNextCount(1)
+                .verifyComplete();
+
+        verify(generador).resumen(vista.capture());
+        assertThat(vista.getValue().rango()).isEqualTo("01/oct/2026 – 31/oct/2026");
+    }
+
+    @Test
     void elGeneradorRecibeLaVistaDelResumenEnElIdiomaPedido() {
-        when(datos.datos(USUARIO, DESDE, HASTA)).thenReturn(Mono.just(datosDelMes()));
+        when(datos.datos(USUARIO, DESDE, HASTA))
+                .thenReturn(Mono.just(datosDelMes(DateFormat.MDY, NumberFormat.COMMA_DOT)));
         when(generador.resumen(any())).thenReturn(Mono.just(PDF));
         ArgumentCaptor<VistaDelResumen> vista = ArgumentCaptor.forClass(VistaDelResumen.class);
 

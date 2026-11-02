@@ -26,8 +26,12 @@ function Salir([int]$codigo, [string]$mensaje) {
     exit $codigo
 }
 
+# Sin -State Listen: hay builds de Windows que dan otro estado al socket que escucha (0 o 6 en la
+# 26300) y etiquetan Listen conexiones cerradas. Lo distinguen el extremo remoto vacio y un dueno real;
+# Bound tiene los dos, pero ese socket solo reservo el puerto.
 function QuienEscucha([int]$puerto) {
-    Get-NetTCPConnection -LocalPort $puerto -State Listen -ErrorAction SilentlyContinue |
+    Get-NetTCPConnection -LocalPort $puerto -ErrorAction SilentlyContinue |
+        Where-Object { $_.RemotePort -eq 0 -and $_.RemoteAddress -in '0.0.0.0', '::' -and $_.OwningProcess -ne 0 -and $_.State -ne 'Bound' } |
         Select-Object -First 1 -ExpandProperty OwningProcess
 }
 

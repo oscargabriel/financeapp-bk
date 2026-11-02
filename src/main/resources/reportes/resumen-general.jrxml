@@ -109,8 +109,9 @@
 
     <!--
         Columnas del detalle (ancho 515, letra de 8 pt: DejaVu Sans es ancha), x / ancho, iguales en la cabecera y en la
-        fila. Medidas con el texto mas largo de cada una, en es y en en: Fecha 0 / 50 ("27/10/2026", 46 pt; 50 en
-        negrita), Tipo 54 / 36 ("Expense", 34 pt), Descripcion 94 / 86 (baja de linea por palabras), Categoria 190 / 68
+        fila. Medidas con el texto mas largo de cada una, en es y en en: Fecha 0 / 56 ("28/sept/2026" de dmy-text, unos
+        53,5 pt, FIN-237; "27/10/2026" mide 46 pt), Tipo 60 / 36 ("Expense", 34 pt), Descripcion 100 / 80 (baja de
+        linea por palabras; cedio 6 pt a la fecha), Categoria 190 / 68
         ("Entretenimiento", 65 pt; 10 pt desde la descripcion), Cuenta 264 / 88 ("Bancolombia Nomina", 85 pt),
         Monto 356 / 78 ("-1.241.500,75 COP", 76 pt) y Monto en la cuenta 438 / 77. Los dos encabezados de monto en la
         cuenta ocupan dos lineas, por eso el elemento mide 20 y sube sobre el fondo de la banda (4 pt hasta la fila);
@@ -123,15 +124,15 @@
             <band height="24">
                 <printWhenExpression><![CDATA[!$P{vacio}]]></printWhenExpression>
                 <element kind="rectangle" style="FondoDeCabecera" x="0" y="0" width="515" height="21"/>
-                <element kind="textField" style="Negrita" x="0" y="0" width="50" height="20" fontSize="8"
+                <element kind="textField" style="Negrita" x="0" y="0" width="56" height="20" fontSize="8"
                          vTextAlign="Bottom">
                     <expression><![CDATA[$P{colFecha}]]></expression>
                 </element>
-                <element kind="textField" style="Negrita" x="54" y="0" width="36" height="20" fontSize="8"
+                <element kind="textField" style="Negrita" x="60" y="0" width="36" height="20" fontSize="8"
                          vTextAlign="Bottom">
                     <expression><![CDATA[$P{colTipo}]]></expression>
                 </element>
-                <element kind="textField" style="Negrita" x="94" y="0" width="86" height="20" fontSize="8"
+                <element kind="textField" style="Negrita" x="100" y="0" width="80" height="20" fontSize="8"
                          vTextAlign="Bottom">
                     <expression><![CDATA[$P{colDescripcion}]]></expression>
                 </element>
@@ -220,13 +221,13 @@
                      height="17">
                 <printWhenExpression><![CDATA[$V{REPORT_COUNT} % 2 == 0]]></printWhenExpression>
             </element>
-            <element kind="textField" x="0" y="0" width="50" height="14" fontSize="8" textAdjust="StretchHeight">
+            <element kind="textField" x="0" y="0" width="56" height="14" fontSize="8" textAdjust="StretchHeight">
                 <expression><![CDATA[$F{fecha}]]></expression>
             </element>
-            <element kind="textField" x="54" y="0" width="36" height="14" fontSize="8" textAdjust="StretchHeight">
+            <element kind="textField" x="60" y="0" width="36" height="14" fontSize="8" textAdjust="StretchHeight">
                 <expression><![CDATA[$F{tipo}]]></expression>
             </element>
-            <element kind="textField" x="94" y="0" width="86" height="14" fontSize="8" textAdjust="StretchHeight">
+            <element kind="textField" x="100" y="0" width="80" height="14" fontSize="8" textAdjust="StretchHeight">
                 <expression><![CDATA[$F{descripcion}]]></expression>
             </element>
             <element kind="textField" x="190" y="0" width="68" height="14" fontSize="8" textAdjust="StretchHeight">

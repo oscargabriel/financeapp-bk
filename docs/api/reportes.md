@@ -445,9 +445,12 @@ cero, la gráfica con todos sus periodos en cero y un aviso, sin tablas.
 
 **A tener en cuenta**
 
-- **Textos, fechas y montos salen en el idioma del usuario** (el del token): `es-CO` o `en-US`. Las
-  fechas del detalle van como `dd/MM/yyyy` o `MM/dd/yyyy`, en la zona horaria del usuario, que es
-  también la que decide el día de cada movimiento. Los nombres de categorías y cuentas y las
+- **Los textos y el nombre del archivo siguen el idioma del usuario** (el del token). Las fechas del
+  rango y del detalle salen en su `dateFormat`, en su zona horaria, que es también la que decide el
+  día de cada movimiento; los montos, los porcentajes, la cantidad de movimientos y el eje Y de la
+  gráfica, en su `numberFormat`. Los rótulos de día de la gráfica van como `MM/dd` con `mdy` y
+  `dd/MM` con los demás formatos, y los de mes, en el idioma. Los formatos se leen del perfil en
+  cada petición: un `PATCH /api/users/me` se ve en el siguiente PDF, con el mismo token. Los nombres de categorías y cuentas y las
   descripciones salen como están guardados, y las categorías y cuentas borradas conservan el nombre.
 - **No entran las transferencias (tampoco los pagos de tarjeta), los pendientes ni los programados**:
   ni en los totales ni en el detalle. Es la misma selección de `GET /api/reports/transactions` con

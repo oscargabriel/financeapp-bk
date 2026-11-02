@@ -2,7 +2,8 @@ package com.oscargabriel.financeapp.reportes.domain.model;
 
 import java.math.BigDecimal;
 import java.util.List;
-import java.util.Locale;
+
+import com.oscargabriel.financeapp.compartido.domain.model.NumberFormat;
 
 /**
  * Lo que dibuja la plantilla del resumen: cada rotulo y cada valor ya traducido y formateado como texto, en el idioma
@@ -43,10 +44,11 @@ public record VistaDelResumen(
 
     /**
      * La grafica de ingresos y gastos (FIN-210, design.md, decision 2). Es la unica parte de la vista con numeros sin
-     * formatear: la libreria elige los del eje Y segun el rango de los datos, asi que los da con el formato de montos.
+     * formatear: la libreria elige los del eje Y segun el rango de los datos, asi que los escribe con el formato de
+     * numeros del usuario (FIN-237).
      */
     public record Grafica(String titulo, String ejeX, String ejeY, String serieDeIngresos, String serieDeGastos,
-            Locale formatoDeMontos, List<PuntoDeLaGrafica> puntos) {
+            NumberFormat formatoDeMontos, List<PuntoDeLaGrafica> puntos) {
     }
 
     public record PuntoDeLaGrafica(String rotulo, BigDecimal ingresos, BigDecimal gastos) {

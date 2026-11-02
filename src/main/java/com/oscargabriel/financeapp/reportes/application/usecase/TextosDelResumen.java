@@ -1,14 +1,15 @@
 package com.oscargabriel.financeapp.reportes.application.usecase;
 
 import java.math.BigDecimal;
-import java.text.NumberFormat;
+import java.text.DecimalFormat;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
-import java.time.format.FormatStyle;
 import java.util.List;
 import java.util.Locale;
 
+import com.oscargabriel.financeapp.compartido.domain.model.DateFormat;
+import com.oscargabriel.financeapp.compartido.domain.model.NumberFormat;
 import com.oscargabriel.financeapp.compartido.domain.port.out.TextoTraducidoPort;
 import com.oscargabriel.financeapp.reportes.domain.model.AgrupacionDelResumen;
 import com.oscargabriel.financeapp.reportes.domain.model.CategoriaDelResumen;
@@ -23,45 +24,40 @@ import com.oscargabriel.financeapp.reportes.domain.model.VistaDelResumen.Grafica
 import com.oscargabriel.financeapp.reportes.domain.model.VistaDelResumen.PuntoDeLaGrafica;
 
 /**
- * Los textos del PDF del resumen general en el idioma que se pide (FIN-209, design.md, decision 3): los rotulos de las
- * claves reporte.resumen.* y los montos, fechas y porcentajes formateados, de modo que la plantilla solo dibuja
- * cadenas. es usa el formato de es-CO y en el de en-US.
+ * Los textos del PDF del resumen general (FIN-209, design.md, decision 3): los rotulos de las claves
+ * reporte.resumen.* en el idioma que se pide, y las fechas, montos y porcentajes en los formatos de fecha y de numeros
+ * del usuario (FIN-237), de modo que la plantilla solo dibuja cadenas. El idioma solo decide el mes de {@code dmy-text}
+ * y los rotulos de mes de la grafica (es-CO o en-US).
  * <p>
- * Una instancia por resumen: los {@code NumberFormat} se crean una vez en el constructor (FIN-221) y no son seguros
+ * Una instancia por resumen: los {@code DecimalFormat} se crean una vez en el constructor (FIN-221) y no son seguros
  * entre hilos, asi que no se comparte entre peticiones ({@code ReportePdfUseCase.resumen} la crea en cada llamada).
  */
 final class TextosDelResumen {
 
     private static final Locale COLOMBIA = Locale.forLanguageTag("es-CO");
-    private static final int MAX_DECIMALES = 2;
 
     private final TextoTraducidoPort textos;
     private final Locale idioma;
-    private final Locale formato;
-    private final NumberFormat montos;
-    private final NumberFormat enteros;
-    private final NumberFormat porcentajes;
-    private final DateTimeFormatter fechaDelDetalle;
-    private final DateTimeFormatter fechaDelRango;
+    private final DateFormat fechas;
+    private final NumberFormat numeros;
+    private final DecimalFormat montos;
+    private final DecimalFormat enteros;
+    private final DecimalFormat porcentajes;
     private final DateTimeFormatter rotuloDelMes;
     private final DateTimeFormatter rotuloDelDiaDelAnio;
     private final DateTimeFormatter rotuloDelDiaDeVariosAnios;
 
-    TextosDelResumen(TextoTraducidoPort textos, Locale idioma) {
+    TextosDelResumen(TextoTraducidoPort textos, Locale idioma, DateFormat fechas, NumberFormat numeros) {
         this.textos = textos;
         this.idioma = idioma;
-        boolean ingles = "en".equals(idioma.getLanguage());
-        this.formato = ingles ? Locale.US : COLOMBIA;
-        this.montos = NumberFormat.getNumberInstance(formato);
-        this.montos.setMaximumFractionDigits(MAX_DECIMALES);
-        this.enteros = NumberFormat.getIntegerInstance(formato);
-        this.porcentajes = NumberFormat.getNumberInstance(formato);
-        this.porcentajes.setMinimumFractionDigits(1);
-        this.porcentajes.setMaximumFractionDigits(1);
-        this.fechaDelDetalle = DateTimeFormatter.ofPattern(ingles ? "MM/dd/yyyy" : "dd/MM/yyyy");
-        this.fechaDelRango = DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(formato);
-        String diaYMes = ingles ? "MM/dd" : "dd/MM";
-        this.rotuloDelMes = DateTimeFormatter.ofPattern("MMM yyyy", formato);
+        this.fechas = fechas;
+        this.numeros = numeros;
+        this.montos = numeros.decimalFormat("#,##0.##");
+        this.enteros = numeros.decimalFormat("#,##0");
+        this.porcentajes = numeros.decimalFormat("#,##0.0");
+        this.rotuloDelMes = DateTimeFormatter.ofPattern("MMM yyyy",
+                "en".equals(idioma.getLanguage()) ? Locale.US : COLOMBIA);
+        String diaYMes = fechas == DateFormat.MDY ? "MM/dd" : "dd/MM";
         this.rotuloDelDiaDelAnio = DateTimeFormatter.ofPattern(diaYMes);
         this.rotuloDelDiaDeVariosAnios = DateTimeFormatter.ofPattern(diaYMes + "/yy");
     }
@@ -70,7 +66,7 @@ final class TextosDelResumen {
         return new VistaDelResumen(
                 texto("reporte.resumen.titulo"),
                 texto("reporte.resumen.rango"),
-                fechaDelRango.format(resumen.desde()) + " – " + fechaDelRango.format(resumen.hasta()),
+                fechas.format(resumen.desde(), idioma) + " – " + fechas.format(resumen.hasta(), idioma),
                 texto("reporte.resumen.moneda"),
                 resumen.moneda(),
                 texto("reporte.resumen.ingresos"),
@@ -115,7 +111,7 @@ final class TextosDelResumen {
             case MES -> "reporte.resumen.eje.mes";
         };
         return new Grafica(texto("reporte.resumen.grafica"), texto(eje), resumen.moneda(),
-                texto("reporte.resumen.ingresos"), texto("reporte.resumen.gastos"), formato,
+                texto("reporte.resumen.ingresos"), texto("reporte.resumen.gastos"), numeros,
                 serie.periodos().stream()
                         .map(p -> new PuntoDeLaGrafica(rotulo.format(p.inicio()), p.ingresos(), p.gastos()))
                         .toList());
@@ -139,8 +135,8 @@ final class TextosDelResumen {
         String tipo = m.tipo() == TipoDelResumen.INGRESO
                 ? texto("reporte.resumen.tipo.ingreso")
                 : texto("reporte.resumen.tipo.gasto");
-        return new FilaDelDetalle(fechaDelDetalle.format(m.fecha().atZone(zona)), tipo, m.descripcion(), m.categoria(),
-                m.cuenta(), dinero(m.montoBase(), monedaBase),
+        return new FilaDelDetalle(fechas.format(m.fecha().atZone(zona).toLocalDate(), idioma), tipo, m.descripcion(),
+                m.categoria(), m.cuenta(), dinero(m.montoBase(), monedaBase),
                 monedaBase.equals(m.moneda()) ? "" : dinero(m.monto(), m.moneda()), m.tipo() == TipoDelResumen.INGRESO);
     }
 
