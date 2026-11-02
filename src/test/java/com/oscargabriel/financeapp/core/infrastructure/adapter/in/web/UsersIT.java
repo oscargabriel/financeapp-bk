@@ -92,7 +92,7 @@ class UsersIT {
                 .jsonPath("$.baseCurrencyCode").isEqualTo("COP");
 
         verify(usuarios).update(TokenMother.USUARIO,
-                new UpdateUserProfileCommand(null, null, null, null, null, " eur ", null, null));
+                new UpdateUserProfileCommand(null, null, null, null, null, " eur ", null, null, null, null));
     }
 
     /** El 502 del caso de uso pasa por el WebExceptionHandler con la forma de error del proyecto. */

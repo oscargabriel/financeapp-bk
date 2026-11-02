@@ -43,6 +43,12 @@ public final class Formatos {
      */
     public static final String IDIOMA = "^(?:(?i:es|en)|\\s*)$";
 
+    /** Un valor del catalogo de DateFormat en cualquier caja, sin espacios; acepta el blanco como IDIOMA. */
+    public static final String FORMATO_FECHA = "^(?:(?i:dmy|mdy|iso|dmy-text)|\\s*)$";
+
+    /** Un valor del catalogo de NumberFormat en cualquier caja, sin espacios; acepta el blanco como IDIOMA. */
+    public static final String FORMATO_NUMERO = "^(?:(?i:dot-comma|comma-dot)|\\s*)$";
+
     private Formatos() {
     }
 }

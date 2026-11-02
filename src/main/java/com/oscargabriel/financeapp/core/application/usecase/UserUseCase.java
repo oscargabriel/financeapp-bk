@@ -14,9 +14,11 @@ import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.core.domain.model.ChangePasswordCommand;
+import com.oscargabriel.financeapp.core.domain.model.DateFormat;
 import com.oscargabriel.financeapp.core.domain.model.FirstPasswordCommand;
 import com.oscargabriel.financeapp.core.domain.model.GoogleIdentity;
 import com.oscargabriel.financeapp.core.domain.model.Language;
+import com.oscargabriel.financeapp.core.domain.model.NumberFormat;
 import com.oscargabriel.financeapp.core.domain.model.ProfileWithPlan;
 import com.oscargabriel.financeapp.core.domain.model.SavedProfile;
 import com.oscargabriel.financeapp.core.domain.model.UpdateUserProfileCommand;
@@ -155,6 +157,8 @@ public class UserUseCase implements UserPort {
                         : command.baseCurrencyCode().trim().toUpperCase(),
                 command.timezone() == null ? actual.timezone() : command.timezone().trim(),
                 command.language() == null ? actual.language() : Language.of(command.language()),
+                command.dateFormat() == null ? actual.dateFormat() : DateFormat.of(command.dateFormat()),
+                command.numberFormat() == null ? actual.numberFormat() : NumberFormat.of(command.numberFormat()),
                 actual.hasPassword(),
                 actual.googleLinked(),
                 actual.telegramLinked());

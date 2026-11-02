@@ -101,8 +101,22 @@ class UserControllerTest {
                 })
                 .value(cuerpo -> assertThat(cuerpo)
                         .containsOnlyKeys("id", "email", "firstName", "lastName", "phone", "baseCurrencyCode",
-                                "timezone", "language", "hasPassword", "googleLinked", "telegramLinked", "plan")
+                                "timezone", "language", "dateFormat", "numberFormat", "hasPassword", "googleLinked",
+                                "telegramLinked", "plan")
                         .containsEntry("telegramLinked", true));
+    }
+
+    /** FIN-233: los formatos van en minusculas y nunca en null. */
+    @Test
+    void elPerfilTraeLosFormatos() {
+        when(usuarios.get(UserMother.ID)).thenReturn(Mono.just(UserMother.conPlan(UserMother.unPerfilConFormatos())));
+
+        webTestClient.mutateWith(tokenDelUsuario()).get().uri(URI_PERFIL)
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.dateFormat").isEqualTo("iso")
+                .jsonPath("$.numberFormat").isEqualTo("comma-dot");
     }
 
     /** FIN-53: el front decide con estos dos campos si ofrece definir la primera contrasena. */
@@ -151,7 +165,7 @@ class UserControllerTest {
                 .jsonPath("$.plan").isEqualTo("PAID");
 
         verify(usuarios).update(UserMother.ID, new UpdateUserProfileCommand(
-                " Ana ", "", "Ana@Ejemplo.com", "+573001234567", "America/Bogota", " usd ", null, "unaClaveLarga"));
+                " Ana ", "", "Ana@Ejemplo.com", "+573001234567", "America/Bogota", " usd ", null, null, null, "unaClaveLarga"));
     }
 
     @ParameterizedTest
@@ -181,7 +195,7 @@ class UserControllerTest {
                 .expectStatus().isOk();
 
         verify(usuarios).update(UserMother.ID,
-                new UpdateUserProfileCommand(null, null, null, null, null, "USD", null, null));
+                new UpdateUserProfileCommand(null, null, null, null, null, "USD", null, null, null, null));
     }
 
     @Test
@@ -197,7 +211,63 @@ class UserControllerTest {
                 .jsonPath("$.language").isEqualTo("en");
 
         verify(usuarios).update(UserMother.ID,
-                new UpdateUserProfileCommand(null, null, null, null, null, null, "en", null));
+                new UpdateUserProfileCommand(null, null, null, null, null, null, "en", null, null, null));
+    }
+
+    @Test
+    void unFormatoSoloLlegaAlCasoDeUsoYElPatchLoDevuelve() {
+        when(usuarios.update(any(), any())).thenReturn(Mono.just(UserMother.conPlan(UserMother.unPerfilConFormatos())));
+
+        webTestClient.mutateWith(tokenDelUsuario()).patch().uri(URI_PERFIL)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"dateFormat\": \"ISO\"}")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.dateFormat").isEqualTo("iso")
+                .jsonPath("$.numberFormat").isEqualTo("comma-dot");
+
+        verify(usuarios).update(UserMother.ID,
+                new UpdateUserProfileCommand(null, null, null, null, null, null, null, "ISO", null, null));
+
+        webTestClient.mutateWith(tokenDelUsuario()).patch().uri(URI_PERFIL)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"numberFormat\": \"comma-dot\"}")
+                .exchange()
+                .expectStatus().isOk();
+
+        verify(usuarios).update(UserMother.ID,
+                new UpdateUserProfileCommand(null, null, null, null, null, null, null, null, "comma-dot", null));
+    }
+
+    @Test
+    void unFormatoDeFechaNoAdmitidoEsUn400EnDateFormatSinLlamarAlCasoDeUso() {
+        webTestClient.mutateWith(tokenDelUsuario()).patch().uri(URI_PERFIL)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"firstName\": \"Otro\", \"dateFormat\": \"ymd\"}")
+                .exchange()
+                .expectStatus().isBadRequest()
+                .expectBody()
+                .jsonPath("$.errors.length()").isEqualTo(1)
+                .jsonPath("$.errors[0].code").isEqualTo("VALIDATION_ERROR")
+                .jsonPath("$.errors[0].field").isEqualTo("dateFormat");
+
+        verifyNoInteractions(usuarios);
+    }
+
+    @Test
+    void unFormatoDeNumerosNoAdmitidoEsUn400EnNumberFormatSinLlamarAlCasoDeUso() {
+        webTestClient.mutateWith(tokenDelUsuario()).patch().uri(URI_PERFIL)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"firstName\": \"Otro\", \"numberFormat\": \"dot\"}")
+                .exchange()
+                .expectStatus().isBadRequest()
+                .expectBody()
+                .jsonPath("$.errors.length()").isEqualTo(1)
+                .jsonPath("$.errors[0].code").isEqualTo("VALIDATION_ERROR")
+                .jsonPath("$.errors[0].field").isEqualTo("numberFormat");
+
+        verifyNoInteractions(usuarios);
     }
 
     @Test
@@ -401,6 +471,19 @@ class UserControllerTest {
                 .expectStatus().isOk()
                 .expectBody()
                 .jsonPath("$.language").isEqualTo("en");
+    }
+
+    @Test
+    void desvincularTraeLosFormatosDelUsuario() {
+        when(usuarios.unlinkTelegram(UserMother.ID, false))
+                .thenReturn(Mono.just(UserMother.conPlan(UserMother.unPerfilConFormatos())));
+
+        webTestClient.mutateWith(tokenDelUsuario()).delete().uri(URI_TELEGRAM)
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.dateFormat").isEqualTo("iso")
+                .jsonPath("$.numberFormat").isEqualTo("comma-dot");
     }
 
     @ParameterizedTest

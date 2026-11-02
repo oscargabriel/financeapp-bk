@@ -1,0 +1,42 @@
+info:
+  name: Formatos - cambiar el idioma no los cambia
+  type: http
+  seq: 77
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/users/me"
+  body:
+    type: json
+    data: |-
+      {
+        "language": "en"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenFormatos}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        test("language pasa a en y los formatos siguen iguales", function() {
+          expect(res.getBody().language).to.equal("en");
+          expect(res.getBody().dateFormat).to.equal("iso");
+          expect(res.getBody().numberFormat).to.equal("comma-dot");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Idioma y formatos son independientes (FIN-233)
+
+  Despues del registro, cambiar `language` no toca `dateFormat` ni `numberFormat`.

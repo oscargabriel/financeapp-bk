@@ -42,7 +42,9 @@ import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.core.domain.model.CreateRecurrenceCommand;
 import com.oscargabriel.financeapp.core.domain.model.Frequency;
 import com.oscargabriel.financeapp.core.domain.model.GroupScope;
+import com.oscargabriel.financeapp.core.domain.model.DateFormat;
 import com.oscargabriel.financeapp.core.domain.model.Language;
+import com.oscargabriel.financeapp.core.domain.model.NumberFormat;
 import com.oscargabriel.financeapp.core.domain.model.Recurrence;
 import com.oscargabriel.financeapp.core.domain.model.RecurrenceStatus;
 import com.oscargabriel.financeapp.core.domain.model.RecurrenceTemplateChange;
@@ -600,7 +602,7 @@ class RecurrenceUseCaseTest {
     }
 
     private static Mono<UserProfile> perfilEn(String zona) {
-        return Mono.just(new UserProfile(USER_ID, "ana@ejemplo.com", "Ana", null, null, "COP", zona, Language.ES, true, false,
+        return Mono.just(new UserProfile(USER_ID, "ana@ejemplo.com", "Ana", null, null, "COP", zona, Language.ES, DateFormat.DMY, NumberFormat.DOT_COMMA, true, false,
                 false));
     }
 }

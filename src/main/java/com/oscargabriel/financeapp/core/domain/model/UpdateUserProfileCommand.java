@@ -12,5 +12,7 @@ public record UpdateUserProfileCommand(
         String timezone,
         String baseCurrencyCode,
         String language,
+        String dateFormat,
+        String numberFormat,
         String currentPassword) {
 }

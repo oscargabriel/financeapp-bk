@@ -22,3 +22,9 @@ docs: |
   (`idioma-<timestamp>@bruno.local`) con `Accept-Language: en-US,en;q=0.9,es;q=0.5`, y guardan su token
   en `tokenIdioma`. Recorren el cambio de idioma y el renombre de las categorias de respaldo; van en
   orden y comparten ids por variables (`idRespaldoGastoIdioma`, `idRespaldoIngresoIdioma`).
+
+  **Formatos (FIN-233).** Los requests `formatos-*` registran un tercer usuario
+  (`formatos-<timestamp>@bruno.local`) con `Accept-Language: es-CO,es;q=0.9` y guardan su token en
+  `tokenFormatos`. Recorren la lectura y el cambio de `dateFormat` y `numberFormat`; van en orden y
+  cada uno parte de lo que dejo el anterior. `formatos-perfil-sembrado` lee a un usuario sembrado
+  con `tokenCortesia`, asi que va despues de `login-con-cortesia`.

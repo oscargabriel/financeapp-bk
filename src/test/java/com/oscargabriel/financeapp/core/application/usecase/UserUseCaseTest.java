@@ -35,7 +35,9 @@ import com.oscargabriel.financeapp.core.domain.model.ChangePasswordCommand;
 import com.oscargabriel.financeapp.core.domain.model.ExchangeRate;
 import com.oscargabriel.financeapp.core.domain.model.FirstPasswordCommand;
 import com.oscargabriel.financeapp.core.domain.model.GoogleIdentity;
+import com.oscargabriel.financeapp.core.domain.model.DateFormat;
 import com.oscargabriel.financeapp.core.domain.model.Language;
+import com.oscargabriel.financeapp.core.domain.model.NumberFormat;
 import com.oscargabriel.financeapp.core.domain.model.Plan;
 import com.oscargabriel.financeapp.core.domain.model.ProfileWithPlan;
 import com.oscargabriel.financeapp.core.domain.model.SavedProfile;
@@ -140,7 +142,7 @@ class UserUseCaseTest {
                     .verifyComplete();
 
             assertThat(guardado()).isEqualTo(new UserProfile(UserMother.ID, UserMother.EMAIL, "Ana Maria", null,
-                    "+573109876543", "COP", "Europe/Madrid", Language.ES, true, false, false));
+                    "+573109876543", "COP", "Europe/Madrid", Language.ES, DateFormat.DMY, NumberFormat.DOT_COMMA, true, false, false));
             verifyNoInteractions(hasher);
         }
 
@@ -189,7 +191,7 @@ class UserUseCaseTest {
             when(telegram.unlinked(UserMother.ID, CHAT, Language.EN)).thenReturn(Mono.empty());
 
             StepVerifier.create(useCase().update(UserMother.ID,
-                            new UpdateUserProfileCommand(null, null, null, "+573109876543", null, null, "en", null)))
+                            new UpdateUserProfileCommand(null, null, null, "+573109876543", null, null, "en", null, null, null)))
                     .expectNextCount(1)
                     .verifyComplete();
 
@@ -406,7 +408,7 @@ class UserUseCaseTest {
             when(monedas.exists("XTS")).thenReturn(Mono.just(false));
 
             StepVerifier.create(useCase().update(UserMother.ID,
-                            new UpdateUserProfileCommand("Otro", null, null, null, null, "XTS", null, null)))
+                            new UpdateUserProfileCommand("Otro", null, null, null, null, "XTS", null, null, null, null)))
                     .verifyErrorSatisfies(error -> esperaError(error, ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR, "baseCurrencyCode"));
 
             verifyNoInteractions(tasas);
@@ -421,7 +423,7 @@ class UserUseCaseTest {
                     ErrorCodes.NOT_FOUND, "No hay ninguna tasa de cambio de USD a MXN", "date")));
 
             StepVerifier.create(useCase().update(UserMother.ID,
-                            new UpdateUserProfileCommand("Otro", null, null, null, null, "MXN", null, null)))
+                            new UpdateUserProfileCommand("Otro", null, null, null, null, "MXN", null, null, null, null)))
                     .verifyErrorSatisfies(error -> {
                         esperaError(error, ErrorCategory.UPSTREAM_FAILURE, ErrorCodes.EXTERNAL_SERVICE_ERROR, "server");
                         assertThat(error.getMessage()).doesNotContainIgnoringCase("proveedor");
@@ -521,12 +523,77 @@ class UserUseCaseTest {
         }
 
         @Test
+        void soloElFormatoDeFechaLoGuardaYConservaElRestoDelPerfil() {
+            actualizacionPosible();
+
+            StepVerifier.create(useCase().update(UserMother.ID, formatos("ISO", null)))
+                    .expectNextCount(1)
+                    .verifyComplete();
+
+            assertThat(guardado()).isEqualTo(new UserProfile(UserMother.ID, UserMother.EMAIL, "Ana", null,
+                    "+573001234567", "COP", "America/Bogota", Language.ES, DateFormat.ISO, NumberFormat.DOT_COMMA,
+                    true, false, false));
+        }
+
+        @Test
+        void soloElFormatoDeNumerosLoGuardaYConservaElRestoDelPerfil() {
+            actualizacionPosible();
+            when(usuarios.findActiveProfile(UserMother.ID)).thenReturn(Mono.just(UserMother.unPerfilConFormatos()));
+
+            StepVerifier.create(useCase().update(UserMother.ID, formatos(null, "Dot-Comma")))
+                    .expectNextCount(1)
+                    .verifyComplete();
+
+            assertThat(guardado()).isEqualTo(new UserProfile(UserMother.ID, UserMother.EMAIL, "Ana", null,
+                    "+573001234567", "COP", "America/Bogota", Language.ES, DateFormat.ISO, NumberFormat.DOT_COMMA,
+                    true, false, false));
+        }
+
+        @Test
+        void losFormatosSeGuardanEnMinusculas() {
+            actualizacionPosible();
+
+            StepVerifier.create(useCase().update(UserMother.ID, formatos("DMY-Text", "COMMA-DOT")))
+                    .assertNext(perfil -> {
+                        assertThat(perfil.profile().dateFormat().code()).isEqualTo("dmy-text");
+                        assertThat(perfil.profile().numberFormat().code()).isEqualTo("comma-dot");
+                    })
+                    .verifyComplete();
+        }
+
+        @Test
+        void cambiarElIdiomaNoCambiaLosFormatos() {
+            actualizacionPosible();
+            when(usuarios.findActiveProfile(UserMother.ID)).thenReturn(Mono.just(UserMother.unPerfilConFormatos()));
+
+            StepVerifier.create(useCase().update(UserMother.ID, idioma("en")))
+                    .expectNextCount(1)
+                    .verifyComplete();
+
+            verify(usuarios).updateProfile(perfilGuardado.capture(), eq(true));
+            assertThat(perfilGuardado.getValue().language()).isEqualTo(Language.EN);
+            assertThat(perfilGuardado.getValue().dateFormat()).isEqualTo(DateFormat.ISO);
+            assertThat(perfilGuardado.getValue().numberFormat()).isEqualTo(NumberFormat.COMMA_DOT);
+        }
+
+        @Test
+        void cambiarUnFormatoNoRenombraLasCategorias() {
+            actualizacionPosible();
+
+            StepVerifier.create(useCase().update(UserMother.ID, formatos("mdy", "comma-dot")))
+                    .expectNextCount(1)
+                    .verifyComplete();
+
+            verify(usuarios).updateProfile(any(), eq(false));
+        }
+
+        @Test
         void unErrorPrevioComoLaMonedaInactivaNoLlegaAGuardarElIdioma() {
             actualizacionPosible();
             when(monedas.exists("XTS")).thenReturn(Mono.just(false));
 
             StepVerifier.create(useCase().update(UserMother.ID,
-                            new UpdateUserProfileCommand(null, null, null, null, null, "XTS", "en", null)))
+                            new UpdateUserProfileCommand(null, null, null, null, null, "XTS", "en", null, null, null)))
                     .verifyErrorSatisfies(error -> esperaError(error, ErrorCategory.INVALID_INPUT,
                             ErrorCodes.VALIDATION_ERROR, "baseCurrencyCode"));
 
@@ -534,7 +601,11 @@ class UserUseCaseTest {
         }
 
         private static UpdateUserProfileCommand idioma(String language) {
-            return new UpdateUserProfileCommand(null, null, null, null, null, null, language, null);
+            return new UpdateUserProfileCommand(null, null, null, null, null, null, language, null, null, null);
+        }
+
+        private static UpdateUserProfileCommand formatos(String dateFormat, String numberFormat) {
+            return new UpdateUserProfileCommand(null, null, null, null, null, null, null, dateFormat, numberFormat, null);
         }
 
         private UserProfile guardado() {
@@ -544,11 +615,11 @@ class UserUseCaseTest {
 
         private static UpdateUserProfileCommand parche(String firstName, String lastName, String email, String phone,
                 String timezone, String currentPassword) {
-            return new UpdateUserProfileCommand(firstName, lastName, email, phone, timezone, null, null, currentPassword);
+            return new UpdateUserProfileCommand(firstName, lastName, email, phone, timezone, null, null, null, null, currentPassword);
         }
 
         private static UpdateUserProfileCommand moneda(String baseCurrencyCode, String email, String currentPassword) {
-            return new UpdateUserProfileCommand(null, null, email, null, null, baseCurrencyCode, null, currentPassword);
+            return new UpdateUserProfileCommand(null, null, email, null, null, baseCurrencyCode, null, null, null, currentPassword);
         }
     }
 

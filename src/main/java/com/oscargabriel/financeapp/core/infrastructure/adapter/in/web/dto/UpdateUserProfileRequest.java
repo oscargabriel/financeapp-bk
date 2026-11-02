@@ -42,17 +42,27 @@ public record UpdateUserProfileRequest(
         @Pattern(regexp = Formatos.IDIOMA, message = "error.validacion.idioma-formato")
         String language,
 
+        @Pattern(regexp = Formatos.NO_EN_BLANCO, message = "error.validacion.formato-fecha-en-blanco")
+        @Pattern(regexp = Formatos.FORMATO_FECHA, message = "error.validacion.formato-fecha")
+        String dateFormat,
+
+        @Pattern(regexp = Formatos.NO_EN_BLANCO, message = "error.validacion.formato-numero-en-blanco")
+        @Pattern(regexp = Formatos.FORMATO_NUMERO, message = "error.validacion.formato-numero")
+        String numberFormat,
+
         /** Sin reglas de formato: solo se compara contra el hash, y solo si el correo cambia. */
         String currentPassword) {
 
     /** currentPassword no cuenta: sin un campo que cambiar, no hay nada que autorizar. */
     public boolean sinCambios() {
-        return Stream.of(firstName, lastName, email, phone, timezone, baseCurrencyCode, language)
+        return Stream.of(firstName, lastName, email, phone, timezone, baseCurrencyCode, language,
+                dateFormat, numberFormat)
                 .allMatch(campo -> campo == null);
     }
 
     public UpdateUserProfileCommand toCommand() {
         return new UpdateUserProfileCommand(
-                firstName, lastName, email, phone, timezone, baseCurrencyCode, language, currentPassword);
+                firstName, lastName, email, phone, timezone, baseCurrencyCode, language, dateFormat,
+                numberFormat, currentPassword);
     }
 }

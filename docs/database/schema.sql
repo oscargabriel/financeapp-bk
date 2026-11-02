@@ -177,7 +177,9 @@ CREATE TABLE finance.users (
     plan                VARCHAR(16)  NOT NULL DEFAULT 'FREE',
     plan_ends_at        TIMESTAMPTZ,
     language            CHAR(2)      NOT NULL DEFAULT 'es',
-    CONSTRAINT ck_users_email   CHECK (email ~ '^[^@[:space:]]+@[^@[:space:]]+\.[A-Za-z]{2,}$'),
+    date_format         VARCHAR(10)  NOT NULL DEFAULT 'dmy',
+    number_format       VARCHAR(10)  NOT NULL DEFAULT 'dot-comma',
+    CONSTRAINT ck_users_email  CHECK (email ~ '^[^@[:space:]]+@[^@[:space:]]+\.[A-Za-z]{2,}$'),
     -- Postgres exige funciones IMMUTABLE en un CHECK, así que aquí solo cabe un
     -- límite fijo; que la fecha no sea futura lo valida la aplicación.
     CONSTRAINT ck_users_birthdate CHECK (birth_date IS NULL OR birth_date > DATE '1900-01-01'),
@@ -186,7 +188,9 @@ CREATE TABLE finance.users (
     CONSTRAINT ck_users_plan     CHECK (plan IN ('FREE', 'COURTESY', 'PAID')),
     -- Bajar a FREE deja plan_ends_at nulo en la misma sentencia (FIN-176).
     CONSTRAINT ck_users_plan_fin CHECK (plan_ends_at IS NULL OR plan <> 'FREE'),
-    CONSTRAINT ck_users_language CHECK (language IN ('es', 'en'))
+    CONSTRAINT ck_users_language CHECK (language IN ('es', 'en')),
+    CONSTRAINT ck_users_date_format CHECK (date_format IN ('dmy', 'mdy', 'iso', 'dmy-text')),
+    CONSTRAINT ck_users_number_format CHECK (number_format IN ('dot-comma', 'comma-dot'))
 );
 
 COMMENT ON TABLE  finance.users IS 'Persona que registra finanzas. Entra con email + hash, con su cuenta Google o con los dos (FIN-52); Telegram es un canal adicional que se vincula después.';
@@ -198,6 +202,8 @@ COMMENT ON COLUMN finance.users.google_sub IS 'Claim sub del ID token de Google 
 COMMENT ON COLUMN finance.users.plan IS 'Plan guardado (FIN-176): FREE, COURTESY o PAID. COURTESY es el acceso total asignado a mano con SQL; PAID lo escribirá el pago de la etapa 2, sobre este mismo campo. El alta lo deja en FREE. El plan efectivo lo calcula la app con plan_ends_at, no la base.';
 COMMENT ON COLUMN finance.users.plan_ends_at IS 'Instante exclusivo en que deja de valer el plan guardado: vigente mientras sea nulo o posterior al momento de la consulta. Nulo = sin fin. Un plan vencido no se toca: la app lo resuelve como FREE.';
 COMMENT ON COLUMN finance.users.language IS 'Idioma de la persona (FIN-188): es o en. El alta lo toma de Accept-Language y elige la semilla de categorías de ese idioma; cambiarlo renombra solo las dos categorías de respaldo. Los usuarios anteriores quedan en es.';
+COMMENT ON COLUMN finance.users.date_format IS 'Formato de fecha de la persona (FIN-233): dmy (dd/MM/yyyy), mdy (MM/dd/yyyy), iso (yyyy-MM-dd) o dmy-text (dd/MMM/yyyy). Solo es de presentación: el API sigue enviando las fechas igual. El alta lo deja en dmy; los usuarios anteriores quedan en dmy.';
+COMMENT ON COLUMN finance.users.number_format IS 'Formato de números de la persona (FIN-233): dot-comma (1.234.567,89) o comma-dot (1,234,567.89). Solo es de presentación: el API sigue enviando los montos igual. El alta lo toma del idioma (comma-dot si es en, dot-comma si no); los usuarios anteriores quedan en dot-comma.';
 
 -- Únicos parciales: una fila borrada lógicamente libera el email, la cuenta Google, el chat de Telegram y el celular.
 CREATE UNIQUE INDEX ux_users_email

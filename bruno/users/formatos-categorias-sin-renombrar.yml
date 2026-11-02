@@ -1,0 +1,41 @@
+info:
+  name: Formatos - categorias sin renombrar
+  type: http
+  seq: 72
+
+http:
+  method: GET
+  url: "{{baseUrl}}/categories"
+  auth:
+    type: bearer
+    token: "{{tokenFormatos}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        const nombres = function () {
+          return res.getBody().map(function (c) { return c.name; });
+        };
+
+        test("las de respaldo conservan sus nombres tras cambiar los formatos", function() {
+          expect(nombres()).to.include("Otros gastos");
+          expect(nombres()).to.include("Otros ingresos");
+          expect(nombres()).to.not.include("Other expenses");
+          expect(nombres()).to.not.include("Other income");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Cambiar un formato no renombra categorias (FIN-233)
+
+  Solo el cambio de idioma renombra las de respaldo.

@@ -26,9 +26,11 @@ import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.core.domain.model.AccessToken;
+import com.oscargabriel.financeapp.core.domain.model.DateFormat;
 import com.oscargabriel.financeapp.core.domain.model.GoogleRegistrationCommand;
 import com.oscargabriel.financeapp.core.domain.model.Language;
 import com.oscargabriel.financeapp.core.domain.model.LoginCommand;
+import com.oscargabriel.financeapp.core.domain.model.NumberFormat;
 import com.oscargabriel.financeapp.core.domain.model.RefreshToken;
 import com.oscargabriel.financeapp.core.domain.model.RegisteredUser;
 import com.oscargabriel.financeapp.core.domain.model.SessionTokens;
@@ -119,7 +121,7 @@ class AuthControllerTest {
     void devuelveElCelularDelAltaYLoTrasladaAlCasoDeUso() {
         when(autenticacion.register(any())).thenReturn(Mono.just(new RegisteredUser(
                 new User(ID, UserMother.EMAIL, UserMother.HASH, "Ana", "Gomez", "USD", "America/Lima", Language.ES,
-                        "+573001234567", null),
+                        DateFormat.DMY, NumberFormat.DOT_COMMA, "+573001234567", null),
                 22L)));
 
         webTestClient.post().uri(URI_REGISTRO)
@@ -711,7 +713,8 @@ class AuthControllerTest {
 
     private static RegisteredUser unRegistro() {
         return new RegisteredUser(
-                new User(ID, UserMother.EMAIL, UserMother.HASH, "Ana", "Gomez", "USD", "America/Lima", Language.ES, null, null),
+                new User(ID, UserMother.EMAIL, UserMother.HASH, "Ana", "Gomez", "USD", "America/Lima", Language.ES,
+                        DateFormat.DMY, NumberFormat.DOT_COMMA, null, null),
                 22L);
     }
 }

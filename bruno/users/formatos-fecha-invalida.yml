@@ -1,0 +1,44 @@
+info:
+  name: Formatos - fecha no admitida
+  type: http
+  seq: 73
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/users/me"
+  body:
+    type: json
+    data: |-
+      {
+        "firstName": "Otro",
+        "dateFormat": "ymd"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenFormatos}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "400"
+  scripts:
+    - type: tests
+      code: |-
+        test("un unico VALIDATION_ERROR en dateFormat", function() {
+          const errores = res.getBody().errors;
+          expect(errores).to.have.lengthOf(1);
+          expect(errores[0].code).to.equal("VALIDATION_ERROR");
+          expect(errores[0].field).to.equal("dateFormat");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Formato de fecha fuera del catalogo (FIN-233)
+
+  El nombre valido que viaja con el no se guarda: el parche se rechaza entero.
