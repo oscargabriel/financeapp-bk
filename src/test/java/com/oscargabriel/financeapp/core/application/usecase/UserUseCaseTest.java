@@ -2,11 +2,11 @@ package com.oscargabriel.financeapp.core.application.usecase;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -39,6 +39,7 @@ import com.oscargabriel.financeapp.core.domain.model.DateFormat;
 import com.oscargabriel.financeapp.core.domain.model.Language;
 import com.oscargabriel.financeapp.core.domain.model.NumberFormat;
 import com.oscargabriel.financeapp.core.domain.model.Plan;
+import com.oscargabriel.financeapp.core.domain.model.ProfileChanges;
 import com.oscargabriel.financeapp.core.domain.model.ProfileWithPlan;
 import com.oscargabriel.financeapp.core.domain.model.SavedProfile;
 import com.oscargabriel.financeapp.core.domain.model.UpdateUserProfileCommand;
@@ -85,7 +86,7 @@ class UserUseCaseTest {
     private ResolvePlanPort planes;
 
     @Captor
-    private ArgumentCaptor<UserProfile> perfilGuardado;
+    private ArgumentCaptor<ProfileChanges> perfilGuardado;
 
     @BeforeEach
     void elPlanDelUsuario() {
@@ -141,8 +142,8 @@ class UserUseCaseTest {
                     .expectNextCount(1)
                     .verifyComplete();
 
-            assertThat(guardado()).isEqualTo(new UserProfile(UserMother.ID, UserMother.EMAIL, "Ana Maria", null,
-                    "+573109876543", "COP", "Europe/Madrid", Language.ES, DateFormat.DMY, NumberFormat.DOT_COMMA, true, false, false));
+            assertThat(guardado()).isEqualTo(new ProfileChanges(null, "Ana Maria", false, null, true, "+573109876543", null,
+                    "Europe/Madrid", null, null, null));
             verifyNoInteractions(hasher);
         }
 
@@ -150,13 +151,11 @@ class UserUseCaseTest {
         @Test
         void conservaTelegramLinkedDelPerfilActualYEmiteElDeLaBase() {
             when(usuarios.findActiveProfile(UserMother.ID)).thenReturn(Mono.just(UserMother.unPerfilConTelegram()));
-            when(usuarios.updateProfile(any(), anyBoolean())).thenReturn(Mono.just(new SavedProfile(UserMother.unPerfil(), null)));
+            when(usuarios.updateProfile(any(), any())).thenReturn(Mono.just(new SavedProfile(UserMother.unPerfil(), null)));
 
             StepVerifier.create(useCase().update(UserMother.ID, parche(null, null, null, "+573109876543", null, null)))
                     .assertNext(perfil -> assertThat(perfil.profile().telegramLinked()).isFalse())
                     .verifyComplete();
-
-            assertThat(guardado().telegramLinked()).isTrue();
         }
 
         /** El chat que el UPDATE desvinculo recibe el aviso (FIN-148). */
@@ -173,7 +172,7 @@ class UserUseCaseTest {
         @Test
         void cambiarElCelularAvisaConElChatAnterior() {
             when(usuarios.findActiveProfile(UserMother.ID)).thenReturn(Mono.just(UserMother.unPerfilConTelegram()));
-            when(usuarios.updateProfile(any(), anyBoolean())).thenReturn(Mono.just(new SavedProfile(UserMother.unPerfil(), CHAT)));
+            when(usuarios.updateProfile(any(), any())).thenReturn(Mono.just(new SavedProfile(UserMother.unPerfil(), CHAT)));
             when(telegram.unlinked(UserMother.ID, CHAT, Language.ES)).thenReturn(Mono.empty());
 
             StepVerifier.create(useCase().update(UserMother.ID, parche(null, null, null, "+573109876543", null, null)))
@@ -186,7 +185,7 @@ class UserUseCaseTest {
         @Test
         void cambiarElCelularYElIdiomaEnElMismoParcheAvisaEnElIdiomaNuevo() {
             when(usuarios.findActiveProfile(UserMother.ID)).thenReturn(Mono.just(UserMother.unPerfilConTelegram()));
-            when(usuarios.updateProfile(any(), anyBoolean()))
+            when(usuarios.updateProfile(any(), any()))
                     .thenReturn(Mono.just(new SavedProfile(UserMother.unPerfilEnIngles(), CHAT)));
             when(telegram.unlinked(UserMother.ID, CHAT, Language.EN)).thenReturn(Mono.empty());
 
@@ -212,7 +211,7 @@ class UserUseCaseTest {
         @Test
         void unAvisoFallidoNoCambiaElPerfilDevuelto() {
             when(usuarios.findActiveProfile(UserMother.ID)).thenReturn(Mono.just(UserMother.unPerfilConTelegram()));
-            when(usuarios.updateProfile(any(), anyBoolean())).thenReturn(Mono.just(new SavedProfile(UserMother.unPerfil(), CHAT)));
+            when(usuarios.updateProfile(any(), any())).thenReturn(Mono.just(new SavedProfile(UserMother.unPerfil(), CHAT)));
             when(telegram.unlinked(UserMother.ID, CHAT, Language.ES)).thenReturn(Mono.error(new IllegalStateException("telegram")));
 
             StepVerifier.create(useCase().update(UserMother.ID, parche(null, null, null, "+573109876543", null, null)))
@@ -223,19 +222,56 @@ class UserUseCaseTest {
         @Test
         void elApellidoYElCelularEnBlancoSeBorran() {
             actualizacionPosible();
+            when(usuarios.findActiveProfile(UserMother.ID)).thenReturn(Mono.just(unPerfilConApellido()));
 
             StepVerifier.create(useCase().update(UserMother.ID, parche(null, "  ", null, "", null, null)))
                     .expectNextCount(1)
                     .verifyComplete();
 
-            assertThat(guardado().lastName()).isNull();
-            assertThat(guardado().phone()).isNull();
-            assertThat(guardado().firstName()).isEqualTo("Ana");
+            ProfileChanges cambios = guardado();
+            assertThat(cambios.lastNameChanged()).isTrue();
+            assertThat(cambios.lastName()).isNull();
+            assertThat(cambios.phoneChanged()).isTrue();
+            assertThat(cambios.phone()).isNull();
+            assertThat(cambios.firstName()).isNull();
+        }
+
+        @Test
+        void borrarElApellidoNoLlevaLosDemasCampos() {
+            actualizacionPosible();
+            when(usuarios.findActiveProfile(UserMother.ID)).thenReturn(Mono.just(unPerfilConApellido()));
+
+            StepVerifier.create(useCase().update(UserMother.ID, parche(null, " ", null, null, null, null)))
+                    .expectNextCount(1)
+                    .verifyComplete();
+
+            assertThat(guardado()).isEqualTo(new ProfileChanges(null, null, true, null, false, null, null, null, null, null, null));
+        }
+
+        /** Dos parches de campos distintos sobre la misma lectura: cada uno lleva solo su campo (FIN-240). */
+        @Test
+        void dosParchesDesdeLaMismaLecturaSoloLlevanSuFormato() {
+            actualizacionPosible();
+
+            StepVerifier.create(useCase().update(UserMother.ID, formatos("iso", null)))
+                    .expectNextCount(1)
+                    .verifyComplete();
+            StepVerifier.create(useCase().update(UserMother.ID, formatos(null, "comma-dot")))
+                    .expectNextCount(1)
+                    .verifyComplete();
+
+            verify(usuarios, times(2)).updateProfile(eq(UserMother.ID), perfilGuardado.capture());
+            assertThat(perfilGuardado.getAllValues()).containsExactly(
+                    new ProfileChanges(null, null, false, null, false, null, null, null, null, DateFormat.ISO, null),
+                    new ProfileChanges(null, null, false, null, false, null, null, null, null, null, NumberFormat.COMMA_DOT));
         }
 
         @Test
         void emiteElPerfilQueQuedoGuardado() {
             actualizacionPosible();
+            UserProfile quedo = new UserProfile(UserMother.ID, UserMother.EMAIL, "Luisa", null, "+573001234567", "COP", "America/Bogota", Language.ES,
+                    DateFormat.DMY, NumberFormat.DOT_COMMA, true, false, false);
+            when(usuarios.updateProfile(any(), any())).thenReturn(Mono.just(new SavedProfile(quedo, null)));
 
             StepVerifier.create(useCase().update(UserMother.ID, parche("Luisa", null, null, null, null, null)))
                     .assertNext(perfil -> assertThat(perfil.profile().firstName()).isEqualTo("Luisa"))
@@ -263,7 +299,7 @@ class UserUseCaseTest {
             StepVerifier.create(useCase().update(UserMother.ID, parche(null, null, CORREO_NUEVO, null, null, "  ")))
                     .verifyErrorSatisfies(error -> esperaError(error, ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR, "currentPassword"));
 
-            verify(usuarios, never()).updateProfile(any(), anyBoolean());
+            verify(usuarios, never()).updateProfile(any(), any());
         }
 
         /** La clave se verifica antes que la unicidad: sin ella no se puede averiguar que correos existen. */
@@ -276,7 +312,7 @@ class UserUseCaseTest {
                     .verifyErrorSatisfies(error -> esperaError(error, ErrorCategory.INVALID_INPUT, ErrorCodes.INVALID_CREDENTIALS, "currentPassword"));
 
             verify(usuarios, never()).existsByEmailForOtherUser(anyString(), any());
-            verify(usuarios, never()).updateProfile(any(), anyBoolean());
+            verify(usuarios, never()).updateProfile(any(), any());
         }
 
         /** FIN-53: sin contrasena no hay contra que comparar; el usuario la define primero. */
@@ -289,7 +325,7 @@ class UserUseCaseTest {
 
             verifyNoInteractions(hasher);
             verify(usuarios, never()).existsByEmailForOtherUser(anyString(), any());
-            verify(usuarios, never()).updateProfile(any(), anyBoolean());
+            verify(usuarios, never()).updateProfile(any(), any());
         }
 
         /** El estado va antes que la presencia de la clave: no se le pide una que no tiene (decision 5). */
@@ -300,7 +336,7 @@ class UserUseCaseTest {
             StepVerifier.create(useCase().update(UserMother.ID, parche(null, null, CORREO_NUEVO, null, null, null)))
                     .verifyErrorSatisfies(error -> esperaError(error, ErrorCategory.CONFLICT, ErrorCodes.INVALID_STATE, "currentPassword"));
 
-            verify(usuarios, never()).updateProfile(any(), anyBoolean());
+            verify(usuarios, never()).updateProfile(any(), any());
         }
 
         @Test
@@ -323,7 +359,7 @@ class UserUseCaseTest {
                     .expectNextCount(1)
                     .verifyComplete();
 
-            assertThat(guardado().email()).isEqualTo(UserMother.EMAIL);
+            assertThat(guardado().email()).isNull();
             verifyNoInteractions(hasher);
         }
 
@@ -349,7 +385,7 @@ class UserUseCaseTest {
                             parche(null, null, CORREO_NUEVO, null, null, UserMother.PASSWORD)))
                     .verifyErrorSatisfies(error -> esperaError(error, ErrorCategory.CONFLICT, ErrorCodes.DUPLICATE_RESOURCE, "email"));
 
-            verify(usuarios, never()).updateProfile(any(), anyBoolean());
+            verify(usuarios, never()).updateProfile(any(), any());
         }
 
         @Test
@@ -359,7 +395,7 @@ class UserUseCaseTest {
             StepVerifier.create(useCase().update(UserMother.ID, parche("Luisa", null, null, null, null, null)))
                     .verifyErrorSatisfies(error -> esperaError(error, ErrorCategory.UNAUTHENTICATED, ErrorCodes.UNAUTHENTICATED, "authorization"));
 
-            verify(usuarios, never()).updateProfile(any(), anyBoolean());
+            verify(usuarios, never()).updateProfile(any(), any());
         }
 
         @Test
@@ -369,7 +405,7 @@ class UserUseCaseTest {
             conTasa("EUR");
 
             StepVerifier.create(useCase().update(UserMother.ID, moneda(" eur ", null, null)))
-                    .assertNext(perfil -> assertThat(perfil.profile().baseCurrencyCode()).isEqualTo("EUR"))
+                    .expectNextCount(1)
                     .verifyComplete();
 
             assertThat(guardado().baseCurrencyCode()).isEqualTo("EUR");
@@ -398,7 +434,7 @@ class UserUseCaseTest {
                     .expectNextCount(1)
                     .verifyComplete();
 
-            assertThat(guardado().baseCurrencyCode()).isEqualTo("COP");
+            assertThat(guardado().baseCurrencyCode()).isNull();
             verifyNoInteractions(monedas, tasas);
         }
 
@@ -412,7 +448,7 @@ class UserUseCaseTest {
                     .verifyErrorSatisfies(error -> esperaError(error, ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR, "baseCurrencyCode"));
 
             verifyNoInteractions(tasas);
-            verify(usuarios, never()).updateProfile(any(), anyBoolean());
+            verify(usuarios, never()).updateProfile(any(), any());
         }
 
         @Test
@@ -429,7 +465,7 @@ class UserUseCaseTest {
                         assertThat(error.getMessage()).doesNotContainIgnoringCase("proveedor");
                     });
 
-            verify(usuarios, never()).updateProfile(any(), anyBoolean());
+            verify(usuarios, never()).updateProfile(any(), any());
         }
 
         /** La moneda se valida antes que la clave: los dos son 400, y el del catalogo no consulta nada sensible. */
@@ -456,7 +492,7 @@ class UserUseCaseTest {
                     .verifyErrorSatisfies(error -> esperaError(error, ErrorCategory.INVALID_INPUT, ErrorCodes.INVALID_CREDENTIALS, "currentPassword"));
 
             verifyNoInteractions(tasas);
-            verify(usuarios, never()).updateProfile(any(), anyBoolean());
+            verify(usuarios, never()).updateProfile(any(), any());
         }
 
         private void monedaActiva(String codigo) {
@@ -472,7 +508,7 @@ class UserUseCaseTest {
             lenient().when(usuarios.findActiveProfile(UserMother.ID)).thenReturn(Mono.just(UserMother.unPerfil()));
             lenient().when(usuarios.findActiveCredentials(UserMother.ID)).thenReturn(Mono.just(UserMother.credenciales()));
             lenient().when(usuarios.existsByEmailForOtherUser(anyString(), any())).thenReturn(Mono.just(false));
-            lenient().when(usuarios.updateProfile(any(), anyBoolean())).thenAnswer(invocacion -> Mono.just(new SavedProfile(invocacion.getArgument(0), null)));
+            lenient().when(usuarios.updateProfile(any(), any())).thenReturn(Mono.just(new SavedProfile(UserMother.unPerfil(), null)));
         }
 
         /** Un usuario registrado con Google, sin contrasena (FIN-53). */
@@ -495,8 +531,7 @@ class UserUseCaseTest {
                     .expectNextCount(1)
                     .verifyComplete();
 
-            verify(usuarios).updateProfile(perfilGuardado.capture(), eq(true));
-            assertThat(perfilGuardado.getValue().language()).isEqualTo(Language.EN);
+            assertThat(guardado().language()).isEqualTo(Language.EN);
         }
 
         @Test
@@ -507,7 +542,7 @@ class UserUseCaseTest {
                     .expectNextCount(1)
                     .verifyComplete();
 
-            assertThat(guardado().language()).isEqualTo(Language.ES);
+            assertThat(guardado().language()).isNull();
         }
 
         @Test
@@ -519,7 +554,7 @@ class UserUseCaseTest {
                     .expectNextCount(1)
                     .verifyComplete();
 
-            assertThat(guardado().language()).isEqualTo(Language.EN);
+            assertThat(guardado().language()).isNull();
         }
 
         @Test
@@ -530,9 +565,7 @@ class UserUseCaseTest {
                     .expectNextCount(1)
                     .verifyComplete();
 
-            assertThat(guardado()).isEqualTo(new UserProfile(UserMother.ID, UserMother.EMAIL, "Ana", null,
-                    "+573001234567", "COP", "America/Bogota", Language.ES, DateFormat.ISO, NumberFormat.DOT_COMMA,
-                    true, false, false));
+            assertThat(guardado()).isEqualTo(new ProfileChanges(null, null, false, null, false, null, null, null, null, DateFormat.ISO, null));
         }
 
         @Test
@@ -544,9 +577,7 @@ class UserUseCaseTest {
                     .expectNextCount(1)
                     .verifyComplete();
 
-            assertThat(guardado()).isEqualTo(new UserProfile(UserMother.ID, UserMother.EMAIL, "Ana", null,
-                    "+573001234567", "COP", "America/Bogota", Language.ES, DateFormat.ISO, NumberFormat.DOT_COMMA,
-                    true, false, false));
+            assertThat(guardado()).isEqualTo(new ProfileChanges(null, null, false, null, false, null, null, null, null, null, NumberFormat.DOT_COMMA));
         }
 
         @Test
@@ -554,11 +585,12 @@ class UserUseCaseTest {
             actualizacionPosible();
 
             StepVerifier.create(useCase().update(UserMother.ID, formatos("DMY-Text", "COMMA-DOT")))
-                    .assertNext(perfil -> {
-                        assertThat(perfil.profile().dateFormat().code()).isEqualTo("dmy-text");
-                        assertThat(perfil.profile().numberFormat().code()).isEqualTo("comma-dot");
-                    })
+                    .expectNextCount(1)
                     .verifyComplete();
+
+            ProfileChanges cambios = guardado();
+            assertThat(cambios.dateFormat().code()).isEqualTo("dmy-text");
+            assertThat(cambios.numberFormat().code()).isEqualTo("comma-dot");
         }
 
         @Test
@@ -570,10 +602,10 @@ class UserUseCaseTest {
                     .expectNextCount(1)
                     .verifyComplete();
 
-            verify(usuarios).updateProfile(perfilGuardado.capture(), eq(true));
-            assertThat(perfilGuardado.getValue().language()).isEqualTo(Language.EN);
-            assertThat(perfilGuardado.getValue().dateFormat()).isEqualTo(DateFormat.ISO);
-            assertThat(perfilGuardado.getValue().numberFormat()).isEqualTo(NumberFormat.COMMA_DOT);
+            ProfileChanges cambios = guardado();
+            assertThat(cambios.language()).isEqualTo(Language.EN);
+            assertThat(cambios.dateFormat()).isNull();
+            assertThat(cambios.numberFormat()).isNull();
         }
 
         @Test
@@ -584,7 +616,7 @@ class UserUseCaseTest {
                     .expectNextCount(1)
                     .verifyComplete();
 
-            verify(usuarios).updateProfile(any(), eq(false));
+            assertThat(guardado().language()).isNull();
         }
 
         @Test
@@ -597,7 +629,7 @@ class UserUseCaseTest {
                     .verifyErrorSatisfies(error -> esperaError(error, ErrorCategory.INVALID_INPUT,
                             ErrorCodes.VALIDATION_ERROR, "baseCurrencyCode"));
 
-            verify(usuarios, never()).updateProfile(any(), anyBoolean());
+            verify(usuarios, never()).updateProfile(any(), any());
         }
 
         private static UpdateUserProfileCommand idioma(String language) {
@@ -608,8 +640,14 @@ class UserUseCaseTest {
             return new UpdateUserProfileCommand(null, null, null, null, null, null, null, dateFormat, numberFormat, null);
         }
 
-        private UserProfile guardado() {
-            verify(usuarios).updateProfile(perfilGuardado.capture(), eq(false));
+        /** Como unPerfil(), con apellido: el que un parche puede borrar. */
+        private static UserProfile unPerfilConApellido() {
+            return new UserProfile(UserMother.ID, UserMother.EMAIL, "Ana", "Perez", "+573001234567", "COP", "America/Bogota", Language.ES,
+                    DateFormat.DMY, NumberFormat.DOT_COMMA, true, false, false);
+        }
+
+        private ProfileChanges guardado() {
+            verify(usuarios).updateProfile(eq(UserMother.ID), perfilGuardado.capture());
             return perfilGuardado.getValue();
         }
 

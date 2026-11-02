@@ -2,6 +2,7 @@ package com.oscargabriel.financeapp.core.domain.port.out;
 
 import java.util.UUID;
 
+import com.oscargabriel.financeapp.core.domain.model.ProfileChanges;
 import com.oscargabriel.financeapp.core.domain.model.SavedProfile;
 import com.oscargabriel.financeapp.core.domain.model.User;
 import com.oscargabriel.financeapp.core.domain.model.UserCredentials;
@@ -52,14 +53,16 @@ public interface UserRepositoryPort {
     Mono<Boolean> existsByEmailForOtherUser(String email, UUID id);
 
     /**
-     * Guarda nombre, apellido, correo, celular, zona, moneda e idioma del perfil, y emite el perfil
-     * guardado. Un correo que otro tome entre la verificacion y el UPDATE sale como el mismo 409, no como
-     * un 500. Trae el chat de Telegram que desvinculo un phone distinto (FIN-148).
-     * Con renameFallbacks, en la misma transaccion, las dos categorias de respaldo vivas toman el nombre
-     * de la semilla del idioma nuevo; la que choque con otra categoria viva del usuario conserva el suyo
-     * (design.md de FIN-188, decisiones 3 y 4). El renombre va despues del UPDATE: un 409 no lo deja hecho.
+     * Escribe solo lo que {@code changes} trae, sobre la fila tal como esta al ejecutarse, y emite el
+     * perfil guardado: dos parches solapados con campos distintos conservan los dos (design.md de FIN-240).
+     * Un correo que otro tome entre la verificacion y el UPDATE sale como el mismo 409, no como un 500.
+     * Trae el chat de Telegram que desvinculo un phone distinto (FIN-148).
+     * Si {@code changes} trae language, en la misma transaccion las dos categorias de respaldo vivas toman
+     * el nombre de la semilla del idioma nuevo; la que choque con otra categoria viva del usuario conserva
+     * el suyo (design.md de FIN-188, decisiones 3 y 4). El renombre va despues del UPDATE: un 409 no lo
+     * deja hecho.
      */
-    Mono<SavedProfile> updateProfile(UserProfile profile, boolean renameFallbacks);
+    Mono<SavedProfile> updateProfile(UUID id, ProfileChanges changes);
 
     /**
      * Limpia el chat de Telegram del usuario activo y, con removePhone, tambien su phone, y emite el perfil

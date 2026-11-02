@@ -14,6 +14,7 @@ import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.core.domain.model.DateFormat;
 import com.oscargabriel.financeapp.core.domain.model.Language;
 import com.oscargabriel.financeapp.core.domain.model.NumberFormat;
+import com.oscargabriel.financeapp.core.domain.model.ProfileChanges;
 import com.oscargabriel.financeapp.core.domain.model.SavedProfile;
 import com.oscargabriel.financeapp.core.domain.model.User;
 import com.oscargabriel.financeapp.core.domain.model.UserCredentials;
@@ -146,21 +147,24 @@ public class UserR2dbcAdapter implements UserRepositoryPort {
             """;
 
     /**
+     * Cada columna se asigna solo si el parche la cambia (FIN-240): COALESCE para las que no admiten NULL,
+     * y el booleano para last_name y phone, donde NULL es borrar. PostgreSQL evalua el SET sobre la version
+     * mas reciente de la fila, asi que dos parches solapados con campos distintos no se pisan.
      * updated_at lo pone trg_users_updated_at. Un phone distinto desvincula el chat, que se verifico con el
      * anterior (FIN-60): en el SET, phone es todavia el guardado.
      */
     private static final String ACTUALIZAR_PERFIL = """
             UPDATE finance.users
-               SET email = :email,
-                   first_name = :firstName,
-                   last_name = :lastName,
-                   phone = :phone,
-                   telegram_chat_id = CASE WHEN phone IS DISTINCT FROM :phone THEN NULL ELSE telegram_chat_id END,
-                   base_currency_code = :baseCurrencyCode,
-                   timezone = :timezone,
-                   language = :language,
-                   date_format = :dateFormat,
-                   number_format = :numberFormat
+               SET email = COALESCE(:email, email),
+                   first_name = COALESCE(:firstName, first_name),
+                   last_name = CASE WHEN :lastNameChanged THEN :lastName ELSE last_name END,
+                   phone = CASE WHEN :phoneChanged THEN :phone ELSE phone END,
+                   telegram_chat_id = CASE WHEN :phoneChanged AND phone IS DISTINCT FROM :phone THEN NULL ELSE telegram_chat_id END,
+                   base_currency_code = COALESCE(:baseCurrencyCode, base_currency_code),
+                   timezone = COALESCE(:timezone, timezone),
+                   language = COALESCE(:language, language),
+                   date_format = COALESCE(:dateFormat, date_format),
+                   number_format = COALESCE(:numberFormat, number_format)
              WHERE id = :id
                AND deleted_at IS NULL
                AND is_active
@@ -334,32 +338,34 @@ public class UserR2dbcAdapter implements UserRepositoryPort {
     }
 
     @Override
-    public Mono<SavedProfile> updateProfile(UserProfile profile, boolean renameFallbacks) {
+    public Mono<SavedProfile> updateProfile(UUID id, ProfileChanges changes) {
         DatabaseClient.GenericExecuteSpec sentencia = databaseClient.sql(ACTUALIZAR_PERFIL)
-                .bind("id", profile.id())
-                .bind("email", profile.email())
-                .bind("firstName", profile.firstName())
-                .bind("baseCurrencyCode", profile.baseCurrencyCode())
-                .bind("timezone", profile.timezone())
-                .bind("language", profile.language().code())
-                .bind("dateFormat", profile.dateFormat().code())
-                .bind("numberFormat", profile.numberFormat().code());
-        sentencia = bindOpcional(sentencia, "lastName", profile.lastName());
-        sentencia = bindOpcional(sentencia, "phone", profile.phone());
+                .bind("id", id)
+                .bind("lastNameChanged", changes.lastNameChanged())
+                .bind("phoneChanged", changes.phoneChanged());
+        sentencia = bindOpcional(sentencia, "email", changes.email());
+        sentencia = bindOpcional(sentencia, "firstName", changes.firstName());
+        sentencia = bindOpcional(sentencia, "lastName", changes.lastName());
+        sentencia = bindOpcional(sentencia, "phone", changes.phone());
+        sentencia = bindOpcional(sentencia, "baseCurrencyCode", changes.baseCurrencyCode());
+        sentencia = bindOpcional(sentencia, "timezone", changes.timezone());
+        sentencia = bindOpcional(sentencia, "language", changes.language() == null ? null : changes.language().code());
+        sentencia = bindOpcional(sentencia, "dateFormat", changes.dateFormat() == null ? null : changes.dateFormat().code());
+        sentencia = bindOpcional(sentencia, "numberFormat", changes.numberFormat() == null ? null : changes.numberFormat().code());
 
         Mono<SavedProfile> guardar = sentencia.map((row, metadata) -> guardado(row)).one();
-        if (renameFallbacks) {
-            guardar = guardar.flatMap(guardado -> renombrarRespaldo(profile).thenReturn(guardado))
+        if (changes.language() != null) {
+            guardar = guardar.flatMap(guardado -> renombrarRespaldo(id, changes.language()).thenReturn(guardado))
                     .as(transaccion::transactional);
         }
         return guardar
                 .onErrorMap(DataIntegrityViolationException.class, this::comoConflicto);
     }
 
-    private Mono<Long> renombrarRespaldo(UserProfile profile) {
+    private Mono<Long> renombrarRespaldo(UUID id, Language language) {
         return databaseClient.sql(RENOMBRAR_RESPALDO)
-                .bind("userId", profile.id())
-                .bind("language", profile.language().code())
+                .bind("userId", id)
+                .bind("language", language.code())
                 .fetch()
                 .rowsUpdated();
     }

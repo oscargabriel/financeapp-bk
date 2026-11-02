@@ -19,6 +19,7 @@ import com.oscargabriel.financeapp.core.domain.model.FirstPasswordCommand;
 import com.oscargabriel.financeapp.core.domain.model.GoogleIdentity;
 import com.oscargabriel.financeapp.core.domain.model.Language;
 import com.oscargabriel.financeapp.core.domain.model.NumberFormat;
+import com.oscargabriel.financeapp.core.domain.model.ProfileChanges;
 import com.oscargabriel.financeapp.core.domain.model.ProfileWithPlan;
 import com.oscargabriel.financeapp.core.domain.model.SavedProfile;
 import com.oscargabriel.financeapp.core.domain.model.UpdateUserProfileCommand;
@@ -72,13 +73,12 @@ public class UserUseCase implements UserPort {
                 .flatMap(actual -> {
                     UserProfile nuevo = aplicar(actual, command);
                     boolean otraMoneda = !nuevo.baseCurrencyCode().equals(actual.baseCurrencyCode());
-                    boolean otroIdioma = nuevo.language() != actual.language();
                     Mono<Void> moneda = otraMoneda ? monedaActiva(nuevo.baseCurrencyCode()) : Mono.empty();
                     Mono<Void> permiso = nuevo.email().equals(actual.email())
                             ? Mono.empty()
                             : Mono.defer(() -> autorizarCorreo(userId, nuevo.email(), command.currentPassword()));
                     Mono<Void> tasa = otraMoneda ? Mono.defer(() -> tasaDeHoy(nuevo.baseCurrencyCode())) : Mono.empty();
-                    return moneda.then(permiso).then(tasa).then(Mono.defer(() -> usuarios.updateProfile(nuevo, otroIdioma)))
+                    return moneda.then(permiso).then(tasa).then(Mono.defer(() -> usuarios.updateProfile(userId, ProfileChanges.between(actual, nuevo))))
                             .flatMap(guardado -> avisar(userId, guardado))
                             .flatMap(perfil -> conPlan(userId, perfil));
                 });

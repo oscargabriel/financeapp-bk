@@ -749,3 +749,54 @@ Al terminar, restaurar los valores guardados de `dev@`, quitar el número de
 `finance.registration_allowlist`, descartar en la web lo que haya quedado pendiente (o, sin la web,
 con `POST /api/transactions/groups/<grupo>/reject` y el token de `dev@`) y apagar la app con
 `pwsh -NoProfile -File .claude/scripts/servidores.ps1 -Detener`.
+
+## Parches simultáneos del perfil
+
+La suite no tiene base y `bruno/` corre en secuencia: ninguna produce dos `PATCH /api/users/me` que
+se solapen. JUnit prueba que cada parche lleve solo sus campos y Bruno, que la sentencia guarda bien
+cada uno; el solape real se prueba aquí, reteniendo la fila del usuario con un bloqueo (FIN-240).
+**Correr al tocar `ACTUALIZAR_PERFIL` de `UserR2dbcAdapter` o `UserUseCase.update`.** Usa
+`dev@financeapp.local` (`claveDePrueba123`).
+
+1. Guardar los valores de `dev@`: `phone`, `language`, `date_format`, `number_format`, `timezone`,
+   `last_name`, `first_name` y `telegram_chat_id`. Para el caso del aviso, ponerle `phone`
+   `+573009990077` (agregado a `finance.registration_allowlist`) y `telegram_chat_id` `990077`.
+2. Levantar la app en el 8081 con el bot en stub:
+
+   ```powershell
+   pwsh -NoProfile -File .claude/scripts/servidores.ps1 -Levantar TELEGRAM_PROVEEDOR=stub
+   ```
+
+3. Por cada caso, una sesión de `psql` (`-w`, con `PGPASSWORD` puesta en la misma orden con la clave del
+   perfil local, sin imprimirla) lanzada en segundo plano:
+
+   ```sql
+   BEGIN;
+   SELECT 1 FROM finance.users WHERE email = 'dev@financeapp.local' FOR UPDATE;
+   SELECT pg_sleep(4);
+   SELECT count(*) FROM pg_stat_activity
+    WHERE wait_event_type = 'Lock' AND query LIKE 'UPDATE finance.users%';
+   COMMIT;
+   ```
+
+   Durante la espera, los dos parches en paralelo con el token de `dev@` (`POST /api/auth/login` con la
+   credencial Basic de `bruno/.env`). **La cuenta tiene que dar 2**: si da menos, los `UPDATE` no se
+   solaparon y el caso no vale. Después, `GET /api/users/me` con el mismo token.
+4. Cada caso parte de los valores del paso 1 y deja a `dev@` como estaba antes del siguiente. Tras el
+   caso de idioma, `dev@` queda en `en` con las categorías de respaldo en inglés: se vuelve con
+   `PATCH {"language":"es"}` y el token de `dev@`, no por SQL, que no las renombra.
+
+| Caso (parches en paralelo) | Esperado |
+|---|---|
+| `{"dateFormat":"iso"}` y `{"numberFormat":"comma-dot"}`, partiendo de `dmy` y `dot-comma` | Los dos 200; el `GET` trae `iso` y `comma-dot` |
+| `{"lastName":"","phone":""}` y `{"timezone":"Europe/Madrid"}` | Los dos 200; el `GET` trae `lastName` y `phone` en `null` y `Europe/Madrid` |
+| Con `telegramLinked` `true`: `{"phone":"+573109876599"}` (agregado a `finance.registration_allowlist`) y `{"firstName":"Otro"}` | Los dos 200; el `GET` trae los dos valores y `telegramLinked` `false`; `build/servidores/back.log` tiene un solo `Bot stub: al chat 990077` con el aviso de desvinculación |
+| Con idioma `es`: `{"language":"en"}` y `{"firstName":"Otro"}` | Los dos 200; el `GET` trae `en` y `Otro`, y `GET /api/categories` trae `Other expenses` |
+| `{"phone":"+573109876599"}` (agregado a `finance.registration_allowlist`) y `{"phone":"<el que dev@ tenía antes>"}` | Los dos 200; el `GET` trae `+573109876599`: repetir el valor leído no lo revierte |
+| `{"dateFormat":"iso"}` y `{"numberFormat":"comma-dot","phone":"<el celular de otro usuario>"}` | El primero 200, el segundo 409 `DUPLICATE_RESOURCE` en `phone`; el `GET` trae `iso` y el `numberFormat` y el `phone` de antes |
+
+El caso de dos `dateFormat` distintos sobre el mismo campo no se corre: la spec no dice cuál gana.
+
+Al terminar, restaurar los valores guardados de `dev@` (el idioma, con el `PATCH` del paso 4), quitar de
+`finance.registration_allowlist` los números agregados, borrar de `finance.refresh_tokens` las filas que
+dejaron los logins de `dev@` y apagar la app con `pwsh -NoProfile -File .claude/scripts/servidores.ps1 -Detener`.

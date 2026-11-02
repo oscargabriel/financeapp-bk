@@ -98,6 +98,9 @@ Modifica el perfil del usuario del token. **Bearer.** Se envían solo los campos
 
 - **Ausente o `null` es "no cambia".** Para vaciar el apellido o el celular se manda el texto en
   blanco (`""`).
+- Dos parches que se solapan guardan los dos si tocan campos distintos; sobre un mismo campo queda el
+  último que se guarde. Cada respuesta muestra la fila tal como quedó con ese parche, así que la del
+  primero puede no traer el cambio del segundo: el `GET` siguiente trae los dos.
 - Un parche sin ningún campo modificable es 400 en `body`. `currentPassword` no cuenta;
   `baseCurrencyCode`, `language`, `dateFormat` y `numberFormat` sí: `{"baseCurrencyCode": "USD"}`,
   `{"language": "en"}` o `{"dateFormat": "iso"}` solos son un parche válido.
