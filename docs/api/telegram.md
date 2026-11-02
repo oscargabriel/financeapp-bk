@@ -54,7 +54,8 @@ usuario del teléfono. El aviso de desvinculación sale en el idioma del perfil 
 [`PATCH /api/users/me`](usuarios.md) vale desde el mensaje siguiente. Un monto sale como `45.000,5 COP`
 (`dot-comma`) o `45,000.5 COP` (`comma-dot`), y una fecha como `02/11/2026` (`dmy`), `11/02/2026`
 (`mdy`), `2026-11-02` (`iso`) o `02/nov/2026` (`dmy-text`, con el mes en el idioma del usuario y sin
-punto). Sin usuario, `dmy` y el separador del idioma de Telegram: `dot-comma` salvo en `en`. Las tablas de abajo muestran los textos en español; los ingleses están en
+punto). Sin usuario, `dmy` y el separador del idioma de Telegram: `dot-comma` salvo en `en`. Las
+tablas de abajo muestran los textos en español; los ingleses están en
 [Textos en inglés](#textos-en-inglés).
 
 **Un update se atiende como mucho una vez** (FIN-61). Antes de nada se anota su `update_id` en
