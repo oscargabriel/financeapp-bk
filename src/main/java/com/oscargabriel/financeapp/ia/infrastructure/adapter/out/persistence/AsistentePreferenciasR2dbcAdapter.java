@@ -14,7 +14,7 @@ import com.oscargabriel.financeapp.ia.domain.port.out.PreferenciasQueryPort;
 
 import reactor.core.publisher.Mono;
 
-/** Lee finance.users.language, date_format y number_format, las columnas que el core guarda con PATCH /users/me. */
+/** Lee finance.users.language, date_format y number_format, las columnas que el core guarda con PATCH /users/me/preferences. */
 @Component
 @AllArgsConstructor
 public class AsistentePreferenciasR2dbcAdapter implements PreferenciasQueryPort {

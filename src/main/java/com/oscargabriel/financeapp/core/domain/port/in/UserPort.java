@@ -17,10 +17,7 @@ public interface UserPort {
      */
     Mono<ProfileWithPlan> get(UUID userId);
 
-    /**
-     * Cambiar el correo exige la contrasena actual. Cambiar la moneda base exige que este activa y que tenga
-     * alguna tasa USD→moneda: sin ninguna es 502 (FIN-29).
-     */
+    /** Cambiar el correo exige la contrasena actual. Las preferencias se cambian con PreferencePort (FIN-255). */
     Mono<ProfileWithPlan> update(UUID userId, UpdateUserProfileCommand command);
 
     /**

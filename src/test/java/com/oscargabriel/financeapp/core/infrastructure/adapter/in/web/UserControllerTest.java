@@ -153,7 +153,7 @@ class UserControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("""
                         {"firstName": " Ana ", "lastName": "", "email": "Ana@Ejemplo.com", "phone": "+573001234567",
-                         "timezone": "America/Bogota", "baseCurrencyCode": " usd ", "currentPassword": "unaClaveLarga"}
+                         "timezone": "America/Bogota", "currentPassword": "unaClaveLarga"}
                         """)
                 .exchange()
                 .expectStatus().isOk()
@@ -165,7 +165,7 @@ class UserControllerTest {
                 .jsonPath("$.plan").isEqualTo("PAID");
 
         verify(usuarios).update(UserMother.ID, new UpdateUserProfileCommand(
-                " Ana ", "", "Ana@Ejemplo.com", "+573001234567", "America/Bogota", " usd ", null, null, null, "unaClaveLarga"));
+                " Ana ", "", "Ana@Ejemplo.com", "+573001234567", "America/Bogota", "unaClaveLarga"));
     }
 
     @ParameterizedTest
@@ -183,122 +183,75 @@ class UserControllerTest {
         verifyNoInteractions(usuarios);
     }
 
-    /** La moneda cuenta como campo modificable (FIN-29): sola no es un parche vacio. */
-    @Test
-    void laMonedaBaseSolaLlegaAlCasoDeUso() {
+    /** La moneda, el idioma y los formatos ya no son del perfil (FIN-255): sin otro campo, el parche esta vacio. */
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{\"baseCurrencyCode\": \"USD\"}",
+            "{\"language\": \"en\"}",
+            "{\"dateFormat\": \"iso\"}",
+            "{\"numberFormat\": \"comma-dot\"}",
+            "{\"language\": \"en\", \"dateFormat\": \"iso\", \"numberFormat\": \"comma-dot\", \"baseCurrencyCode\": \"USD\"}",
+            "{\"language\": \"pt\", \"baseCurrencyCode\": \"US\"}"})
+    void soloPreferenciasEs400EnBody(String cuerpo) {
+        webTestClient.mutateWith(tokenDelUsuario()).patch().uri(URI_PERFIL)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(cuerpo)
+                .exchange()
+                .expectStatus().isBadRequest()
+                .expectBody()
+                .jsonPath("$.errors.length()").isEqualTo(1)
+                .jsonPath("$.errors[0].code").isEqualTo("VALIDATION_ERROR")
+                .jsonPath("$.errors[0].field").isEqualTo("body");
+
+        verifyNoInteractions(usuarios);
+    }
+
+    /** Ni se validan: un idioma o una moneda invalidos junto a un campo del perfil no rechazan el parche. */
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{\"firstName\": \"Otro\", \"language\": \"en\", \"dateFormat\": \"iso\", \"numberFormat\": \"comma-dot\", \"baseCurrencyCode\": \"USD\"}",
+            "{\"firstName\": \"Otro\", \"language\": \"pt\", \"dateFormat\": \"ymd\", \"numberFormat\": \"dot\", \"baseCurrencyCode\": \"US\"}"})
+    void lasPreferenciasJuntoAUnCampoDelPerfilSeIgnoran(String cuerpo) {
         when(usuarios.update(any(), any())).thenReturn(Mono.just(UserMother.conPlan(UserMother.unPerfil())));
 
         webTestClient.mutateWith(tokenDelUsuario()).patch().uri(URI_PERFIL)
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue("{\"baseCurrencyCode\": \"USD\"}")
+                .bodyValue(cuerpo)
                 .exchange()
                 .expectStatus().isOk();
 
         verify(usuarios).update(UserMother.ID,
-                new UpdateUserProfileCommand(null, null, null, null, null, "USD", null, null, null, null));
+                new UpdateUserProfileCommand("Otro", null, null, null, null, null));
     }
 
     @Test
-    void elIdiomaSoloLlegaAlCasoDeUsoYElPatchLoDevuelve() {
-        when(usuarios.update(any(), any())).thenReturn(Mono.just(UserMother.conPlan(UserMother.unPerfilEnIngles())));
-
+    void unNombreEnBlancoGanaALaMonedaIgnorada() {
         webTestClient.mutateWith(tokenDelUsuario()).patch().uri(URI_PERFIL)
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue("{\"language\": \"en\"}")
+                .bodyValue("{\"firstName\": \"  \", \"baseCurrencyCode\": \"US\"}")
                 .exchange()
-                .expectStatus().isOk()
+                .expectStatus().isBadRequest()
                 .expectBody()
-                .jsonPath("$.language").isEqualTo("en");
+                .jsonPath("$.errors.length()").isEqualTo(1)
+                .jsonPath("$.errors[0].code").isEqualTo("VALIDATION_ERROR")
+                .jsonPath("$.errors[0].field").isEqualTo("firstName");
 
-        verify(usuarios).update(UserMother.ID,
-                new UpdateUserProfileCommand(null, null, null, null, null, null, "en", null, null, null));
+        verifyNoInteractions(usuarios);
     }
 
+    /** El idioma que acompaña al celular no llega al comando: el aviso sale en el idioma ya guardado. */
     @Test
-    void unFormatoSoloLlegaAlCasoDeUsoYElPatchLoDevuelve() {
-        when(usuarios.update(any(), any())).thenReturn(Mono.just(UserMother.conPlan(UserMother.unPerfilConFormatos())));
+    void elIdiomaJuntoAlCelularNoLlegaAlComando() {
+        when(usuarios.update(any(), any())).thenReturn(Mono.just(UserMother.conPlan(UserMother.unPerfil())));
 
         webTestClient.mutateWith(tokenDelUsuario()).patch().uri(URI_PERFIL)
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue("{\"dateFormat\": \"ISO\"}")
-                .exchange()
-                .expectStatus().isOk()
-                .expectBody()
-                .jsonPath("$.dateFormat").isEqualTo("iso")
-                .jsonPath("$.numberFormat").isEqualTo("comma-dot");
-
-        verify(usuarios).update(UserMother.ID,
-                new UpdateUserProfileCommand(null, null, null, null, null, null, null, "ISO", null, null));
-
-        webTestClient.mutateWith(tokenDelUsuario()).patch().uri(URI_PERFIL)
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue("{\"numberFormat\": \"comma-dot\"}")
+                .bodyValue("{\"phone\": \"+573001234567\", \"language\": \"en\"}")
                 .exchange()
                 .expectStatus().isOk();
 
         verify(usuarios).update(UserMother.ID,
-                new UpdateUserProfileCommand(null, null, null, null, null, null, null, null, "comma-dot", null));
-    }
-
-    @Test
-    void unFormatoDeFechaNoAdmitidoEsUn400EnDateFormatSinLlamarAlCasoDeUso() {
-        webTestClient.mutateWith(tokenDelUsuario()).patch().uri(URI_PERFIL)
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue("{\"firstName\": \"Otro\", \"dateFormat\": \"ymd\"}")
-                .exchange()
-                .expectStatus().isBadRequest()
-                .expectBody()
-                .jsonPath("$.errors.length()").isEqualTo(1)
-                .jsonPath("$.errors[0].code").isEqualTo("VALIDATION_ERROR")
-                .jsonPath("$.errors[0].field").isEqualTo("dateFormat");
-
-        verifyNoInteractions(usuarios);
-    }
-
-    @Test
-    void unFormatoDeNumerosNoAdmitidoEsUn400EnNumberFormatSinLlamarAlCasoDeUso() {
-        webTestClient.mutateWith(tokenDelUsuario()).patch().uri(URI_PERFIL)
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue("{\"firstName\": \"Otro\", \"numberFormat\": \"dot\"}")
-                .exchange()
-                .expectStatus().isBadRequest()
-                .expectBody()
-                .jsonPath("$.errors.length()").isEqualTo(1)
-                .jsonPath("$.errors[0].code").isEqualTo("VALIDATION_ERROR")
-                .jsonPath("$.errors[0].field").isEqualTo("numberFormat");
-
-        verifyNoInteractions(usuarios);
-    }
-
-    @Test
-    void unIdiomaNoAdmitidoEsUn400EnLanguageSinLlamarAlCasoDeUso() {
-        webTestClient.mutateWith(tokenDelUsuario()).patch().uri(URI_PERFIL)
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue("{\"language\": \"pt\"}")
-                .exchange()
-                .expectStatus().isBadRequest()
-                .expectBody()
-                .jsonPath("$.errors.length()").isEqualTo(1)
-                .jsonPath("$.errors[0].code").isEqualTo("VALIDATION_ERROR")
-                .jsonPath("$.errors[0].field").isEqualTo("language");
-
-        verifyNoInteractions(usuarios);
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"  ", "US", "U5D", "USDX"})
-    void unaMonedaEnBlancoOMalFormadaEsUn400EnSuCampo(String moneda) {
-        webTestClient.mutateWith(tokenDelUsuario()).patch().uri(URI_PERFIL)
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue("{\"baseCurrencyCode\": \"" + moneda + "\"}")
-                .exchange()
-                .expectStatus().isBadRequest()
-                .expectBody()
-                .jsonPath("$.errors.length()").isEqualTo(1)
-                .jsonPath("$.errors[0].code").isEqualTo("VALIDATION_ERROR")
-                .jsonPath("$.errors[0].field").isEqualTo("baseCurrencyCode");
-
-        verifyNoInteractions(usuarios);
+                new UpdateUserProfileCommand(null, null, null, "+573001234567", null, null));
     }
 
     @Test

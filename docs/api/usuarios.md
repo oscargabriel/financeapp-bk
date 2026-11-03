@@ -31,7 +31,7 @@ El perfil del usuario del token. **Bearer.**
 `lastName` y `phone` pueden venir en `null`. `language` (FIN-188) es `es` o `en`, nunca `null`: el idioma
 que eligió el usuario, o el que se tomó de `Accept-Language` al registrarse
 ([auth.md](auth.md)); los usuarios anteriores quedaron en `es`. También viene en las respuestas de
-`PATCH /users/me` y de `DELETE /users/me/telegram`. La respuesta nunca trae la contraseña, su hash, el
+`PATCH /users/me`, `PATCH /users/me/preferences` y de `DELETE /users/me/telegram`. La respuesta nunca trae la contraseña, su hash, el
 identificador de la cuenta Google ni el del chat de Telegram.
 
 `dateFormat` y `numberFormat` (FIN-233) son cómo el usuario quiere ver las fechas y los números, nunca
@@ -51,7 +51,7 @@ identificador de la cuenta Google ni el del chat de Telegram.
 
 Los usuarios anteriores quedaron en `dmy` y `dot-comma`. El API sigue enviando las fechas (`yyyy-MM-dd`)
 y los montos (números JSON) igual: darles el formato es del cliente. También vienen en las respuestas
-de `PATCH /users/me` y de `DELETE /users/me/telegram`.
+de `PATCH /users/me`, `PATCH /users/me/preferences` y de `DELETE /users/me/telegram`.
 
 `telegramLinked` (FIN-60) es `true` si el usuario vinculó un chat del bot de Telegram compartiendo su
 contacto **y** su `phone` sigue en la lista de admitidos. Es el mismo criterio con el que el bot
@@ -63,8 +63,8 @@ como sin vincular desde el siguiente mensaje. Cómo se vincula está en [telegra
 tiene nadie). Un plan con fecha de fin vencida sale `FREE`; la fecha de fin no se expone. Un usuario
 que acaba de registrarse, por correo o con Google, es `FREE`. **Comparar contra `PAID` para decidir el
 acceso es un error**: el acceso total es cualquier valor distinto de `FREE`. Se calcula en cada petición y no viaja en el token: un cambio aplica en la petición siguiente,
-sin renovar la sesión. También viene en las respuestas de `PATCH /users/me` y de
-`DELETE /users/me/telegram`. Un cliente que no lo conozca puede ignorarlo.
+sin renovar la sesión. También viene en las respuestas de `PATCH /users/me`,
+`PATCH /users/me/preferences` y de `DELETE /users/me/telegram`. Un cliente que no lo conozca puede ignorarlo.
 
 `hasPassword` y `googleLinked` dicen con qué métodos entra el usuario (FIN-53):
 
@@ -90,20 +90,19 @@ Modifica el perfil del usuario del token. **Bearer.** Se envían solo los campos
 | `email` | string | Formato de correo, hasta 255 caracteres, no en blanco. Se guarda en minúsculas. **Si cambia, exige `currentPassword`** |
 | `phone` | string | Las reglas del alta: `+` e indicativo (`+573001234567`). **En blanco lo borra** |
 | `timezone` | string | Zona IANA, no en blanco |
-| `baseCurrencyCode` | string | Código de 3 letras de una moneda **activa** del catálogo, no en blanco. Sin distinguir mayúsculas; se guarda en mayúsculas |
-| `language` | string | `es` o `en`, sin distinguir mayúsculas y sin espacios en el borde; no en blanco. Se guarda en minúsculas |
-| `dateFormat` | string | `dmy`, `mdy`, `iso` o `dmy-text`, sin distinguir mayúsculas y sin espacios en el borde; no en blanco. Se guarda en minúsculas |
-| `numberFormat` | string | `dot-comma` o `comma-dot`, con las mismas reglas que `dateFormat` |
 | `currentPassword` | string | La contraseña actual. Solo se mira si el correo cambia |
 
 - **Ausente o `null` es "no cambia".** Para vaciar el apellido o el celular se manda el texto en
   blanco (`""`).
+- **El idioma, los formatos y la moneda base ya no se cambian aquí** (FIN-255): van por
+  [`PATCH /users/me/preferences`](#patch-apiusersmepreferences). `language`, `dateFormat`, `numberFormat` y
+  `baseCurrencyCode` se ignoran como cualquier campo desconocido: ni se validan ni cambian nada.
 - Dos parches que se solapan guardan los dos si tocan campos distintos; sobre un mismo campo queda el
   último que se guarde. Cada respuesta muestra la fila tal como quedó con ese parche, así que la del
   primero puede no traer el cambio del segundo: el `GET` siguiente trae los dos.
-- Un parche sin ningún campo modificable es 400 en `body`. `currentPassword` no cuenta;
-  `baseCurrencyCode`, `language`, `dateFormat` y `numberFormat` sí: `{"baseCurrencyCode": "USD"}`,
-  `{"language": "en"}` o `{"dateFormat": "iso"}` solos son un parche válido.
+- Un parche sin ningún campo modificable es 400 en `body`. `currentPassword` no cuenta, y tampoco los
+  cuatro campos de preferencias que se ignoran: `{"baseCurrencyCode": "USD"}` o `{"language": "en"}`
+  solos son un parche vacío.
 - El correo cuenta como cambiado si difiere del guardado después de recortarlo y pasarlo a
   minúsculas. Mandar el mismo en otra caja no exige la contraseña.
 - Cambiar el correo no invalida el token: sigue sirviendo hasta que vence.
@@ -112,6 +111,72 @@ Modifica el perfil del usuario del token. **Bearer.** Se envían solo los campos
   mandar el mismo `phone` no. Para volver a vincular, el usuario comparte otra vez su contacto en el
   bot. Si el chat estaba vinculado, el bot le avisa que se desvinculó (FIN-148); un fallo de ese
   aviso no cambia la respuesta.
+
+**Orden de los errores.** Sale solo el primer paso que falle, y ningún error aplica nada:
+
+1. Formato de todos los campos, a la vez (400 en cada campo).
+2. Parche vacío (400 en `body`).
+3. Si el correo cambia: que el usuario tenga contraseña (409 en `currentPassword`), que la haya
+   mandado y sea la correcta (400 en `currentPassword`) y que el correo esté libre (409 en `email`).
+4. Que el celular no sea de otro usuario no borrado (409 en `phone`). El propio, sin cambios, no
+   cuenta, y el de un usuario borrado queda libre (FIN-147).
+
+```json
+{
+  "firstName": "Ana María",
+  "phone": "+573109876543",
+  "email": "ana.maria@correo.com",
+  "currentPassword": "unaClaveLarga"
+}
+```
+
+**200 OK** — el perfil completo como quedó, con la forma de `GET /api/users/me`.
+
+**Errores propios**
+
+| HTTP | `code` | `field` | Cuándo |
+|---|---|---|---|
+| 400 | `VALIDATION_ERROR` | `body` | El parche no trae ningún campo modificable |
+| 400 | `VALIDATION_ERROR` | el campo | Formato inválido o campo obligatorio en blanco, uno por campo |
+| 400 | `VALIDATION_ERROR` | `currentPassword` | El correo cambia y no vino la contraseña actual |
+| 400 | `INVALID_CREDENTIALS` | `currentPassword` | El correo cambia y la contraseña actual no es correcta |
+| 409 | `INVALID_STATE` | `currentPassword` | El correo cambia y el usuario no tiene contraseña (`hasPassword: false`), la mande o no |
+| 409 | `DUPLICATE_RESOURCE` | `email` | Otro usuario ya usa ese correo, sin distinguir mayúsculas |
+| 409 | `DUPLICATE_RESOURCE` | `phone` | Otro usuario no borrado ya usa ese celular |
+
+**La contraseña equivocada es 400, no 401.** El token es válido: un 401 haría que el cliente cerrara
+la sesión de alguien que solo se equivocó al escribir. Se verifica antes que el correo, así que con
+la contraseña mal nunca se sabe si el correo nuevo estaba libre.
+
+**Un usuario sin contraseña no puede cambiar el correo** (FIN-53): recibe 409 `INVALID_STATE` en
+`currentPassword`, mande o no `currentPassword`, distinto del 400 de la contraseña equivocada. Primero
+define una con [`POST /users/me/password`](#post-apiusersmepassword). El resto del perfil lo modifica
+sin contraseña.
+
+### `PATCH /api/users/me/preferences`
+
+Modifica las preferencias del usuario del token: el idioma, los formatos de fecha y de números y la
+moneda base (FIN-255). **Bearer.** Se envían solo los campos que cambian. No hay `GET
+/api/users/me/preferences`: la lectura sigue en [`GET /users/me`](#get-apiusersme), porque una ruta
+aparte obligaría al cliente a una segunda carga al entrar.
+
+**Parche**
+
+| Campo | Tipo | Reglas |
+|---|---|---|
+| `language` | string | `es` o `en`, sin distinguir mayúsculas y sin espacios en el borde; no en blanco. Se guarda en minúsculas |
+| `dateFormat` | string | `dmy`, `mdy`, `iso` o `dmy-text`, sin distinguir mayúsculas y sin espacios en el borde; no en blanco. Se guarda en minúsculas |
+| `numberFormat` | string | `dot-comma` o `comma-dot`, con las mismas reglas que `dateFormat` |
+| `baseCurrencyCode` | string | Código de 3 letras de una moneda **activa** del catálogo, no en blanco. Sin distinguir mayúsculas; se guarda en mayúsculas |
+
+- **Ausente o `null` es "no cambia".**
+- Un parche sin ninguna preferencia es 400 en `body`: `{}`, solo campos en `null` o solo campos del
+  perfil (`{"firstName": "Otro"}`). Los campos del perfil se ignoran como cualquier campo desconocido, así
+  que junto a una preferencia no cambian nada y no dan error. Las cuatro preferencias cuentan, solas o
+  juntas: `{"baseCurrencyCode": "USD"}`, `{"language": "en"}` o `{"dateFormat": "iso"}` son un parche válido.
+- Dos parches que se solapan guardan los dos si tocan campos distintos, también entre esta ruta y
+  `PATCH /users/me`; sobre un mismo campo queda el último que se guarde. Cada respuesta muestra la fila
+  tal como quedó con ese parche: el `GET` siguiente trae los dos.
 
 **Cambiar la moneda base** (FIN-29). Es la moneda en que la persona ve todos sus totales: los
 reportes, el saldo, el gasto mensual con sus metas y el asistente pasan a darla desde la respuesta
@@ -133,8 +198,8 @@ orden y movimientos.
 - **Si el usuario ya tiene otra categoría viva con ese nombre** (sin distinguir mayúsculas), la de
   respaldo conserva el suyo y el idioma cambia igual: cada una de las dos se resuelve por separado.
   Una categoría borrada con ese nombre no cuenta.
-- El renombre ocurre en la misma transacción que el cambio del perfil: un parche rechazado, como el
-  409 del celular, no cambia el idioma ni renombra.
+- El renombre ocurre en la misma transacción que el cambio del idioma: un parche rechazado, como el de
+  una moneda inactiva que viaja con el idioma, no cambia el idioma ni renombra.
 - Las demás categorías no cambian.
 
 **Cambiar los formatos** (FIN-233). `dateFormat` y `numberFormat` cambian cómo el usuario ve las fechas
@@ -150,18 +215,13 @@ trae uno de los dos es válido y conserva el otro y el idioma.
 1. Formato de todos los campos, a la vez (400 en cada campo).
 2. Parche vacío (400 en `body`).
 3. Moneda inexistente o inactiva (400 en `baseCurrencyCode`).
-4. Si el correo cambia: que el usuario tenga contraseña (409 en `currentPassword`), que la haya
-   mandado y sea la correcta (400 en `currentPassword`) y que el correo esté libre (409 en `email`).
-5. Tasa de la moneda nueva (502 en `server`).
-6. Que el celular no sea de otro usuario no borrado (409 en `phone`). El propio, sin cambios, no
-   cuenta, y el de un usuario borrado queda libre (FIN-147).
+4. Tasa de la moneda nueva (502 en `server`).
 
 ```json
 {
-  "firstName": "Ana María",
-  "phone": "+573109876543",
-  "email": "ana.maria@correo.com",
-  "currentPassword": "unaClaveLarga"
+  "language": "en",
+  "dateFormat": "iso",
+  "baseCurrencyCode": "EUR"
 }
 ```
 
@@ -171,27 +231,12 @@ trae uno de los dos es válido y conserva el otro y el idioma.
 
 | HTTP | `code` | `field` | Cuándo |
 |---|---|---|---|
-| 400 | `VALIDATION_ERROR` | `body` | El parche no trae ningún campo modificable |
-| 400 | `VALIDATION_ERROR` | el campo | Formato inválido o campo obligatorio en blanco, uno por campo |
+| 400 | `VALIDATION_ERROR` | `body` | El parche no trae ninguna preferencia |
 | 400 | `VALIDATION_ERROR` | `language` | No es `es` ni `en`, va en blanco o trae espacios en el borde |
 | 400 | `VALIDATION_ERROR` | `dateFormat` | No es `dmy`, `mdy`, `iso` ni `dmy-text`, va en blanco o trae espacios en el borde |
 | 400 | `VALIDATION_ERROR` | `numberFormat` | No es `dot-comma` ni `comma-dot`, va en blanco o trae espacios en el borde |
-| 400 | `VALIDATION_ERROR` | `baseCurrencyCode` | La moneda no existe en el catálogo o está inactiva |
-| 400 | `VALIDATION_ERROR` | `currentPassword` | El correo cambia y no vino la contraseña actual |
-| 400 | `INVALID_CREDENTIALS` | `currentPassword` | El correo cambia y la contraseña actual no es correcta |
-| 409 | `INVALID_STATE` | `currentPassword` | El correo cambia y el usuario no tiene contraseña (`hasPassword: false`), la mande o no |
-| 409 | `DUPLICATE_RESOURCE` | `email` | Otro usuario ya usa ese correo, sin distinguir mayúsculas |
-| 409 | `DUPLICATE_RESOURCE` | `phone` | Otro usuario no borrado ya usa ese celular |
+| 400 | `VALIDATION_ERROR` | `baseCurrencyCode` | En blanco o mal formada; o no existe en el catálogo o está inactiva |
 | 502 | `EXTERNAL_SERVICE_ERROR` | `server` | La moneda nueva no tiene ninguna tasa guardada y el proveedor no respondió. Se puede reintentar |
-
-**La contraseña equivocada es 400, no 401.** El token es válido: un 401 haría que el cliente cerrara
-la sesión de alguien que solo se equivocó al escribir. Se verifica antes que el correo, así que con
-la contraseña mal nunca se sabe si el correo nuevo estaba libre.
-
-**Un usuario sin contraseña no puede cambiar el correo** (FIN-53): recibe 409 `INVALID_STATE` en
-`currentPassword`, mande o no `currentPassword`, distinto del 400 de la contraseña equivocada. Primero
-define una con [`POST /users/me/password`](#post-apiusersmepassword). El resto del perfil lo modifica
-sin contraseña.
 
 ### `DELETE /api/users/me/telegram`
 

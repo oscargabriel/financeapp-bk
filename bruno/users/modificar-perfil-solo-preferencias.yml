@@ -1,0 +1,47 @@
+info:
+  name: Modificar perfil con solo preferencias
+  type: http
+  seq: 13
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/users/me"
+  body:
+    type: json
+    data: |-
+      {
+        "language": "en",
+        "dateFormat": "iso",
+        "numberFormat": "comma-dot",
+        "baseCurrencyCode": "EUR"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenPerfil}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "400"
+    - expression: res.body.errors.length
+      operator: eq
+      value: "1"
+    - expression: res.body.errors[0].code
+      operator: eq
+      value: VALIDATION_ERROR
+    - expression: res.body.errors[0].field
+      operator: eq
+      value: body
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Un parche con solo preferencias es un parche vacio (FIN-255)
+
+  La moneda, el idioma y los formatos se ignoran en el perfil: sin otro campo, el parche no trae
+  nada que cambiar y es 400 en `body`. Se cambian con `PATCH /users/me/preferences`.

@@ -659,8 +659,8 @@ ingleses, los de *Los textos del bot en inglés*.
   botones «Confirmar» y «Descartar»
 
 #### Scenario: Cambio de idioma desde el perfil
-- **WHEN** Ana, con idioma `es`, cambia su idioma a `en` con `PATCH /api/users/me` y después manda
-  `/start` desde su chat
+- **WHEN** Ana, con idioma `es`, cambia su idioma a `en` con `PATCH /api/users/me/preferences` y después
+  manda `/start` desde su chat
 - **THEN** el bot envía el saludo en inglés
 
 ### Requirement: Las fechas y los montos del bot siguen los formatos del usuario vinculado
@@ -694,7 +694,8 @@ suponen `dmy`, con `dot-comma` en español y `comma-dot` en inglés.
 - **THEN** el bot envía «Income: 45.000,5 COP»
 
 #### Scenario: Cambiar el formato vale desde el mensaje siguiente
-- **WHEN** Ana cambia su `dateFormat` con `PATCH /api/users/me` y después pregunta su saldo desde su chat
+- **WHEN** Ana cambia su `dateFormat` con `PATCH /api/users/me/preferences` y después pregunta su saldo
+  desde su chat
 - **THEN** el bot envía el rango con el formato nuevo
 
 ### Requirement: Un chat sin vincular usa dmy y el separador de su idioma
@@ -766,9 +767,13 @@ Desvincular del bot.
 - **THEN** el bot envía a su chat «This chat was unlinked from your FinanceApp account. To link it
   again, write to me and share your number.»
 
+#### Scenario: Cambio de celular de un usuario en inglés
+- **WHEN** Ana, con idioma `en`, pide `PATCH /api/users/me` con otro `phone`
+- **THEN** el bot envía a su chat el aviso en inglés
+
 #### Scenario: Cambio de celular e idioma en el mismo PATCH
 - **WHEN** Ana, con idioma `es`, pide `PATCH /api/users/me` con otro `phone` y `language` `en`
-- **THEN** el bot envía a su chat el aviso en inglés
+- **THEN** el bot envía a su chat el aviso en español: el parche del perfil no cambia el idioma
 
 #### Scenario: Desvinculado desde el bot en inglés
 - **WHEN** Ana, con idioma `en`, toca Unlink tras `/desvincular`

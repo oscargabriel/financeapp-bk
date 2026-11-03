@@ -5,12 +5,12 @@ info:
 
 http:
   method: PATCH
-  url: "{{baseUrl}}/users/me"
+  url: "{{baseUrl}}/users/me/preferences"
   body:
     type: json
     data: |-
       {
-        "firstName": "Otro",
+        "dateFormat": "iso",
         "language": "fr"
       }
   auth:
@@ -41,4 +41,4 @@ settings:
 docs: |
   # Idioma fuera de es/en (FIN-188)
 
-  El nombre valido que viaja con el no se guarda: el parche se rechaza entero.
+  El formato de fecha valido que viaja con el no se guarda: el parche se rechaza entero.

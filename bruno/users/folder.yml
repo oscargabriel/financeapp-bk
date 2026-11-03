@@ -28,3 +28,9 @@ docs: |
   `tokenFormatos`. Recorren la lectura y el cambio de `dateFormat` y `numberFormat`; van en orden y
   cada uno parte de lo que dejo el anterior. `formatos-perfil-sembrado` lee a un usuario sembrado
   con `tokenCortesia`, asi que va despues de `login-con-cortesia`.
+
+  **Preferencias (FIN-255).** El idioma, los formatos y la moneda base se cambian con
+  `PATCH /users/me/preferences`, no con `PATCH /users/me`: los requests `idioma-*`, `formatos-*` y
+  `preferencias-*` la usan y conservan los usuarios y los tokens de arriba. `preferencias-sin-campos`,
+  `preferencias-solo-campos-del-perfil` y `preferencias-formatos-invalidos` cierran la carpeta con
+  `tokenFormatos` y no cambian nada.

@@ -13,7 +13,10 @@ http:
         "firstName": " Ana Maria ",
         "phone": "{{celularPerfilNuevo}}",
         "timezone": "Europe/Madrid",
-        "baseCurrencyCode": " usd "
+        "baseCurrencyCode": " usd ",
+        "language": "en",
+        "dateFormat": "iso",
+        "numberFormat": "comma-dot"
       }
   auth:
     type: bearer
@@ -43,8 +46,12 @@ runtime:
           expect(res.getBody().phone).to.equal(bru.getVar("celularPerfilNuevo"));
         });
 
-        test("la moneda base cambia de COP a USD, recortada y en mayusculas", function() {
-          expect(res.getBody().baseCurrencyCode).to.equal("USD");
+        test("las preferencias del cuerpo se ignoran: moneda, idioma y formatos siguen igual", function() {
+          const cuerpo = res.getBody();
+          expect(cuerpo.baseCurrencyCode).to.equal("COP");
+          expect(cuerpo.language).to.equal("es");
+          expect(cuerpo.dateFormat).to.equal("dmy");
+          expect(cuerpo.numberFormat).to.equal("dot-comma");
         });
 
 settings:
@@ -56,5 +63,6 @@ settings:
 docs: |
   # Parche parcial
 
-  Cambio de moneda valido (FIN-29): `" usd "` se recorta y se guarda en mayusculas. USD no necesita
-  tasa: USD->USD vale 1.
+  La moneda, el idioma y los formatos ya no se cambian por aqui (FIN-255): viajan en el cuerpo y se
+  ignoran como cualquier campo desconocido, y el perfil sigue en `COP`, `es`, `dmy` y `dot-comma`.
+  Se cambian con `PATCH /users/me/preferences`.

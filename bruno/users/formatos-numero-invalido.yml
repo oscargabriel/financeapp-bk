@@ -5,12 +5,12 @@ info:
 
 http:
   method: PATCH
-  url: "{{baseUrl}}/users/me"
+  url: "{{baseUrl}}/users/me/preferences"
   body:
     type: json
     data: |-
       {
-        "firstName": "Otro",
+        "language": "en",
         "numberFormat": "dot"
       }
   auth:

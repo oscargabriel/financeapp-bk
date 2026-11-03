@@ -5,12 +5,12 @@ info:
 
 http:
   method: PATCH
-  url: "{{baseUrl}}/users/me"
+  url: "{{baseUrl}}/users/me/preferences"
   body:
     type: json
     data: |-
       {
-        "firstName": "Otro",
+        "language": "en",
         "dateFormat": "ymd"
       }
   auth:
@@ -41,4 +41,4 @@ settings:
 docs: |
   # Formato de fecha fuera del catalogo (FIN-233)
 
-  El nombre valido que viaja con el no se guarda: el parche se rechaza entero.
+  El idioma valido que viaja con el no se guarda: el parche se rechaza entero.

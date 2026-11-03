@@ -3,7 +3,6 @@ package com.oscargabriel.financeapp.core.application.usecase;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.util.UUID;
 
 import lombok.AllArgsConstructor;
@@ -14,22 +13,16 @@ import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.core.domain.model.ChangePasswordCommand;
-import com.oscargabriel.financeapp.compartido.domain.model.DateFormat;
 import com.oscargabriel.financeapp.core.domain.model.FirstPasswordCommand;
 import com.oscargabriel.financeapp.core.domain.model.GoogleIdentity;
-import com.oscargabriel.financeapp.core.domain.model.Language;
-import com.oscargabriel.financeapp.compartido.domain.model.NumberFormat;
 import com.oscargabriel.financeapp.core.domain.model.ProfileChanges;
 import com.oscargabriel.financeapp.core.domain.model.ProfileWithPlan;
 import com.oscargabriel.financeapp.core.domain.model.SavedProfile;
 import com.oscargabriel.financeapp.core.domain.model.UpdateUserProfileCommand;
-import com.oscargabriel.financeapp.core.domain.model.UsdRate;
 import com.oscargabriel.financeapp.core.domain.model.UserCredentials;
 import com.oscargabriel.financeapp.core.domain.model.UserProfile;
-import com.oscargabriel.financeapp.core.domain.port.in.ResolveExchangeRatePort;
 import com.oscargabriel.financeapp.core.domain.port.in.ResolvePlanPort;
 import com.oscargabriel.financeapp.core.domain.port.in.UserPort;
-import com.oscargabriel.financeapp.core.domain.port.out.CurrencyQueryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.GoogleIdTokenVerifierPort;
 import com.oscargabriel.financeapp.core.domain.port.out.PasswordHasherPort;
 import com.oscargabriel.financeapp.core.domain.port.out.TelegramUnlinkPort;
@@ -48,8 +41,6 @@ public class UserUseCase implements UserPort {
     private final UserRepositoryPort usuarios;
     private final PasswordHasherPort hasher;
     private final GoogleIdTokenVerifierPort google;
-    private final CurrencyQueryPort monedas;
-    private final ResolveExchangeRatePort tasas;
     private final TelegramUnlinkPort telegram;
     private final ResolvePlanPort planes;
     private final Clock clock;
@@ -62,9 +53,8 @@ public class UserUseCase implements UserPort {
     }
 
     /**
-     * El formato ya viene validado por UpdateUserProfileRequest; aqui queda lo que necesita la base, en el
-     * orden del design.md de FIN-29: la moneda, el correo y al final la tasa, la unica que puede salir al
-     * proveedor.
+     * El formato ya viene validado por UpdateUserProfileRequest; aqui queda lo que necesita la base: el
+     * correo nuevo exige la clave. La moneda, el idioma y los formatos son de PreferenceUseCase (FIN-255).
      */
     @Override
     public Mono<ProfileWithPlan> update(UUID userId, UpdateUserProfileCommand command) {
@@ -72,13 +62,10 @@ public class UserUseCase implements UserPort {
                 .switchIfEmpty(Mono.error(UserUseCase::usuarioNoActivo))
                 .flatMap(actual -> {
                     UserProfile nuevo = aplicar(actual, command);
-                    boolean otraMoneda = !nuevo.baseCurrencyCode().equals(actual.baseCurrencyCode());
-                    Mono<Void> moneda = otraMoneda ? monedaActiva(nuevo.baseCurrencyCode()) : Mono.empty();
                     Mono<Void> permiso = nuevo.email().equals(actual.email())
                             ? Mono.empty()
                             : Mono.defer(() -> autorizarCorreo(userId, nuevo.email(), command.currentPassword()));
-                    Mono<Void> tasa = otraMoneda ? Mono.defer(() -> tasaDeHoy(nuevo.baseCurrencyCode())) : Mono.empty();
-                    return moneda.then(permiso).then(tasa).then(Mono.defer(() -> usuarios.updateProfile(userId, ProfileChanges.between(actual, nuevo))))
+                    return permiso.then(Mono.defer(() -> usuarios.updateProfile(userId, ProfileChanges.between(actual, nuevo))))
                             .flatMap(guardado -> avisar(userId, guardado))
                             .flatMap(perfil -> conPlan(userId, perfil));
                 });
@@ -152,44 +139,14 @@ public class UserUseCase implements UserPort {
                 command.firstName() == null ? actual.firstName() : command.firstName().trim(),
                 command.lastName() == null ? actual.lastName() : opcional(command.lastName()),
                 command.phone() == null ? actual.phone() : opcional(command.phone()),
-                command.baseCurrencyCode() == null
-                        ? actual.baseCurrencyCode()
-                        : command.baseCurrencyCode().trim().toUpperCase(),
+                actual.baseCurrencyCode(),
                 command.timezone() == null ? actual.timezone() : command.timezone().trim(),
-                command.language() == null ? actual.language() : Language.of(command.language()),
-                command.dateFormat() == null ? actual.dateFormat() : DateFormat.of(command.dateFormat()),
-                command.numberFormat() == null ? actual.numberFormat() : NumberFormat.of(command.numberFormat()),
+                actual.language(),
+                actual.dateFormat(),
+                actual.numberFormat(),
                 actual.hasPassword(),
                 actual.googleLinked(),
                 actual.telegramLinked());
-    }
-
-    private Mono<Void> monedaActiva(String moneda) {
-        return monedas.exists(moneda)
-                .filter(Boolean::booleanValue)
-                .switchIfEmpty(Mono.error(() -> new DomainException(ErrorCategory.INVALID_INPUT,
-                        ErrorCodes.VALIDATION_ERROR, "error.moneda.no-activa",
-                        "baseCurrencyCode")))
-                .then();
-    }
-
-    /**
-     * Sin ninguna tasa USD→moneda los totales de la persona saldrian en null: finance.in_currency no tiene con
-     * que convertir. resolve ya pide la de hoy al proveedor si falta, con su limite de consultas; solo importa
-     * que quede alguna fila, porque cada movimiento usa la de su fecha.
-     */
-    private Mono<Void> tasaDeHoy(String moneda) {
-        return tasas.resolve(UsdRate.USD, moneda, LocalDate.now(clock))
-                .onErrorMap(UserUseCase::sinTasa)
-                .then();
-    }
-
-    /** El mismo 502 que el alta de movimientos sin tasa (ConversorDeMontos): el proveedor no respondio. */
-    private static Throwable sinTasa(Throwable error) {
-        return error instanceof DomainException e && e.getCategory() == ErrorCategory.NOT_FOUND
-                ? new DomainException(ErrorCategory.UPSTREAM_FAILURE, ErrorCodes.EXTERNAL_SERVICE_ERROR,
-                        "error.tasa.sin-tasa-moneda-nueva", "server", error)
-                : error;
     }
 
     /**
@@ -245,7 +202,7 @@ public class UserUseCase implements UserPort {
      * El usuario del token ya no esta activo. El mismo 401 y el mismo texto que UnauthenticatedEntryPoint
      * y UsuarioDelToken: para el cliente es una sesion que ya no vale.
      */
-    private static DomainException usuarioNoActivo() {
+    static DomainException usuarioNoActivo() {
         return new DomainException(ErrorCategory.UNAUTHENTICATED, ErrorCodes.UNAUTHENTICATED,
                 "error.autenticacion.requerida", "authorization");
     }

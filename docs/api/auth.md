@@ -13,7 +13,7 @@ categorías copiadas son las de la semilla de ese idioma. Se admiten `es` y `en`
 peso `q` (`en-US,en;q=0.9,es;q=0.8` es `en`; `fr-FR,fr;q=0.9,en;q=0.5` también, porque `fr` no se
 admite; la región se ignora y `*` no cuenta). Sin cabecera, sin ninguno de los dos o con la cabecera
 mal formada (`en;q=abc`) el idioma es `es`, nunca un 400. Después se cambia con
-[`PATCH /users/me`](usuarios.md#patch-apiusersme).
+[`PATCH /users/me/preferences`](usuarios.md#patch-apiusersmepreferences).
 
 ```
 Accept-Language: en-US,en;q=0.9,es;q=0.5
@@ -21,7 +21,8 @@ Accept-Language: en-US,en;q=0.9,es;q=0.5
 
 **Formatos iniciales (FIN-233).** El usuario queda con `dateFormat` `dmy` y con `numberFormat`
 `comma-dot` si su idioma es `en`, o `dot-comma` si no. Son solo valores iniciales: desde ahí son
-independientes del idioma y se cambian con [`PATCH /users/me`](usuarios.md#patch-apiusersme). La
+independientes del idioma y se cambian con
+[`PATCH /users/me/preferences`](usuarios.md#patch-apiusersmepreferences). La
 respuesta no cambia: no los trae, se leen con [`GET /users/me`](usuarios.md#get-apiusersme).
 
 **Registro restringido (FA-103).** Solo se registran los correos de una lista de admitidos que
@@ -194,8 +195,9 @@ refresca, se cierra y vence igual.
 
 El usuario queda con el correo de Google en minúsculas, el nombre de pila y el apellido de Google
 (sin nombre de pila, el nombre completo; sin ninguno, la parte del correo antes de la `@`), la
-zona enviada y la moneda `COP`. Sin celular. Todo se cambia luego con
-[`PATCH /users/me`](usuarios.md#patch-apiusersme), salvo el correo mientras no tenga contraseña (ver allí).
+zona enviada y la moneda `COP`. Sin celular. Luego el perfil se cambia con
+[`PATCH /users/me`](usuarios.md#patch-apiusersme), salvo el correo mientras no tenga contraseña (ver allí),
+y la moneda con [`PATCH /users/me/preferences`](usuarios.md#patch-apiusersmepreferences).
 
 **Errores**, en el orden en que se resuelven:
 

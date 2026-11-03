@@ -6,14 +6,11 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import java.math.BigDecimal;
 import java.time.Clock;
-import java.time.LocalDate;
 import java.time.ZoneOffset;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -32,7 +29,6 @@ import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.compartido.support.RelojFijo;
 import com.oscargabriel.financeapp.core.domain.model.ChangePasswordCommand;
-import com.oscargabriel.financeapp.core.domain.model.ExchangeRate;
 import com.oscargabriel.financeapp.core.domain.model.FirstPasswordCommand;
 import com.oscargabriel.financeapp.core.domain.model.GoogleIdentity;
 import com.oscargabriel.financeapp.compartido.domain.model.DateFormat;
@@ -44,9 +40,7 @@ import com.oscargabriel.financeapp.core.domain.model.ProfileWithPlan;
 import com.oscargabriel.financeapp.core.domain.model.SavedProfile;
 import com.oscargabriel.financeapp.core.domain.model.UpdateUserProfileCommand;
 import com.oscargabriel.financeapp.core.domain.model.UserProfile;
-import com.oscargabriel.financeapp.core.domain.port.in.ResolveExchangeRatePort;
 import com.oscargabriel.financeapp.core.domain.port.in.ResolvePlanPort;
-import com.oscargabriel.financeapp.core.domain.port.out.CurrencyQueryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.GoogleIdTokenVerifierPort;
 import com.oscargabriel.financeapp.core.domain.port.out.PasswordHasherPort;
 import com.oscargabriel.financeapp.core.domain.port.out.TelegramUnlinkPort;
@@ -72,12 +66,6 @@ class UserUseCaseTest {
 
     @Mock
     private GoogleIdTokenVerifierPort google;
-
-    @Mock
-    private CurrencyQueryPort monedas;
-
-    @Mock
-    private ResolveExchangeRatePort tasas;
 
     @Mock
     private TelegramUnlinkPort telegram;
@@ -131,8 +119,6 @@ class UserUseCaseTest {
 
         private static final String CORREO_NUEVO = "nuevo@correo.com";
 
-        private static final LocalDate HOY = LocalDate.now(RELOJ);
-
         @Test
         void aplicaLosCamposRecortadosYConservaElResto() {
             actualizacionPosible();
@@ -183,18 +169,33 @@ class UserUseCaseTest {
         }
 
         @Test
-        void cambiarElCelularYElIdiomaEnElMismoParcheAvisaEnElIdiomaNuevo() {
-            when(usuarios.findActiveProfile(UserMother.ID)).thenReturn(Mono.just(UserMother.unPerfilConTelegram()));
+        void cambiarElCelularAvisaEnElIdiomaGuardado() {
+            when(usuarios.findActiveProfile(UserMother.ID)).thenReturn(Mono.just(unPerfilEnInglesConTelegram()));
             when(usuarios.updateProfile(any(), any()))
                     .thenReturn(Mono.just(new SavedProfile(UserMother.unPerfilEnIngles(), CHAT)));
             when(telegram.unlinked(UserMother.ID, CHAT, Language.EN)).thenReturn(Mono.empty());
 
-            StepVerifier.create(useCase().update(UserMother.ID,
-                            new UpdateUserProfileCommand(null, null, null, "+573109876543", null, null, "en", null, null, null)))
+            StepVerifier.create(useCase().update(UserMother.ID, parche(null, null, null, "+573109876543", null, null)))
                     .expectNextCount(1)
                     .verifyComplete();
 
             verify(telegram).unlinked(UserMother.ID, CHAT, Language.EN);
+        }
+
+        /** Las preferencias ya no son del perfil (FIN-255): lo guardado nunca las lleva, ni siquiera el idioma. */
+        @Test
+        void unaPreferenciaYaNoLlegaAlPerfil() {
+            actualizacionPosible();
+
+            StepVerifier.create(useCase().update(UserMother.ID, parche("Otro", null, null, null, null, null)))
+                    .expectNextCount(1)
+                    .verifyComplete();
+
+            ProfileChanges cambios = guardado();
+            assertThat(cambios.baseCurrencyCode()).isNull();
+            assertThat(cambios.language()).isNull();
+            assertThat(cambios.dateFormat()).isNull();
+            assertThat(cambios.numberFormat()).isNull();
         }
 
         @Test
@@ -246,24 +247,6 @@ class UserUseCaseTest {
                     .verifyComplete();
 
             assertThat(guardado()).isEqualTo(new ProfileChanges(null, null, true, null, false, null, null, null, null, null, null));
-        }
-
-        /** Dos parches de campos distintos sobre la misma lectura: cada uno lleva solo su campo (FIN-240). */
-        @Test
-        void dosParchesDesdeLaMismaLecturaSoloLlevanSuFormato() {
-            actualizacionPosible();
-
-            StepVerifier.create(useCase().update(UserMother.ID, formatos("iso", null)))
-                    .expectNextCount(1)
-                    .verifyComplete();
-            StepVerifier.create(useCase().update(UserMother.ID, formatos(null, "comma-dot")))
-                    .expectNextCount(1)
-                    .verifyComplete();
-
-            verify(usuarios, times(2)).updateProfile(eq(UserMother.ID), perfilGuardado.capture());
-            assertThat(perfilGuardado.getAllValues()).containsExactly(
-                    new ProfileChanges(null, null, false, null, false, null, null, null, null, DateFormat.ISO, null),
-                    new ProfileChanges(null, null, false, null, false, null, null, null, null, null, NumberFormat.COMMA_DOT));
         }
 
         @Test
@@ -398,112 +381,6 @@ class UserUseCaseTest {
             verify(usuarios, never()).updateProfile(any(), any());
         }
 
-        @Test
-        void cambiaLaMonedaNormalizadaTrasAsegurarSuTasaDeHoy() {
-            actualizacionPosible();
-            monedaActiva("EUR");
-            conTasa("EUR");
-
-            StepVerifier.create(useCase().update(UserMother.ID, moneda(" eur ", null, null)))
-                    .expectNextCount(1)
-                    .verifyComplete();
-
-            assertThat(guardado().baseCurrencyCode()).isEqualTo("EUR");
-            verify(tasas).resolve("USD", "EUR", HOY);
-        }
-
-        /** USD→USD vale 1: resolve lo responde sin buscar tasas (tasas-de-cambio, «Mismo par»). */
-        @Test
-        void cambiarADolaresTambienPasaPorLaResolucion() {
-            actualizacionPosible();
-            monedaActiva("USD");
-            when(tasas.resolve("USD", "USD", HOY)).thenReturn(Mono.just(ExchangeRate.mismoPar("USD", HOY)));
-
-            StepVerifier.create(useCase().update(UserMother.ID, moneda("usd", null, null)))
-                    .expectNextCount(1)
-                    .verifyComplete();
-
-            assertThat(guardado().baseCurrencyCode()).isEqualTo("USD");
-        }
-
-        @Test
-        void laMismaMonedaEnOtraCajaNoConsultaElCatalogoNiLasTasas() {
-            actualizacionPosible();
-
-            StepVerifier.create(useCase().update(UserMother.ID, moneda(" cop ", null, null)))
-                    .expectNextCount(1)
-                    .verifyComplete();
-
-            assertThat(guardado().baseCurrencyCode()).isNull();
-            verifyNoInteractions(monedas, tasas);
-        }
-
-        @Test
-        void unaMonedaInactivaOInexistenteEsUn400SinBuscarTasa() {
-            actualizacionPosible();
-            when(monedas.exists("XTS")).thenReturn(Mono.just(false));
-
-            StepVerifier.create(useCase().update(UserMother.ID,
-                            new UpdateUserProfileCommand("Otro", null, null, null, null, "XTS", null, null, null, null)))
-                    .verifyErrorSatisfies(error -> esperaError(error, ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR, "baseCurrencyCode"));
-
-            verifyNoInteractions(tasas);
-            verify(usuarios, never()).updateProfile(any(), any());
-        }
-
-        @Test
-        void sinNingunaTasaDeLaMonedaEsUn502SinGuardarNada() {
-            actualizacionPosible();
-            monedaActiva("MXN");
-            when(tasas.resolve("USD", "MXN", HOY)).thenReturn(Mono.error(new DomainException(ErrorCategory.NOT_FOUND,
-                    ErrorCodes.NOT_FOUND, "No hay ninguna tasa de cambio de USD a MXN", "date")));
-
-            StepVerifier.create(useCase().update(UserMother.ID,
-                            new UpdateUserProfileCommand("Otro", null, null, null, null, "MXN", null, null, null, null)))
-                    .verifyErrorSatisfies(error -> {
-                        esperaError(error, ErrorCategory.UPSTREAM_FAILURE, ErrorCodes.EXTERNAL_SERVICE_ERROR, "server");
-                        assertThat(error.getMessage()).doesNotContainIgnoringCase("proveedor");
-                    });
-
-            verify(usuarios, never()).updateProfile(any(), any());
-        }
-
-        /** La moneda se valida antes que la clave: los dos son 400, y el del catalogo no consulta nada sensible. */
-        @Test
-        void laMonedaInactivaSaleAntesQueLaClaveEquivocada() {
-            actualizacionPosible();
-            when(monedas.exists("XTS")).thenReturn(Mono.just(false));
-
-            StepVerifier.create(useCase().update(UserMother.ID, moneda("XTS", CORREO_NUEVO, "noEsLaClave")))
-                    .verifyErrorSatisfies(error -> esperaError(error, ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR, "baseCurrencyCode"));
-
-            verifyNoInteractions(hasher);
-            verify(usuarios, never()).findActiveCredentials(any());
-        }
-
-        /** La tasa va al final: puede salir al proveedor, y un parche rechazado no debe gastar esa consulta. */
-        @Test
-        void conLaClaveEquivocadaNoSeBuscaLaTasa() {
-            actualizacionPosible();
-            monedaActiva("MXN");
-            when(hasher.matches("noEsLaClave", UserMother.HASH)).thenReturn(false);
-
-            StepVerifier.create(useCase().update(UserMother.ID, moneda("MXN", CORREO_NUEVO, "noEsLaClave")))
-                    .verifyErrorSatisfies(error -> esperaError(error, ErrorCategory.INVALID_INPUT, ErrorCodes.INVALID_CREDENTIALS, "currentPassword"));
-
-            verifyNoInteractions(tasas);
-            verify(usuarios, never()).updateProfile(any(), any());
-        }
-
-        private void monedaActiva(String codigo) {
-            lenient().when(monedas.exists(codigo)).thenReturn(Mono.just(true));
-        }
-
-        private void conTasa(String codigo) {
-            lenient().when(tasas.resolve("USD", codigo, HOY)).thenReturn(Mono.just(
-                    new ExchangeRate("USD", codigo, HOY, new BigDecimal("0.8"), HOY)));
-        }
-
         private void actualizacionPosible() {
             lenient().when(usuarios.findActiveProfile(UserMother.ID)).thenReturn(Mono.just(UserMother.unPerfil()));
             lenient().when(usuarios.findActiveCredentials(UserMother.ID)).thenReturn(Mono.just(UserMother.credenciales()));
@@ -523,121 +400,10 @@ class UserUseCaseTest {
             lenient().when(hasher.matches(UserMother.PASSWORD, UserMother.HASH)).thenReturn(true);
         }
 
-        @Test
-        void cambiarDeEsAEnGuardaElPerfilConEnYPideRenombrarLasDeRespaldo() {
-            actualizacionPosible();
-
-            StepVerifier.create(useCase().update(UserMother.ID, idioma("en")))
-                    .expectNextCount(1)
-                    .verifyComplete();
-
-            assertThat(guardado().language()).isEqualTo(Language.EN);
-        }
-
-        @Test
-        void elMismoIdiomaEnOtraCajaNoPideRenombrar() {
-            actualizacionPosible();
-
-            StepVerifier.create(useCase().update(UserMother.ID, idioma("Es")))
-                    .expectNextCount(1)
-                    .verifyComplete();
-
-            assertThat(guardado().language()).isNull();
-        }
-
-        @Test
-        void sinLanguageConservaElIdiomaYNoPideRenombrar() {
-            actualizacionPosible();
-            when(usuarios.findActiveProfile(UserMother.ID)).thenReturn(Mono.just(UserMother.unPerfilEnIngles()));
-
-            StepVerifier.create(useCase().update(UserMother.ID, parche("Otro", null, null, null, null, null)))
-                    .expectNextCount(1)
-                    .verifyComplete();
-
-            assertThat(guardado().language()).isNull();
-        }
-
-        @Test
-        void soloElFormatoDeFechaLoGuardaYConservaElRestoDelPerfil() {
-            actualizacionPosible();
-
-            StepVerifier.create(useCase().update(UserMother.ID, formatos("ISO", null)))
-                    .expectNextCount(1)
-                    .verifyComplete();
-
-            assertThat(guardado()).isEqualTo(new ProfileChanges(null, null, false, null, false, null, null, null, null, DateFormat.ISO, null));
-        }
-
-        @Test
-        void soloElFormatoDeNumerosLoGuardaYConservaElRestoDelPerfil() {
-            actualizacionPosible();
-            when(usuarios.findActiveProfile(UserMother.ID)).thenReturn(Mono.just(UserMother.unPerfilConFormatos()));
-
-            StepVerifier.create(useCase().update(UserMother.ID, formatos(null, "Dot-Comma")))
-                    .expectNextCount(1)
-                    .verifyComplete();
-
-            assertThat(guardado()).isEqualTo(new ProfileChanges(null, null, false, null, false, null, null, null, null, null, NumberFormat.DOT_COMMA));
-        }
-
-        @Test
-        void losFormatosSeGuardanEnMinusculas() {
-            actualizacionPosible();
-
-            StepVerifier.create(useCase().update(UserMother.ID, formatos("DMY-Text", "COMMA-DOT")))
-                    .expectNextCount(1)
-                    .verifyComplete();
-
-            ProfileChanges cambios = guardado();
-            assertThat(cambios.dateFormat().code()).isEqualTo("dmy-text");
-            assertThat(cambios.numberFormat().code()).isEqualTo("comma-dot");
-        }
-
-        @Test
-        void cambiarElIdiomaNoCambiaLosFormatos() {
-            actualizacionPosible();
-            when(usuarios.findActiveProfile(UserMother.ID)).thenReturn(Mono.just(UserMother.unPerfilConFormatos()));
-
-            StepVerifier.create(useCase().update(UserMother.ID, idioma("en")))
-                    .expectNextCount(1)
-                    .verifyComplete();
-
-            ProfileChanges cambios = guardado();
-            assertThat(cambios.language()).isEqualTo(Language.EN);
-            assertThat(cambios.dateFormat()).isNull();
-            assertThat(cambios.numberFormat()).isNull();
-        }
-
-        @Test
-        void cambiarUnFormatoNoRenombraLasCategorias() {
-            actualizacionPosible();
-
-            StepVerifier.create(useCase().update(UserMother.ID, formatos("mdy", "comma-dot")))
-                    .expectNextCount(1)
-                    .verifyComplete();
-
-            assertThat(guardado().language()).isNull();
-        }
-
-        @Test
-        void unErrorPrevioComoLaMonedaInactivaNoLlegaAGuardarElIdioma() {
-            actualizacionPosible();
-            when(monedas.exists("XTS")).thenReturn(Mono.just(false));
-
-            StepVerifier.create(useCase().update(UserMother.ID,
-                            new UpdateUserProfileCommand(null, null, null, null, null, "XTS", "en", null, null, null)))
-                    .verifyErrorSatisfies(error -> esperaError(error, ErrorCategory.INVALID_INPUT,
-                            ErrorCodes.VALIDATION_ERROR, "baseCurrencyCode"));
-
-            verify(usuarios, never()).updateProfile(any(), any());
-        }
-
-        private static UpdateUserProfileCommand idioma(String language) {
-            return new UpdateUserProfileCommand(null, null, null, null, null, null, language, null, null, null);
-        }
-
-        private static UpdateUserProfileCommand formatos(String dateFormat, String numberFormat) {
-            return new UpdateUserProfileCommand(null, null, null, null, null, null, null, dateFormat, numberFormat, null);
+        /** Como unPerfilEnIngles(), con el chat de Telegram vinculado. */
+        private static UserProfile unPerfilEnInglesConTelegram() {
+            return new UserProfile(UserMother.ID, UserMother.EMAIL, "Ana", null, "+573001234567", "COP", "America/Bogota", Language.EN,
+                    DateFormat.DMY, NumberFormat.DOT_COMMA, true, false, true);
         }
 
         /** Como unPerfil(), con apellido: el que un parche puede borrar. */
@@ -653,11 +419,7 @@ class UserUseCaseTest {
 
         private static UpdateUserProfileCommand parche(String firstName, String lastName, String email, String phone,
                 String timezone, String currentPassword) {
-            return new UpdateUserProfileCommand(firstName, lastName, email, phone, timezone, null, null, null, null, currentPassword);
-        }
-
-        private static UpdateUserProfileCommand moneda(String baseCurrencyCode, String email, String currentPassword) {
-            return new UpdateUserProfileCommand(null, null, email, null, null, baseCurrencyCode, null, null, null, currentPassword);
+            return new UpdateUserProfileCommand(firstName, lastName, email, phone, timezone, currentPassword);
         }
     }
 
@@ -943,7 +705,7 @@ class UserUseCaseTest {
     }
 
     private UserUseCase useCase() {
-        return new UserUseCase(usuarios, hasher, google, monedas, tasas, telegram, planes, RELOJ);
+        return new UserUseCase(usuarios, hasher, google, telegram, planes, RELOJ);
     }
 
     private static void esperaError(Throwable error, ErrorCategory categoria, ErrorCodes codigo, String campo) {

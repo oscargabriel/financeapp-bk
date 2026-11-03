@@ -37,6 +37,6 @@ settings:
   maxRedirects: 5
 
 docs: |
-  # Tras el 400 y el 409 las categorias siguen igual (FIN-188)
+  # Tras los dos 400 las categorias siguen igual (FIN-188)
 
-  Si el parche del 409 hubiera renombrado, `Otros gastos` volveria a llamarse `Other expenses`.
+  Si el parche de la moneda inactiva hubiera renombrado, `Otros gastos` volveria a llamarse `Other expenses`.

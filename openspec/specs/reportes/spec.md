@@ -492,7 +492,7 @@ reescribir movimientos.
 - **THEN** `monthly-spending` trae `totalIncome` 20 en el mes en curso y 10 en el mes de hace 100 días
 
 #### Scenario: Después de cambiar la moneda base
-- **WHEN** una persona con moneda COP cambia su moneda base a EUR desde `PATCH /api/users/me` y pide `reports/balance`
+- **WHEN** una persona con moneda COP cambia su moneda base a EUR desde `PATCH /api/users/me/preferences` y pide `reports/balance`
 - **THEN** la respuesta trae `currencyCode` EUR, y sus movimientos conservan `amount`, `amount_base` y `exchange_rate`
 
 ### Requirement: Ingresos de cada mes en el gasto mensual
@@ -621,7 +621,7 @@ Lo que ya está en la moneda base MUST sumar su monto tal cual.
 - **THEN** `debitBalance` sigue en 1551000
 
 #### Scenario: Después de cambiar la moneda base
-- **WHEN** `saldo@financeapp.local` cambia su moneda base a USD desde `PATCH /api/users/me` y pide la consulta de saldo
+- **WHEN** `saldo@financeapp.local` cambia su moneda base a USD desde `PATCH /api/users/me/preferences` y pide la consulta de saldo
 - **THEN** la respuesta trae `currencyCode` USD y `debitBalance` 382.6829, y los movimientos y las cuentas conservan sus montos guardados
 
 ### Requirement: Resumen de Inicio
@@ -1025,7 +1025,7 @@ en cada petición, sin depender del idioma ni del token. El contrato del endpoin
 - **THEN** la fecha ocupa una sola línea y no se pega a la columna del tipo
 
 #### Scenario: Un cambio de formato se ve en el siguiente PDF
-- **WHEN** el usuario cambia `dateFormat` con `PATCH /api/users/me` y vuelve a pedir el resumen con el mismo token
+- **WHEN** el usuario cambia `dateFormat` con `PATCH /api/users/me/preferences` y vuelve a pedir el resumen con el mismo token
 - **THEN** el PDF sale con el formato nuevo
 
 ### Requirement: Validación de los parámetros del resumen general

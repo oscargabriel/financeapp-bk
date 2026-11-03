@@ -44,14 +44,14 @@ cuerpo de la respuesta, en texto plano y sin pasar de 4096 caracteres.
 
 **Idioma de las respuestas** (FIN-201). El bot responde en español o en inglés. Con un usuario
 vinculado, en el `language` de su perfil, que se lee en cada update: cambiarlo desde
-[`PATCH /api/users/me`](usuarios.md) vale desde el mensaje siguiente. Si no hay usuario (chat sin
+[`PATCH /api/users/me/preferences`](usuarios.md#patch-apiusersmepreferences) vale desde el mensaje siguiente. Si no hay usuario (chat sin
 vincular o no privado), en el de `from.language_code`: `en` si empieza por `en`, sin distinguir
 mayúsculas, y español con cualquier otro valor o sin él. Al vincular, responde en el idioma del
 usuario del teléfono. El aviso de desvinculación sale en el idioma del perfil guardado.
 
 **Formato de fechas y montos** (FIN-236). Con un usuario vinculado, los montos y las fechas siguen su
 `numberFormat` y su `dateFormat`, no su idioma, y se leen en cada update: cambiarlos desde
-[`PATCH /api/users/me`](usuarios.md) vale desde el mensaje siguiente. Un monto sale como `45.000,5 COP`
+[`PATCH /api/users/me/preferences`](usuarios.md#patch-apiusersmepreferences) vale desde el mensaje siguiente. Un monto sale como `45.000,5 COP`
 (`dot-comma`) o `45,000.5 COP` (`comma-dot`), y una fecha como `02/11/2026` (`dmy`), `11/02/2026`
 (`mdy`), `2026-11-02` (`iso`) o `02/nov/2026` (`dmy-text`, con el mes en el idioma del usuario y sin
 punto). Sin usuario, `dmy` y el separador del idioma de Telegram: `dot-comma` salvo en `en`. Las

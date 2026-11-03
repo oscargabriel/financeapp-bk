@@ -498,7 +498,7 @@ U=http://localhost:8081/api/assistant/messages
 m() { curl -s -w "\n%{time_total}s\n" -H "Authorization: Bearer $T" -H "Content-Type: application/json" \
   -d "{\"data\":\"$1\"}" $U; }
 lang() { curl -s -X PATCH -H "Authorization: Bearer $T" -H "Content-Type: application/json" \
-  -d "{\"language\":\"$1\"}" http://localhost:8081/api/users/me; }
+  -d "{\"language\":\"$1\"}" http://localhost:8081/api/users/me/preferences; }
 m "lunch 20k cash"
 lang en; m "almuerzo 20 mil"; m "de nequi"
 lang es
@@ -764,10 +764,12 @@ con `POST /api/transactions/groups/<grupo>/reject` y el token de `dev@`) y apaga
 
 ## Parches simultáneos del perfil
 
-La suite no tiene base y `bruno/` corre en secuencia: ninguna produce dos `PATCH /api/users/me` que
-se solapen. JUnit prueba que cada parche lleve solo sus campos y Bruno, que la sentencia guarda bien
-cada uno; el solape real se prueba aquí, reteniendo la fila del usuario con un bloqueo (FIN-240).
-**Correr al tocar `ACTUALIZAR_PERFIL` de `UserR2dbcAdapter` o `UserUseCase.update`.** Usa
+La suite no tiene base y `bruno/` corre en secuencia: ninguna produce dos parches que se solapen, sea
+con `PATCH /api/users/me` (el perfil) o con `PATCH /api/users/me/preferences` (el idioma, los formatos
+y la moneda), que comparten la sentencia. JUnit prueba que cada parche lleve solo sus campos y Bruno, que
+la sentencia guarda bien cada uno; el solape real se prueba aquí, reteniendo la fila del usuario con un
+bloqueo (FIN-240, FIN-255). **Correr al tocar `ACTUALIZAR_PERFIL` de `UserR2dbcAdapter`,
+`UserUseCase.update` o `PreferenceUseCase.update`.** Usa
 `dev@financeapp.local` (`claveDePrueba123`).
 
 1. Guardar los valores de `dev@`: `phone`, `language`, `date_format`, `number_format`, `timezone`,
@@ -796,16 +798,22 @@ cada uno; el solape real se prueba aquí, reteniendo la fila del usuario con un 
    solaparon y el caso no vale. Después, `GET /api/users/me` con el mismo token.
 4. Cada caso parte de los valores del paso 1 y deja a `dev@` como estaba antes del siguiente. Tras el
    caso de idioma, `dev@` queda en `en` con las categorías de respaldo en inglés: se vuelve con
-   `PATCH {"language":"es"}` y el token de `dev@`, no por SQL, que no las renombra.
+   `PATCH {"language":"es"}` a `/api/users/me/preferences` y el token de `dev@`, no por SQL, que no las renombra.
+
+Cada parche va por la ruta que dice la tabla: los de `dateFormat`, `numberFormat` y `language`, por
+`/api/users/me/preferences`; los demás, por `/api/users/me`.
 
 | Caso (parches en paralelo) | Esperado |
 |---|---|
-| `{"dateFormat":"iso"}` y `{"numberFormat":"comma-dot"}`, partiendo de `dmy` y `dot-comma` | Los dos 200; el `GET` trae `iso` y `comma-dot` |
-| `{"lastName":"","phone":""}` y `{"timezone":"Europe/Madrid"}` | Los dos 200; el `GET` trae `lastName` y `phone` en `null` y `Europe/Madrid` |
-| Con `telegramLinked` `true`: `{"phone":"+573109876599"}` (agregado a `finance.registration_allowlist`) y `{"firstName":"Otro"}` | Los dos 200; el `GET` trae los dos valores y `telegramLinked` `false`; `build/servidores/back.log` tiene un solo `Bot stub: al chat 990077` con el aviso de desvinculación |
-| Con idioma `es`: `{"language":"en"}` y `{"firstName":"Otro"}` | Los dos 200; el `GET` trae `en` y `Otro`, y `GET /api/categories` trae `Other expenses` |
-| `{"phone":"+573109876599"}` (agregado a `finance.registration_allowlist`) y `{"phone":"<el que dev@ tenía antes>"}` | Los dos 200; el `GET` trae `+573109876599`: repetir el valor leído no lo revierte |
-| `{"dateFormat":"iso"}` y `{"numberFormat":"comma-dot","phone":"<el celular de otro usuario>"}` | El primero 200, el segundo 409 `DUPLICATE_RESOURCE` en `phone`; el `GET` trae `iso` y el `numberFormat` y el `phone` de antes |
+| Por preferencias, `{"dateFormat":"iso"}` y `{"numberFormat":"comma-dot"}`, partiendo de `dmy` y `dot-comma` | Los dos 200; el `GET` trae `iso` y `comma-dot` |
+| Por el perfil, `{"lastName":"","phone":""}` y `{"timezone":"Europe/Madrid"}` | Los dos 200; el `GET` trae `lastName` y `phone` en `null` y `Europe/Madrid` |
+| Con `telegramLinked` `true`, los dos por el perfil: `{"phone":"+573109876599"}` (agregado a `finance.registration_allowlist`) y `{"firstName":"Otro"}` | Los dos 200; el `GET` trae los dos valores y `telegramLinked` `false`; `build/servidores/back.log` tiene un solo `Bot stub: al chat 990077` con el aviso de desvinculación |
+| Con idioma `es`: `{"language":"en"}` por preferencias y `{"firstName":"Otro"}` por el perfil | Los dos 200; el `GET` trae `en` y `Otro`, y `GET /api/categories` trae `Other expenses` |
+| Por el perfil, `{"phone":"+573109876599"}` (agregado a `finance.registration_allowlist`) y `{"phone":"<el que dev@ tenía antes>"}` | Los dos 200; el `GET` trae `+573109876599`: repetir el valor leído no lo revierte |
+| `{"dateFormat":"iso"}` por preferencias y `{"firstName":"Otro","phone":"<el celular de otro usuario>"}` por el perfil | El primero 200, el segundo 409 `DUPLICATE_RESOURCE` en `phone`; el `GET` trae `iso` y el `firstName` y el `phone` de antes |
+
+La última fila no usa la moneda inactiva en lugar del celular: la moneda se rechaza antes del `UPDATE` y
+la cuenta de bloqueos no daría 2.
 
 El caso de dos `dateFormat` distintos sobre el mismo campo no se corre: la spec no dice cuál gana.
 
@@ -829,7 +837,7 @@ la suite prueba cada tramo por separado: ninguna recorre el camino del perfil al
 
    `POST /api/auth/login` con la credencial Basic de `bruno/.env`. El idioma del PDF es el del token, así que
    cada cambio de `language` pide un token nuevo.
-3. Por cada fila, `PATCH /api/users/me` con los valores de la fila, `GET /api/reports/summary/pdf?from=2026-10-01&to=2026-10-31`
+3. Por cada fila, `PATCH /api/users/me/preferences` con los valores de la fila, `GET /api/reports/summary/pdf?from=2026-10-01&to=2026-10-31`
    guardado en un archivo de `build/` y leído con `Read`, que muestra también la gráfica.
 
 | Fila | Esperado |

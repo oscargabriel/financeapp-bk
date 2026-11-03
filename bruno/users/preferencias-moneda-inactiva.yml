@@ -1,16 +1,16 @@
 info:
-  name: Modificar perfil con una moneda inactiva
+  name: Preferencias con una moneda inactiva
   type: http
   seq: 17
 
 http:
   method: PATCH
-  url: "{{baseUrl}}/users/me"
+  url: "{{baseUrl}}/users/me/preferences"
   body:
     type: json
     data: |-
       {
-        "firstName": "Otro",
+        "language": "en",
         "baseCurrencyCode": "XTS"
       }
   auth:
@@ -41,5 +41,5 @@ settings:
 docs: |
   # Moneda inactiva
 
-  `XTS` existe en el catalogo de `test-data.sql` pero inactiva. El nombre que viaja con ella no se
-  aplica: lo comprueba el request siguiente, que sigue viendo `Ana Maria`.
+  `XTS` existe en el catalogo de `test-data.sql` pero inactiva. El idioma que viaja con ella no se
+  aplica: lo comprueba el request siguiente, que sigue viendo `Ana Maria` y el idioma de antes.
