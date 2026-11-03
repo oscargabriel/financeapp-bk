@@ -23,7 +23,7 @@ runtime:
       value: Europe/Madrid
     - expression: res.body.baseCurrencyCode
       operator: eq
-      value: USD
+      value: COP
   scripts:
     - type: tests
       code: |-

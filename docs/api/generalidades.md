@@ -166,7 +166,7 @@ Todos los errores salen con la misma forma:
 | 409 | `INSUFFICIENT_FUNDS` | La petición dejaría por debajo de cero el saldo de una cuenta que no es de crédito. Ver [Saldo no negativo](#saldo-no-negativo). En la aprobación en lote sale dentro de `failed`, en el 200 |
 | 413 | `PAYLOAD_TOO_LARGE` | El cuerpo pasa de 1 MB. No aplica al archivo del asistente, que tiene su propio tope de 5 MB y responde 400 (ver [`POST /api/assistant/messages`](asistente.md#post-apiassistantmessages)) |
 | 500 | `INTERNAL_SERVER_ERROR` | Error inesperado. Nunca trae detalle técnico |
-| 502 | `EXTERNAL_SERVICE_ERROR` | El modelo del asistente falló o no respondió a tiempo (`field`: `server`). Ver [`POST /api/assistant/messages`](asistente.md#post-apiassistantmessages). También al registrar o modificar un movimiento, o al cambiar la moneda base en `PATCH /api/users/me`, cuando la moneda no tiene ninguna tasa de cambio guardada y el proveedor no respondió: no se guardó nada y se puede reintentar. Y en el registro y el login con Google cuando no se pudieron obtener las llaves de Google (`field`: `idToken`) |
+| 502 | `EXTERNAL_SERVICE_ERROR` | El modelo del asistente falló o no respondió a tiempo (`field`: `server`). Ver [`POST /api/assistant/messages`](asistente.md#post-apiassistantmessages). También al registrar o modificar un movimiento, o al cambiar la moneda base en `PATCH /api/users/me/preferences`, cuando la moneda no tiene ninguna tasa de cambio guardada y el proveedor no respondió: no se guardó nada y se puede reintentar. Y en el registro y el login con Google cuando no se pudieron obtener las llaves de Google (`field`: `idToken`) |
 | 503 | — | Solo en `/status`, cuando la base no responde (ver su sección) |
 
 ### El idioma de `description`
@@ -178,7 +178,7 @@ Solo `description` cambia de idioma; `code`, `field` y la forma de la respuesta 
 - **Sin un Bearer válido** (rutas Basic, el webhook de Telegram, cualquier 401) sale según
   `Accept-Language`: `en` si lo pide (`en`, `en-US`, …) y `es` en cualquier otro caso, también si falta,
   está mal formada o pide otro idioma (`fr-FR`).
-- Un `PATCH /users/me` con el idioma nuevo rige desde la siguiente petición.
+- Un `PATCH /users/me/preferences` con el idioma nuevo rige desde la siguiente petición.
 - El `JSON_PARSING_ERROR` sale siempre con un texto fijo ("Cuerpo de la peticion invalido" / "Invalid
   request body"): no copia el motivo técnico del parser, que es texto en inglés sin traducir.
 - El `message` de las respuestas 200 del asistente sale siempre en el idioma guardado del usuario:

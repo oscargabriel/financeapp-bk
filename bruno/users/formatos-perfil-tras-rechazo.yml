@@ -18,8 +18,9 @@ runtime:
   scripts:
     - type: tests
       code: |-
-        test("ni el nombre ni los formatos cambiaron", function() {
+        test("ni el nombre, ni el idioma ni los formatos cambiaron", function() {
           expect(res.getBody().firstName).to.equal("Formatos");
+          expect(res.getBody().language).to.equal("es");
           expect(res.getBody().dateFormat).to.equal("iso");
           expect(res.getBody().numberFormat).to.equal("comma-dot");
         });

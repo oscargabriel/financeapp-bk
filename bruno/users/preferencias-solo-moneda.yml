@@ -1,16 +1,16 @@
 info:
-  name: Modificar perfil solo con la moneda
+  name: Preferencias solo con la moneda
   type: http
   seq: 16
 
 http:
   method: PATCH
-  url: "{{baseUrl}}/users/me"
+  url: "{{baseUrl}}/users/me/preferences"
   body:
     type: json
     data: |-
       {
-        "baseCurrencyCode": "EUR"
+        "baseCurrencyCode": " eur "
       }
   auth:
     type: bearer
@@ -37,6 +37,6 @@ settings:
 docs: |
   # Solo la moneda base
 
-  La moneda cuenta como campo modificable (FIN-29): un parche que solo la trae no es vacio. EUR
-  necesita la tasa USD->EUR de hoy; si falta, el cambio la pide al proveedor (el stub de
-  `verificar-bruno.ps1` responde 0.8) antes de guardar.
+  La moneda cuenta como preferencia (FIN-29): un parche que solo la trae no es vacio. Llega recortada y
+  en minusculas, y se guarda como `EUR`. EUR necesita la tasa USD->EUR de hoy; si falta, el cambio la
+  pide al proveedor (el stub de `verificar-bruno.ps1` responde 0.8) antes de guardar.

@@ -5,7 +5,7 @@ info:
 
 http:
   method: PATCH
-  url: "{{baseUrl}}/users/me"
+  url: "{{baseUrl}}/users/me/preferences"
   body:
     type: json
     data: |-
@@ -28,6 +28,12 @@ runtime:
           expect(res.getBody().dateFormat).to.equal("iso");
           expect(res.getBody().numberFormat).to.equal("dot-comma");
           expect(res.getBody().language).to.equal("es");
+        });
+        test("responde con el perfil completo", function() {
+          const perfil = res.getBody();
+          expect(perfil.email).to.be.a("string");
+          expect(perfil.plan).to.be.a("string");
+          expect(perfil.telegramLinked).to.equal(false);
         });
 
 settings:

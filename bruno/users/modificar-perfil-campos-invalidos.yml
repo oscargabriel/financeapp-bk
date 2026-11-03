@@ -32,7 +32,7 @@ runtime:
           const errores = res.getBody().errors;
           expect(errores.every(e => e.code === "VALIDATION_ERROR")).to.equal(true);
           expect(errores.map(e => e.field).sort()).to.deep.equal(
-            ["baseCurrencyCode", "email", "firstName", "phone", "timezone"]);
+            ["email", "firstName", "phone", "timezone"]);
         });
 
 settings:
@@ -44,4 +44,5 @@ settings:
 docs: |
   # Formato del parche
 
-  El orden de los errores no esta garantizado: se comparan los campos ordenados.
+  El orden de los errores no esta garantizado: se comparan los campos ordenados. La moneda `US` del
+  cuerpo es invalida, pero el perfil ya no la valida (FIN-255): no sale entre los errores.

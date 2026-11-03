@@ -4,7 +4,7 @@ import com.oscargabriel.financeapp.core.domain.model.ProfileWithPlan;
 import com.oscargabriel.financeapp.core.domain.model.UserProfile;
 
 /**
- * El perfil en las respuestas de GET y PATCH /users/me. Se construye campo por campo, como
+ * El perfil en las respuestas de GET y PATCH /users/me y de PATCH /users/me/preferences. Se construye campo por campo, como
  * RegisterUserResponse, para que una columna nueva del usuario no salga sin que nadie lo decida.
  * language es es o en, nunca null (FIN-188). dateFormat y numberFormat son el codigo de su formato, nunca null (FIN-233).
  * hasPassword y googleLinked dicen con que metodos entra el usuario (FIN-53), y telegramLinked si tiene un

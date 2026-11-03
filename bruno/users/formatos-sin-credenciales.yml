@@ -5,7 +5,7 @@ info:
 
 http:
   method: PATCH
-  url: "{{baseUrl}}/users/me"
+  url: "{{baseUrl}}/users/me/preferences"
   body:
     type: json
     data: |-

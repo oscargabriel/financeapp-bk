@@ -997,7 +997,7 @@ cambiar. La misma regla SHALL valer en el chat web y en Telegram.
 - **THEN** la aclaración nombra `03/nov/2026` y `02/nov/2026`
 
 #### Scenario: Cambiar el formato vale desde la petición siguiente
-- **WHEN** un usuario cambia su `dateFormat` con `PATCH /api/users/me` y después consulta el saldo
+- **WHEN** un usuario cambia su `dateFormat` con `PATCH /api/users/me/preferences` y después consulta el saldo
 - **THEN** `message` sale con el formato nuevo
 
 #### Scenario: La misma respuesta por Telegram

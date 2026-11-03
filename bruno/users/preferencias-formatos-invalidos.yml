@@ -1,0 +1,49 @@
+info:
+  name: Preferencias - los cuatro campos invalidos
+  type: http
+  seq: 84
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/users/me/preferences"
+  body:
+    type: json
+    data: |-
+      {
+        "language": "fr",
+        "dateFormat": "ymd",
+        "numberFormat": "dot",
+        "baseCurrencyCode": "US"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenFormatos}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "400"
+    - expression: res.body.errors
+      operator: length
+      value: "4"
+  scripts:
+    - type: tests
+      code: |-
+        test("un VALIDATION_ERROR por cada campo", function() {
+          const errores = res.getBody().errors;
+          const campos = errores.map(function (e) { return e.field; }).sort();
+          expect(campos).to.deep.equal(["baseCurrencyCode", "dateFormat", "language", "numberFormat"]);
+          errores.forEach(function (e) { expect(e.code).to.equal("VALIDATION_ERROR"); });
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Varios campos invalidos a la vez (FIN-255)
+
+  El formato de todos los campos se valida junto: un error por campo, sin que ninguno tape a otro.

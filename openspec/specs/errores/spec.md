@@ -34,7 +34,7 @@ Con un Bearer válido, la `description` de todos los errores de la respuesta SHA
 - **THEN** recibe 404 `NOT_FOUND` sobre `id` con la `description` en inglés
 
 #### Scenario: El cambio de idioma rige desde la petición siguiente
-- **WHEN** un usuario cambia su `language` de `en` a `es` con `PATCH /api/users/me` y después provoca un 400 con el mismo access token
+- **WHEN** un usuario cambia su `language` de `en` a `es` con `PATCH /api/users/me/preferences` y después provoca un 400 con el mismo access token
 - **THEN** la `description` del 400 sale en español
 
 ### Requirement: Sin Bearer válido manda Accept-Language

@@ -10,9 +10,5 @@ public record UpdateUserProfileCommand(
         String email,
         String phone,
         String timezone,
-        String baseCurrencyCode,
-        String language,
-        String dateFormat,
-        String numberFormat,
         String currentPassword) {
 }

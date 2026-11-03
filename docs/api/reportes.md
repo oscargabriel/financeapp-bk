@@ -450,7 +450,7 @@ cero, la gráfica con todos sus periodos en cero y un aviso, sin tablas.
   día de cada movimiento; los montos, los porcentajes, la cantidad de movimientos y el eje Y de la
   gráfica, en su `numberFormat`. Los rótulos de día de la gráfica van como `MM/dd` con `mdy` y
   `dd/MM` con los demás formatos, y los de mes, en el idioma. Los formatos se leen del perfil en
-  cada petición: un `PATCH /api/users/me` se ve en el siguiente PDF, con el mismo token. Los nombres
+  cada petición: un `PATCH /api/users/me/preferences` se ve en el siguiente PDF, con el mismo token. Los nombres
   de categorías y cuentas y las descripciones salen como están guardados, y las categorías y cuentas
   borradas conservan el nombre.
 - **No entran las transferencias (tampoco los pagos de tarjeta), los pendientes ni los programados**:
