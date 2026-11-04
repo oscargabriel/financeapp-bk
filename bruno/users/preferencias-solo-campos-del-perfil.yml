@@ -1,0 +1,44 @@
+info:
+  name: Preferencias - solo campos del perfil
+  type: http
+  seq: 83
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/users/me/preferences"
+  body:
+    type: json
+    data: |-
+      {
+        "firstName": "Otro"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenFormatos}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "400"
+    - expression: res.body.errors
+      operator: length
+      value: "1"
+    - expression: res.body.errors[0].code
+      operator: eq
+      value: VALIDATION_ERROR
+    - expression: res.body.errors[0].field
+      operator: eq
+      value: body
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Un campo del perfil no es una preferencia (FIN-255)
+
+  `firstName` se ignora como cualquier campo desconocido, asi que el parche queda sin ninguna
+  preferencia: 400 en `body`.

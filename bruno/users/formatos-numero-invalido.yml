@@ -1,0 +1,42 @@
+info:
+  name: Formatos - numeros no admitidos
+  type: http
+  seq: 74
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/users/me/preferences"
+  body:
+    type: json
+    data: |-
+      {
+        "language": "en",
+        "numberFormat": "dot"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenFormatos}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "400"
+  scripts:
+    - type: tests
+      code: |-
+        test("un unico VALIDATION_ERROR en numberFormat", function() {
+          const errores = res.getBody().errors;
+          expect(errores).to.have.lengthOf(1);
+          expect(errores[0].code).to.equal("VALIDATION_ERROR");
+          expect(errores[0].field).to.equal("numberFormat");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Formato de numeros fuera del catalogo (FIN-233)

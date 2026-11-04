@@ -10,10 +10,12 @@ import org.springframework.stereotype.Service;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
+import com.oscargabriel.financeapp.compartido.domain.model.DateFormat;
 import com.oscargabriel.financeapp.core.domain.model.GoogleIdentity;
 import com.oscargabriel.financeapp.core.domain.model.GoogleRegistrationCommand;
 import com.oscargabriel.financeapp.core.domain.model.Language;
 import com.oscargabriel.financeapp.core.domain.model.LoginCommand;
+import com.oscargabriel.financeapp.compartido.domain.model.NumberFormat;
 import com.oscargabriel.financeapp.core.domain.model.RefreshToken;
 import com.oscargabriel.financeapp.core.domain.model.RegisteredUser;
 import com.oscargabriel.financeapp.core.domain.model.RegistrationCommand;
@@ -152,6 +154,8 @@ public class AuthUseCase implements AuthPort {
                 moneda,
                 command.timezoneOrDefault(),
                 command.language(),
+                DateFormat.DMY,
+                NumberFormat.forLanguage(command.language().code()),
                 opcional(command.phone()),
                 null);
     }
@@ -199,6 +203,8 @@ public class AuthUseCase implements AuthPort {
                 RegistrationCommand.MONEDA_POR_DEFECTO,
                 zona,
                 idioma,
+                DateFormat.DMY,
+                NumberFormat.forLanguage(idioma.code()),
                 null,
                 identidad.sub());
     }

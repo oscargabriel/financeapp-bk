@@ -7,6 +7,8 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
 
+import com.oscargabriel.financeapp.compartido.domain.model.DateFormat;
+import com.oscargabriel.financeapp.compartido.domain.model.NumberFormat;
 import com.oscargabriel.financeapp.reportes.domain.model.DatosDelResumen;
 import com.oscargabriel.financeapp.reportes.domain.model.MovimientoDelResumen;
 import com.oscargabriel.financeapp.reportes.domain.model.TipoDelResumen;
@@ -28,7 +30,12 @@ public final class ResumenMother {
     }
 
     public static DatosDelResumen datos(MovimientoDelResumen... movimientos) {
-        return new DatosDelResumen("COP", BOGOTA, List.of(movimientos));
+        return datosCon(DateFormat.DMY, NumberFormat.DOT_COMMA, movimientos);
+    }
+
+    public static DatosDelResumen datosCon(DateFormat fechas, NumberFormat numeros,
+            MovimientoDelResumen... movimientos) {
+        return new DatosDelResumen("COP", BOGOTA, fechas, numeros, List.of(movimientos));
     }
 
     public static MovimientoDelResumen ingreso(UUID categoriaId, String categoria, String montoBase, String instante) {
@@ -58,7 +65,12 @@ public final class ResumenMother {
      * siguiente en UTC, y 10 USD de viajes.
      */
     public static DatosDelResumen datosDelMes() {
-        return datos(
+        return datosDelMes(DateFormat.DMY, NumberFormat.DOT_COMMA);
+    }
+
+    /** Los mismos tres movimientos de {@link #datosDelMes()} con los formatos del usuario que se pidan. */
+    public static DatosDelResumen datosDelMes(DateFormat fechas, NumberFormat numeros) {
+        return datosCon(fechas, numeros,
                 ingreso(SALARIO_ID, "Salario", "5300000.0000", "2026-10-05T15:00:00Z"),
                 gasto(MERCADO_ID, "Mercado", "1200500.7500", "2026-10-16T04:30:00Z"),
                 gastoEnDolares("2026-10-20T15:00:00Z"));

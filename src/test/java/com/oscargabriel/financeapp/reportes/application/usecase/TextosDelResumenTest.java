@@ -15,6 +15,8 @@ import java.util.Locale;
 
 import org.junit.jupiter.api.Test;
 
+import com.oscargabriel.financeapp.compartido.domain.model.DateFormat;
+import com.oscargabriel.financeapp.compartido.domain.model.NumberFormat;
 import com.oscargabriel.financeapp.compartido.support.TextosReales;
 import com.oscargabriel.financeapp.reportes.domain.model.ResumenGeneral;
 import com.oscargabriel.financeapp.reportes.domain.model.VistaDelResumen;
@@ -25,8 +27,16 @@ import com.oscargabriel.financeapp.reportes.domain.model.VistaDelResumen.PuntoDe
 
 class TextosDelResumenTest {
 
-    private final TextosDelResumen es = new TextosDelResumen(TextosReales.puerto(), Locale.of("es"));
-    private final TextosDelResumen en = new TextosDelResumen(TextosReales.puerto(), Locale.of("en"));
+    private final TextosDelResumen es = textos("es", DateFormat.DMY, NumberFormat.DOT_COMMA);
+    private final TextosDelResumen en = textos("en", DateFormat.MDY, NumberFormat.COMMA_DOT);
+
+    private static TextosDelResumen textos(String idioma, DateFormat fechas, NumberFormat numeros) {
+        return new TextosDelResumen(TextosReales.puerto(), Locale.of(idioma), fechas, numeros);
+    }
+
+    private static List<String> fechasDelDetalle(VistaDelResumen vista) {
+        return vista.detalle().stream().map(FilaDelDetalle::fecha).toList();
+    }
 
     private static ResumenGeneral delMes() {
         return ResumenGeneral.de(DESDE, HASTA, datosDelMes());
@@ -42,7 +52,7 @@ class TextosDelResumenTest {
 
         assertThat(vista).isEqualTo(new VistaDelResumen(
                 "Resumen general",
-                "Período", "1 de octubre de 2026 – 31 de octubre de 2026",
+                "Período", "01/10/2026 – 31/10/2026",
                 "Moneda", "COP",
                 "Ingresos", "5.300.000 COP",
                 "Gastos", "1.241.500,75 COP",
@@ -73,7 +83,7 @@ class TextosDelResumenTest {
 
         assertThat(vista).isEqualTo(new VistaDelResumen(
                 "General summary",
-                "Period", "October 1, 2026 – October 31, 2026",
+                "Period", "10/01/2026 – 10/31/2026",
                 "Currency", "COP",
                 "Income", "5,300,000 COP",
                 "Expenses", "1,241,500.75 COP",
@@ -107,7 +117,7 @@ class TextosDelResumenTest {
         assertThat(grafica.ejeY()).isEqualTo("COP");
         assertThat(grafica.serieDeIngresos()).isEqualTo("Ingresos");
         assertThat(grafica.serieDeGastos()).isEqualTo("Gastos");
-        assertThat(grafica.formatoDeMontos()).isEqualTo(Locale.forLanguageTag("es-CO"));
+        assertThat(grafica.formatoDeMontos()).isEqualTo(NumberFormat.DOT_COMMA);
         assertThat(grafica.puntos()).hasSize(31);
         assertThat(grafica.puntos().getFirst().rotulo()).isEqualTo("01/10");
         assertThat(grafica.puntos().get(30).rotulo()).isEqualTo("31/10");
@@ -126,7 +136,7 @@ class TextosDelResumenTest {
         assertThat(grafica.ejeY()).isEqualTo("COP");
         assertThat(grafica.serieDeIngresos()).isEqualTo("Income");
         assertThat(grafica.serieDeGastos()).isEqualTo("Expenses");
-        assertThat(grafica.formatoDeMontos()).isEqualTo(Locale.US);
+        assertThat(grafica.formatoDeMontos()).isEqualTo(NumberFormat.COMMA_DOT);
         assertThat(grafica.puntos().getFirst().rotulo()).isEqualTo("10/01");
         assertPunto(grafica.puntos().get(4), "10/05", "5300000", "0");
     }
@@ -221,6 +231,82 @@ class TextosDelResumenTest {
         assertThat(es.vista(soloGastos).netoNegativo()).isTrue();
         assertThat(es.vista(soloGastos).neto()).isEqualTo("-620.000 COP");
         assertThat(es.vista(delMes()).netoNegativo()).isFalse();
+    }
+
+    @Test
+    void enInglesConFormatosCruzadosEscribeTextosEnInglesYFechasYNumerosDelUsuario() {
+        TextosDelResumen cruzado = textos("en", DateFormat.DMY, NumberFormat.DOT_COMMA);
+
+        VistaDelResumen vista = cruzado.vista(delMes());
+
+        assertThat(vista.titulo()).isEqualTo("General summary");
+        assertThat(vista.rango()).isEqualTo("01/10/2026 – 31/10/2026");
+        assertThat(fechasDelDetalle(vista)).containsExactly("20/10/2026", "15/10/2026", "05/10/2026");
+        assertThat(vista.detalle().get(1).monto()).isEqualTo("1.200.500,75 COP");
+        assertThat(vista.categoriasDeGasto().getFirst().porcentaje()).isEqualTo("96,7%");
+        assertThat(vista.grafica().puntos().getFirst().rotulo()).isEqualTo("01/10");
+        assertThat(vista.grafica().formatoDeMontos()).isEqualTo(NumberFormat.DOT_COMMA);
+        assertThat(cruzado.archivo(DESDE, HASTA)).isEqualTo("summary-2026-10-01-2026-10-31.pdf");
+    }
+
+    @Test
+    void enEspanolConFormatosCruzadosEscribeTextosEnEspanolYFechasYNumerosDelUsuario() {
+        TextosDelResumen cruzado = textos("es", DateFormat.MDY, NumberFormat.COMMA_DOT);
+
+        VistaDelResumen vista = cruzado.vista(delMes());
+
+        assertThat(vista.titulo()).isEqualTo("Resumen general");
+        assertThat(vista.rango()).isEqualTo("10/01/2026 – 10/31/2026");
+        assertThat(fechasDelDetalle(vista)).containsExactly("10/20/2026", "10/15/2026", "10/05/2026");
+        assertThat(vista.detalle().get(1).monto()).isEqualTo("1,200,500.75 COP");
+        assertThat(vista.categoriasDeGasto().getFirst().porcentaje()).isEqualTo("96.7%");
+        assertThat(vista.grafica().puntos().getFirst().rotulo()).isEqualTo("10/01");
+        assertThat(vista.grafica().formatoDeMontos()).isEqualTo(NumberFormat.COMMA_DOT);
+        assertThat(cruzado.archivo(DESDE, HASTA)).isEqualTo("resumen-2026-10-01-2026-10-31.pdf");
+    }
+
+    @Test
+    void conIsoElRangoYElDetalleVanEnIsoYElRotuloEnDiaMes() {
+        VistaDelResumen vista = textos("es", DateFormat.ISO, NumberFormat.DOT_COMMA).vista(delMes());
+
+        assertThat(vista.rango()).isEqualTo("2026-10-01 – 2026-10-31");
+        assertThat(fechasDelDetalle(vista)).contains("2026-10-15");
+        assertThat(vista.grafica().puntos().getFirst().rotulo()).isEqualTo("01/10");
+    }
+
+    @Test
+    void conDmyTextElMesSigueElIdiomaDelUsuario() {
+        VistaDelResumen enEspanol = textos("es", DateFormat.DMY_TEXT, NumberFormat.DOT_COMMA).vista(delMes());
+        VistaDelResumen enIngles = textos("en", DateFormat.DMY_TEXT, NumberFormat.DOT_COMMA).vista(delMes());
+
+        assertThat(enEspanol.rango()).isEqualTo("01/oct/2026 – 31/oct/2026");
+        assertThat(fechasDelDetalle(enEspanol)).contains("15/oct/2026");
+        assertThat(enEspanol.grafica().puntos().getFirst().rotulo()).isEqualTo("01/10");
+        assertThat(enIngles.rango()).isEqualTo("01/Oct/2026 – 31/Oct/2026");
+        assertThat(fechasDelDetalle(enIngles)).contains("15/Oct/2026");
+        assertThat(enIngles.grafica().puntos().getFirst().rotulo()).isEqualTo("01/10");
+    }
+
+    @Test
+    void elOrdenDelRotuloDeDiaSigueElFormatoDeFechaYNoElIdiomaAlCruzarDeAnio() {
+        ResumenGeneral resumen = ResumenGeneral.de(LocalDate.of(2026, 12, 15), LocalDate.of(2027, 1, 15), datos());
+
+        assertThat(textos("en", DateFormat.DMY, NumberFormat.COMMA_DOT).vista(resumen).grafica().puntos().getFirst()
+                .rotulo()).isEqualTo("15/12/26");
+        assertThat(textos("es", DateFormat.MDY, NumberFormat.DOT_COMMA).vista(resumen).grafica().puntos().getFirst()
+                .rotulo()).isEqualTo("12/15/26");
+    }
+
+    @Test
+    void losRotulosDeMesSiguenElIdiomaYNoElFormatoDeFecha() {
+        ResumenGeneral resumen = ResumenGeneral.de(LocalDate.of(2026, 1, 15), LocalDate.of(2027, 3, 10), datos());
+        DateTimeFormatter mesEs = DateTimeFormatter.ofPattern("MMM yyyy", Locale.forLanguageTag("es-CO"));
+
+        Grafica enIngles = textos("en", DateFormat.DMY, NumberFormat.DOT_COMMA).vista(resumen).grafica();
+        Grafica enEspanol = textos("es", DateFormat.MDY, NumberFormat.COMMA_DOT).vista(resumen).grafica();
+
+        assertThat(enIngles.puntos().getFirst().rotulo()).contains("Jan").contains("2026");
+        assertThat(enEspanol.puntos().getFirst().rotulo()).isEqualTo(mesEs.format(LocalDate.of(2026, 1, 15)));
     }
 
     @Test

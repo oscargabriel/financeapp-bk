@@ -88,7 +88,7 @@ Un solo proyecto de Gradle y un solo `src/main/resources`. Los módulos son paqu
 | `ia/` | El asistente: modelo de lenguaje, sus lecturas y su endpoint | `compartido` |
 | `telegram/` | El bot: el webhook y el cliente de la Bot API | `compartido` |
 | `reportes/` | Los PDF: plantillas de JasperReports y sus endpoints | `compartido` |
-| `compartido/` | Errores, las tres cadenas de seguridad, trazabilidad, `Clock`, conexión R2DBC | nada |
+| `compartido/` | Errores, las tres cadenas de seguridad, trazabilidad, `Clock`, conexión R2DBC, los formatos de fecha y número del usuario | nada |
 | `puente/` | Adaptadores entre `ia`, `telegram`, `reportes` y `core` | `core`, `ia`, `telegram`, `reportes` |
 
 Un módulo de negocio **no importa nada de otro**: lo que necesita lo declara como puerto de salida
@@ -284,10 +284,10 @@ modificar datos, la recarga se acuerda antes. **Un `update/` que modifique tabla
 locales**: se corre `cargar-datos-local.sql`, el encabezado del update lo dice y el PR lo destaca.
 En Neon no aplica.
 
-**En Neon no se carga el escenario de Bruno.** Van `schema.sql`, `seed.sql`, los `update/` y la demo
-de `demo@`; mientras la app siga en pruebas, una promoción recrea el esquema con el `schema.sql` del
-commit. El encabezado de cada update dice si va antes o después del despliegue de su app.
-Procedimiento: [docs/despliegue.md](docs/despliegue.md#base-de-datos-neon).
+**En Neon no se carga el escenario de Bruno y la base no se recrea**: cada promoción aplica los
+`update/` pendientes, con un snapshot antes, y sus datos se conservan. Por eso un `update/` se
+escribe pensando en las filas que ya existen. Su encabezado dice si va antes o después del despliegue
+de su app. Procedimiento: [docs/despliegue.md](docs/despliegue.md#base-de-datos-neon).
 
 ## Despliegue
 
@@ -333,6 +333,11 @@ changes archivados son del tablero de Notion, histórico de solo lectura.
 6. Verificar: `gradlew build` y `bru run`, los dos en verde.
 7. Archivar el change **en la misma rama**: el PR lleva juntos el código, la spec y el change archivado.
 8. PR a `dev`, merge inmediato, y la tarea pasa a `Por revisar` con la evidencia.
+
+Lo que el usuario reporte de una tarea en `Por revisar`, si está en su resultado, se corrige en esa
+misma tarea y sin el paso 4: el reporte es el pedido, y cada síntoma suyo termina en una casilla de
+`tasks.md`. Si admite más de una lectura o trae varios síntomas, se reproduce y se hace una sola
+pregunta antes de escribir el change. La tarea pasa a `Listo` cuando el usuario la valida.
 
 Las specs crecen con los cambios: no se escriben de lo que no se toca. Un change que no altera
 comportamiento (refactor, herramientas, documentación) lleva `skip_specs: true` en su

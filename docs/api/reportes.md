@@ -432,7 +432,7 @@ El PDF trae, en este orden:
 - **Gráfica** de ingresos y gastos en la moneda base: dos líneas con su leyenda. Un punto por día
   hasta 62 días, por semana (de lunes a domingo) hasta un año y por mes después; el primer y el
   último periodo se recortan al rango y los periodos sin movimientos valen cero. El eje X lleva
-  como máximo 8 rótulos y los montos del eje Y salen en el formato del idioma del usuario.
+  como máximo 8 rótulos y los montos del eje Y salen en el `numberFormat` del usuario.
 - **Ingresos por categoría** y **Gastos por categoría**: nombre, total, porcentaje dentro del tipo
   (un decimal) y número de movimientos, de mayor a menor total. Un tipo sin movimientos muestra una
   línea que lo dice, sin tabla. Los totales son los de `totalsByCategory` del mismo rango.
@@ -445,10 +445,14 @@ cero, la gráfica con todos sus periodos en cero y un aviso, sin tablas.
 
 **A tener en cuenta**
 
-- **Textos, fechas y montos salen en el idioma del usuario** (el del token): `es-CO` o `en-US`. Las
-  fechas del detalle van como `dd/MM/yyyy` o `MM/dd/yyyy`, en la zona horaria del usuario, que es
-  también la que decide el día de cada movimiento. Los nombres de categorías y cuentas y las
-  descripciones salen como están guardados, y las categorías y cuentas borradas conservan el nombre.
+- **Los textos y el nombre del archivo siguen el idioma del usuario** (el del token). Las fechas del
+  rango y del detalle salen en su `dateFormat`, en su zona horaria, que es también la que decide el
+  día de cada movimiento; los montos, los porcentajes, la cantidad de movimientos y el eje Y de la
+  gráfica, en su `numberFormat`. Los rótulos de día de la gráfica van como `MM/dd` con `mdy` y
+  `dd/MM` con los demás formatos, y los de mes, en el idioma. Los formatos se leen del perfil en
+  cada petición: un `PATCH /api/users/me/preferences` se ve en el siguiente PDF, con el mismo token. Los nombres
+  de categorías y cuentas y las descripciones salen como están guardados, y las categorías y cuentas
+  borradas conservan el nombre.
 - **No entran las transferencias (tampoco los pagos de tarjeta), los pendientes ni los programados**:
   ni en los totales ni en el detalle. Es la misma selección de `GET /api/reports/transactions` con
   `type=EXPENSE,INCOME` sin programados.

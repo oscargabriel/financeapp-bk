@@ -498,7 +498,7 @@ U=http://localhost:8081/api/assistant/messages
 m() { curl -s -w "\n%{time_total}s\n" -H "Authorization: Bearer $T" -H "Content-Type: application/json" \
   -d "{\"data\":\"$1\"}" $U; }
 lang() { curl -s -X PATCH -H "Authorization: Bearer $T" -H "Content-Type: application/json" \
-  -d "{\"language\":\"$1\"}" http://localhost:8081/api/users/me; }
+  -d "{\"language\":\"$1\"}" http://localhost:8081/api/users/me/preferences; }
 m "lunch 20k cash"
 lang en; m "almuerzo 20 mil"; m "de nequi"
 lang es
@@ -613,10 +613,17 @@ El jar empaqueta el `application-local.yaml` que haya en disco: al cambiarlo, vo
    `m "Gaste 20mil en la sex Shop con visa gold"`.
 
 3. Apagarla, cerrando el proceso que escucha en el 8081, no el `java` lanzado: el de `javapath` es
-   un lanzador. Este paso lo corre el usuario; un agente no cierra procesos:
+   un lanzador. Este paso lo corre el usuario; un agente no cierra procesos.
+
+   El criterio es el de `QuienEscucha` de `.claude/scripts/servidores.ps1`, sin filtrar por el estado
+   `Listen`: hay builds de Windows que dan otro estado al socket que escucha. El bloque imprime el
+   proceso que cierra; si no imprime nada, no cerró nada.
 
    ```powershell
-   Get-NetTCPConnection -LocalPort 8081 -State Listen | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }
+   Get-NetTCPConnection -LocalPort 8081 -ErrorAction SilentlyContinue |
+       Where-Object { $_.RemotePort -eq 0 -and $_.RemoteAddress -in '0.0.0.0', '::' -and $_.OwningProcess -ne 0 -and $_.State -ne 'Bound' } |
+       Select-Object -First 1 -ExpandProperty OwningProcess |
+       ForEach-Object { Stop-Process -Id $_ -Force -PassThru }
    ```
 
 Después, un ciclo igual con `GEMINI_MODEL=gemini-3.1-flash-lite`, para ver en el log
@@ -718,13 +725,14 @@ recibo, el token del bot y el número de celular: ninguno debe dar una línea.
 
 `bruno/telegram/` corre en español y los tests de la suite usan los textos reales, pero ninguno
 recorre el camino completo del idioma: la lectura de `u.language` en `TelegramChatR2dbcAdapter`, el
-cambio de idioma desde el perfil y el aviso de desvinculación (FIN-201). **Correr esto al tocar
-`TextosDelBot`, `AtenderUpdateUseCase`, `ChatDesvinculadoUseCase` o las consultas de
-`TelegramChatR2dbcAdapter`.** Sin bot ni modelo reales: ambos van con stub y las respuestas se leen
-en el log.
+cambio de idioma desde el perfil y el aviso de desvinculación (FIN-201), ni la lectura de
+`u.date_format` y `u.number_format` (FIN-236). **Correr esto al tocar `TextosDelBot`,
+`AtenderUpdateUseCase`, `ChatDesvinculadoUseCase`, las consultas de `TelegramChatR2dbcAdapter` o los
+formatos de `compartido` (FIN-201, FIN-236).** Sin bot ni modelo reales: ambos van con stub y las
+respuestas se leen en el log.
 
-1. Guardar `phone`, `language`, `plan`, `plan_ends_at` y `telegram_chat_id` de
-   `dev@financeapp.local`. Ponerle `phone` `+573009990077` (agregado a
+1. Guardar `phone`, `language`, `date_format`, `number_format`, `plan`, `plan_ends_at` y
+   `telegram_chat_id` de `dev@financeapp.local`. Ponerle `phone` `+573009990077` (agregado a
    `finance.registration_allowlist`), `plan` `COURTESY` y `language` `en`.
 2. Levantar la app con los stubs, en el 8081, con `TELEGRAM_WEBHOOK_SECRET` definido en la terminal:
 
@@ -744,8 +752,101 @@ en el log.
 | `language` `es` por SQL y `/start` | El saludo en español: el cambio vale desde el mensaje siguiente |
 | `language` `en` y el botón `desvincular:confirmar` | El aviso de desvinculación en inglés |
 | Un texto desde el chat 990078, sin vincular, con `from.language_code` `en-US` | El texto de chat sin vincular en inglés y el botón «Share my number» |
+| Con `language` `en`, `date_format` `dmy-text` y `number_format` `comma-dot` (FIN-236), el texto `consultar_saldo {"desde":"2026-11-02","hasta":"2026-11-03"}` | «From 02/Nov/2026 to 03/Nov/2026:» y los montos con coma de miles y punto decimal (`45,000.5 COP`) |
+| `date_format` `iso` por SQL y el mismo saldo | «From 2026-11-02 to 2026-11-03:»: el cambio vale desde el mensaje siguiente, sin reiniciar la app |
+| `language` `es`, `date_format` `dmy-text` y el mismo saldo | «Del 02/nov/2026 al 03/nov/2026:», con el mes en español y sin punto |
+| `number_format` `dot-comma` y el registro del texto de arriba | El monto como `5.000 COP` en «Amount:» o «Monto:», según el idioma |
 
 Al terminar, restaurar los valores guardados de `dev@`, quitar el número de
 `finance.registration_allowlist`, descartar en la web lo que haya quedado pendiente (o, sin la web,
 con `POST /api/transactions/groups/<grupo>/reject` y el token de `dev@`) y apagar la app con
+`pwsh -NoProfile -File .claude/scripts/servidores.ps1 -Detener`.
+
+## Parches simultáneos del perfil
+
+La suite no tiene base y `bruno/` corre en secuencia: ninguna produce dos parches que se solapen, sea
+con `PATCH /api/users/me` (el perfil) o con `PATCH /api/users/me/preferences` (el idioma, los formatos
+y la moneda), que comparten la sentencia. JUnit prueba que cada parche lleve solo sus campos y Bruno, que
+la sentencia guarda bien cada uno; el solape real se prueba aquí, reteniendo la fila del usuario con un
+bloqueo (FIN-240, FIN-255). **Correr al tocar `ACTUALIZAR_PERFIL` de `UserR2dbcAdapter`,
+`UserUseCase.update` o `PreferenceUseCase.update`.** Usa
+`dev@financeapp.local` (`claveDePrueba123`).
+
+1. Guardar los valores de `dev@`: `phone`, `language`, `date_format`, `number_format`, `timezone`,
+   `last_name`, `first_name` y `telegram_chat_id`. Para el caso del aviso, ponerle `phone`
+   `+573009990077` (agregado a `finance.registration_allowlist`) y `telegram_chat_id` `990077`.
+2. Levantar la app en el 8081 con el bot en stub:
+
+   ```powershell
+   pwsh -NoProfile -File .claude/scripts/servidores.ps1 -Levantar TELEGRAM_PROVEEDOR=stub
+   ```
+
+3. Por cada caso, una sesión de `psql` (`-w`, con `PGPASSWORD` puesta en la misma orden con la clave del
+   perfil local, sin imprimirla) lanzada en segundo plano:
+
+   ```sql
+   BEGIN;
+   SELECT 1 FROM finance.users WHERE email = 'dev@financeapp.local' FOR UPDATE;
+   SELECT pg_sleep(4);
+   SELECT count(*) FROM pg_stat_activity
+    WHERE wait_event_type = 'Lock' AND query LIKE 'UPDATE finance.users%';
+   COMMIT;
+   ```
+
+   Durante la espera, los dos parches en paralelo con el token de `dev@` (`POST /api/auth/login` con la
+   credencial Basic de `bruno/.env`). **La cuenta tiene que dar 2**: si da menos, los `UPDATE` no se
+   solaparon y el caso no vale. Después, `GET /api/users/me` con el mismo token.
+4. Cada caso parte de los valores del paso 1 y deja a `dev@` como estaba antes del siguiente. Tras el
+   caso de idioma, `dev@` queda en `en` con las categorías de respaldo en inglés: se vuelve con
+   `PATCH {"language":"es"}` a `/api/users/me/preferences` y el token de `dev@`, no por SQL, que no las renombra.
+
+Cada parche va por la ruta que dice la tabla: los de `dateFormat`, `numberFormat` y `language`, por
+`/api/users/me/preferences`; los demás, por `/api/users/me`.
+
+| Caso (parches en paralelo) | Esperado |
+|---|---|
+| Por preferencias, `{"dateFormat":"iso"}` y `{"numberFormat":"comma-dot"}`, partiendo de `dmy` y `dot-comma` | Los dos 200; el `GET` trae `iso` y `comma-dot` |
+| Por el perfil, `{"lastName":"","phone":""}` y `{"timezone":"Europe/Madrid"}` | Los dos 200; el `GET` trae `lastName` y `phone` en `null` y `Europe/Madrid` |
+| Con `telegramLinked` `true`, los dos por el perfil: `{"phone":"+573109876599"}` (agregado a `finance.registration_allowlist`) y `{"firstName":"Otro"}` | Los dos 200; el `GET` trae los dos valores y `telegramLinked` `false`; `build/servidores/back.log` tiene un solo `Bot stub: al chat 990077` con el aviso de desvinculación |
+| Con idioma `es`: `{"language":"en"}` por preferencias y `{"firstName":"Otro"}` por el perfil | Los dos 200; el `GET` trae `en` y `Otro`, y `GET /api/categories` trae `Other expenses` |
+| Por el perfil, `{"phone":"+573109876599"}` (agregado a `finance.registration_allowlist`) y `{"phone":"<el que dev@ tenía antes>"}` | Los dos 200; el `GET` trae `+573109876599`: repetir el valor leído no lo revierte |
+| `{"dateFormat":"iso"}` por preferencias y `{"firstName":"Otro","phone":"<el celular de otro usuario>"}` por el perfil | El primero 200, el segundo 409 `DUPLICATE_RESOURCE` en `phone`; el `GET` trae `iso` y el `firstName` y el `phone` de antes |
+
+La última fila no usa la moneda inactiva en lugar del celular: la moneda se rechaza antes del `UPDATE` y
+la cuenta de bloqueos no daría 2.
+
+El caso de dos `dateFormat` distintos sobre el mismo campo no se corre: la spec no dice cuál gana.
+
+Al terminar, restaurar los valores guardados de `dev@` (el idioma, con el `PATCH` del paso 4), quitar de
+`finance.registration_allowlist` los números agregados, borrar de `finance.refresh_tokens` las filas que
+dejaron los logins de `dev@` y apagar la app con `pwsh -NoProfile -File .claude/scripts/servidores.ps1 -Detener`.
+
+## El PDF del resumen con los formatos del usuario
+
+`bruno/reports/resumen-pdf-*` comprueba el 200 y la consulta, pero no puede leer el contenido del PDF, y
+la suite prueba cada tramo por separado: ninguna recorre el camino del perfil al PDF. **Correr al tocar
+`TextosDelResumen`, `DatosDelResumenAdapter`, `GraficaDelResumen`, `resumen-general.jrxml` o los formatos de
+`compartido` (FIN-237).** Usa `dev@financeapp.local` (`claveDePrueba123`) y la app en el 8081.
+
+1. Guardar `language`, `date_format` y `number_format` de `dev@`.
+2. Levantar la app y entrar con `dev@`; el token vale para todas las filas:
+
+   ```powershell
+   pwsh -NoProfile -File .claude/scripts/servidores.ps1 -Levantar
+   ```
+
+   `POST /api/auth/login` con la credencial Basic de `bruno/.env`. El idioma del PDF es el del token, así que
+   cada cambio de `language` pide un token nuevo.
+3. Por cada fila, `PATCH /api/users/me/preferences` con los valores de la fila, `GET /api/reports/summary/pdf?from=2026-10-01&to=2026-10-31`
+   guardado en un archivo de `build/` y leído con `Read`, que muestra también la gráfica.
+
+| Fila | Esperado |
+|---|---|
+| `language` `en`, `dateFormat` `dmy-text`, `numberFormat` `dot-comma` | Textos en inglés (`General summary`), fechas con `/Oct/` en el rango y en el detalle, cada fecha en una sola línea y sin pegarse al tipo, montos como `1.234,5` y el eje Y con punto de miles |
+| `PATCH {"dateFormat":"iso"}` y otro PDF con el mismo token | Rango `2026-10-01 – 2026-10-31` y fechas `2026-10-15`: el cambio se ve sin renovar el token |
+| `language` `es`, `dateFormat` `mdy`, `numberFormat` `comma-dot` | Textos en español, fechas `10/15/2026`, montos como `1,234.5`, eje Y con coma de miles y rótulos de día `MM/dd` |
+| Con `dmy`, un rango de más de un año (`from=2026-01-15&to=2027-03-10`) | Rótulos de mes en el idioma del token, con el año |
+
+Al terminar, restaurar `language` (con `PATCH`, que renombra las categorías de respaldo), `date_format` y
+`number_format` de `dev@`, borrar de `finance.refresh_tokens` las filas que dejaron los logins y apagar la app con
 `pwsh -NoProfile -File .claude/scripts/servidores.ps1 -Detener`.

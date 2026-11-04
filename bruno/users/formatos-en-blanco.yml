@@ -1,0 +1,46 @@
+info:
+  name: Formatos - en blanco o con espacios
+  type: http
+  seq: 75
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/users/me/preferences"
+  body:
+    type: json
+    data: |-
+      {
+        "dateFormat": "  ",
+        "numberFormat": " comma-dot "
+      }
+  auth:
+    type: bearer
+    token: "{{tokenFormatos}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "400"
+  scripts:
+    - type: tests
+      code: |-
+        test("un VALIDATION_ERROR por campo, comparado por contenido", function() {
+          const errores = res.getBody().errors;
+          expect(errores).to.have.lengthOf(2);
+          errores.forEach(function (e) { expect(e.code).to.equal("VALIDATION_ERROR"); });
+          const campos = errores.map(function (e) { return e.field; }).sort();
+          expect(campos).to.deep.equal(["dateFormat", "numberFormat"]);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Blanco y espacios alrededor (FIN-233)
+
+  Un formato en blanco es un error en su campo, y con espacios alrededor tambien: el valor se
+  recibe sin recortar. El orden de los errores no esta garantizado.

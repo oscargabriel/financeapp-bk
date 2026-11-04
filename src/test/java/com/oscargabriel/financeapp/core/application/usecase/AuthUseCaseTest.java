@@ -38,9 +38,11 @@ import com.oscargabriel.financeapp.core.application.config.AdmitidosProperties;
 import com.oscargabriel.financeapp.core.application.config.SesionProperties;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
 import com.oscargabriel.financeapp.core.domain.model.AccessToken;
+import com.oscargabriel.financeapp.compartido.domain.model.DateFormat;
 import com.oscargabriel.financeapp.core.domain.model.GoogleRegistrationCommand;
 import com.oscargabriel.financeapp.core.domain.model.Language;
 import com.oscargabriel.financeapp.core.domain.model.LoginCommand;
+import com.oscargabriel.financeapp.compartido.domain.model.NumberFormat;
 import com.oscargabriel.financeapp.core.domain.model.NewRefreshToken;
 import com.oscargabriel.financeapp.core.domain.model.RefreshToken;
 import com.oscargabriel.financeapp.core.domain.model.RegistrationCommand;
@@ -132,6 +134,32 @@ class AuthUseCaseTest {
 
             verify(usuarios).createWithDefaultCategories(usuarioGuardado.capture());
             assertThat(usuarioGuardado.getValue().language()).isEqualTo(Language.EN);
+        }
+
+        @Test
+        void altaEnInglesQuedaEnDmyYCommaDot() {
+            altaPosible();
+
+            StepVerifier.create(useCase().register(UserMother.unAltaEn()))
+                    .expectNextCount(1)
+                    .verifyComplete();
+
+            verify(usuarios).createWithDefaultCategories(usuarioGuardado.capture());
+            assertThat(usuarioGuardado.getValue().dateFormat()).isEqualTo(DateFormat.DMY);
+            assertThat(usuarioGuardado.getValue().numberFormat()).isEqualTo(NumberFormat.COMMA_DOT);
+        }
+
+        @Test
+        void altaEnEspanolQuedaEnDmyYDotComma() {
+            altaPosible();
+
+            StepVerifier.create(useCase().register(UserMother.unAlta()))
+                    .expectNextCount(1)
+                    .verifyComplete();
+
+            verify(usuarios).createWithDefaultCategories(usuarioGuardado.capture());
+            assertThat(usuarioGuardado.getValue().dateFormat()).isEqualTo(DateFormat.DMY);
+            assertThat(usuarioGuardado.getValue().numberFormat()).isEqualTo(NumberFormat.DOT_COMMA);
         }
 
         @Test
@@ -506,6 +534,34 @@ class AuthUseCaseTest {
 
             verify(usuarios).createWithDefaultCategories(usuarioGuardado.capture());
             assertThat(usuarioGuardado.getValue().language()).isEqualTo(Language.EN);
+        }
+
+        @Test
+        void altaEnInglesQuedaEnDmyYCommaDot() {
+            registroPosible();
+
+            StepVerifier.create(useCase().googleRegister(
+                            new GoogleRegistrationCommand(GoogleMother.ID_TOKEN, null, Language.EN)))
+                    .expectNextCount(1)
+                    .verifyComplete();
+
+            verify(usuarios).createWithDefaultCategories(usuarioGuardado.capture());
+            assertThat(usuarioGuardado.getValue().dateFormat()).isEqualTo(DateFormat.DMY);
+            assertThat(usuarioGuardado.getValue().numberFormat()).isEqualTo(NumberFormat.COMMA_DOT);
+        }
+
+        @Test
+        void altaEnEspanolQuedaEnDmyYDotComma() {
+            registroPosible();
+
+            StepVerifier.create(useCase().googleRegister(
+                            new GoogleRegistrationCommand(GoogleMother.ID_TOKEN, null, Language.ES)))
+                    .expectNextCount(1)
+                    .verifyComplete();
+
+            verify(usuarios).createWithDefaultCategories(usuarioGuardado.capture());
+            assertThat(usuarioGuardado.getValue().dateFormat()).isEqualTo(DateFormat.DMY);
+            assertThat(usuarioGuardado.getValue().numberFormat()).isEqualTo(NumberFormat.DOT_COMMA);
         }
 
         @Test

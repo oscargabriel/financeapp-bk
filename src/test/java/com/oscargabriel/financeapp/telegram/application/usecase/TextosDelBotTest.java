@@ -15,6 +15,8 @@ import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.Test;
 
+import com.oscargabriel.financeapp.compartido.domain.model.DateFormat;
+import com.oscargabriel.financeapp.compartido.domain.model.NumberFormat;
 import com.oscargabriel.financeapp.compartido.support.TextosReales;
 import com.oscargabriel.financeapp.telegram.domain.model.RespuestaDelAsistente;
 import com.oscargabriel.financeapp.telegram.domain.model.TecladoDelBot;
@@ -359,5 +361,75 @@ class TextosDelBotTest {
                 .isEqualTo("Hi, Ana. This chat is now linked to your FinanceApp account.");
         assertThat(en.confirmarODescartar(GRUPO))
                 .isEqualTo(new TecladoDelBot.ConfirmarODescartar(GRUPO, "Confirm", "Discard"));
+    }
+
+    private static TextosDelBot de(String idioma, DateFormat fechas, NumberFormat numeros) {
+        return new TextosDelBot(TextosReales.puerto(), Locale.of(idioma), fechas, numeros);
+    }
+
+    @Test
+    void elSaldoEnEspanolSigueMdyYCommaDot() {
+        String texto = de("es", DateFormat.MDY, NumberFormat.COMMA_DOT)
+                .saldo(saldoDe(new RespuestaDelAsistente.Cuenta("Billetera", "COP", new BigDecimal("45000.5"), null)));
+
+        assertThat(texto).startsWith("Del 10/01/2026 al 10/31/2026:\nIngresos: 3,000,000 COP\n")
+                .endsWith("Billetera: 45,000.5 COP");
+    }
+
+    @Test
+    void elRegistroConIsoMuestraLaFechaDelGastoEnIso() {
+        String texto = de("es", DateFormat.ISO, NumberFormat.DOT_COMMA)
+                .registro(new RespuestaDelAsistente.Registro(GRUPO, List.of(gasto("Almuerzo"))), BOGOTA);
+
+        assertThat(texto).contains("Fecha: 2026-10-17\n");
+    }
+
+    @Test
+    void losMovimientosConDmyTextoEnEspanolLlevanElMesEnTextoSinPunto() {
+        String texto = de("es", DateFormat.DMY_TEXT, NumberFormat.DOT_COMMA)
+                .movimientos(consulta(List.of(gasto("Almuerzo"))), BOGOTA);
+
+        assertThat(texto).startsWith("Del 01/oct/2026 al 31/oct/2026: 1 movimiento.\n")
+                .endsWith("\n\n17/oct/2026 · Gasto · 45.000 COP · Almuerzo · Billetera · Mercado");
+    }
+
+    @Test
+    void losMovimientosConDmyTextoEnInglesLlevanElMesEnIngles() {
+        String texto = de("en", DateFormat.DMY_TEXT, NumberFormat.COMMA_DOT)
+                .movimientos(consulta(List.of(gasto("Almuerzo"))), BOGOTA);
+
+        assertThat(texto).startsWith("From 01/Oct/2026 to 31/Oct/2026: 1 transaction.\n")
+                .endsWith("\n\n17/Oct/2026 · Expense · 45,000 COP · Almuerzo · Billetera · Mercado");
+    }
+
+    @Test
+    void unRegistroEnInglesConDotCommaUsaLosSeparadoresDelUsuario() {
+        RespuestaDelAsistente.Movimiento gasto = new RespuestaDelAsistente.Movimiento("EXPENSE", "Billetera", null,
+                "Mercado", new BigDecimal("45000.5"), "COP", "Almuerzo", gasto("x").fecha());
+
+        String texto = de("en", DateFormat.DMY, NumberFormat.DOT_COMMA)
+                .registro(new RespuestaDelAsistente.Registro(GRUPO, List.of(gasto)), BOGOTA);
+
+        assertThat(texto).contains("Amount: 45.000,5 COP");
+    }
+
+    @Test
+    void sinUsuarioEnInglesUsaDmyYCommaDot() {
+        TextosDelBot sinUsuario = new TextosDelBot(TextosReales.puerto(), Locale.forLanguageTag("en-US"));
+
+        String texto = sinUsuario.saldo(saldoDe(new RespuestaDelAsistente.Cuenta("Billetera", "COP",
+                new BigDecimal("45000.5"), null)));
+
+        assertThat(texto).startsWith("From 01/10/2026 to 31/10/2026:\n").endsWith("Billetera: 45,000.5 COP");
+    }
+
+    @Test
+    void sinUsuarioEnPortuguesUsaDmyYDotComma() {
+        TextosDelBot sinUsuario = new TextosDelBot(TextosReales.puerto(), Locale.forLanguageTag("pt-BR"));
+
+        String texto = sinUsuario.saldo(saldoDe(new RespuestaDelAsistente.Cuenta("Billetera", "COP",
+                new BigDecimal("45000.5"), null)));
+
+        assertThat(texto).startsWith("Del 01/10/2026 al 31/10/2026:\n").endsWith("Billetera: 45.000,5 COP");
     }
 }

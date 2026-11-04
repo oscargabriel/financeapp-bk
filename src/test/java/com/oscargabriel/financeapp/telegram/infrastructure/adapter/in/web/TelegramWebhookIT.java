@@ -10,7 +10,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.math.BigDecimal;
 import java.time.Duration;
+import java.time.LocalDate;
+import java.util.List;
 import java.util.function.Consumer;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -23,11 +26,15 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
+import com.oscargabriel.financeapp.compartido.domain.model.DateFormat;
+import com.oscargabriel.financeapp.compartido.domain.model.NumberFormat;
 import com.oscargabriel.financeapp.compartido.support.BasicMother;
 import com.oscargabriel.financeapp.compartido.support.SesionSiempreAbierta;
 import com.oscargabriel.financeapp.compartido.support.TokenMother;
+import com.oscargabriel.financeapp.telegram.domain.model.RespuestaDelAsistente;
 import com.oscargabriel.financeapp.telegram.domain.model.RespuestaDelBot;
 import com.oscargabriel.financeapp.telegram.domain.model.TecladoDelBot;
+import com.oscargabriel.financeapp.telegram.domain.port.out.AsistenteDelBotPort;
 import com.oscargabriel.financeapp.telegram.domain.port.out.BotDeTelegramPort;
 import com.oscargabriel.financeapp.telegram.domain.port.out.ChatsVinculadosPort;
 import com.oscargabriel.financeapp.telegram.domain.port.out.PlanDelBotPort;
@@ -63,6 +70,10 @@ class TelegramWebhookIT {
     /** Sin el mock, ResolvePlanUseCase intentaria leer la base. */
     @MockitoBean
     private PlanDelBotPort planes;
+
+    /** La respuesta del asistente la da un puente que habla con el core y la base: aqui se fija lo que contesta. */
+    @MockitoBean
+    private AsistenteDelBotPort asistente;
 
     private WebTestClient webTestClient;
 
@@ -153,6 +164,24 @@ class TelegramWebhookIT {
                 .expectStatus().isOk();
 
         verify(bot).enviar(eq(TelegramMother.CHAT), argThat(r -> r.teclado() instanceof TecladoDelBot.PedirContacto));
+    }
+
+    /** FIN-236: el saldo del asistente sale en los formatos del usuario vinculado, ya en el hilo de Netty con BlockHound. */
+    @Test
+    void elSaldoDeUnChatVinculadoSaleConSusFormatosDeFechaYDeNumero() {
+        when(bot.enviar(anyLong(), any())).thenReturn(Mono.empty());
+        when(chats.usuarioDelChat(TelegramMother.CHAT)).thenReturn(
+                Mono.just(TelegramMother.ana("es", DateFormat.DMY_TEXT, NumberFormat.COMMA_DOT)));
+        when(asistente.atender(any(), anyString(), any(), any())).thenReturn(Mono.just(
+                new RespuestaDelAsistente.Saldo(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 31), "COP",
+                        new BigDecimal("45000.5"), BigDecimal.ZERO, new BigDecimal("45000.5"),
+                        new BigDecimal("45000.5"), List.of())));
+
+        update(TelegramMother.cabecera(), TelegramMother.mensajeDeTexto())
+                .expectStatus().isOk();
+
+        verify(bot).enviar(eq(TelegramMother.CHAT), argThat(r -> r.texto().contains("/oct/")
+                && r.texto().contains("45,000.5")));
     }
 
     /** FIN-201: el language_code del mensaje llega al caso de uso, que responde a un chat sin vincular en ingles. */

@@ -22,6 +22,7 @@ import org.jfree.chart.plot.XYPlot;
 import org.jfree.data.xy.XYDataset;
 import org.junit.jupiter.api.Test;
 
+import com.oscargabriel.financeapp.compartido.domain.model.NumberFormat;
 import com.oscargabriel.financeapp.reportes.domain.model.VistaDelResumen.Grafica;
 import com.oscargabriel.financeapp.reportes.domain.model.VistaDelResumen.PuntoDeLaGrafica;
 import com.oscargabriel.financeapp.reportes.support.VistaMother;
@@ -124,6 +125,24 @@ class GraficaDelResumenTest {
         assertThat(es.getNumberFormatOverride().format(1_500_000)).isEqualTo("1.500.000");
         assertThat(en.getNumberFormatOverride().format(1_500_000)).isEqualTo("1,500,000");
         assertThat(es.getNumberFormatOverride().format(1234.5678)).isEqualTo("1.234,57");
+    }
+
+    @Test
+    void elEjeYSigueElFormatoDeNumerosYNoElIdiomaDeLosTextos() {
+        Grafica enIngles = VistaMother.conGrafica(5, true).grafica();
+        Grafica enEspanol = VistaMother.conGrafica(5, false).grafica();
+        NumberAxis inglesConPunto = (NumberAxis) GraficaDelResumen.crear(
+                new Grafica(enIngles.titulo(), enIngles.ejeX(), enIngles.ejeY(), enIngles.serieDeIngresos(),
+                        enIngles.serieDeGastos(), NumberFormat.DOT_COMMA, enIngles.puntos()),
+                letra, paleta).getXYPlot().getRangeAxis();
+        NumberAxis espanolConComa = (NumberAxis) GraficaDelResumen.crear(
+                new Grafica(enEspanol.titulo(), enEspanol.ejeX(), enEspanol.ejeY(), enEspanol.serieDeIngresos(),
+                        enEspanol.serieDeGastos(), NumberFormat.COMMA_DOT, enEspanol.puntos()),
+                letra, paleta).getXYPlot().getRangeAxis();
+
+        assertThat(inglesConPunto.getNumberFormatOverride().format(1_500_000)).isEqualTo("1.500.000");
+        assertThat(inglesConPunto.getNumberFormatOverride().format(1500.25)).isEqualTo("1.500,25");
+        assertThat(espanolConComa.getNumberFormatOverride().format(1_500_000)).isEqualTo("1,500,000");
     }
 
     @Test

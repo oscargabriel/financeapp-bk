@@ -12,15 +12,16 @@ de su recurso en el mismo PR; aquí, solo su fila de la tabla.
 
 | Método | Ruta | Autenticación | Para qué | Archivo |
 |---|---|---|---|---|
-| `POST` | `/api/auth/register` | Basic | Crear un usuario (idioma de `Accept-Language`) | [auth.md](auth.md) |
+| `POST` | `/api/auth/register` | Basic | Crear un usuario (idioma de `Accept-Language`; formatos iniciales `dmy` y `comma-dot` en `en`, `dot-comma` si no) | [auth.md](auth.md) |
 | `POST` | `/api/auth/login` | Basic | Abrir una sesión: access y refresh | [auth.md](auth.md) |
-| `POST` | `/api/auth/google/register` | Basic | Crear un usuario con su cuenta de Google y abrirle la sesión (idioma de `Accept-Language`) | [auth.md](auth.md) |
+| `POST` | `/api/auth/google/register` | Basic | Crear un usuario con su cuenta de Google y abrirle la sesión (idioma de `Accept-Language`; mismos formatos iniciales) | [auth.md](auth.md) |
 | `POST` | `/api/auth/google/login` | Basic | Abrir una sesión con la cuenta de Google | [auth.md](auth.md) |
 | `POST` | `/api/auth/refresh` | Basic | Cambiar un refresh vigente por un access y un refresh nuevos | [auth.md](auth.md) |
 | `POST` | `/api/auth/logout` | Basic | Cerrar la sesión de un refresh | [auth.md](auth.md) |
 | `GET` | `/api/status` | Basic | Estado del servicio y de la base | [auth.md](auth.md) |
-| `GET` | `/api/users/me` | Bearer | Perfil, idioma y plan del usuario del token | [usuarios.md](usuarios.md) |
-| `PATCH` | `/api/users/me` | Bearer | Modificar el perfil, incluido el idioma (`language`) | [usuarios.md](usuarios.md) |
+| `GET` | `/api/users/me` | Bearer | Perfil, idioma, formatos de fecha y números (`dateFormat`, `numberFormat`) y plan del usuario del token | [usuarios.md](usuarios.md) |
+| `PATCH` | `/api/users/me` | Bearer | Modificar el perfil (nombre, apellido, correo, celular y zona horaria) | [usuarios.md](usuarios.md) |
+| `PATCH` | `/api/users/me/preferences` | Bearer | Modificar las preferencias: idioma (`language`), formatos (`dateFormat`, `numberFormat`) y moneda base (`baseCurrencyCode`) | [usuarios.md](usuarios.md) |
 | `DELETE` | `/api/users/me/telegram` | Bearer | Desvincular el chat de Telegram, y opcionalmente borrar el celular | [usuarios.md](usuarios.md) |
 | `PUT` | `/api/users/me/password` | Bearer | Cambiar la contraseña | [usuarios.md](usuarios.md) |
 | `POST` | `/api/users/me/password` | Bearer | Definir la primera contraseña, confirmando con Google | [usuarios.md](usuarios.md) |
@@ -79,7 +80,7 @@ de su recurso en el mismo PR; aquí, solo su fila de la tabla.
 |---|---|
 | [generalidades.md](generalidades.md) | Lo común a todos los endpoints: URL base, formato, montos y fechas; autenticación Basic, Bearer y el secreto del webhook, y el 401; errores y el saldo no negativo; CORS, y lo que el API todavía no tiene |
 | [auth.md](auth.md) | Registro, login, Google, refresh y logout (`/api/auth/*`), y `GET /api/status` |
-| [usuarios.md](usuarios.md) | El perfil y la contraseña del usuario (`/api/users/me`) |
+| [usuarios.md](usuarios.md) | El perfil, las preferencias y la contraseña del usuario (`/api/users/me`) |
 | [cuentas.md](cuentas.md) | Las cuentas (`/api/accounts`) |
 | [categorias.md](categorias.md) | Las categorías (`/api/categories`) |
 | [catalogos.md](catalogos.md) | Los catálogos (`/api/catalogs/*`) |

@@ -2,6 +2,9 @@ package com.oscargabriel.financeapp.core.domain.model;
 
 import java.util.UUID;
 
+import com.oscargabriel.financeapp.compartido.domain.model.DateFormat;
+import com.oscargabriel.financeapp.compartido.domain.model.NumberFormat;
+
 /**
  * Lo que el usuario ve y edita de si mismo. Deliberadamente no es {@link User}: no lleva el hash, asi
  * que ninguna lectura del perfil puede devolverlo por descuido. {@code hasPassword} y
@@ -18,6 +21,8 @@ public record UserProfile(
         String baseCurrencyCode,
         String timezone,
         Language language,
+        DateFormat dateFormat,
+        NumberFormat numberFormat,
         boolean hasPassword,
         boolean googleLinked,
         boolean telegramLinked) {

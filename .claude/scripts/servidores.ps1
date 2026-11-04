@@ -26,9 +26,28 @@ function Salir([int]$codigo, [string]$mensaje) {
     exit $codigo
 }
 
+# Sin -State Listen: hay builds de Windows que dan otro estado al socket que escucha (0 o 6 en la
+# 26300) y etiquetan Listen conexiones cerradas. Lo distinguen el extremo remoto vacio y un dueno real;
+# Bound tiene los dos, pero ese socket solo reservo el puerto.
+# Devuelve todos los duenos, porque puede haber mas de uno (0.0.0.0 y ::) y el orden de las filas no
+# esta garantizado: quien llama decide que hacer con la lista.
 function QuienEscucha([int]$puerto) {
-    Get-NetTCPConnection -LocalPort $puerto -State Listen -ErrorAction SilentlyContinue |
-        Select-Object -First 1 -ExpandProperty OwningProcess
+    Get-NetTCPConnection -LocalPort $puerto -ErrorAction SilentlyContinue |
+        Where-Object { $_.RemotePort -eq 0 -and $_.RemoteAddress -in '0.0.0.0', '::' -and $_.OwningProcess -ne 0 -and $_.State -ne 'Bound' } |
+        Select-Object -ExpandProperty OwningProcess -Unique
+}
+
+# Los duenos del puerto que llevan la marca de esta corrida en su linea de comando. Una marca por
+# corrida porque el java es hijo del daemon de Gradle, no del lanzador, y porque verificar-bruno.ps1
+# lanza desde esta misma carpeta una linea de comando igual a la de este script: solo el GUID que se
+# pasa a bootRun distingue al servidor que levanto este script de uno ajeno.
+function Propio([int]$puerto) {
+    QuienEscucha $puerto |
+        Where-Object { (Get-CimInstance Win32_Process -Filter "ProcessId=$_").CommandLine -like "*--servidores.corrida=$corrida*" }
+}
+
+function Describir([int[]]$ids) {
+    ($ids | ForEach-Object { "PID $_ ($((Get-Process -Id $_ -ErrorAction SilentlyContinue).ProcessName))" }) -join ', '
 }
 
 # En una consola oculta y con la salida a $log: un proceso que heredara los handles de esta terminal
@@ -38,13 +57,13 @@ function Lanzar([string]$directorio, [string]$orden, [string]$log) {
         -WorkingDirectory $directorio -WindowStyle Hidden -PassThru
 }
 
-# El PID que escucha en el puerto cuando ya responde por HTTP, o $null si el lanzador termino, el log
-# trae $falla o se acabo el tiempo.
+# El PID propio (con la marca de la corrida) que escucha en el puerto cuando ya responde por HTTP, o
+# $null si el lanzador termino, el log trae $falla o se acabo el tiempo.
 function Esperar([int]$puerto, $lanzador, [string]$log, [string]$falla, [int]$segundos) {
     $limite = (Get-Date).AddSeconds($segundos)
     while ((Get-Date) -lt $limite -and -not $lanzador.HasExited) {
         if ((Get-Content $log -Raw -ErrorAction SilentlyContinue) -match $falla) { return $null }
-        $id = QuienEscucha $puerto
+        $id = Propio $puerto
         if ($id) {
             try {
                 Invoke-WebRequest "http://localhost:$puerto/" -SkipHttpErrorCheck -TimeoutSec 5 | Out-Null
@@ -60,10 +79,10 @@ function Cerrar([int[]]$ids) {
     foreach ($id in $ids | Where-Object { $_ }) { & taskkill /PID $id /T /F 2>$null | Out-Null }
 }
 
-function Liberado([int]$puerto) {
+# Espera al PID y no al puerto: un ajeno que siga escuchando no debe agotar la espera.
+function Soltado([int]$puerto, [int]$id) {
     $hasta = (Get-Date).AddSeconds(15)
-    while ((QuienEscucha $puerto) -and (Get-Date) -lt $hasta) { Start-Sleep -Milliseconds 500 }
-    -not (QuienEscucha $puerto)
+    while ($id -in @(QuienEscucha $puerto) -and (Get-Date) -lt $hasta) { Start-Sleep -Milliseconds 500 }
 }
 
 if ($Detener) {
@@ -71,13 +90,14 @@ if ($Detener) {
     $codigo = 0
     foreach ($s in @(Get-Content $estado -Raw | ConvertFrom-Json)) {
         # Solo si el PID anotado sigue escuchando en su puerto: un PID reciclado seria de otro proceso.
-        if ((QuienEscucha $s.puerto) -eq $s.pid) { Cerrar $s.pid }
-        $ocupante = if (Liberado $s.puerto) { $null } else { QuienEscucha $s.puerto }
-        if ($ocupante -eq $s.pid) {
+        if ($s.pid -in @(QuienEscucha $s.puerto)) { Cerrar $s.pid }
+        Soltado $s.puerto $s.pid
+        $ocupantes = @(QuienEscucha $s.puerto)
+        if ($s.pid -in $ocupantes) {
             Write-Host "$($s.servidor)  $($s.puerto)  PID $($s.pid)  sigue arriba" -ForegroundColor Red
             $codigo = 3
-        } elseif ($ocupante) {
-            Write-Host "$($s.servidor)  $($s.puerto)  PID $($s.pid)  detenido; el puerto lo ocupa otro proceso (PID $ocupante)" -ForegroundColor Yellow
+        } elseif ($ocupantes) {
+            Write-Host "$($s.servidor)  $($s.puerto)  PID $($s.pid)  detenido; el puerto lo ocupa otro proceso ($(Describir $ocupantes))" -ForegroundColor Yellow
         } else {
             Write-Host "$($s.servidor)  $($s.puerto)  PID $($s.pid)  detenido, puerto libre"
         }
@@ -92,10 +112,9 @@ foreach ($v in $Variables) {
     if ($Matches[1] -in 'SPRING_PROFILES_ACTIVE', 'SERVER_PORT') { Salir 2 "$($Matches[1]) la fija el script." }
     [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2])
 }
-$ocupante = QuienEscucha $puerto
-if ($ocupante) {
-    $proceso = Get-Process -Id $ocupante -ErrorAction SilentlyContinue
-    Salir 2 "El puerto $puerto esta ocupado por PID $ocupante ($($proceso.ProcessName)). Este script no cierra procesos ajenos."
+$ocupantes = QuienEscucha $puerto
+if ($ocupantes) {
+    Salir 2 "El puerto $puerto esta ocupado por $(Describir $ocupantes). Este script no cierra procesos ajenos."
 }
 
 New-Item -ItemType Directory -Force $carpeta | Out-Null
@@ -103,14 +122,20 @@ $log = Join-Path $carpeta 'back.log'
 Remove-Item $log -ErrorAction SilentlyContinue
 $env:SPRING_PROFILES_ACTIVE = 'local'
 $env:SERVER_PORT = $puerto
-$lanzador = Lanzar $repo "`"$(Join-Path $repo 'gradlew.bat')`" bootRun --console=plain" $log
+$corrida = [guid]::NewGuid().ToString('N')
+$lanzador = Lanzar $repo "`"$(Join-Path $repo 'gradlew.bat')`" bootRun --console=plain `"--args=--servidores.corrida=$corrida`"" $log
 
-# El java de la app es hijo del daemon de Gradle, no del lanzador: se anota el que escucha.
+# El java de la app es hijo del daemon de Gradle, no del lanzador: se anota el que escucha y lleva la marca.
 $app = Esperar $puerto $lanzador $log 'APPLICATION FAILED TO START|BUILD FAILED' $TiempoArranque
 if (-not $app) {
     Get-Content $log -Tail 30 -ErrorAction SilentlyContinue
-    Cerrar @((QuienEscucha $puerto), $lanzador.Id)
-    Salir 3 "La app no arranco en el $puerto (log en $log)."
+    # Antes de Cerrar: despues, el servidor recien cerrado aun puede salir en la lista de duenos.
+    $propios = @(Propio $puerto)
+    $ajenos = @(QuienEscucha $puerto | Where-Object { $_ -notin $propios })
+    $fallo = "La app no arranco en el $puerto (log en $log)."
+    if ($ajenos) { $fallo += " El puerto $puerto lo ocupa $(Describir $ajenos), que no es de este script y no se cierra." }
+    Cerrar ($propios + $lanzador.Id)
+    Salir 3 $fallo
 }
 ConvertTo-Json -InputObject @([ordered]@{ servidor = 'back'; puerto = $puerto; pid = $app }) |
     Set-Content $estado

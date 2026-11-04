@@ -7,7 +7,8 @@ Es la entrada normal de la implementación: la sesión que propuso corta con el 
 igual para seguir un change que quedó a medias. Desde aquí, esta sesión coordina hasta la entrega.
 
 1. `jira.ps1 buscar 'key = FIN-n' -Campos status,components`: tiene que estar `En curso` y ser
-   `Backend`. Si no, no es un retomar: se sigue el ciclo desde el paso 1 (`proponer.md`).
+   `Backend`. Si no, no es un retomar: se sigue el ciclo desde el paso 1 (`proponer.md`). Si el
+   usuario reporta algo de un issue en `Por revisar`, es *Corregir una tarea ya entregada*.
 2. Tiene que existir `openspec/changes/fin-<n>-*/`, y la rama actual tiene que ser
    `feature/fin-<n>-<slug>` (`git branch --show-current`). Si es otra, `git checkout` a esa rama;
    si se niega por cambios del working tree, decirlo y parar.
@@ -26,11 +27,47 @@ Todo comando que el usuario tenga que copiar (los `!` que corre en esta sesión,
 procesos) va solo en su propio bloque de código, sin nada detrás: al final de una frase se copia
 con el punto y falla.
 
+## Corregir una tarea ya entregada
+
+Entrada: «corrige FIN-n: <lo que vio>». El reporte es el pedido: no se espera aprobado. El issue sigue
+en `Por revisar`: no pasa por `En curso`.
+
+1. `jira.ps1 buscar 'key = FIN-n' -Campos status,components`: tiene que estar en `Por revisar` y ser
+   `Backend`. Si es `Frontend`, se dice en chat: se corrige desde `financeapp-fr`. En `En curso` es un
+   retomar, y en cualquier otro estado, el paso 10.
+2. El defecto tiene que estar en el resultado del issue: sus criterios, su endpoint o una regresión
+   suya. Si es otro resultado u otro endpoint, va por el paso 10.
+3. Rama desde `dev`. Si ya hay una `feature/fin-<n>-correccion-*` con su change a medias, se sigue en
+   ella, desde la primera casilla sin marcar:
+
+   ```powershell
+   git checkout dev; git pull --ff-only; git checkout -b feature/fin-<n>-correccion-<slug>
+   ```
+
+4. **Se reproduce primero.** La causa se busca con `java-debugging`, y lo reportado se comprueba con
+   un request o con el `probador` si necesita la app levantada, antes de escribir el change. **Cada
+   síntoma del reporte termina en una casilla de `tasks.md`.** Si el reporte admite más de una lectura
+   o trae varios síntomas, se reproduce y se hace **una sola pregunta** antes de escribir el change:
+   qué vio, dónde y qué le molesta. Si no se reproduce, se hace esa misma pregunta: no se corrige a
+   ciegas.
+5. Change mínimo `fin-<n>-correccion-<slug>`, sin `design.md`: `proposal.md`, que abre con el reporte
+   tal como llegó y dice la causa raíz, y `tasks.md`, cuyo primer grupo es el test o el request que
+   falla por lo reportado. Lleva delta de spec si falta el escenario o cambia un requisito; si la spec
+   ya lo decía, `skip_specs: true` en `.openspec.yaml`. `openspec validate` en verde.
+6. Pasos 5 a 7 con ese change, y después `entregar.md`, con su apartado para correcciones.
+
+## Validar una tarea
+
+Entrada: «valida FIN-n». El usuario la probó y le sirve: si está en `Por revisar`,
+`jira.ps1 transicion FIN-n 41` la pasa a `Listo`, sea del componente que sea. Sin eso, el estado no
+distingue lo probado de lo pendiente. Solo con su palabra: un merge o un silencio no validan nada.
+
 ## 5. Implementar
 
 Esta sesión no implementa: lanza el subagente `aplicador` (`.claude/agents/aplicador.md`, Sonnet
 high) un tramo a la vez y verifica con el paso 6 al cerrar cada uno. Los turnos de edición y de
-tests quedan en el subagente; aquí quedan el change y las decisiones sobre lo que reporte.
+tests quedan en el subagente; aquí quedan el change y las decisiones sobre lo que reporte. La
+excepción es el *Ciclo reducido* de `proponer.md`, que edita desde esta sesión.
 
 ### Por tramos
 
@@ -144,28 +181,40 @@ Después, seguir con `entregar.md`, en la misma sesión.
 
 ## 10. Descubrimientos — un issue, un resultado
 
-**Nunca agrandes el issue en curso.** Si durante la implementación aparece algo que sus criterios de
-aceptación no cubren —parametrizar los mensajes del bot, un filtro de seguridad contra inyección,
-cualquier pieza que sea un feature en sí misma— se crea un issue nuevo, no se mete en este.
+Lo que aparece al implementar o al revisar y los criterios no cubren se decide en este orden:
 
-El discriminador es una sola pregunta:
+1. **¿Comparte causa raíz con la tarea, o lo introdujo este mismo cambio?** Se corrige aquí, y se dice
+   en el comentario de cierre.
+2. **¿Se puede dejar este issue en verde y cerrado sin eso?** Si no —el código no compila, la suite
+   no pasa, el endpoint queda roto— también es parte de este issue, y se dice en el comentario de
+   cierre.
+3. Si no es ninguno de los dos, es otro resultado (parametrizar los mensajes del bot, un filtro de
+   seguridad contra inyección, cualquier pieza que sea un feature en sí misma): no entra aquí y sigue
+   las reglas de abajo.
 
-> **¿Puedo dejar este issue en verde y cerrado sin eso?**
+**Antes de crear, se busca un issue abierto del mismo mecanismo**:
+`project = FIN AND issuetype != Epic AND statusCategory != Done AND text ~ "<palabra clave>"`, que
+incluye al otro repo. Si lo hay, el caso va en un comentario allí y no se crea otro.
 
-- **Sí** → issue nuevo en `pendiente` (ver `crear-issue.md`): componente del repo donde se resuelve,
-  tipo correspondiente, prioridad `Medium` salvo que sea un bug o una urgencia, y bajo
-  `## Contexto` **por qué surgió y en qué issue apareció**. El epic es el de la tarea en curso,
-  también cuando el issue es del otro repo o es un bug. Si de verdad es de otro tema, se usa el epic
-  de ese tema; si ninguno encaja, el issue no se crea, porque este repo no crea epics: va como
-  viñeta de **Pendiente para ti** (*En chat* de `entregar.md`) para `crear-tareas` de la raíz,
-  igual que un hallazgo de revisión. Sus dependencias
-  se resuelven con *Dependencias y orden* antes de crearlo: haber surgido del issue en curso no es
-  una dependencia.
-- **No** —el código no compila, la suite no pasa, el endpoint queda roto sin eso— es parte del issue
-  actual, y se dice explícitamente en el comentario de cierre.
+**Un mecanismo, un issue.** Si el hallazgo es un mecanismo general, un solo issue cubre todos los
+casos: su `## Contexto` los nombra y un criterio pide investigar la causa raíz y resolver el
+mecanismo. Varios hallazgos del mismo mecanismo no son varios issues.
 
-Decir siempre en chat qué issues se crearon, con el orden de ejecución que queda. Que un tema crezca
-mientras se implementa es la regla funcionando, no un desvío.
+**El issue nuevo** (ver `crear-issue.md`) lleva el componente del repo donde se resuelve, el tipo
+correspondiente, prioridad `Medium` salvo que sea un bug o una urgencia, y bajo `## Contexto` por qué
+surgió, en qué issue apareció y una línea `Reproducido: sí, por <agente o usuario>, con <cómo>` o
+`Reproducido: no`. El epic es el de la tarea en curso, también cuando el issue es del otro repo o es
+un bug. Si de verdad es de otro tema, se usa el epic de ese tema; si ninguno encaja, el issue no se
+crea, porque este repo no crea epics: va como viñeta de **Pendiente para ti** (*En chat* de
+`entregar.md`) para `crear-tareas` de la raíz, igual que un hallazgo de revisión. Sus dependencias se
+resuelven con *Dependencias y orden* antes de crearlo: haber surgido del issue en curso no es una
+dependencia.
+
+**Su estado** es `Por hacer` si se reprodujo o si es de seguridad o de integridad de datos, y
+`pendiente` en cualquier otro caso, igual que si espera una decisión del usuario.
+
+Decir siempre en chat qué issues se crearon o qué issue recibió el caso, con el orden de ejecución
+que queda.
 
 Un mock o stub acordado se registra igual: el issue en Jira es el registro. En la memoria solo va
 la decisión de diseño, si la hubo.

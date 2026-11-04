@@ -44,12 +44,18 @@ cuerpo de la respuesta, en texto plano y sin pasar de 4096 caracteres.
 
 **Idioma de las respuestas** (FIN-201). El bot responde en español o en inglés. Con un usuario
 vinculado, en el `language` de su perfil, que se lee en cada update: cambiarlo desde
-[`PATCH /api/users/me`](usuarios.md) vale desde el mensaje siguiente. Si no hay usuario (chat sin
+[`PATCH /api/users/me/preferences`](usuarios.md#patch-apiusersmepreferences) vale desde el mensaje siguiente. Si no hay usuario (chat sin
 vincular o no privado), en el de `from.language_code`: `en` si empieza por `en`, sin distinguir
 mayúsculas, y español con cualquier otro valor o sin él. Al vincular, responde en el idioma del
-usuario del teléfono. El aviso de desvinculación sale en el idioma del perfil guardado. Los montos
-se escriben con `es-CO` (`45.000,5 COP`) o `en-US` (`45,000.5 COP`) y las fechas, como `dd/mm/aaaa`
-en los dos. Las tablas de abajo muestran los textos en español; los ingleses están en
+usuario del teléfono. El aviso de desvinculación sale en el idioma del perfil guardado.
+
+**Formato de fechas y montos** (FIN-236). Con un usuario vinculado, los montos y las fechas siguen su
+`numberFormat` y su `dateFormat`, no su idioma, y se leen en cada update: cambiarlos desde
+[`PATCH /api/users/me/preferences`](usuarios.md#patch-apiusersmepreferences) vale desde el mensaje siguiente. Un monto sale como `45.000,5 COP`
+(`dot-comma`) o `45,000.5 COP` (`comma-dot`), y una fecha como `02/11/2026` (`dmy`), `11/02/2026`
+(`mdy`), `2026-11-02` (`iso`) o `02/nov/2026` (`dmy-text`, con el mes en el idioma del usuario y sin
+punto). Sin usuario, `dmy` y el separador del idioma de Telegram: `dot-comma` salvo en `en`. Las
+tablas de abajo muestran los textos en español; los ingleses están en
 [Textos en inglés](#textos-en-inglés).
 
 **Un update se atiende como mucho una vez** (FIN-61). Antes de nada se anota su `update_id` en
@@ -97,7 +103,7 @@ descarga.
 
 | El asistente… | Respuesta del bot | Teclado |
 |---|---|---|
-| Registra | `Registré N movimiento(s) sin confirmar:` y cada uno numerado, con tipo, cuenta (`origen → destino` en una transferencia), categoría, monto (`45.000 COP`), descripción y fecha `dd/mm/aaaa` en la zona del usuario. Cierra con `Si no los confirmas aquí, quedan en Pendientes de la web.` | Botones «Confirmar» y «Descartar» del grupo |
+| Registra | `Registré N movimiento(s) sin confirmar:` y cada uno numerado, con tipo, cuenta (`origen → destino` en una transferencia), categoría, monto (`45.000 COP`), descripción y fecha en su formato y en la zona del usuario. Cierra con `Si no los confirmas aquí, quedan en Pendientes de la web.` | Botones «Confirmar» y «Descartar» del grupo |
 | Consulta movimientos | El rango, cuántos son, ingresos, gastos y neto, y una línea por movimiento (fecha · tipo · monto · descripción · cuenta · categoría), hasta 20. Si hay más: `y N más. La lista completa está en la web.` | — |
 | Consulta el saldo | El rango, ingresos, gastos, neto, neto desde siempre, y una línea por cuenta: `Billetera: 120.000 COP`. Una tarjeta con cupo disponible (aun en 0) muestra el cupo en lugar de su saldo: `Visa: 4.342.000 COP disponible`; sin cupo cargado, su saldo como cualquier cuenta | — |
 | Pide una aclaración o no hace lo pedido | Su `message`, tal cual | — |

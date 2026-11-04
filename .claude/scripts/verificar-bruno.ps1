@@ -47,8 +47,12 @@ function Destino([string]$url) {
     [pscustomobject]@{ Host = $Matches[1].Trim('[', ']'); Puerto = $Matches[2]; Base = $Matches[3] }
 }
 
+# Sin -State Listen: hay builds de Windows que dan otro estado al socket que escucha (0 o 6 en la
+# 26300) y etiquetan Listen conexiones cerradas. Lo distinguen el extremo remoto vacio y un dueno real;
+# Bound tiene los dos, pero ese socket solo reservo el puerto.
 function QuienEscucha([int]$puerto) {
-    Get-NetTCPConnection -LocalPort $puerto -State Listen -ErrorAction SilentlyContinue |
+    Get-NetTCPConnection -LocalPort $puerto -ErrorAction SilentlyContinue |
+        Where-Object { $_.RemotePort -eq 0 -and $_.RemoteAddress -in '0.0.0.0', '::' -and $_.OwningProcess -ne 0 -and $_.State -ne 'Bound' } |
         Select-Object -First 1 -ExpandProperty OwningProcess
 }
 
@@ -191,6 +195,9 @@ try {
         $real = if ($texto -match 'Netty started on port (\d+)') { [int]$Matches[1] } else { $null }
         if ($real) { $app = QuienEscucha $real }
         $codigo = 3
+        if ($real -eq $puerto) {
+            throw "El log dice que la app arranco en el $puerto, pero no se encontro quien escucha en ese puerto."
+        }
         throw ("La app arranco en el puerto $real y no en el $puerto. Revisa que server.port de " +
             'application-local.yaml lea SERVER_PORT.')
     }

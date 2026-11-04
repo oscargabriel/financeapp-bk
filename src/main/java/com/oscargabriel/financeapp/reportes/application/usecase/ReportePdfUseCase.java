@@ -37,12 +37,11 @@ public class ReportePdfUseCase implements ReportePdfPort {
                         ErrorCodes.VALIDATION_ERROR.getCode(), "error.reporte.fecha-inicial-posterior", "from", desde,
                         hasta)));
             }
-            TextosDelResumen traducidos = new TextosDelResumen(textos, idioma);
-            return datos.datos(usuario, desde, hasta)
-                    .map(d -> ResumenGeneral.de(desde, hasta, d))
-                    .map(traducidos::vista)
-                    .flatMap(generador::resumen)
-                    .map(pdf -> new PdfGenerado(traducidos.archivo(desde, hasta), pdf));
+            return datos.datos(usuario, desde, hasta).flatMap(d -> {
+                TextosDelResumen traducidos = new TextosDelResumen(textos, idioma, d.fechas(), d.numeros());
+                return generador.resumen(traducidos.vista(ResumenGeneral.de(desde, hasta, d)))
+                        .map(pdf -> new PdfGenerado(traducidos.archivo(desde, hasta), pdf));
+            });
         });
     }
 }

@@ -33,26 +33,16 @@ public record UpdateUserProfileRequest(
         @ZonaIana
         String timezone,
 
-        /** Que exista y este activa lo decide el caso de uso, que normaliza (FIN-29). */
-        @Pattern(regexp = Formatos.NO_EN_BLANCO, message = "error.validacion.moneda-en-blanco")
-        @Pattern(regexp = Formatos.CODIGO_MONEDA, message = "error.validacion.moneda-formato")
-        String baseCurrencyCode,
-
-        @Pattern(regexp = Formatos.NO_EN_BLANCO, message = "error.validacion.idioma-en-blanco")
-        @Pattern(regexp = Formatos.IDIOMA, message = "error.validacion.idioma-formato")
-        String language,
-
         /** Sin reglas de formato: solo se compara contra el hash, y solo si el correo cambia. */
         String currentPassword) {
 
     /** currentPassword no cuenta: sin un campo que cambiar, no hay nada que autorizar. */
     public boolean sinCambios() {
-        return Stream.of(firstName, lastName, email, phone, timezone, baseCurrencyCode, language)
+        return Stream.of(firstName, lastName, email, phone, timezone)
                 .allMatch(campo -> campo == null);
     }
 
     public UpdateUserProfileCommand toCommand() {
-        return new UpdateUserProfileCommand(
-                firstName, lastName, email, phone, timezone, baseCurrencyCode, language, currentPassword);
+        return new UpdateUserProfileCommand(firstName, lastName, email, phone, timezone, currentPassword);
     }
 }

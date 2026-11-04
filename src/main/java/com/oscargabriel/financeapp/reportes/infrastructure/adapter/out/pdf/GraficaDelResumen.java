@@ -5,6 +5,7 @@ import java.awt.Color;
 import java.awt.Font;
 import java.awt.geom.Ellipse2D;
 import java.awt.geom.Rectangle2D;
+import java.text.DecimalFormat;
 import java.text.FieldPosition;
 import java.text.NumberFormat;
 import java.text.ParsePosition;
@@ -87,8 +88,7 @@ final class GraficaDelResumen {
     }
 
     private static NumberAxis ejeY(Grafica grafica, Font letra, PaletaDeLaGrafica paleta) {
-        NumberFormat formato = NumberFormat.getNumberInstance(grafica.formatoDeMontos());
-        formato.setMaximumFractionDigits(2);
+        DecimalFormat formato = grafica.formatoDeMontos().decimalFormat("#,##0.##");
         NumberAxis eje = new NumberAxis(grafica.ejeY());
         eje.setAutoRangeIncludesZero(true);
         eje.setRangeType(RangeType.POSITIVE);

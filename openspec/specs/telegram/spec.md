@@ -622,9 +622,9 @@ Todo lo que el bot envía a un chat privado vinculado SHALL salir en el idioma g
 (`es` o `en`), leído en cada update: el saludo, la confirmación de `/desvincular` y su cancelado, el
 registro con sus rótulos y nombres de tipo, el saldo, los movimientos, lo guardado o descartado con
 los botones, el contenido o archivo no admitido y los textos de reintentar y de no guardado. Los
-textos de los botones SHALL salir en el mismo idioma. Los montos SHALL usar los separadores de
-`es-CO` en español y de `en-US` en inglés, seguidos del código de la moneda; las fechas SHALL seguir
-como `dd/mm/aaaa` en los dos idiomas. Los nombres de cuentas y categorías y la descripción de un
+textos de los botones SHALL salir en el mismo idioma. Los montos SHALL ir seguidos del código de la
+moneda y, como las fechas, en los formatos de *Las fechas y los montos del bot siguen los formatos del
+usuario vinculado*. Los nombres de cuentas y categorías y la descripción de un
 movimiento MUST NOT traducirse. Los textos en español son los que fija el resto de esta spec; los
 ingleses, los de *Los textos del bot en inglés*.
 
@@ -633,8 +633,8 @@ ingleses, los de *Los textos del bot en inglés*.
 - **THEN** el bot envía «Hi, Ana. This chat is already linked to your FinanceApp account.»
 
 #### Scenario: Registro de un usuario en inglés
-- **WHEN** el asistente registra para Ana, con idioma `en`, un gasto de 45000.5 COP en Billetera,
-  categoría Mercado, descripción «Almuerzo», hoy
+- **WHEN** el asistente registra para Ana, con idioma `en`, `dateFormat` `dmy` y `numberFormat`
+  `comma-dot`, un gasto de 45000.5 COP en Billetera, categoría Mercado, descripción «Almuerzo», hoy
 - **THEN** el bot envía «I registered 1 unconfirmed transaction:», el gasto como «1. Expense» con
   «Account: Billetera», «Category: Mercado», «Amount: 45,000.5 COP», «Description: Almuerzo» y
   «Date: » con la fecha de hoy como `dd/mm/aaaa`, y «If you do not confirm them here, they stay in
@@ -654,14 +654,64 @@ ingleses, los de *Los textos del bot en inglés*.
 - **THEN** el bot envía «I could not process your message. Try again in a moment.»
 
 #### Scenario: Usuario en español
-- **WHEN** el asistente registra para Ana, con idioma `es`, el mismo gasto
+- **WHEN** el asistente registra para Ana, con idioma `es` y `numberFormat` `dot-comma`, el mismo gasto
 - **THEN** el bot envía «Registré 1 movimiento sin confirmar:» con «Monto: 45.000,5 COP» y los
   botones «Confirmar» y «Descartar»
 
 #### Scenario: Cambio de idioma desde el perfil
-- **WHEN** Ana, con idioma `es`, cambia su idioma a `en` con `PATCH /api/users/me` y después manda
-  `/start` desde su chat
+- **WHEN** Ana, con idioma `es`, cambia su idioma a `en` con `PATCH /api/users/me/preferences` y después
+  manda `/start` desde su chat
 - **THEN** el bot envía el saludo en inglés
+
+### Requirement: Las fechas y los montos del bot siguen los formatos del usuario vinculado
+El bot SHALL escribir las fechas y los rangos en el `dateFormat` guardado del usuario vinculado y sus
+montos en su `numberFormat`, leídos en cada update y sin importar su idioma. Con `dmy-text`, el mes
+SHALL salir en el idioma del usuario y sin punto. Los escenarios de esta spec que no nombran un formato
+suponen `dmy`, con `dot-comma` en español y `comma-dot` en inglés.
+
+#### Scenario: Saldo con mdy y comma-dot en español
+- **WHEN** Ana, con idioma `es`, `dateFormat` `mdy` y `numberFormat` `comma-dot`, pregunta su saldo del
+  01/10/2026 al 31/10/2026 y tiene 45000.5 COP de ingresos
+- **THEN** el bot envía «Del 10/01/2026 al 10/31/2026:» y «Ingresos: 45,000.5 COP»
+
+#### Scenario: Registro con iso
+- **WHEN** el asistente registra para Ana, con `dateFormat` `iso`, un gasto del 2 de noviembre de 2026
+- **THEN** el rótulo de la fecha del gasto la muestra como `2026-11-02`
+
+#### Scenario: Lista de movimientos con dmy-text en español
+- **WHEN** Ana, con idioma `es` y `dateFormat` `dmy-text`, consulta sus movimientos del 02/11/2026 al
+  03/11/2026
+- **THEN** el rango y cada línea muestran la fecha como `02/nov/2026`
+
+#### Scenario: Mes en texto en inglés
+- **WHEN** Ana, con idioma `en` y `dateFormat` `dmy-text`, consulta sus movimientos del 02/11/2026 al
+  03/11/2026
+- **THEN** el rango y cada línea muestran la fecha como `02/Nov/2026`
+
+#### Scenario: Inglés con dot-comma
+- **WHEN** Ana, con idioma `en` y `numberFormat` `dot-comma`, pregunta su saldo y tiene 45000.5 COP de
+  ingresos
+- **THEN** el bot envía «Income: 45.000,5 COP»
+
+#### Scenario: Cambiar el formato vale desde el mensaje siguiente
+- **WHEN** Ana cambia su `dateFormat` con `PATCH /api/users/me/preferences` y después pregunta su saldo
+  desde su chat
+- **THEN** el bot envía el rango con el formato nuevo
+
+### Requirement: Un chat sin vincular usa dmy y el separador de su idioma
+Sin un usuario vinculado, los textos del bot SHALL usar `dmy` y el separador del idioma de Telegram:
+`dot-comma` en español y `comma-dot` en inglés. Hoy ningún texto de un chat sin vincular lleva fecha ni
+monto; esta regla SHALL regir cualquiera que los lleve.
+
+#### Scenario: Formatos de un chat sin vincular en inglés
+- **WHEN** los textos del bot se arman sin usuario, con idioma de Telegram `en-US`, para un monto de
+  45000.5 COP y la fecha 02/11/2026
+- **THEN** salen como `45,000.5 COP` y `02/11/2026`
+
+#### Scenario: Formatos de un chat sin vincular en otro idioma
+- **WHEN** los textos del bot se arman sin usuario, con idioma de Telegram `pt-BR`, para un monto de
+  45000.5 COP y la fecha 02/11/2026
+- **THEN** salen como `45.000,5 COP` y `02/11/2026`
 
 ### Requirement: Un chat sin vincular responde en el idioma de Telegram
 Un update de un chat privado sin vincular, o de un chat no privado, SHALL recibir sus textos fijos
@@ -717,9 +767,13 @@ Desvincular del bot.
 - **THEN** el bot envía a su chat «This chat was unlinked from your FinanceApp account. To link it
   again, write to me and share your number.»
 
+#### Scenario: Cambio de celular de un usuario en inglés
+- **WHEN** Ana, con idioma `en`, pide `PATCH /api/users/me` con otro `phone`
+- **THEN** el bot envía a su chat el aviso en inglés
+
 #### Scenario: Cambio de celular e idioma en el mismo PATCH
 - **WHEN** Ana, con idioma `es`, pide `PATCH /api/users/me` con otro `phone` y `language` `en`
-- **THEN** el bot envía a su chat el aviso en inglés
+- **THEN** el bot envía a su chat el aviso en español: el parche del perfil no cambia el idioma
 
 #### Scenario: Desvinculado desde el bot en inglés
 - **WHEN** Ana, con idioma `en`, toca Unlink tras `/desvincular`
@@ -760,13 +814,14 @@ En inglés, el bot SHALL enviar estos textos en lugar de los españoles de esta 
 | Botones: Compartir mi número, Confirmar, Descartar, Desvincular, Cancelar | Buttons: Share my number, Confirm, Discard, Unlink, Cancel |
 
 #### Scenario: Saldo en inglés
-- **WHEN** Ana, con idioma `en`, pregunta su saldo del 01/10/2026 al 28/10/2026
+- **WHEN** Ana, con idioma `en`, `dateFormat` `dmy` y `numberFormat` `comma-dot`, pregunta su saldo del
+  01/10/2026 al 28/10/2026
 - **THEN** el bot envía «From 01/10/2026 to 28/10/2026:» seguido de «Income: », «Expenses: »,
-  «Net: », «All-time net: » con los montos en formato `en-US`, y «Accounts:» con una línea por
+  «Net: », «All-time net: » con los montos en `comma-dot`, y «Accounts:» con una línea por
   cuenta
 
 #### Scenario: Tarjeta con cupo en inglés
-- **WHEN** Ana, con idioma `en`, pregunta su saldo y su tarjeta Visa tiene 4.342.000 COP de cupo disponible
+- **WHEN** Ana, con idioma `en` y `numberFormat` `comma-dot`, pregunta su saldo y su tarjeta Visa tiene 4.342.000 COP de cupo disponible
 - **THEN** la línea de esa cuenta es `Visa: 4,342,000 COP available`
 
 #### Scenario: Movimientos recortados en inglés

@@ -36,6 +36,10 @@ runtime:
           expect(m).to.not.contain("neto");
         });
 
+        test("las fechas salen en dmy, el formato con que se da de alta (FIN-236)", function() {
+          expect(res.getBody().message).to.match(/From \d{2}\/\d{2}\/\d{4} to/);
+        });
+
 settings:
   encodeUrl: true
   timeout: 0

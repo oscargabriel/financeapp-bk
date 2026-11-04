@@ -1,11 +1,11 @@
 info:
-  name: Modificar perfil con la misma moneda
+  name: Preferencias con la misma moneda
   type: http
   seq: 18
 
 http:
   method: PATCH
-  url: "{{baseUrl}}/users/me"
+  url: "{{baseUrl}}/users/me/preferences"
   body:
     type: json
     data: |-
@@ -27,7 +27,7 @@ runtime:
   scripts:
     - type: tests
       code: |-
-        test("el nombre de la moneda inactiva no se aplico", function() {
+        test("el nombre no cambio", function() {
           expect(res.getBody().firstName).to.equal("Ana Maria");
         });
 
@@ -41,4 +41,4 @@ docs: |
   # La misma moneda
 
   La moneda actual en otra caja es 200 sin cambio. No consulta el catalogo ni las tasas: eso lo
-  prueba `UpdateUserProfileUseCaseTest`, porque desde aqui no se ve.
+  prueba `PreferenceUseCaseTest`, porque desde aqui no se ve.

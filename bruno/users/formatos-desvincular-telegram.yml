@@ -1,0 +1,35 @@
+info:
+  name: Formatos - desvincular Telegram trae los formatos
+  type: http
+  seq: 78
+
+http:
+  method: DELETE
+  url: "{{baseUrl}}/users/me/telegram"
+  auth:
+    type: bearer
+    token: "{{tokenFormatos}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        test("la respuesta trae iso y comma-dot", function() {
+          expect(res.getBody().dateFormat).to.equal("iso");
+          expect(res.getBody().numberFormat).to.equal("comma-dot");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # DELETE /users/me/telegram trae los formatos (FIN-233)
+
+  Sin chat vinculado la desvinculacion es idempotente y responde el perfil igual.

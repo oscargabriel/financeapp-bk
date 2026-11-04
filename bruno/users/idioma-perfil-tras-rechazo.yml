@@ -18,8 +18,9 @@ runtime:
   scripts:
     - type: tests
       code: |-
-        test("language sigue en es", function() {
+        test("language sigue en es y dateFormat en dmy", function() {
           expect(res.getBody().language).to.equal("es");
+          expect(res.getBody().dateFormat).to.equal("dmy");
         });
 
 settings:

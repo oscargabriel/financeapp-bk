@@ -1,0 +1,42 @@
+info:
+  name: Formatos - solo los numeros, en mayusculas
+  type: http
+  seq: 71
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/users/me/preferences"
+  body:
+    type: json
+    data: |-
+      {
+        "numberFormat": "Comma-Dot"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenFormatos}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        test("acepta mayusculas, guarda comma-dot y conserva iso y es", function() {
+          expect(res.getBody().numberFormat).to.equal("comma-dot");
+          expect(res.getBody().dateFormat).to.equal("iso");
+          expect(res.getBody().language).to.equal("es");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Solo el formato de numeros (FIN-233)
+
+  No distingue mayusculas y se guarda en minusculas.

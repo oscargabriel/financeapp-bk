@@ -120,7 +120,7 @@ esos dos con `Locale.lookupTag`; y si falta, está mal formado o no pide ninguno
 El atributo lo pone `IdiomaDelToken`, un filtro que `SecurityConfig` mete justo después de la
 autenticación de la cadena JWT. Lo copia del claim `idioma` que el decoder de `JwtConfig` escribe con
 el valor de la base y que pisa el que traiga el token: un cliente no elige su idioma en el token, y un
-`PATCH /users/me` rige desde la siguiente petición. Va como atributo y no se lee del principal porque
+`PATCH /users/me/preferences` rige desde la siguiente petición. Va como atributo y no se lee del principal porque
 `WebExceptionHandler` ve los atributos del exchange y no el principal.
 
 Por eso las otras dos cadenas no tienen atributo: Basic (`/auth/*`, `/status`) y el webhook de
@@ -187,10 +187,11 @@ Hay dos listas. La primera la señalan el compilador o la suite:
 La segunda **cae en español sin avisar**:
 
 - `IdiomaDeLaPeticion.ADMITIDOS`.
-- `Formatos.IDIOMA`, la regex que valida el idioma del `PATCH /users/me`.
+- `Formatos.IDIOMA`, la regex que valida el idioma del `PATCH /users/me/preferences`.
 - `idiomaDe` y `precargar` de `TextoTraducidoMessageSourceAdapter`.
-- El formato de montos `es-CO` / `en-US` de `AssistantUseCase.dinero` y de `TextosDelBot`
-  (`"en".equals(...) ? Locale.US : COLOMBIA`).
+- `NumberFormat.forLanguage`, que da el formato de números inicial de un alta, y el `Locale` del
+  rótulo de mes de `TextosDelResumen` (`"en".equals(...) ? Locale.US : COLOMBIA`). `AssistantUseCase`
+  y `TextosDelBot` ya no lo tienen: leen los formatos del perfil (FIN-236).
 - La regla del `language_code` de `EventoDeTelegram`.
 - En la base, los `CHECK` `ck_users_language` y `ck_default_categories_language`, y la semilla de
   categorías en el idioma nuevo (`schema.sql`, `seed.sql` y su `update/`).

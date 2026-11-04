@@ -20,8 +20,13 @@ runtime:
       code: |-
         test("trae exactamente las claves del contrato", function() {
           expect(Object.keys(res.getBody()).sort()).to.deep.equal(
-            ["baseCurrencyCode", "email", "firstName", "googleLinked", "hasPassword", "id", "language",
-             "lastName", "phone", "plan", "telegramLinked", "timezone"]);
+            ["baseCurrencyCode", "dateFormat", "email", "firstName", "googleLinked", "hasPassword", "id",
+             "language", "lastName", "numberFormat", "phone", "plan", "telegramLinked", "timezone"]);
+        });
+
+        test("recien registrado sin Accept-Language, queda en dmy y dot-comma (FIN-233)", function() {
+          expect(res.getBody().dateFormat).to.equal("dmy");
+          expect(res.getBody().numberFormat).to.equal("dot-comma");
         });
 
         test("recien registrado por correo, sin cortesia, esta en el plan gratis (FIN-31)", function() {

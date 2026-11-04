@@ -1,0 +1,40 @@
+info:
+  name: Formatos - fecha dmy-text
+  type: http
+  seq: 69
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/users/me/preferences"
+  body:
+    type: json
+    data: |-
+      {
+        "dateFormat": "dmy-text"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenFormatos}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        test("guarda dmy-text y conserva numberFormat y language", function() {
+          expect(res.getBody().dateFormat).to.equal("dmy-text");
+          expect(res.getBody().numberFormat).to.equal("dot-comma");
+          expect(res.getBody().language).to.equal("es");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # PATCH con solo dateFormat: dmy-text (FIN-233)
