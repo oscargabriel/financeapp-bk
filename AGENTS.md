@@ -334,6 +334,11 @@ changes archivados son del tablero de Notion, histórico de solo lectura.
 7. Archivar el change **en la misma rama**: el PR lleva juntos el código, la spec y el change archivado.
 8. PR a `dev`, merge inmediato, y la tarea pasa a `Por revisar` con la evidencia.
 
+Lo que el usuario reporte de una tarea en `Por revisar`, si está en su resultado, se corrige en esa
+misma tarea y sin el paso 4: el reporte es el pedido, y cada síntoma suyo termina en una casilla de
+`tasks.md`. Si admite más de una lectura o trae varios síntomas, se reproduce y se hace una sola
+pregunta antes de escribir el change. La tarea pasa a `Listo` cuando el usuario la valida.
+
 Las specs crecen con los cambios: no se escriben de lo que no se toca. Un change que no altera
 comportamiento (refactor, herramientas, documentación) lleva `skip_specs: true` en su
 `.openspec.yaml`. Las decisiones de arquitectura que no son comportamiento van en el `design.md` del

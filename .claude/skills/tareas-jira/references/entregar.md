@@ -17,8 +17,11 @@ llamada a `entregar.ps1`; antes se preparan tres archivos.
 3. **Riesgo.** Con `git diff dev...HEAD` y lo que queda sin commit, decidir la línea de riesgo según
    *Riesgo* (abajo). Si nombra un ítem, correr `code-review high` sobre la rama antes del
    script: los hallazgos confirmados se corrigen en **una** tanda, se vuelve a `verificar` y la
-   revisión no se repite. Lo que quede abierto va en `## Riesgo` del PR y, además, en un issue
-   nuevo (ver *En chat*): en el PR solo, nadie lo retoma. Con `Riesgo: ninguno` no hay revisión.
+   revisión no se repite. Lo que comparte causa raíz con la tarea o lo introdujo este cambio entra
+   en esa tanda. Lo que quede abierto va en `## Riesgo` del PR y, además, se decide con el paso 10
+   de `aplicar.md`, un issue por mecanismo (ver *En chat*): en el PR solo, nadie lo retoma. Con
+   `Riesgo: ninguno` no hay revisión. El *Ciclo reducido* de `proponer.md` no evalúa la lista: es
+   `Riesgo: ninguno`.
 4. Escribir en el scratchpad:
    - `commit.txt`: el mensaje del commit. La primera línea es `FIN-<n> <qué entrega>` y es también
      el título del PR; al final, las líneas de atribución que pida la sesión.
@@ -106,6 +109,13 @@ directo: el permiso del proyecto autoriza los scripts, no el comando suelto. Los
 **no** se mergean nunca: `merge-pr-dev.ps1` los rechaza. El usuario revisa los PRs después en
 GitHub; esto reemplaza en este repo al skill global `entregar`, que nunca mergea.
 
+Una corrección (*Corregir una tarea ya entregada* de `aplicar.md`) usa el mismo script. Lo reconoce
+por la rama `feature/fin-<n>-correccion-<slug>`: no transiciona, porque el issue sigue en
+`Por revisar`, y el comentario abre con `## Corrección` en vez de `## Cierre`. Si el issue está en otro
+estado, falla en la validación: una tarea normal no usa un slug que empiece por `correccion-`. La
+primera línea de `commit.txt` es `FIN-<n> Corrección: <qué corrige>`, y `## Criterios` de `pr.md` lleva lo reportado
+con el test que lo cubre, no todos los criterios del issue.
+
 Si falla, dice en qué paso y qué quedó hecho. Lo que falta se termina a mano en el mismo orden, con
 `git`, `gh pr create --base dev --title "<primera línea>" --body-file pr.md`,
 `.claude/scripts/merge-pr-dev.ps1 <número>` y `jira.ps1 comentar`/`transicion`; nada de lo hecho
@@ -114,7 +124,8 @@ se repite.
 Si para en `merge-pr-dev.ps1`, el PR sigue abierto y `entregar.ps1` no se vuelve a correr: su
 commit y su PR ya existen. Si el check falló, se corrige en la misma rama y se hace push; si la
 espera se agotó, no hace falta nada. Después se corre solo `.claude/scripts/merge-pr-dev.ps1 <número>`,
-con el mismo timeout, y se cierra a mano lo que el script hace tras el merge:
+con el mismo timeout, y se cierra a mano lo que el script hace tras el merge (sin la transición si es
+una corrección):
 
 ```powershell
 pwsh -NoProfile -File ../.claude/scripts/jira.ps1 comentar FIN-<n> -Archivo <scratchpad>/notas.md
@@ -134,7 +145,7 @@ pwsh -NoProfile -File ../.claude/scripts/jira.ps1 comentar FIN-<n> -Archivo <scr
 
 ## En chat
 
-En este orden, y nada después de la línea de `/clear`: lo que va debajo, el usuario no lo lee.
+En este orden, y nada después de la última línea: lo que va debajo, el usuario no lo lee.
 
 1. El enlace del issue y el del PR, en una línea. La evidencia ya está en los dos y no se vuelve a
    redactar.
@@ -143,8 +154,14 @@ En este orden, y nada después de la línea de `/clear`: lo que va debajo, el us
    verificaciones que no se pudieron hacer, acciones en Cloud Run o GitHub, problemas fuera del
    alcance que no tienen issue. Si no hay ninguno, en su lugar va `Sin pendientes.`: sin esa línea
    no se distingue «nada pendiente» de un olvido.
-3. Última línea: la siguiente tarea va en una sesión nueva (`/clear`).
+3. Última línea:
 
-Un hallazgo de revisión no corregido sale como issue nuevo con *Descubrimientos* (paso 10 de
-`aplicar.md`), y su viñeta lleva la clave. Si ningún epic encaja, su viñeta lo deja para
-`crear-tareas` de la raíz, con lo necesario para crear el issue.
+   > Al probarla: `corrige FIN-<n>: <lo que viste>` o `valida FIN-<n>`. Antes de 1 h, en esta sesión;
+   > después, en una nueva (`/clear`). La siguiente tarea, siempre en una nueva.
+
+La hora sale de medir: una pausa de 60 min o más reescribe el 87 % del contexto, que al cierre ronda
+los 138k, y una menor, el 2 %. Pasada la hora, tampoco conviene `/resume`.
+
+Un hallazgo de revisión no corregido sale con *Descubrimientos* (paso 10 de `aplicar.md`), y su viñeta
+lleva la clave. Si ningún epic encaja, su viñeta lo deja para `crear-tareas` de la raíz, con lo
+necesario para crear el issue.

@@ -41,8 +41,9 @@ usuario; el change los implementa.
 
 Después, `getJiraIssue` del epic (`parent`), también en markdown y con
 `fields: ["description", "labels"]`, para leer sus `## Decisiones`,
-`## Fuera de alcance` y `## Flujo`. Ahí está lo acordado con el usuario para todo el tema, y la
-tarea no lo repite. El flujo dice qué otras tareas del tema hay, en los dos repos, y en qué orden.
+`## Fuera de alcance`, `## Flujo` y `## Pedidos`. Ahí está lo acordado con el usuario para todo el
+tema, y la tarea no lo repite. El flujo dice qué otras tareas del tema hay, en los dos repos, y en qué
+orden; los pedidos, lo que dijo el usuario con sus palabras.
 
 **Si un criterio de la tarea choca con una decisión del epic, no la tomes.** Deja un comentario que
 cite el criterio y la decisión, con su fecha, mantén el estado y dilo en chat. Resolver el choque es
@@ -114,14 +115,18 @@ git checkout dev; git pull --ff-only; git checkout -b feature/fin-<n>-<slug>
 
 El change se llama igual que la rama sin el prefijo: `fin-<n>-<slug>`.
 
-1. Si el área a tocar no es evidente o el issue deja dudas de alcance, `/opsx:explore` (skill
-   `openspec-explore`) para leer el código y aclarar antes de escribir nada.
+1. `/opsx:explore` (skill `openspec-explore`) es **obligatorio** ante un reporte de comportamiento
+   ambiguo, un bug sin reproducir (`Reproducido: no`, o sin pasos en su `## Contexto`) o un issue con
+   más de una lectura posible. En esos casos, la pregunta al usuario va antes de proponer: qué vio,
+   dónde y qué le molesta. Fuera de ellos es opcional, si el área a tocar no es evidente: proponer ya
+   lee el código.
 2. `/opsx:propose fin-<n>-<slug>` (skill `openspec-propose`). La entrada es el `## Contexto`, el
    `## Modelo de datos`, el `## Contrato` y los `## Criterios de aceptación` de la tarea, más las
-   `## Decisiones` y el `## Fuera de alcance` de su epic. Cada criterio termina como requisito con
-   sus escenarios en la delta de spec, o queda explicado en `proposal.md` si no es comportamiento.
-   Las decisiones del epic acotan el diseño, y lo que el epic deja fuera de alcance queda fuera del
-   change. El change aplica el modelo y el contrato de la tarea como ya decididos. Si al proponer
+   `## Decisiones`, el `## Fuera de alcance` y los `## Pedidos` de su epic. Cada criterio termina como
+   requisito con sus escenarios en la delta de spec, o queda explicado en `proposal.md` si no es
+   comportamiento. Las decisiones del epic acotan el diseño, y lo que el epic deja fuera de alcance
+   queda fuera del change. Un pedido que toca esta tarea y ningún criterio cubre se dice en el resumen
+   del paso 4. El change aplica el modelo y el contrato de la tarea como ya decididos. Si al proponer
    aparece que hace falta otra forma, se para y se dice en chat: no se elige en `design.md`.
 3. **Lo que se aclare en el chat se escribe en los artefactos.** Un alcance que solo se dijo
    conversando —como el de FA-55, que no estaba en la tarea— no existe para el siguiente que lea.
@@ -162,7 +167,9 @@ ignorar `java-architect`, que pedía `@AllArgsConstructor` desde antes del prime
 | Cualquier archivo de `bruno/` | `bruno-cli` |
 
 Si el issue es un bug, su causa raíz se busca al proponer, con `java-debugging`, y queda en
-`design.md`; el grupo arranca con el test que lo reproduce.
+`design.md`; el grupo arranca con el test que lo reproduce. Solo se omite la skill si el
+`## Contexto` del issue ya trae la reproducción y la causa con su archivo: entonces la causa se cita
+en `proposal.md` y el test de arranque la comprueba.
 
 `java-testing` no se nombra: la carga siempre la guía de `apply`. Una fila cuenta cuando el grupo
 cambia algo de lo que la skill decide, no cuando solo mueve, renombra o junta lo que ya existe
@@ -192,4 +199,26 @@ artefactos (paso 3.3): la sesión que sigue y el `aplicador` solo leen el change
 Se corta siempre, también con una tarea pequeña: la sesión que coordina la implementación arranca
 con el change (unos 60-80k) en vez de con todo lo explorado al proponer (unos 180k), y esa
 diferencia se paga en cada uno de sus turnos. Con la excepción de arriba («propón e implementa sin
-parar») se sigue con el paso 5 de `aplicar.md` en la misma sesión.
+parar») o en el *Ciclo reducido* se sigue con el paso 5 de `aplicar.md` en la misma sesión.
+
+## Ciclo reducido
+
+Para documentación o sincronización sin código de producto. No se decide a juicio: entra solo si, al
+tomarla, se cumple todo esto:
+
+- El issue es `Tarea` con etiqueta `documentacion`.
+- No trae `## Riesgo`, `## Modelo de datos` ni `## Contrato`.
+- Todo lo que va a tocar está bajo `docs/`, sin `docs/database/`.
+
+Cambia esto; lo demás sigue igual:
+
+- **Paso 3**: el change es `proposal.md` y `tasks.md`, sin `design.md` ni deltas, con
+  `skip_specs: true` en `.openspec.yaml`. `openspec validate` en verde.
+- **Paso 4**: se aprueba igual, pero no se corta: la sesión tiene poco contexto y no hay `aplicador`.
+- **Paso 5**: esta sesión edita y marca las casillas, sin `aplicador`.
+- **Paso 6**: `verificar`, sin cambios.
+- **Paso 8**: sin `code-review`, con `Riesgo: ninguno`; `## Specs` de `pr.md` lleva «Sin cambios de
+  spec.».
+
+Si hace falta tocar algo fuera de esas rutas, se sale del ciclo reducido: se dice en chat, se completa
+el change y se sigue el ciclo normal.

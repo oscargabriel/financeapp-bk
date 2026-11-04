@@ -1,6 +1,6 @@
 ---
 name: tareas-jira
-description: "Trigger: «siguiente tarea», «qué sigue», «toma FIN-n», «aplica/retoma FIN-n», «cierra la tarea», o un encargo o pendiente de financeapp-bk. Lleva el issue de Jira por OpenSpec hasta la entrega y el cierre."
+description: "Trigger: «siguiente tarea», «qué sigue», «toma FIN-n», «aplica/retoma FIN-n», «corrige FIN-n», «valida FIN-n», «cierra la tarea», o un encargo o pendiente de financeapp-bk. Lleva el issue de Jira por OpenSpec hasta la entrega y el cierre."
 ---
 
 # Tareas en Jira — financeapp-bk
@@ -21,6 +21,8 @@ la implementación entra con «aplica fin-<n>-<slug>» y no carga la propuesta.
 |---|---|---|
 | «siguiente tarea», «qué sigue», «toma la FIN-n», un encargo suelto | `references/proponer.md` | 1 Consumir · 2 Tomar · 3 Proponer · 4 Aprobar |
 | «aplica fin-<n>-<slug>», «aplica FIN-n», «retoma FIN-n» | `references/aplicar.md` | Retomar · 5 Implementar · 6 Verificar · 7 Archivar · 10 Descubrimientos |
+| «corrige FIN-n: <lo que vio>», un issue en `Por revisar` | `references/aplicar.md` | Corregir una tarea ya entregada |
+| «valida FIN-n» | `references/aplicar.md` | Validar una tarea |
 | Los pasos 6 y 7 en verde | `references/entregar.md` | 8 Entregar · 9 Cerrar |
 | Hay que crear un issue (encargo suelto, descubrimiento, el issue `Frontend` de *El contrato*) o decidir sus dependencias | `references/crear-issue.md` | |
 | Un issue queda obsoleto o sustituido (paso 11) | `references/descartar.md` | |
@@ -82,13 +84,15 @@ entiende `-Archivo` están en `references/jira.md`; leerlo antes del primer uso 
 
 ## Prohibiciones
 
-- **Nunca** pasar un issue a `Listo` salvo para descartarlo (paso 11). Cerrar es del usuario.
+- **Nunca** pasar un issue a `Listo` salvo para descartarlo (paso 11) o porque el usuario lo validó
+  («valida FIN-n»). Cerrar es del usuario.
 - **Nunca** borrar un issue. Lo obsoleto se descarta con el paso 11, que es reversible y localizable.
-- **Nunca** modificar issues distintos del que está en curso. Tres excepciones: crear nuevos;
+- **Nunca** modificar issues distintos del que está en curso. Cinco excepciones: crear nuevos;
   enlazar `Blocks` un issue nuevo, o el que está en curso, con uno existente, también del otro
-  repo (`references/crear-issue.md`); y las operaciones de tablero que el usuario pida explícitamente —repriorizar un
-  conjunto, descartar lo obsoleto, reordenar las tareas de un tema—, que se ejecutan y se reportan
-  una por una.
+  repo (`references/crear-issue.md`); corregir o validar uno en `Por revisar` a pedido del usuario;
+  comentar un caso en el issue abierto de su mismo mecanismo (paso 10 de `references/aplicar.md`); y
+  las operaciones de tablero que el usuario pida explícitamente —repriorizar un conjunto, descartar
+  lo obsoleto, reordenar las tareas de un tema—, que se ejecutan y se reportan una por una.
 - **Nunca** escribir que un issue «no bloquea» a otro ni omitir un enlace por suponerlo: si no está
   claro, se pregunta.
 - **Nunca** crear un epic ni editar su descripción: los mantiene `crear-tareas` desde la raíz.
