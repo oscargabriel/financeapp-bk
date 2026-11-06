@@ -184,7 +184,8 @@ Después, seguir con `entregar.md`, en la misma sesión.
 Lo que aparece al implementar o al revisar y los criterios no cubren se decide en este orden:
 
 1. **¿Comparte causa raíz con la tarea, o lo introdujo este mismo cambio?** Se corrige aquí, y se dice
-   en el comentario de cierre.
+   en el comentario de cierre. Introducirlo incluye volver visible una incoherencia que ya existía.
+   Si corregirla es una decisión de producto, se pregunta antes de archivar.
 2. **¿Se puede dejar este issue en verde y cerrado sin eso?** Si no —el código no compila, la suite
    no pasa, el endpoint queda roto— también es parte de este issue, y se dice en el comentario de
    cierre.

@@ -41,14 +41,16 @@ llamada a `entregar.ps1`; antes se preparan tres archivos.
      - `gradlew build`: <n> tests, 0 fallidos; cobertura de línea <x> %, de rama <y> %
      - `verificar-bruno.ps1`: <n> requests, <m> assertions, 0 fallidos; saldos cuadrados
      ## Fuera de alcance
-     - <lo que quedó para otro issue, con su clave; o «Nada.»>
+     - <lo que quedó fuera, con la clave del issue que lo recibe o «fuera de alcance del epic FIN-<e>»; o «Nada.»>
      ## Skills cargadas
      - <las del paso 5, o «Ninguna de dominio.»>
      ```
 
      Los números se copian de la salida del paso 6, nunca estimados. `## Contrato` va solo si aplicó
      el punto 2. `## Criterios` lleva todos los del issue, en su orden: un criterio sin test que lo
-     ejerza se dice, no se da por cubierto.
+     ejerza se dice, no se da por cubierto. Una viñeta de `## Fuera de alcance` sin clave de issue ni
+     cita del `## Fuera de alcance` del epic se decide con el paso 10 de `aplicar.md` antes del
+     script, que la rechaza.
    - `notas.md`: las notas de implementación, que es donde la raíz lee qué se hizo de verdad cuando
      refina el epic:
 
