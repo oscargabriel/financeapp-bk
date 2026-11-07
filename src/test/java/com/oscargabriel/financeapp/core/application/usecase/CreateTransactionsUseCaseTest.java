@@ -17,6 +17,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
@@ -47,11 +48,17 @@ import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
+import com.oscargabriel.financeapp.compartido.domain.model.DateFormat;
+import com.oscargabriel.financeapp.compartido.domain.model.NumberFormat;
+import com.oscargabriel.financeapp.core.domain.model.Account;
+import com.oscargabriel.financeapp.core.domain.model.AccountType;
 import com.oscargabriel.financeapp.core.domain.model.Category;
 import com.oscargabriel.financeapp.core.domain.model.CategoryScope;
 import com.oscargabriel.financeapp.core.domain.model.CreateTransactionCommand;
 import com.oscargabriel.financeapp.core.domain.model.ExchangeRate;
 import com.oscargabriel.financeapp.core.domain.model.ExpenseShare;
+import com.oscargabriel.financeapp.core.domain.model.Language;
+import com.oscargabriel.financeapp.core.domain.model.UserProfile;
 import com.oscargabriel.financeapp.core.domain.model.ShareStatus;
 import com.oscargabriel.financeapp.core.domain.model.OriginalAmount;
 import com.oscargabriel.financeapp.core.domain.model.Plan;
@@ -66,6 +73,8 @@ import com.oscargabriel.financeapp.core.domain.port.out.AffiliationRepositoryPor
 import com.oscargabriel.financeapp.core.domain.port.out.CategoryQueryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.CurrencyQueryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.TransactionRepositoryPort;
+import com.oscargabriel.financeapp.core.domain.port.out.UserRepositoryPort;
+import com.oscargabriel.financeapp.core.support.AccountMother;
 import com.oscargabriel.financeapp.core.support.CurrencyMother;
 import com.oscargabriel.financeapp.core.support.TransactionMother;
 
@@ -104,6 +113,9 @@ class CreateTransactionsUseCaseTest {
 
     @Mock
     private ResolvePlanPort planes;
+
+    @Mock
+    private UserRepositoryPort usuarios;
 
     @Captor
     private ArgumentCaptor<List<Transaction>> guardadas;
@@ -605,7 +617,7 @@ class CreateTransactionsUseCaseTest {
                 TransactionMother.unIngreso().occurredAt(null).build(),
                 TransactionMother.unGasto().occurredAt(null).build());
 
-        StepVerifier.create(new CreateTransactionsUseCase(cuentas, categorias, monedas, repositorio, tasas, afiliaciones, planes, queAvanza)
+        StepVerifier.create(new CreateTransactionsUseCase(cuentas, categorias, monedas, repositorio, tasas, afiliaciones, planes, usuarios, queAvanza)
                         .create(TransactionMother.USER_ID, TransactionOrigin.WEB, TransactionStatus.CONFIRMED, lote).map(Transaction::occurredAt).distinct())
                 .expectNextCount(1)
                 .verifyComplete();
@@ -992,8 +1004,119 @@ class CreateTransactionsUseCaseTest {
                 .verifyComplete();
     }
 
+    private static final UUID SIN_CORTE_ID = UUID.fromString("20000000-0000-7000-8000-0000000000c1");
+
+    /** La Visa con corte y pago y una tarjeta sin dia de corte, ademas de las cuentas de siempre. */
+    private void conTarjetas() {
+        List<Account> todas = new ArrayList<>(TransactionMother.cuentasDelUsuario());
+        todas.add(AccountMother.visa());
+        todas.add(new Account(SIN_CORTE_ID, "Visa sin corte", AccountType.CREDIT, "COP", BigDecimal.ZERO,
+                BigDecimal.ZERO, new BigDecimal("1000000"), null, 5, null, true));
+        when(cuentas.findByUser(TransactionMother.USER_ID, true)).thenReturn(Flux.fromIterable(todas));
+        when(usuarios.findActiveProfile(TransactionMother.USER_ID)).thenReturn(Mono.just(new UserProfile(
+                TransactionMother.USER_ID, "ana@ejemplo.com", "Ana", null, null, "COP", "America/Bogota",
+                Language.ES, DateFormat.DMY, NumberFormat.DOT_COMMA, true, false, false)));
+    }
+
+    private static TransactionMother.Elemento gastoEnTarjeta(int cuotas) {
+        return TransactionMother.unGasto().accountId(AccountMother.VISA_ID.toString())
+                .amount(new BigDecimal("300000")).plannedInstallmentCount(cuotas);
+    }
+
+    @Test
+    void unGastoPendienteDeTarjetaGuardaSusCuotas() {
+        conTarjetas();
+
+        StepVerifier.create(useCase().create(TransactionMother.USER_ID, TransactionOrigin.TELEGRAM,
+                        TransactionStatus.PENDING, List.of(gastoEnTarjeta(3).build())))
+                .assertNext(t -> assertThat(t.plannedInstallmentCount()).isEqualTo(3))
+                .verifyComplete();
+
+        verify(repositorio).saveAll(guardadas.capture(), anyList(), anyList());
+        assertThat(guardadas.getValue()).extracting(Transaction::plannedInstallmentCount).containsExactly(3);
+    }
+
+    @Test
+    void sinCuotasGuardaNuloYNoConsultaAlUsuario() {
+        StepVerifier.create(useCase().create(TransactionMother.USER_ID, TransactionOrigin.TELEGRAM,
+                        TransactionStatus.PENDING, List.of(TransactionMother.unGasto().build())))
+                .assertNext(t -> assertThat(t.plannedInstallmentCount()).isNull())
+                .verifyComplete();
+
+        verifyNoInteractions(usuarios);
+    }
+
+    @Test
+    void unaCuotaEsUnGastoNormalYNoConsultaAlUsuario() {
+        conTarjetas();
+
+        StepVerifier.create(useCase().create(TransactionMother.USER_ID, TransactionOrigin.TELEGRAM,
+                        TransactionStatus.PENDING, List.of(gastoEnTarjeta(1).build())))
+                .assertNext(t -> assertThat(t.plannedInstallmentCount()).isNull())
+                .verifyComplete();
+
+        verifyNoInteractions(usuarios);
+    }
+
+    static Stream<Arguments> cuotasQueSeRechazan() {
+        String visa = AccountMother.VISA_ID.toString();
+        return Stream.of(
+                Arguments.of("una cuenta que no es tarjeta",
+                        gastoEnTarjeta(3).accountId(TransactionMother.ORIGEN_ID.toString()),
+                        TransactionStatus.PENDING, "error.cuotas.solo-tarjeta"),
+                Arguments.of("una tarjeta sin dia de corte", gastoEnTarjeta(3).accountId(SIN_CORTE_ID.toString()),
+                        TransactionStatus.PENDING, "error.cuotas.tarjeta-sin-dias"),
+                Arguments.of("un ingreso", gastoEnTarjeta(3).type("INCOME")
+                        .categoryId(TransactionMother.SALARIO_ID.toString()), TransactionStatus.PENDING,
+                        "error.cuotas-planeadas.solo-gasto-pendiente"),
+                Arguments.of("un lote confirmado", gastoEnTarjeta(3), TransactionStatus.CONFIRMED,
+                        "error.cuotas-planeadas.solo-gasto-pendiente"),
+                Arguments.of("una fecha de manana en la zona del perfil",
+                        gastoEnTarjeta(3).occurredAt("2026-09-27T10:00:00-05:00"), TransactionStatus.PENDING,
+                        "error.cuotas-planeadas.fecha-futura"),
+                Arguments.of("un monto bajo la unidad minima por cuota",
+                        gastoEnTarjeta(3).amount(new BigDecimal("2")).accountId(visa), TransactionStatus.PENDING,
+                        "error.compra.monto-minimo"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("cuotasQueSeRechazan")
+    void unaCuotaQueNoSirveRechazaElLoteSobreElCampoDeSuElemento(String caso, TransactionMother.Elemento elemento,
+            TransactionStatus estado, String clave) {
+        conTarjetas();
+
+        StepVerifier.create(useCase().create(TransactionMother.USER_ID, TransactionOrigin.TELEGRAM, estado,
+                        List.of(elemento.build())))
+                .expectErrorSatisfies(e -> {
+                    DomainException error = (DomainException) e;
+                    assertThat(error.getCategory()).isEqualTo(ErrorCategory.INVALID_INPUT);
+                    assertThat(error.getErrors())
+                            .extracting(DomainError::code, DomainError::clave, DomainError::field)
+                            .containsExactly(Tuple.tuple(ErrorCodes.VALIDATION_ERROR.getCode(), clave,
+                                    "[0].plannedInstallmentCount"));
+                })
+                .verify();
+        verify(repositorio, never()).saveAll(any(), any(), any());
+    }
+
+    @Test
+    void unErrorDeCuotasEnUnElementoNoOcultaElDeCuentaDeOtro() {
+        conTarjetas();
+        List<CreateTransactionCommand> lote = List.of(
+                gastoEnTarjeta(3).accountId(TransactionMother.AJENA_ID.toString()).build(),
+                gastoEnTarjeta(3).accountId(TransactionMother.ORIGEN_ID.toString()).build());
+
+        StepVerifier.create(useCase().create(TransactionMother.USER_ID, TransactionOrigin.TELEGRAM,
+                        TransactionStatus.PENDING, lote))
+                .expectErrorSatisfies(e -> assertThat(((DomainException) e).getErrors())
+                        .extracting(DomainError::field)
+                        .containsExactlyInAnyOrder("[0].accountId", "[1].plannedInstallmentCount"))
+                .verify();
+    }
+
     private CreateTransactionsUseCase useCase() {
-        return new CreateTransactionsUseCase(cuentas, categorias, monedas, repositorio, tasas, afiliaciones, planes, RELOJ);
+        return new CreateTransactionsUseCase(cuentas, categorias, monedas, repositorio, tasas, afiliaciones, planes,
+                usuarios, RELOJ);
     }
 
     /** Avanza un milisegundo en cada lectura. */

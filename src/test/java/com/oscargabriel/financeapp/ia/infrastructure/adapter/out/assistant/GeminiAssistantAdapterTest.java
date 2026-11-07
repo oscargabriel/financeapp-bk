@@ -52,7 +52,7 @@ class GeminiAssistantAdapterTest {
     private static final String TEXTO = "gaste 20 mil en almuerzo con nequi";
     private static final AssistantMessage MENSAJE = AssistantMessage.deTexto(TEXTO);
     private static final AssistantContext CONTEXTO = new AssistantContext(LocalDate.of(2026, 10, 8),
-            List.of("Nequi", "Efectivo"),
+            List.of("Nequi", "Efectivo", "Mastercard"), List.of("Mastercard"),
             List.of(new CategoriaConAmbito("Restaurantes", CategoryScope.EXPENSE),
                     new CategoriaConAmbito("Salario", CategoryScope.INCOME)), null);
 
@@ -196,6 +196,49 @@ class GeminiAssistantAdapterTest {
                 .contains("dedúcela de lo que describe", "elige la más probable", "omítela solo si no encaja ninguna");
     }
 
+    /** FIN-267: el modelo sabe cuales cuentas son tarjeta y que las cuotas van solo en sus gastos. */
+    @Test
+    void mandaLasTarjetasYLaReglaDeLasCuotas() {
+        responde("{\"text\":\"hola\"}");
+
+        StepVerifier.create(adapter().interpretar(MENSAJE, CONTEXTO)).expectNextCount(1).verifyComplete();
+
+        JsonNode cuerpo = json.readTree(cuerpoRecibido.get());
+        assertThat(cuerpo.path("systemInstruction").path("parts").path(0).path("text").asString())
+                .contains("Tarjetas de crédito del usuario:\n- Mastercard")
+                .contains("cuotas");
+        JsonNode crear = cuerpo.path("tools").path(0).path("functionDeclarations").path(0).path("parameters");
+        assertThat(crear.path("properties").path("cuotas").path("type").asString()).isEqualTo("integer");
+        assertThat(crear.path("properties").path("cuotas").path("description").asString())
+                .contains("tarjeta de crédito", "todos sus gastos en tarjetas de crédito");
+        assertThat(crear.path("required").valueStream().map(JsonNode::asString)).doesNotContain("cuotas");
+    }
+
+    @Test
+    void sinTarjetasLaListaDiceNinguna() {
+        responde("{\"text\":\"hola\"}");
+        AssistantContext sinTarjetas = new AssistantContext(CONTEXTO.hoy(), CONTEXTO.cuentas(), List.of(),
+                CONTEXTO.categorias(), null);
+
+        StepVerifier.create(adapter().interpretar(MENSAJE, sinTarjetas)).expectNextCount(1).verifyComplete();
+
+        assertThat(json.readTree(cuerpoRecibido.get()).path("systemInstruction").path("parts").path(0).path("text")
+                .asString()).contains("Tarjetas de crédito del usuario:\n(ninguna)");
+    }
+
+    @Test
+    void traduceLasCuotasDeLaLlamadaACrearMovimiento() {
+        responde("""
+                {"functionCall":{"name":"crear_movimiento","args":{"tipo":"EXPENSE","monto":300000,
+                "cuenta":"Mastercard","cuenta_dicha":"la mastercard","descripcion":"Zapatos","cuotas":3}}}""");
+
+        StepVerifier.create(adapter().interpretar(MENSAJE, CONTEXTO))
+                .expectNext(new AssistantDecision.CrearMovimientos(List.of(new AssistantDecision.CrearMovimiento(
+                        "EXPENSE", "300000", "Mastercard", null, null, "Zapatos", null, null, null, null,
+                        "la mastercard", null, "3"))))
+                .verifyComplete();
+    }
+
     /** FIN-160: la cuenta que el usuario dijo se copia en cuenta_dicha; el back compara con ella la que eligio el modelo. */
     @Test
     void pideCopiarLaCuentaQueDijoElUsuarioSinTraducirla() {
@@ -229,7 +272,7 @@ class GeminiAssistantAdapterTest {
                 new AssistantDecision.CrearMovimiento("EXPENSE", "6000", null, null, "Restaurantes", "Limonada",
                         null, "1", "38500", "Restaurantes")),
                 "Falta la cuenta. Tus cuentas: Nequi, Efectivo.", Instant.parse("2026-10-08T15:00:00Z"));
-        AssistantContext conPendiente = new AssistantContext(CONTEXTO.hoy(), CONTEXTO.cuentas(),
+        AssistantContext conPendiente = new AssistantContext(CONTEXTO.hoy(), CONTEXTO.cuentas(), CONTEXTO.tarjetas(),
                 CONTEXTO.categorias(), pendiente);
 
         StepVerifier.create(adapter().interpretar(MENSAJE, conPendiente)).expectNextCount(1).verifyComplete();

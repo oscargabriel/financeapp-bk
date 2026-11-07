@@ -166,17 +166,17 @@ class AsistenteDelBotAdapterTest {
     @Test
     void traduceElRegistroConElGrupoYCadaMovimiento() {
         responde(AssistantReply.creado("Registre", new CreatedGroup(GRUPO, List.of(
-                new CreatedMovement(UUID.randomUUID(), TransactionType.EXPENSE, "PENDING", new BigDecimal("45000"),
-                        "COP", "Almuerzo", CUANDO, "Billetera", null, "Mercado"),
-                new CreatedMovement(UUID.randomUUID(), TransactionType.TRANSFER, "PENDING", new BigDecimal("100000"),
-                        "COP", "Al ahorro", CUANDO, "Billetera", "Ahorros", null)))));
+                new CreatedMovement(4, UUID.randomUUID(), TransactionType.EXPENSE, "PENDING", new BigDecimal("45000"),
+                        "COP", "Almuerzo", CUANDO, "Billetera", null, "Mercado", 3),
+                new CreatedMovement(7, UUID.randomUUID(), TransactionType.TRANSFER, "PENDING", new BigDecimal("100000"),
+                        "COP", "Al ahorro", CUANDO, "Billetera", "Ahorros", null, null)))));
 
         StepVerifier.create(puente.atender(USUARIO, "gaste y pase", null, null))
                 .expectNext(new RespuestaDelAsistente.Registro(GRUPO, List.of(
-                        new RespuestaDelAsistente.Movimiento("EXPENSE", "Billetera", null, "Mercado",
-                                new BigDecimal("45000"), "COP", "Almuerzo", CUANDO),
-                        new RespuestaDelAsistente.Movimiento("TRANSFER", "Billetera", "Ahorros", null,
-                                new BigDecimal("100000"), "COP", "Al ahorro", CUANDO))))
+                        new RespuestaDelAsistente.Movimiento(4, "EXPENSE", "Billetera", null, "Mercado",
+                                new BigDecimal("45000"), "COP", "Almuerzo", CUANDO, 3),
+                        new RespuestaDelAsistente.Movimiento(7, "TRANSFER", "Billetera", "Ahorros", null,
+                                new BigDecimal("100000"), "COP", "Al ahorro", CUANDO, null))))
                 .verifyComplete();
     }
 
@@ -190,9 +190,9 @@ class AsistenteDelBotAdapterTest {
         StepVerifier.create(puente.atender(USUARIO, "mis gastos", null, null))
                 .expectNext(new RespuestaDelAsistente.Movimientos(LocalDate.of(2026, 10, 1),
                         LocalDate.of(2026, 10, 31), "COP", BigDecimal.ZERO, new BigDecimal("40000"),
-                        new BigDecimal("-40000"), List.of(new RespuestaDelAsistente.Movimiento("EXPENSE",
-                                "Ahorros USD", null, "Mercado", new BigDecimal("10"), "USD", "Un movimiento",
-                                item.occurredAt()))))
+                        new BigDecimal("-40000"), List.of(new RespuestaDelAsistente.Movimiento(null,
+                                "EXPENSE", "Ahorros USD", null, "Mercado", new BigDecimal("10"), "USD",
+                                "Un movimiento", item.occurredAt(), null))))
                 .verifyComplete();
     }
 

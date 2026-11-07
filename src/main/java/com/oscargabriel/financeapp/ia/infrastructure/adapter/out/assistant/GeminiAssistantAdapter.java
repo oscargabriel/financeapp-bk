@@ -153,6 +153,7 @@ public class GeminiAssistantAdapter implements AssistantModelPort {
         String base = instrucciones
                 .replace("{hoy}", contexto.hoy().toString())
                 .replace("{cuentas}", lista(contexto.cuentas().stream()))
+                .replace("{tarjetas}", lista(contexto.tarjetas().stream()))
                 .replace("{categorias}", lista(contexto.categorias().stream()
                         .map(c -> c.nombre() + ": " + c.ambito().name())));
         return contexto.pendiente() == null ? base : base + aclaracion(contexto.pendiente());

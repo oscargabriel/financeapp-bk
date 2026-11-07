@@ -76,15 +76,17 @@ public class AsistenteDelBotAdapter implements AsistenteDelBotPort {
     }
 
     private static RespuestaDelAsistente.Movimiento movimiento(CreatedMovement m) {
-        return new RespuestaDelAsistente.Movimiento(m.type().name(), m.account(), m.destinationAccount(),
-                m.category(), m.amount(), m.currencyCode(), m.description(), m.occurredAt());
+        return new RespuestaDelAsistente.Movimiento(m.number(), m.type().name(), m.account(),
+                m.destinationAccount(), m.category(), m.amount(), m.currencyCode(), m.description(), m.occurredAt(),
+                m.plannedInstallmentCount());
     }
 
     private static RespuestaDelAsistente.Movimientos movimientos(AssistantReport r) {
         return new RespuestaDelAsistente.Movimientos(r.from(), r.to(), r.currencyCode(), r.income(), r.expense(),
                 r.net(), r.transactions().stream()
-                        .map(t -> new RespuestaDelAsistente.Movimiento(t.type().name(), t.account(), null,
-                                t.category(), t.amount(), t.currencyCode(), t.description(), t.occurredAt()))
+                        .map(t -> new RespuestaDelAsistente.Movimiento(null, t.type().name(), t.account(),
+                                null, t.category(), t.amount(), t.currencyCode(), t.description(), t.occurredAt(),
+                                null))
                         .toList());
     }
 

@@ -64,6 +64,8 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import reactor.core.publisher.Mono;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /** Sin el base-path /api, como los demas slices: bruno/assistant/ prueba la ruta completa. */
 @WebFluxTest(AssistantController.class)
@@ -72,6 +74,7 @@ class AssistantControllerTest {
 
     private static final String RUTA = "/assistant/messages";
     private static final String TEXTO = "gaste 20 mil en el almuerzo";
+    private static final JsonMapper json = JsonMapper.builder().build();
 
     @Autowired
     private WebTestClient webTestClient;
@@ -149,8 +152,8 @@ class AssistantControllerTest {
         UUID id = UUID.fromString("30000000-0000-7000-8000-000000000001");
         UUID grupo = UUID.fromString("71000000-0000-7000-8000-000000000001");
         responde(AssistantReply.creado("Registre un gasto. Confirmalo o descartalo.", new CreatedGroup(grupo, List.of(
-                new CreatedMovement(id, TransactionType.EXPENSE, "PENDING", new BigDecimal("20000"), "COP",
-                        "Almuerzo", Instant.parse("2026-10-08T15:00:00Z"), "Efectivo", null, "Mercado")))));
+                new CreatedMovement(1, id, TransactionType.EXPENSE, "PENDING", new BigDecimal("20000"), "COP",
+                        "Almuerzo", Instant.parse("2026-10-08T15:00:00Z"), "Efectivo", null, "Mercado", 3)))));
 
         envia(Map.of("data", TEXTO))
                 .expectStatus().isOk()
@@ -160,6 +163,8 @@ class AssistantControllerTest {
                 .jsonPath("$.transaction").doesNotExist()
                 .jsonPath("$.group.id").isEqualTo(grupo.toString())
                 .jsonPath("$.group.transactions.length()").isEqualTo(1)
+                .jsonPath("$.group.transactions[0].number").isEqualTo(1)
+                .jsonPath("$.group.transactions[0].plannedInstallmentCount").isEqualTo(3)
                 .jsonPath("$.group.transactions[0].id").isEqualTo(id.toString())
                 .jsonPath("$.group.transactions[0].type").isEqualTo("EXPENSE")
                 .jsonPath("$.group.transactions[0].status").isEqualTo("PENDING")
@@ -172,6 +177,28 @@ class AssistantControllerTest {
                 .jsonPath("$.group.transactions[0].origin").doesNotExist()
                 .jsonPath("$.report").isEqualTo(null)
                 .jsonPath("$.balance").isEqualTo(null);
+    }
+
+    /** FIN-267: cada movimiento trae solo los campos del requisito, con las cuotas en null si no las tiene. */
+    @Test
+    void cadaMovimientoCreadoTraeSoloLosCamposDelRequisitoYLasCuotasEnNullSinCuotas() {
+        responde(AssistantReply.creado("Registre un gasto. Confirmalo o descartalo.", new CreatedGroup(UUID.randomUUID(),
+                List.of(new CreatedMovement(2, UUID.randomUUID(), TransactionType.EXPENSE, "PENDING",
+                        new BigDecimal("20000"), "COP", "Almuerzo", Instant.parse("2026-10-08T15:00:00Z"), "Efectivo",
+                        null, "Mercado", null)))));
+
+        envia(Map.of("data", TEXTO))
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.group.transactions[0].number").isEqualTo(2)
+                .jsonPath("$.group.transactions[0].plannedInstallmentCount").isEqualTo(null)
+                .consumeWith(resultado -> {
+                    JsonNode movimiento = json.readTree(resultado.getResponseBody()).path("group").path("transactions")
+                            .path(0);
+                    assertThat(movimiento.propertyNames()).containsExactlyInAnyOrder("number", "id", "type", "status",
+                            "amount", "currencyCode", "description", "occurredAt", "plannedInstallmentCount", "account",
+                            "destinationAccount", "category");
+                });
     }
 
     @Test

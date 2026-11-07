@@ -53,6 +53,10 @@
         "categoria_recibo": {
           "type": "string",
           "description": "Nombre exacto de la categoría de gasto que tendría el recibo entero."
+        },
+        "cuotas": {
+          "type": "integer",
+          "description": "Número de cuotas de un gasto en tarjeta de crédito, solo si el usuario lo dice («a 3 cuotas»). Si no dice a cuál movimiento aplica, va en todos sus gastos en tarjetas de crédito y en ninguno más. Omitir si no lo dice."
         }
       },
       "required": ["tipo", "monto", "cuenta", "cuenta_dicha", "descripcion"]

@@ -1,0 +1,39 @@
+info:
+  name: Cuotas — fuera del rango de 1 a 48
+  type: http
+  seq: 133
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "crear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":20000,\"cuenta\":\"Visa\",\"cuenta_dicha\":\"Visa\",\"descripcion\":\"Libro\",\"cuotas\":49}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: NEEDS_CLARIFICATION
+  scripts:
+    - type: tests
+      code: |-
+        test("la aclaración dice que las cuotas van de 1 a 48 y no crea ningún grupo", function() {
+          expect(res.getBody().message).to.contain("1 a 48");
+          expect(res.getBody().group).to.equal(null);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

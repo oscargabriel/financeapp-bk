@@ -60,7 +60,8 @@ final class FuncionesDelAsistente {
         return new AssistantDecision.CrearMovimiento(texto(args, "tipo"), texto(args, "monto"), texto(args, "cuenta"),
                 texto(args, "cuenta_destino"), texto(args, "categoria"), texto(args, "descripcion"),
                 texto(args, "fecha"), texto(args, "recibo"), texto(args, "total_recibo"),
-                texto(args, "categoria_recibo"), texto(args, "cuenta_dicha"), texto(args, "cuenta_destino_dicha"));
+                texto(args, "categoria_recibo"), texto(args, "cuenta_dicha"), texto(args, "cuenta_destino_dicha"),
+                texto(args, "cuotas"));
     }
 
     /** El camino inverso de movimiento: los argumentos con los nombres de funciones.json, sin los null (FIN-136). */
@@ -78,6 +79,7 @@ final class FuncionesDelAsistente {
         poner(args, "recibo", movimiento.recibo());
         poner(args, "total_recibo", movimiento.totalRecibo());
         poner(args, "categoria_recibo", movimiento.categoriaRecibo());
+        poner(args, "cuotas", movimiento.cuotas());
         return args;
     }
 

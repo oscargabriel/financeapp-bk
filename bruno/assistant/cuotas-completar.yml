@@ -1,0 +1,43 @@
+info:
+  name: Cuotas — la respuesta completa la aclaración
+  type: http
+  seq: 136
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "completar {\"cuenta\":\"Visa\",\"cuenta_dicha\":\"Visa\"}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: CREATE_TRANSACTION
+  scripts:
+    - type: tests
+      code: |-
+        test("los tres gastos de la aclaración quedan en la Visa con sus 3 cuotas", function() {
+          const lista = res.getBody().group.transactions;
+          expect(lista.length).to.equal(3);
+          lista.forEach(function (t) {
+            expect(t.account).to.equal("Visa");
+            expect(t.plannedInstallmentCount).to.equal(3);
+          });
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

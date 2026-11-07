@@ -101,6 +101,7 @@ Con `curl`: `curl -H "Authorization: Bearer $TOKEN" -F "file=@recibo.jpg;type=im
     "id": "0199a1d1-...",
     "transactions": [
       {
+        "number": 1,
         "id": "0199a1d0-...",
         "type": "EXPENSE",
         "status": "PENDING",
@@ -108,11 +109,13 @@ Con `curl`: `curl -H "Authorization: Bearer $TOKEN" -F "file=@recibo.jpg;type=im
         "currencyCode": "COP",
         "description": "Almuerzo",
         "occurredAt": "2026-10-10T17:30:12.345Z",
+        "plannedInstallmentCount": null,
         "account": "Nequi",
         "destinationAccount": null,
         "category": "Restaurantes"
       },
       {
+        "number": 2,
         "id": "0199a1d0-...",
         "type": "EXPENSE",
         "status": "PENDING",
@@ -120,6 +123,7 @@ Con `curl`: `curl -H "Authorization: Bearer $TOKEN" -F "file=@recibo.jpg;type=im
         "currencyCode": "COP",
         "description": "Taxi",
         "occurredAt": "2026-10-10T17:30:12.345Z",
+        "plannedInstallmentCount": null,
         "account": "Nequi",
         "destinationAccount": null,
         "category": "Transporte"
@@ -133,7 +137,7 @@ Con `curl`: `curl -H "Authorization: Bearer $TOKEN" -F "file=@recibo.jpg;type=im
 
 | `intent` | Qué hizo | Objeto que trae |
 |---|---|---|
-| `CREATE_TRANSACTION` | Registró uno o varios gastos, ingresos o transferencias **sin confirmar**, en un grupo | `group`: el `id` del grupo y `transactions`, lo registrado en el orden del mensaje. Cada elemento trae solo `id`, `type`, `status`, `amount`, `currencyCode`, `description`, `occurredAt` y los nombres `account`, `destinationAccount` y `category` |
+| `CREATE_TRANSACTION` | Registró uno o varios gastos, ingresos o transferencias **sin confirmar**, en un grupo | `group`: el `id` del grupo y `transactions`, lo registrado en el orden del mensaje. Cada elemento trae solo `number` (su posición en el mensaje, desde 1; es el que el bot de Telegram muestra), `id`, `type`, `status`, `amount`, `currencyCode`, `description`, `occurredAt`, `plannedInstallmentCount` (las cuotas de un gasto de tarjeta, `null` si no tiene) y los nombres `account`, `destinationAccount` y `category` |
 | `LIST_TRANSACTIONS` | Consultó los movimientos | `report`: el rango, los totales en la moneda base y la lista de movimientos, cada uno con las cuentas y la categoría por nombre (ver [`report`](#report)) |
 | `GET_BALANCE` | Consultó ingresos, gastos y cuentas | `balance`: los totales del rango, el neto desde siempre y las cuentas activas con su saldo y, las tarjetas con cupo, su cupo disponible (ver [`balance`](#balance)) |
 | `NEEDS_CLARIFICATION` | Nada: le falta o no reconoce un dato, y `message` dice cuál | Ninguno |
@@ -334,6 +338,17 @@ cuenta no vienen `id`, `type` ni `creditLimit`.
 - **Fechas.** Un movimiento sin fecha, o con la de hoy, queda en el instante de la petición; con otro
   día, a las 12:00 de ese día. Una consulta sin rango usa el mes en curso; con una sola de las dos
   fechas es `NEEDS_CLARIFICATION`.
+- **Cuotas de un gasto de tarjeta** (FIN-267). `crear_movimiento` acepta el argumento opcional
+  `cuotas`, un entero de 1 a 48; el modelo sabe cuáles de las cuentas del usuario son tarjetas de
+  crédito (sin ids, saldos ni días) y lo pone solo en gastos de tarjeta. Con 2 o más, el gasto queda
+  pendiente con `plannedInstallmentCount` y `message` dice «a N cuotas» junto a ese movimiento; con 1
+  o sin `cuotas`, queda en `null` como un gasto normal. En un recibo, el «Otros» que agrega el asistente
+  queda sin cuotas. Al confirmar el grupo nace la compra en cuotas, como al
+  aprobar un pendiente con cuotas (ver [Cuotas de un pendiente](transacciones.md#cuotas-de-un-pendiente)).
+  Si las cuotas no son un entero de 1 a 48, o con 2 o más el movimiento no es un gasto, su cuenta no es
+  una tarjeta `CREDIT` con día de corte y de pago, su fecha es futura o su monto no alcanza para la
+  unidad mínima de la moneda por cuota, es `NEEDS_CLARIFICATION` con el motivo en `message` (una sola
+  vez aunque se repita), no se crea nada y la aclaración se recuerda como la de cualquier alta.
 - Lo que el alta o los reportes rechazarían (una cuenta en otra moneda, una categoría que no aplica
   al tipo, un monto inválido) no es un 400: es `NEEDS_CLARIFICATION`, con los motivos en `message`.
 - **La aclaración de un alta se recuerda** (FIN-136). Cuando un alta termina en

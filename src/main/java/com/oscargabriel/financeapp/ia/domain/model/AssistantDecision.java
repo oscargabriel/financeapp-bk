@@ -19,11 +19,20 @@ public sealed interface AssistantDecision {
      * que muestra si se ve, y categoriaRecibo la categoria del recibo entero. Con ellos el caso de uso agrega el «Otros»
      * que falta para el total. cuentaDicha y cuentaDestinoDicha son las palabras con que el usuario nombro la cuenta y la
      * cuenta destino, copiadas tal cual (FIN-160): cuenta es el nombre de la lista que eligio el modelo, y el caso de uso
-     * solo la acepta si lo dicho la nombra.
+     * solo la acepta si lo dicho la nombra. cuotas es el numero de cuotas de un gasto de tarjeta, como lo dijo el modelo
+     * (FIN-267), o null.
      */
     record CrearMovimiento(String tipo, String monto, String cuenta, String cuentaDestino, String categoria,
             String descripcion, String fecha, String recibo, String totalRecibo, String categoriaRecibo,
-            String cuentaDicha, String cuentaDestinoDicha) {
+            String cuentaDicha, String cuentaDestinoDicha, String cuotas) {
+
+        /** Un movimiento sin cuotas. */
+        public CrearMovimiento(String tipo, String monto, String cuenta, String cuentaDestino, String categoria,
+                String descripcion, String fecha, String recibo, String totalRecibo, String categoriaRecibo,
+                String cuentaDicha, String cuentaDestinoDicha) {
+            this(tipo, monto, cuenta, cuentaDestino, categoria, descripcion, fecha, recibo, totalRecibo,
+                    categoriaRecibo, cuentaDicha, cuentaDestinoDicha, null);
+        }
 
         /** Un movimiento que no sale de un recibo: la cuenta se nombro tal como esta en la lista. */
         public CrearMovimiento(String tipo, String monto, String cuenta, String cuentaDestino, String categoria,

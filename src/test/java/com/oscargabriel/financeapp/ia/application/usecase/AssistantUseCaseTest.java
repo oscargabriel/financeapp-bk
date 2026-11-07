@@ -285,9 +285,9 @@ class AssistantUseCaseTest {
                     .assertNext(respuesta -> {
                         assertThat(respuesta.intent()).isEqualTo(AssistantIntent.CREATE_TRANSACTION);
                         assertThat(respuesta.group()).isEqualTo(new CreatedGroup(GRUPO_ID, List.of(
-                                new CreatedMovement(REGISTRADO_ID, TransactionType.EXPENSE, "PENDING",
+                                new CreatedMovement(1, REGISTRADO_ID, TransactionType.EXPENSE, "PENDING",
                                         new BigDecimal("20000"), "COP", "Almuerzo", AHORA, "Efectivo", null,
-                                        "Mercado"))));
+                                        "Mercado", null))));
                         assertThat(respuesta.message()).isEqualTo(
                                 "Registre un gasto de 20.000 COP en Efectivo (Mercado). Confirmalo o descartalo.");
                         assertThat(respuesta.report()).isNull();
@@ -297,7 +297,7 @@ class AssistantUseCaseTest {
 
             verify(pendientes).register(eq(USER_ID), eq(WEB_CHAT), nuevos.capture());
             assertThat(nuevos.getValue().getFirst()).isEqualTo(new NewMovement(TransactionType.EXPENSE, EFECTIVO_ID, null,
-                    MERCADO_ID, new BigDecimal("20000"), "COP", "Almuerzo", null));
+                    MERCADO_ID, new BigDecimal("20000"), "COP", "Almuerzo", null, null));
         }
 
         /** FIN-112: el canal lo fija quien llama y llega tal cual al alta. */
@@ -629,7 +629,7 @@ class AssistantUseCaseTest {
 
             assertThat(registrados()).hasSize(3).last().isEqualTo(new NewMovement(TransactionType.EXPENSE,
                     EFECTIVO_ID, null, REINTEGROS_ID, new BigDecimal("4500"), "COP", "Otros",
-                    "2026-10-05T12:00-05:00"));
+                    "2026-10-05T12:00-05:00", null));
         }
 
         @Test
@@ -767,6 +767,179 @@ class AssistantUseCaseTest {
                     })
                     .verifyComplete();
             verifyNoInteractions(pendientes);
+        }
+    }
+
+    /** FIN-267: las cuotas de un gasto de tarjeta, el numero de cada movimiento y los motivos que no se repiten. */
+    @Nested
+    class Cuotas {
+
+        private final ArgumentCaptor<AssistantConversation> guardada = ArgumentCaptor.forClass(AssistantConversation.class);
+
+        @BeforeEach
+        void conTarjeta() {
+            when(nombres.findActiveAccounts(USER_ID)).thenReturn(Flux.fromIterable(AsistenteMother.cuentasConTarjeta()));
+        }
+
+        private AssistantDecision.CrearMovimiento enVisa(String monto, String cuotas) {
+            return new AssistantDecision.CrearMovimiento("EXPENSE", monto, "Visa", null, "Mercado", "Zapatos", null,
+                    null, null, null, "Visa", null, cuotas);
+        }
+
+        @Test
+        void lasCuotasDelGastoLlegananAlRegistroYVuelvenEnLaRespuesta() {
+            elModeloDecide(enVisa("30000", "3"));
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE))
+                    .assertNext(r -> {
+                        assertThat(r.intent()).isEqualTo(AssistantIntent.CREATE_TRANSACTION);
+                        assertThat(r.group().transactions()).extracting(CreatedMovement::plannedInstallmentCount)
+                                .containsExactly(3);
+                    })
+                    .verifyComplete();
+
+            assertThat(registrados()).extracting(NewMovement::plannedInstallmentCount).containsExactly(3);
+        }
+
+        @ParameterizedTest
+        @NullSource
+        @ValueSource(strings = {"", "  ", "1", " 1 "})
+        void unaCuotaOSinCuotasEsUnGastoNormal(String cuotas) {
+            elModeloDecide(enVisa("30000", cuotas));
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE))
+                    .assertNext(r -> {
+                        assertThat(r.group().transactions()).extracting(CreatedMovement::plannedInstallmentCount)
+                                .containsOnlyNulls();
+                        assertThat(r.message()).doesNotContain("cuotas");
+                    })
+                    .verifyComplete();
+
+            assertThat(registrados()).extracting(NewMovement::plannedInstallmentCount).containsOnlyNulls();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"0", "-2", "49", "3.5", "tres"})
+        void cuotasFueraDeRangoOQueNoSonEnterasPidenAclaracionSinRegistrar(String cuotas) {
+            elModeloDecide(enVisa("30000", cuotas));
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE))
+                    .assertNext(r -> esAclaracion(r, "Las cuotas tienen que ser un número entero de 1 a 48."))
+                    .verifyComplete();
+
+            verifyNoInteractions(pendientes);
+        }
+
+        @Test
+        void conVariosMovimientosLaAclaracionDiceCualEs() {
+            elModeloDecide(gasto("20000", "Efectivo", "Mercado", "Almuerzo", null), enVisa("30000", "49"));
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE))
+                    .assertNext(r -> esAclaracion(r,
+                            "Movimiento 2: Las cuotas tienen que ser un número entero de 1 a 48."))
+                    .verifyComplete();
+        }
+
+        @Test
+        void losMovimientosSalenNumeradosDesdeUnoEnElOrdenDelRegistro() {
+            elModeloDecide(gasto("20000", "Efectivo", "Mercado", "Almuerzo", null), enVisa("30000", "3"),
+                    gasto("15000", "Ahorros", "Mercado", "Taxi", null));
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE))
+                    .assertNext(r -> assertThat(r.group().transactions()).extracting(CreatedMovement::number)
+                            .containsExactly(1, 2, 3))
+                    .verifyComplete();
+        }
+
+        @Test
+        void elOtrosDelReciboCuentaEnLaNumeracionYQuedaSinCuotas() {
+            elModeloDecide(
+                    new AssistantDecision.CrearMovimiento("EXPENSE", "28000", "Visa", null, "Mercado", "Leche",
+                            "2026-10-05", "1", "38500", "Reintegros", "Visa", null, "3"),
+                    new AssistantDecision.CrearMovimiento("EXPENSE", "6000", "Visa", null, "Mercado", "Pan",
+                            "2026-10-05", "1", "38500", "Reintegros", "Visa", null, "3"),
+                    gasto("9000", "Efectivo", "Mercado", "Taxi", null));
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE))
+                    .assertNext(r -> {
+                        assertThat(r.group().transactions())
+                                .extracting(CreatedMovement::number, CreatedMovement::description,
+                                        CreatedMovement::plannedInstallmentCount)
+                                .containsExactly(tuple(1, "Leche", 3), tuple(2, "Pan", 3), tuple(3, "Otros", null),
+                                        tuple(4, "Taxi", null));
+                        assertThat(r.message().split("a 3 cuotas", -1)).hasSize(3);
+                    })
+                    .verifyComplete();
+
+            assertThat(registrados()).extracting(NewMovement::plannedInstallmentCount)
+                    .containsExactly(3, 3, null, null);
+        }
+
+        @Test
+        void elMensajeDiceLasCuotasSoloJuntoAlGastoQueLasTiene() {
+            elModeloDecide(enVisa("30000", "3"), gasto("15000", "Efectivo", "Mercado", "Almuerzo", null));
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE))
+                    .assertNext(r -> assertThat(r.message()).isEqualTo("Registre 2 movimientos: un gasto de 30.000 COP "
+                            + "en Visa (Mercado) a 3 cuotas; un gasto de 15.000 COP en Efectivo (Mercado). "
+                            + "Confirmalos o descartalos."))
+                    .verifyComplete();
+        }
+
+        @Test
+        void unGastoConCuotasEnInglesDiceInstallments() {
+            elUsuarioTiene("en", DateFormat.DMY, NumberFormat.COMMA_DOT);
+            elModeloDecide(enVisa("30000", "3"));
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE))
+                    .assertNext(r -> assertThat(r.message()).contains("an expense of 30,000 COP in Visa (Mercado), "
+                            + "paid in 3 installments"))
+                    .verifyComplete();
+        }
+
+        /** El alta rechaza cada gasto por su cuenta: tres con la misma tarjeta repiten el motivo y sale una vez. */
+        @Test
+        void unMotivoRepetidoDelAltaSaleUnaSolaVez() {
+            when(pendientes.register(eq(USER_ID), any(), any()))
+                    .thenReturn(Mono.error(new DomainException(ErrorCategory.INVALID_INPUT, List.of(
+                            DomainError.of(ErrorCodes.VALIDATION_ERROR.getCode(), "error.cuotas.tarjeta-sin-dias",
+                                    "[0].plannedInstallmentCount"),
+                            DomainError.of(ErrorCodes.VALIDATION_ERROR.getCode(), "error.cuotas.tarjeta-sin-dias",
+                                    "[1].plannedInstallmentCount")))));
+            elModeloDecide(enVisa("30000", "3"), enVisa("45000", "3"));
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE))
+                    .assertNext(r -> assertThat(r.message()).isEqualTo("No pude completar lo que pediste: La tarjeta "
+                            + "necesita dia de corte y dia de pago para calcular las cuotas."))
+                    .verifyComplete();
+        }
+
+        @Test
+        void laAclaracionDelAltaGuardaLasCuotasEnLaConversacion() {
+            when(pendientes.register(eq(USER_ID), any(), any()))
+                    .thenReturn(Mono.error(new DomainException(ErrorCategory.INVALID_INPUT, List.of(DomainError.of(
+                            ErrorCodes.VALIDATION_ERROR.getCode(), "error.cuotas.solo-tarjeta",
+                            "[0].plannedInstallmentCount")))));
+            AssistantDecision.CrearMovimiento rechazado = new AssistantDecision.CrearMovimiento("EXPENSE", "30000",
+                    "Efectivo", null, "Mercado", "Zapatos", null, null, null, null, "Efectivo", null, "3");
+            elModeloDecide(rechazado);
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE)).expectNextCount(1).verifyComplete();
+
+            verify(conversaciones).save(eq(USER_ID), eq(WEB_CHAT), guardada.capture());
+            assertThat(guardada.getValue().movimientos()).containsExactly(rechazado);
+            assertThat(guardada.getValue().movimientos().getFirst().cuotas()).isEqualTo("3");
+        }
+
+        @Test
+        void elModeloRecibeEnTarjetasSoloLasCuentasQueSonTarjeta() {
+            elModeloDecide(new AssistantDecision.SinFuncion());
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE)).expectNextCount(1).verifyComplete();
+
+            verify(modelo).interpretar(eq(MENSAJE), contexto.capture());
+            assertThat(contexto.getValue().cuentas()).containsExactly("Efectivo", "Ahorros", "Ahorros USD", "Visa");
+            assertThat(contexto.getValue().tarjetas()).containsExactly("Visa");
         }
     }
 

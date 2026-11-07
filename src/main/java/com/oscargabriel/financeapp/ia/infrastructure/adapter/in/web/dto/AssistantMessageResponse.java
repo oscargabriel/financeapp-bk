@@ -30,6 +30,7 @@ public record AssistantMessageResponse(
     }
 
     public record TransactionView(
+            int number,
             String id,
             String type,
             String status,
@@ -37,13 +38,15 @@ public record AssistantMessageResponse(
             String currencyCode,
             String description,
             String occurredAt,
+            Integer plannedInstallmentCount,
             String account,
             String destinationAccount,
             String category) {
 
         static TransactionView from(CreatedMovement m) {
-            return new TransactionView(m.id().toString(), m.type().name(), m.status(), m.amount(), m.currencyCode(),
-                    m.description(), m.occurredAt().toString(), m.account(), m.destinationAccount(), m.category());
+            return new TransactionView(m.number(), m.id().toString(), m.type().name(), m.status(), m.amount(),
+                    m.currencyCode(), m.description(), m.occurredAt().toString(), m.plannedInstallmentCount(),
+                    m.account(), m.destinationAccount(), m.category());
         }
     }
 

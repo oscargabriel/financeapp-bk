@@ -1,0 +1,39 @@
+info:
+  name: Cuotas — el pendiente guarda las cuotas
+  type: http
+  seq: 131
+
+http:
+  method: GET
+  url: "{{baseUrl}}/transactions/pending"
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        const lista = res.getBody();
+        const primero = lista.find(function (t) { return t.id === bru.getVar("idPrimeroCuotas"); });
+
+        test("el primer gasto del recibo sale con plannedInstallmentCount 3", function() {
+          expect(primero).to.not.equal(undefined);
+          expect(primero.plannedInstallmentCount).to.equal(3);
+          expect(primero.groupId).to.equal(bru.getVar("grupoCuotas"));
+        });
+
+        test("el de efectivo del mismo grupo no trae cuotas", function() {
+          const delGrupo = lista.filter(function (t) { return t.groupId === bru.getVar("grupoCuotas"); });
+          expect(delGrupo.map(function (t) { return t.plannedInstallmentCount; })).to.have.members([3, 3, null]);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
