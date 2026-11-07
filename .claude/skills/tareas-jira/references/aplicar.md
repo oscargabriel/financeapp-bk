@@ -76,8 +76,14 @@ excepción es el *Ciclo reducido* de `proponer.md`, que edita desde esta sesión
    paso 6.
    - Hasta unas 8 casillas, un solo tramo.
    - Con más, se juntan grupos seguidos hasta unas 8 casillas por tramo.
-   - Un grupo pesado va solo en su tramo: cambios en lote sobre muchos archivos (`bruno/`,
-     `docs/database/`), una migración, o uno que crea muchos archivos nuevos.
+   - Un grupo pesado va solo en su tramo, aunque tenga pocas casillas: cambios en lote sobre
+     muchos archivos (`bruno/`, `docs/database/`), una migración, uno que crea muchos archivos
+     nuevos, o uno que va a tocar más de unos 15 archivos. Estos se cuentan antes de lanzar: los
+     que nombran sus casillas más los de su línea `Arrastra:` (paso 3.4 de `proponer.md`); sin
+     esa línea, si el grupo cambia un record o una firma, `git grep -lw <Tipo> -- src | wc -l`,
+     que cuenta sin listar. En FIN-266, dos tramos de unas 7 casillas tocaron ~30 archivos cada
+     uno por un componente nuevo en un record (tests y constructores), y llegaron a 75 turnos y
+     233k de contexto.
    - Más de unas 24 casillas es un change demasiado grande: se le dice al usuario antes de lanzar
      el primer tramo.
 
@@ -104,7 +110,8 @@ excepción es el *Ciclo reducido* de `proponer.md`, que edita desde esta sesión
    - **Skills cargadas**: se anotan para el `## Skills cargadas` del PR.
    - **Procesos**: si quedó alguno abierto, se le da al usuario `! taskkill //F //T //PID <pid>`
      por cada uno antes de verificar.
-4. Paso 6 sobre el tramo. Con verde, el tramo siguiente; tras el último, el paso 7.
+4. Paso 6 sobre el tramo. Con verde, el tramo siguiente; tras el último, *Revisar antes de
+   archivar* y el paso 7.
 
 El trabajo queda en el working tree de la rama; no se commitea a medias.
 
@@ -140,7 +147,7 @@ Si el reporte trae fallas, se relanza el `aplicador` con el hallazgo, después e
 prueba encuentre no se corrige editando desde esta sesión, tampoco los datos de `docs/database/`.
 Los bloqueos del reporte (la app que no arranca, sin clave del modelo) se le dicen al usuario. Si
 trae procesos que quedaron abiertos, se le da al usuario el comando para cerrarlos
-(`! taskkill //F //T //PID <pid>`) antes de seguir con el paso 7.
+(`! taskkill //F //T //PID <pid>`) antes de seguir con *Revisar antes de archivar*.
 
 ## 6. Verificar
 
@@ -170,6 +177,23 @@ tiene checkstyle ni linter**: no reportes un paso de lint que no corrió.
 **Sin verde no se pasa al tramo siguiente ni al paso 7.** No se cierra un issue con tests rojos ni
 con una corrida de `bru` que no se ejecutó. Para el paso 7, además, todas las casillas de `tasks.md`
 tienen que estar marcadas.
+
+## Revisar antes de archivar
+
+Con el paso 6 en verde, todas las casillas marcadas y la verificación manual hecha si la hubo, se
+decide la línea de riesgo según *Riesgo* de `entregar.md`, con `git diff dev...HEAD` y lo que queda
+sin commit. Si nombra un ítem, `code-review high` sobre la rama:
+
+1. Los hallazgos confirmados se corrigen en **una** tanda: se relanza el `aplicador` con ellos en el
+   prompt (archivo, qué falla y cómo se reproduce). Si alguno cambia el comportamiento que dice la
+   spec, antes `/opsx:update` (skill `openspec-update-change`) corrige la delta, `design.md` y
+   `tasks.md`. Lo que comparte causa raíz con la tarea o lo introdujo este cambio entra en la tanda.
+2. Se vuelve a `verificar` una vez, y la revisión no se repite.
+3. Lo que quede abierto se decide con el paso 10. Lo corregido y lo abierto van a `## Riesgo` del PR.
+
+Con `Riesgo: ninguno` no hay revisión; el *Ciclo reducido* de `proponer.md` es `Riesgo: ninguno`.
+Se revisa antes de archivar porque después cada corrección obliga a editar a mano la spec
+principal, la delta archivada, su `design.md` y `docs/api/`: en FIN-266 esa tanda costó 1,1M.
 
 ## 7. Archivar
 

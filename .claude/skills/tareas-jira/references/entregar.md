@@ -1,6 +1,7 @@
 # Entregar y cerrar (pasos 8 y 9)
 
-Con los pasos 6 y 7 hechos, sin preguntar ni esperar revisión. Todo el paso 8 y el 9 salen en **una**
+Con los pasos 6 y 7 hechos, y la revisión de riesgo antes del 7 (*Revisar antes de archivar* de
+`aplicar.md`), sin preguntar ni esperar revisión. Todo el paso 8 y el 9 salen en **una**
 llamada a `entregar.ps1`; antes se preparan tres archivos.
 
 ## Antes del script
@@ -14,14 +15,11 @@ llamada a `entregar.ps1`; antes se preparan tres archivos.
    él. Lo que cambie además se dice en `## Contrato` del PR y en las notas de implementación, y sale
    el issue `Frontend` con ese delta. Los enlaces y el issue `Frontend` que salgan van en la sección
    `## Contrato` del cuerpo del PR.
-3. **Riesgo.** Con `git diff dev...HEAD` y lo que queda sin commit, decidir la línea de riesgo según
-   *Riesgo* (abajo). Si nombra un ítem, correr `code-review high` sobre la rama antes del
-   script: los hallazgos confirmados se corrigen en **una** tanda, se vuelve a `verificar` y la
-   revisión no se repite. Lo que comparte causa raíz con la tarea o lo introdujo este cambio entra
-   en esa tanda. Lo que quede abierto va en `## Riesgo` del PR y, además, se decide con el paso 10
-   de `aplicar.md`, un issue por mecanismo (ver *En chat*): en el PR solo, nadie lo retoma. Con
-   `Riesgo: ninguno` no hay revisión. El *Ciclo reducido* de `proponer.md` no evalúa la lista: es
-   `Riesgo: ninguno`.
+3. **Riesgo.** La línea de riesgo y la revisión salieron de *Revisar antes de archivar*
+   (`aplicar.md`); aquí no se corre `code-review`. Su resultado va a `## Riesgo` del PR: lo
+   corregido y lo abierto. Lo abierto se decidió además con el paso 10 de `aplicar.md`, un issue
+   por mecanismo (ver *En chat*): en el PR solo, nadie lo retoma. El *Ciclo reducido* de
+   `proponer.md` no evalúa la lista: es `Riesgo: ninguno`.
 4. Escribir en el scratchpad:
    - `commit.txt`: el mensaje del commit. La primera línea es `FIN-<n> <qué entrega>` y es también
      el título del PR; al final, las líneas de atribución que pida la sesión.

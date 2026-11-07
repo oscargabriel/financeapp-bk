@@ -132,8 +132,16 @@ El change se llama igual que la rama sin el prefijo: `fin-<n>-<slug>`.
    conversando —como el de FA-55, que no estaba en la tarea— no existe para el siguiente que lea.
 4. **`tasks.md` lleva el mapa de archivos**: cada tarea nombra los archivos y los métodos que crea o
    toca, con lo que esta sesión ya exploró. Ni la sesión que coordina la implementación ni el
-   `aplicador` vuelven a explorar: parten de ese mapa.
-5. `openspec validate fin-<n>-<slug>` en verde y sin warnings. Un requirement que pasa de 500
+   `aplicador` vuelven a explorar: parten de ese mapa. Un grupo que cambia un record, un DTO o
+   una firma usada en muchos archivos lleva bajo su encabezado `Arrastra: <Tipo>, usado en <N>
+   archivos` (`git grep -lw <Tipo> -- src | wc -l`): los tests y constructores que arrastra no
+   salen en el mapa uno por uno, y *Por tramos* de `aplicar.md` los cuenta para cortar.
+5. **Transiciones de estado.** Si el change agrega o cambia una (aprobar, confirmar, convertir),
+   `design.md` dice qué pasa en cuatro casos borde, una línea por caso o «no aplica» con el porqué:
+   una escritura concurrente sobre la misma fila; una fecha comparada en la zona del usuario (por
+   día local, no por instante); una referencia que se desactiva entre el guardado y la transición;
+   un lote que falla a medias. Son los cuatro bugs que `code-review` encontró en FIN-266.
+6. `openspec validate fin-<n>-<slug>` en verde y sin warnings. Un requirement que pasa de 500
    caracteres («Requirement text is very long») se acorta: sus ejemplos y casos borde pasan a
    escenarios, o se parte en varios requirements con una conducta cada uno. Las specs ya
    archivadas no se tocan.
@@ -219,8 +227,8 @@ Cambia esto; lo demás sigue igual:
   `skip_specs: true` en `.openspec.yaml`. `openspec validate` en verde y sin warnings.
 - **Paso 4**: se aprueba igual, pero no se corta: la sesión tiene poco contexto y no hay `aplicador`.
 - **Paso 5**: esta sesión edita y marca las casillas, sin `aplicador`.
-- **Paso 6**: `verificar`, sin cambios.
-- **Paso 8**: sin `code-review`, con `Riesgo: ninguno`; `## Specs` de `pr.md` lleva «Sin cambios de
+- **Paso 6**: `verificar`, sin cambios, y sin `code-review` antes de archivar: es `Riesgo: ninguno`.
+- **Paso 8**: con `Riesgo: ninguno`; `## Specs` de `pr.md` lleva «Sin cambios de
   spec.».
 
 Si hace falta tocar algo fuera de esas rutas, se sale del ciclo reducido: se dice en chat, se completa
