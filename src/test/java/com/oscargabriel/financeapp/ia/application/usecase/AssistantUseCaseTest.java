@@ -78,7 +78,11 @@ import com.oscargabriel.financeapp.ia.domain.model.CreatedGroup;
 import com.oscargabriel.financeapp.ia.domain.model.CreatedMovement;
 import com.oscargabriel.financeapp.ia.domain.model.NewMovement;
 import com.oscargabriel.financeapp.ia.domain.exceptions.CorreccionRechazadaException;
+import com.oscargabriel.financeapp.ia.domain.exceptions.DescarteRechazadoException;
+import com.oscargabriel.financeapp.ia.domain.model.FailedConfirmation;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantContext.PendienteDelGrupo;
+import com.oscargabriel.financeapp.ia.domain.model.GroupChanges;
+import com.oscargabriel.financeapp.ia.domain.model.GroupOutcome;
 import com.oscargabriel.financeapp.ia.domain.model.GroupPending;
 import com.oscargabriel.financeapp.ia.domain.model.PendingCorrection;
 import com.oscargabriel.financeapp.ia.domain.model.RememberedGroup;
@@ -92,7 +96,7 @@ import com.oscargabriel.financeapp.ia.domain.port.out.AssistantModelPort;
 import com.oscargabriel.financeapp.ia.domain.port.out.BalanceQueryPort;
 import com.oscargabriel.financeapp.ia.domain.port.out.ConversationPort;
 import com.oscargabriel.financeapp.ia.domain.port.out.NamesQueryPort;
-import com.oscargabriel.financeapp.ia.domain.port.out.PendingCorrectionPort;
+import com.oscargabriel.financeapp.ia.domain.port.out.GroupChangesPort;
 import com.oscargabriel.financeapp.ia.domain.port.out.PendingMovementPort;
 import com.oscargabriel.financeapp.ia.domain.port.out.PreferenciasQueryPort;
 import com.oscargabriel.financeapp.ia.domain.port.out.RememberedGroupPort;
@@ -131,7 +135,7 @@ class AssistantUseCaseTest {
     private PendingMovementPort pendientes;
 
     @Mock
-    private PendingCorrectionPort correcciones;
+    private GroupChangesPort correcciones;
 
     @Mock
     private SeriesCatchUpPort series;
@@ -1518,13 +1522,13 @@ class AssistantUseCaseTest {
         private final UUID tercero = UUID.fromString("30000000-0000-7000-8000-0000000000a3");
 
         @SuppressWarnings({"unchecked", "rawtypes"})
-        private final ArgumentCaptor<List<PendingCorrection>> corregidas = ArgumentCaptor.forClass((Class) List.class);
+        private final ArgumentCaptor<GroupChanges> corregidas = ArgumentCaptor.forClass(GroupChanges.class);
         private final ArgumentCaptor<RememberedGroup> guardado = ArgumentCaptor.forClass(RememberedGroup.class);
 
         @BeforeEach
         void conTarjetas() {
             when(nombres.findActiveAccounts(USER_ID)).thenReturn(Flux.fromIterable(AsistenteMother.cuentasConTarjeta()));
-            when(correcciones.correct(eq(USER_ID), any())).thenReturn(Mono.empty());
+            when(correcciones.apply(eq(USER_ID), any())).thenReturn(Mono.just(new GroupOutcome(List.of())));
         }
 
         private GroupPending enEfectivo() {
@@ -1574,7 +1578,7 @@ class AssistantUseCaseTest {
         }
 
         private void elModeloCorrige(AssistantDecision.CorregirMovimiento... llamadas) {
-            elModeloDecide(new AssistantDecision.CorregirMovimientos(List.of(llamadas)));
+            elModeloDecide(new AssistantDecision.ActuarSobreElGrupo(List.of(llamadas), List.of(), List.of()));
         }
 
         private void respuesta(Consumer<AssistantReply> comprobacion) {
@@ -1582,13 +1586,13 @@ class AssistantUseCaseTest {
         }
 
         private List<PendingCorrection> seCorrigio() {
-            verify(correcciones).correct(eq(USER_ID), corregidas.capture());
-            return corregidas.getValue();
+            verify(correcciones).apply(eq(USER_ID), corregidas.capture());
+            return corregidas.getValue().correcciones();
         }
 
         private void aclaraSinEscribir(String... contiene) {
             respuesta(r -> esAclaracion(r, contiene));
-            verify(correcciones, never()).correct(any(), any());
+            verify(correcciones, never()).apply(any(), any());
         }
 
         private DomainException rechazo(ErrorCategory categoria, String clave) {
@@ -1824,7 +1828,7 @@ class AssistantUseCaseTest {
                 assertThat(r.intent()).isEqualTo(AssistantIntent.NEEDS_CLARIFICATION);
                 assertThat(r.message()).isEqualTo("Las cuotas tienen que ser un número entero de 1 a 48.");
             });
-            verify(correcciones, never()).correct(any(), any());
+            verify(correcciones, never()).apply(any(), any());
         }
 
         @Test
@@ -1917,7 +1921,7 @@ class AssistantUseCaseTest {
         void loQueRechazaElCoreSeExplicaConElNumeroDelMovimientoRechazado(ErrorCategory categoria) {
             hayGrupo(trio());
             elModeloCorrige(de("1", "categoria", "Mercado"), de("3", "cuotas", "3"));
-            when(correcciones.correct(eq(USER_ID), any())).thenReturn(Mono.error(
+            when(correcciones.apply(eq(USER_ID), any())).thenReturn(Mono.error(
                     new CorreccionRechazadaException(1, rechazo(categoria, "error.cuotas.tarjeta-sin-dias"))));
 
             respuesta(r -> esAclaracion(r, "Movimiento 3: No pude completar lo que pediste: La tarjeta necesita dia de "
@@ -1928,7 +1932,7 @@ class AssistantUseCaseTest {
         void unPendienteDescartadoEnMedioEsAclaracionConLosQueSiguen() {
             hayGrupo(trio());
             elModeloCorrige(de("1", "categoria", "Mercado"), de("3", "monto", "9500"));
-            when(correcciones.correct(eq(USER_ID), any())).thenReturn(Mono.error(
+            when(correcciones.apply(eq(USER_ID), any())).thenReturn(Mono.error(
                     new CorreccionRechazadaException(1, rechazo(ErrorCategory.NOT_FOUND, "error.movimiento.no-encontrado"))));
 
             respuesta(r -> esAclaracion(r,
@@ -1941,7 +1945,7 @@ class AssistantUseCaseTest {
             elModeloCorrige(de("1", "categoria", "Mercado"));
             DomainException caido = new DomainException(ErrorCategory.UPSTREAM_FAILURE,
                     ErrorCodes.EXTERNAL_SERVICE_ERROR, "No disponible", "server");
-            when(correcciones.correct(eq(USER_ID), any())).thenReturn(Mono.error(
+            when(correcciones.apply(eq(USER_ID), any())).thenReturn(Mono.error(
                     new CorreccionRechazadaException(0, caido)));
 
             StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE)).verifyErrorMatches(e -> e == caido);
@@ -1955,7 +1959,7 @@ class AssistantUseCaseTest {
             hayGrupo(trio());
             elModeloCorrige(de("1", "categoria", "Mercado"));
             IllegalStateException roto = new IllegalStateException("roto");
-            when(correcciones.correct(eq(USER_ID), any())).thenReturn(Mono.error(roto));
+            when(correcciones.apply(eq(USER_ID), any())).thenReturn(Mono.error(roto));
 
             StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE)).verifyErrorMatches(e -> e == roto);
         }
@@ -2039,7 +2043,7 @@ class AssistantUseCaseTest {
             respuesta(r -> esAclaracion(r, "No tengo movimientos recientes que corregir. "
                     + "Puedes corregirlos en Pendientes de la web."));
 
-            verify(correcciones, never()).correct(any(), any());
+            verify(correcciones, never()).apply(any(), any());
             verify(grupos, never()).save(any(), any(), any());
             verify(grupos, never()).delete(any(), any());
             verify(conversaciones).delete(USER_ID, WEB_CHAT);
@@ -2052,7 +2056,7 @@ class AssistantUseCaseTest {
 
             respuesta(r -> esAclaracion(r, "No tengo movimientos recientes que corregir."));
 
-            verify(correcciones, never()).correct(any(), any());
+            verify(correcciones, never()).apply(any(), any());
             verify(grupos, never()).save(any(), any(), any());
         }
 
@@ -2072,7 +2076,407 @@ class AssistantUseCaseTest {
                     .assertNext(r -> assertThat(r.intent()).isEqualTo(AssistantIntent.UPDATE_TRANSACTIONS))
                     .verifyComplete();
 
-            verify(correcciones, times(2)).correct(eq(USER_ID), any());
+            verify(correcciones, times(2)).apply(eq(USER_ID), any());
+        }
+    }
+
+    /**
+     * FIN-270: confirmar y descartar por numero los pendientes del ultimo grupo, solos o junto a una correccion. El caso
+     * de uso resuelve los numeros antes de escribir; el puerto recibe ids en el orden del registro.
+     */
+    @Nested
+    class ConfirmarYDescartar {
+
+        private final UUID primero = UUID.fromString("30000000-0000-7000-8000-0000000000a1");
+        private final UUID segundo = UUID.fromString("30000000-0000-7000-8000-0000000000a2");
+        private final UUID tercero = UUID.fromString("30000000-0000-7000-8000-0000000000a3");
+
+        private final ArgumentCaptor<GroupChanges> aplicados = ArgumentCaptor.forClass(GroupChanges.class);
+        private final ArgumentCaptor<RememberedGroup> guardado = ArgumentCaptor.forClass(RememberedGroup.class);
+
+        @BeforeEach
+        void conTarjetas() {
+            when(nombres.findActiveAccounts(USER_ID)).thenReturn(Flux.fromIterable(AsistenteMother.cuentasConTarjeta()));
+            when(correcciones.apply(eq(USER_ID), any())).thenReturn(Mono.just(new GroupOutcome(List.of())));
+        }
+
+        private GroupPending pendiente(UUID id, String monto, String descripcion) {
+            return new GroupPending(id, TransactionType.EXPENSE, new BigDecimal(monto), "COP", descripcion,
+                    Instant.parse("2026-10-04T17:00:00Z"), "Visa", true, null, "Otros gastos", null);
+        }
+
+        private List<GroupPending> trio() {
+            return List.of(pendiente(primero, "5000", "Cafe"), pendiente(segundo, "7000", "Pan"),
+                    pendiente(tercero, "9000", "Jugo"));
+        }
+
+        private List<GroupPending> sinElPrimero() {
+            return List.of(pendiente(segundo, "7000", "Pan"), pendiente(tercero, "9000", "Jugo"));
+        }
+
+        /** Lo que sigue pendiente antes de actuar y lo que vuelve a leerse despues. */
+        private void hayGrupoDeHace(Duration hace, List<GroupPending> antes, List<GroupPending> despues) {
+            when(grupos.find(USER_ID, WEB_CHAT)).thenReturn(Mono.just(
+                    new RememberedGroup(GRUPO_ID, List.of(primero, segundo, tercero), AHORA.minus(hace))));
+            when(grupos.pendientes(eq(USER_ID), any()))
+                    .thenReturn(Flux.fromIterable(antes), Flux.fromIterable(despues));
+        }
+
+        private void hayGrupo(List<GroupPending> antes, List<GroupPending> despues) {
+            hayGrupoDeHace(Duration.ofMinutes(1), antes, despues);
+        }
+
+        private static AssistantDecision.Seleccion numeros(String... numeros) {
+            return new AssistantDecision.Seleccion(List.of(numeros), List.of());
+        }
+
+        private static AssistantDecision.Seleccion todos() {
+            return new AssistantDecision.Seleccion(List.of(), List.of());
+        }
+
+        private static AssistantDecision.Seleccion todosMenos(String... excepto) {
+            return new AssistantDecision.Seleccion(List.of(), List.of(excepto));
+        }
+
+        private void elModeloConfirma(AssistantDecision.Seleccion... confirmaciones) {
+            elModeloDecide(new AssistantDecision.ActuarSobreElGrupo(List.of(), List.of(confirmaciones), List.of()));
+        }
+
+        private void elModeloDescarta(AssistantDecision.Seleccion... descartes) {
+            elModeloDecide(new AssistantDecision.ActuarSobreElGrupo(List.of(), List.of(), List.of(descartes)));
+        }
+
+        private void respuesta(Consumer<AssistantReply> comprobacion) {
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE)).assertNext(comprobacion).verifyComplete();
+        }
+
+        private GroupChanges seAplico() {
+            verify(correcciones).apply(eq(USER_ID), aplicados.capture());
+            return aplicados.getValue();
+        }
+
+        private void aclaraSinEscribir(String... contiene) {
+            respuesta(r -> esAclaracion(r, contiene));
+            verify(correcciones, never()).apply(any(), any());
+        }
+
+        private static List<Integer> numerosDe(AssistantReply r) {
+            return r.group().transactions().stream().map(CreatedMovement::number).toList();
+        }
+
+        @Test
+        void confirmarDosDeTresLlevaSusIdsEnElOrdenDelRegistroYDiceQueSiguePendienteElOtro() {
+            hayGrupo(trio(), List.of(pendiente(segundo, "7000", "Pan")));
+            elModeloConfirma(numeros("3", "1"));
+
+            respuesta(r -> {
+                assertThat(r.intent()).isEqualTo(AssistantIntent.UPDATE_TRANSACTIONS);
+                assertThat(r.message()).isEqualTo("Guardé los movimientos 1, 3. Siguen pendientes: 2.");
+                assertThat(r.group().id()).isEqualTo(GRUPO_ID);
+                assertThat(numerosDe(r)).containsExactly(2);
+            });
+
+            assertThat(seAplico()).isEqualTo(new GroupChanges(List.of(), List.of(), List.of(primero, tercero)));
+        }
+
+        @Test
+        void todosMenosUnoConfirmaLosDemas() {
+            hayGrupo(trio(), List.of(pendiente(segundo, "7000", "Pan")));
+            elModeloConfirma(todosMenos("2"));
+
+            respuesta(r -> assertThat(numerosDe(r)).containsExactly(2));
+
+            assertThat(seAplico().confirmar()).containsExactly(primero, tercero);
+        }
+
+        @Test
+        void unNumeroDeExceptoQueNoEstaPendienteNoEsError() {
+            hayGrupo(sinElPrimero(), List.of());
+            elModeloConfirma(todosMenos("1"));
+
+            respuesta(r -> assertThat(r.intent()).isEqualTo(AssistantIntent.UPDATE_TRANSACTIONS));
+
+            assertThat(seAplico().confirmar()).containsExactly(segundo, tercero);
+        }
+
+        @Test
+        void descartarUnoLlevaSuIdAlPuertoYDiceQueSiguenLosOtros() {
+            hayGrupo(trio(), List.of(pendiente(primero, "5000", "Cafe"), pendiente(tercero, "9000", "Jugo")));
+            elModeloDescarta(numeros("2"));
+
+            respuesta(r -> {
+                assertThat(r.message()).isEqualTo("Descarté el movimiento 2. Siguen pendientes: 1, 3.");
+                assertThat(numerosDe(r)).containsExactly(1, 3);
+            });
+
+            assertThat(seAplico()).isEqualTo(new GroupChanges(List.of(), List.of(segundo), List.of()));
+        }
+
+        @Test
+        void descartarVariosDiceLosNumeros() {
+            hayGrupo(trio(), List.of(pendiente(tercero, "9000", "Jugo")));
+            elModeloDescarta(numeros("1", "2"));
+
+            respuesta(r -> assertThat(r.message()).isEqualTo("Descarté los movimientos 1, 2. Siguen pendientes: 3."));
+        }
+
+        @Test
+        void confirmarTodoDejaLaListaVaciaDiceQueNoQuedaNadaYOlvidaElGrupo() {
+            hayGrupo(trio(), List.of());
+            elModeloConfirma(todos());
+
+            respuesta(r -> {
+                assertThat(r.intent()).isEqualTo(AssistantIntent.UPDATE_TRANSACTIONS);
+                assertThat(r.message()).isEqualTo(
+                        "Guardé los movimientos 1, 2, 3. No queda nada pendiente de este registro.");
+                assertThat(r.group().transactions()).isEmpty();
+            });
+
+            assertThat(seAplico().confirmar()).containsExactly(primero, segundo, tercero);
+            verify(grupos).delete(USER_ID, WEB_CHAT);
+            verify(grupos, never()).save(any(), any(), any());
+        }
+
+        @Test
+        void descartarTodoDiceQueNoQuedaNada() {
+            hayGrupo(trio(), List.of());
+            elModeloDescarta(todos());
+
+            respuesta(r -> assertThat(r.message()).isEqualTo(
+                    "Descarté los movimientos 1, 2, 3. No queda nada pendiente de este registro."));
+
+            assertThat(seAplico().descartar()).containsExactly(primero, segundo, tercero);
+        }
+
+        @Test
+        void unoQueElCoreNoConfirmaSigueEnLaListaYElMensajeDiceSuMotivoSinPuntoDoble() {
+            hayGrupo(trio(), List.of(pendiente(tercero, "9000", "Jugo")));
+            elModeloConfirma(todos());
+            when(correcciones.apply(eq(USER_ID), any())).thenReturn(Mono.just(new GroupOutcome(List.of(
+                    new FailedConfirmation(tercero, List.of(DomainError.of(ErrorCodes.VALIDATION_ERROR.getCode(),
+                            "error.cuotas.tarjeta-sin-dias", "[2].plannedInstallmentCount")))))));
+
+            respuesta(r -> {
+                assertThat(r.intent()).isEqualTo(AssistantIntent.UPDATE_TRANSACTIONS);
+                assertThat(r.message()).isEqualTo("Guardé los movimientos 1, 2. No pude guardar el movimiento 3: "
+                        + "La tarjeta necesita dia de corte y dia de pago para calcular las cuotas. "
+                        + "Siguen pendientes: 3.");
+                assertThat(numerosDe(r)).containsExactly(3);
+            });
+        }
+
+        @Test
+        void sinGuardarNingunoLaRespuestaSigueSiendoLaListaConLosMotivosUnidos() {
+            hayGrupo(trio(), trio());
+            elModeloConfirma(numeros("1"));
+            when(correcciones.apply(eq(USER_ID), any())).thenReturn(Mono.just(new GroupOutcome(List.of(
+                    new FailedConfirmation(primero, List.of(
+                            DomainError.of(ErrorCodes.INSUFFICIENT_FUNDS.getCode(), "error.saldo.insuficiente",
+                                    "[0].amount", "Visa", "-1.000", "COP"),
+                            DomainError.of(ErrorCodes.INVALID_STATE.getCode(), "error.aprobacion.categoria-borrada",
+                                    "[0].categoryId")))))));
+
+            respuesta(r -> {
+                assertThat(r.intent()).isEqualTo(AssistantIntent.UPDATE_TRANSACTIONS);
+                assertThat(r.message()).isEqualTo("No pude guardar el movimiento 1: Saldo insuficiente en Visa: "
+                        + "quedaría en -1.000 COP; La categoria esta borrada. Siguen pendientes: 1, 2, 3.");
+                assertThat(numerosDe(r)).containsExactly(1, 2, 3);
+            });
+        }
+
+        @Test
+        void corregirYConfirmarElMismoNumeroEmpiezaElMensajePorLaCorreccion() {
+            hayGrupo(trio(), List.of(pendiente(primero, "5000", "Cafe"), pendiente(tercero, "9000", "Jugo")));
+            elModeloDecide(new AssistantDecision.ActuarSobreElGrupo(List.of(
+                    new AssistantDecision.CorregirMovimiento("2", null, null, "Mercado", null, null, null, null)),
+                    List.of(numeros("2")), List.of()));
+
+            respuesta(r -> assertThat(r.message()).isEqualTo(
+                    "Corregí el movimiento 2. Guardé el movimiento 2. Siguen pendientes: 1, 3."));
+
+            assertThat(seAplico()).isEqualTo(new GroupChanges(List.of(
+                    new PendingCorrection(segundo, null, MERCADO_ID, null, null, null, null)), List.of(),
+                    List.of(segundo)));
+        }
+
+        @Test
+        void unaCorreccionQueNoSePuedeResolverImpideConfirmar() {
+            hayGrupo(trio(), trio());
+            elModeloDecide(new AssistantDecision.ActuarSobreElGrupo(List.of(
+                    new AssistantDecision.CorregirMovimiento("2", null, null, "Joyas", null, null, null, null)),
+                    List.of(todos()), List.of()));
+
+            aclaraSinEscribir("Movimiento 2:");
+        }
+
+        @Test
+        void confirmarUnoYDescartarOtroLosSeparaPorAccion() {
+            hayGrupo(trio(), List.of(pendiente(tercero, "9000", "Jugo")));
+            elModeloDecide(new AssistantDecision.ActuarSobreElGrupo(List.of(), List.of(numeros("1")),
+                    List.of(numeros("2"))));
+
+            respuesta(r -> {
+                assertThat(r.message()).isEqualTo("Descarté el movimiento 2. Guardé el movimiento 1. "
+                        + "Siguen pendientes: 3.");
+                assertThat(numerosDe(r)).containsExactly(3);
+            });
+
+            assertThat(seAplico()).isEqualTo(new GroupChanges(List.of(), List.of(segundo), List.of(primero)));
+        }
+
+        @Test
+        void variasLlamadasDeLaMismaFuncionSeUnenSinRepetir() {
+            hayGrupo(trio(), List.of(pendiente(segundo, "7000", "Pan")));
+            elModeloConfirma(numeros("3"), numeros("1", "3"));
+
+            respuesta(r -> assertThat(r.intent()).isEqualTo(AssistantIntent.UPDATE_TRANSACTIONS));
+
+            assertThat(seAplico().confirmar()).containsExactly(primero, tercero);
+        }
+
+        @Test
+        void unNumeroQueYaNoEstaPendientePideAclararConLosQueSiguen() {
+            hayGrupo(sinElPrimero(), sinElPrimero());
+            elModeloConfirma(numeros("1", "2"));
+
+            aclaraSinEscribir("El movimiento 1 no está pendiente en el último registro. Siguen pendientes: 2, 3.");
+        }
+
+        @Test
+        void unNumeroQueNoExistePideAclarar() {
+            hayGrupo(trio(), trio());
+            elModeloDescarta(numeros("5"));
+
+            aclaraSinEscribir("El movimiento 5 no está pendiente en el último registro. Siguen pendientes: 1, 2, 3.");
+        }
+
+        @Test
+        void unNumeroIlegiblePideLosNumeros() {
+            hayGrupo(trio(), trio());
+            elModeloConfirma(numeros("dos"));
+
+            aclaraSinEscribir("Dime los números de los movimientos. Siguen pendientes: 1, 2, 3.");
+        }
+
+        @Test
+        void elMismoNumeroParaConfirmarYDescartarPideAclarar() {
+            hayGrupo(trio(), trio());
+            elModeloDecide(new AssistantDecision.ActuarSobreElGrupo(List.of(), List.of(numeros("2")),
+                    List.of(numeros("2"))));
+
+            aclaraSinEscribir("El movimiento 2 no puede descartarse y a la vez corregirse o confirmarse.");
+        }
+
+        @Test
+        void elMismoNumeroParaCorregirYDescartarPideAclararSinEscribir() {
+            hayGrupo(trio(), trio());
+            elModeloDecide(new AssistantDecision.ActuarSobreElGrupo(List.of(
+                    new AssistantDecision.CorregirMovimiento("2", null, null, "Mercado", null, null, null, null)),
+                    List.of(), List.of(numeros("2"))));
+
+            aclaraSinEscribir("El movimiento 2 no puede descartarse y a la vez corregirse o confirmarse.");
+        }
+
+        @Test
+        void corregirUnNumeroYDescartarOtroNoChocan() {
+            hayGrupo(trio(), List.of(pendiente(primero, "5000", "Cafe"), pendiente(tercero, "9000", "Jugo")));
+            elModeloDecide(new AssistantDecision.ActuarSobreElGrupo(List.of(
+                    new AssistantDecision.CorregirMovimiento("1", null, null, "Mercado", null, null, null, null)),
+                    List.of(), List.of(numeros("2"))));
+
+            respuesta(r -> assertThat(r.intent()).isEqualTo(AssistantIntent.UPDATE_TRANSACTIONS));
+            assertThat(seAplico().descartar()).containsExactly(segundo);
+        }
+
+        @Test
+        void unNumeroEscritoComoDecimalEnteroValeComoEseNumero() {
+            hayGrupo(trio(), List.of(pendiente(primero, "5000", "Cafe"), pendiente(tercero, "9000", "Jugo")));
+            elModeloConfirma(numeros("2.0"));
+
+            respuesta(r -> assertThat(r.intent()).isEqualTo(AssistantIntent.UPDATE_TRANSACTIONS));
+            assertThat(seAplico().confirmar()).containsExactly(segundo);
+        }
+
+        @Test
+        void unNumeroConDecimalesPideCualDeLosNumeros() {
+            hayGrupo(trio(), trio());
+            elModeloConfirma(numeros("2.5"));
+
+            aclaraSinEscribir("Dime los números de los movimientos. Siguen pendientes: 1, 2, 3.");
+        }
+
+        @Test
+        void unaSeleccionQueNoDejaNingunoPideAclararConLosQueSiguen() {
+            hayGrupo(trio(), trio());
+            elModeloConfirma(todosMenos("1", "2", "3"));
+
+            aclaraSinEscribir("Con eso no queda ningún movimiento por confirmar ni descartar. "
+                    + "Siguen pendientes: 1, 2, 3.");
+        }
+
+        @Test
+        void sinCorreccionesNiSeleccionesPideDecirQueCambiar() {
+            hayGrupo(trio(), trio());
+            elModeloDecide(new AssistantDecision.ActuarSobreElGrupo(List.of(), List.of(), List.of()));
+
+            aclaraSinEscribir("Dime qué cambiar");
+        }
+
+        @Test
+        void sinGrupoRecordadoDiceQueEstanEnPendientesDeLaWeb() {
+            elModeloConfirma(todos());
+
+            aclaraSinEscribir("No tengo movimientos recientes por confirmar o descartar. "
+                    + "Los encuentras en Pendientes de la web.");
+
+            verify(grupos, never()).save(any(), any(), any());
+            verify(grupos, never()).delete(any(), any());
+            verify(conversaciones).delete(USER_ID, WEB_CHAT);
+        }
+
+        @Test
+        void sinGrupoYConUnaCorreccionDiceQueNoHayQueCorregir() {
+            elModeloDecide(new AssistantDecision.ActuarSobreElGrupo(List.of(
+                    new AssistantDecision.CorregirMovimiento("1", null, null, "Mercado", null, null, null, null)),
+                    List.of(todos()), List.of()));
+
+            aclaraSinEscribir("No tengo movimientos recientes que corregir.");
+        }
+
+        @Test
+        void unDescarteQueElCoreRechazaPideVolverAIntentarlo() {
+            hayGrupo(trio(), trio());
+            elModeloDescarta(numeros("2"));
+            when(correcciones.apply(eq(USER_ID), any())).thenReturn(Mono.error(new DescarteRechazadoException(
+                    new DomainException(ErrorCategory.NOT_FOUND, List.of(DomainError.of(
+                            ErrorCodes.NOT_FOUND.getCode(), "error.movimiento.no-encontrado", "ids"))))));
+
+            respuesta(r -> esAclaracion(r, "Uno de los movimientos cambió mientras respondía y no hice nada. "
+                    + "Vuelve a intentarlo."));
+
+            verify(grupos).save(eq(USER_ID), eq(WEB_CHAT), any());
+        }
+
+        @Test
+        void unErrorQueNoEsUnRechazoSaleTalCual() {
+            hayGrupo(trio(), trio());
+            elModeloConfirma(todos());
+            IllegalStateException roto = new IllegalStateException("roto");
+            when(correcciones.apply(eq(USER_ID), any())).thenReturn(Mono.error(roto));
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE)).verifyErrorMatches(e -> e == roto);
+        }
+
+        @Test
+        void confirmarUnaParteRenuevaElPlazoDelGrupo() {
+            hayGrupoDeHace(Duration.ofMinutes(8), trio(), sinElPrimero());
+            elModeloConfirma(numeros("1"));
+
+            respuesta(r -> assertThat(numerosDe(r)).containsExactly(2, 3));
+
+            verify(grupos).save(eq(USER_ID), eq(WEB_CHAT), guardado.capture());
+            assertThat(guardado.getValue().actualizado()).isEqualTo(AHORA);
+            assertThat(guardado.getValue().groupId()).isEqualTo(GRUPO_ID);
         }
     }
 
@@ -2222,6 +2626,57 @@ class AssistantUseCaseTest {
                         assertThat(r.message()).isEqualTo(message);
                     })
                     .verifyComplete();
+        }
+
+        @Test
+        void confirmarYDescartarSeRespondenEnIngles() {
+            UUID uno = UUID.fromString("30000000-0000-7000-8000-0000000000a1");
+            UUID dos = UUID.fromString("30000000-0000-7000-8000-0000000000a2");
+            UUID tres = UUID.fromString("30000000-0000-7000-8000-0000000000a3");
+            when(grupos.find(USER_ID, WEB_CHAT)).thenReturn(Mono.just(
+                    new RememberedGroup(GRUPO_ID, List.of(uno, dos, tres), AHORA.minus(Duration.ofMinutes(1)))));
+            GroupPending pendiente = new GroupPending(tres, TransactionType.EXPENSE, new BigDecimal("9000"), "COP",
+                    "Jugo", Instant.parse("2026-10-04T17:00:00Z"), "Efectivo", false, null, "Otros gastos", null);
+            GroupPending otro = new GroupPending(uno, TransactionType.EXPENSE, new BigDecimal("5000"), "COP", "Cafe",
+                    Instant.parse("2026-10-04T17:00:00Z"), "Efectivo", false, null, "Otros gastos", null);
+            GroupPending medio = new GroupPending(dos, TransactionType.EXPENSE, new BigDecimal("7000"), "COP", "Pan",
+                    Instant.parse("2026-10-04T17:00:00Z"), "Efectivo", false, null, "Otros gastos", null);
+            when(grupos.pendientes(eq(USER_ID), any()))
+                    .thenReturn(Flux.just(otro, medio, pendiente), Flux.just(pendiente));
+            when(correcciones.apply(eq(USER_ID), any())).thenReturn(Mono.just(new GroupOutcome(List.of())));
+            elModeloDecide(new AssistantDecision.ActuarSobreElGrupo(List.of(),
+                    List.of(new AssistantDecision.Seleccion(List.of("1"), List.of())),
+                    List.of(new AssistantDecision.Seleccion(List.of("2"), List.of()))));
+
+            respuesta(WEB_CHAT, "UPDATE_TRANSACTIONS",
+                    "I discarded entry 2. I saved entry 1. Still pending: 3.");
+        }
+
+        @Test
+        void corregirYDescartarElMismoNumeroSeAclaraEnIngles() {
+            UUID uno = UUID.fromString("30000000-0000-7000-8000-0000000000a1");
+            UUID dos = UUID.fromString("30000000-0000-7000-8000-0000000000a2");
+            when(grupos.find(USER_ID, WEB_CHAT)).thenReturn(Mono.just(
+                    new RememberedGroup(GRUPO_ID, List.of(uno, dos), AHORA.minus(Duration.ofMinutes(1)))));
+            GroupPending primero = new GroupPending(uno, TransactionType.EXPENSE, new BigDecimal("5000"), "COP", "Cafe",
+                    Instant.parse("2026-10-04T17:00:00Z"), "Efectivo", false, null, "Otros gastos", null);
+            GroupPending segundo = new GroupPending(dos, TransactionType.EXPENSE, new BigDecimal("7000"), "COP", "Pan",
+                    Instant.parse("2026-10-04T17:00:00Z"), "Efectivo", false, null, "Otros gastos", null);
+            when(grupos.pendientes(eq(USER_ID), any())).thenReturn(Flux.just(primero, segundo));
+            elModeloDecide(new AssistantDecision.ActuarSobreElGrupo(List.of(
+                    new AssistantDecision.CorregirMovimiento("2", null, null, "Mercado", null, null, null, null)),
+                    List.of(), List.of(new AssistantDecision.Seleccion(List.of("2"), List.of()))));
+
+            respuesta(WEB_CHAT, "NEEDS_CLARIFICATION", "Entry 2 cannot be discarded and also corrected or saved.");
+        }
+
+        @Test
+        void sinGrupoParaConfirmarPideLaWebEnIngles() {
+            elModeloDecide(new AssistantDecision.ActuarSobreElGrupo(List.of(),
+                    List.of(new AssistantDecision.Seleccion(List.of(), List.of())), List.of()));
+
+            respuesta(WEB_CHAT, "NEEDS_CLARIFICATION",
+                    "I have no recent entries to save or discard. You can find them in Pending on the web.");
         }
 
         @Test

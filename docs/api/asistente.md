@@ -139,7 +139,7 @@ Con `curl`: `curl -H "Authorization: Bearer $TOKEN" -F "file=@recibo.jpg;type=im
 | `intent` | Qué hizo | Objeto que trae |
 |---|---|---|
 | `CREATE_TRANSACTION` | Registró uno o varios gastos, ingresos o transferencias **sin confirmar**, en un grupo | `group`: el `id` del grupo y `transactions`, lo registrado en el orden del mensaje. Cada elemento trae solo `number` (su posición en el mensaje, desde 1; es el que el bot de Telegram muestra), `id`, `type`, `status`, `amount`, `currencyCode`, `description`, `occurredAt`, `plannedInstallmentCount` (las cuotas de un gasto de tarjeta, `null` si no tiene) y los nombres `account`, `destinationAccount` y `category` |
-| `UPDATE_TRANSACTIONS` | Corrigió pendientes del último grupo registrado (FIN-269) | `group`: su `id` y en `transactions` lo que sigue pendiente de ese grupo, en el orden del registro y con el mismo formato y el mismo `number` de `CREATE_TRANSACTION`; `[]` si ya no queda ninguno. `message` nombra los movimientos corregidos. El chat web lo muestra desde FIN-271 |
+| `UPDATE_TRANSACTIONS` | Corrigió, confirmó o descartó pendientes del último grupo registrado (FIN-269, FIN-270) | `group`: su `id` y en `transactions` lo que sigue pendiente de ese grupo, en el orden del registro y con el mismo formato y el mismo `number` de `CREATE_TRANSACTION`; `[]` si ya no queda ninguno. `message` dice qué corrigió, qué descartó, qué guardó, qué no pudo guardar y por qué, y qué sigue pendiente. El chat web lo muestra desde FIN-271 |
 | `LIST_TRANSACTIONS` | Consultó los movimientos | `report`: el rango, los totales en la moneda base y la lista de movimientos, cada uno con las cuentas y la categoría por nombre (ver [`report`](#report)) |
 | `GET_BALANCE` | Consultó ingresos, gastos y cuentas | `balance`: los totales del rango, el neto desde siempre y las cuentas activas con su saldo y, las tarjetas con cupo, su cupo disponible (ver [`balance`](#balance)) |
 | `NEEDS_CLARIFICATION` | Nada: le falta o no reconoce un dato, y `message` dice cuál | Ninguno |
@@ -163,6 +163,32 @@ Una corrección («el 1 en Mercado» tras registrar dos gastos) responde con el 
         "currencyCode": "COP", "description": "Taxi", "occurredAt": "2026-10-10T17:30:12.345Z",
         "plannedInstallmentCount": null, "account": "Nequi", "destinationAccount": null,
         "category": "Transporte" }
+    ]
+  },
+  "report": null,
+  "balance": null
+}
+```
+
+Confirmar una parte («confirma el 1 y el 3» tras registrar tres gastos, donde el 3 no cabe en el saldo)
+responde con lo que sigue pendiente. Confirmar no es todo o nada: guarda los que se pueden y el
+`message` dice por qué no pudo guardar el resto:
+
+```json
+{
+  "intent": "UPDATE_TRANSACTIONS",
+  "message": "Guardé el movimiento 1. No pude guardar el movimiento 3: Saldo insuficiente en Nequi: quedaría en -885.000 COP. Siguen pendientes: 2, 3.",
+  "group": {
+    "id": "0199a1d1-...",
+    "transactions": [
+      { "number": 2, "id": "0199a1d0-...", "type": "EXPENSE", "status": "PENDING", "amount": 15000,
+        "currencyCode": "COP", "description": "Taxi", "occurredAt": "2026-10-10T17:30:12.345Z",
+        "plannedInstallmentCount": null, "account": "Nequi", "destinationAccount": null,
+        "category": "Transporte" },
+      { "number": 3, "id": "0199a1d0-...", "type": "EXPENSE", "status": "PENDING", "amount": 900000,
+        "currencyCode": "COP", "description": "Nevera", "occurredAt": "2026-10-10T17:30:12.345Z",
+        "plannedInstallmentCount": null, "account": "Nequi", "destinationAccount": null,
+        "category": "Hogar" }
     ]
   },
   "report": null,
@@ -388,7 +414,7 @@ cuenta no vienen `id`, `type` ni `creditLimit`.
   siguiente). Nunca se guarda el texto, la foto ni el audio del usuario, y la aclaración de una
   consulta no se recuerda. El hilo del chat web sigue sin guardarse: fuera de una aclaración de alta
   pendiente y del grupo recién registrado, cada mensaje es independiente.
-- **El grupo registrado se recuerda y se corrige por número** (FIN-269). Tras un `CREATE_TRANSACTION`
+- **El grupo registrado se recuerda y se corrige, confirma o descarta por número** (FIN-269, FIN-270). Tras un `CREATE_TRANSACTION`
   el asistente recuerda ese grupo por usuario y canal (chat web o bot), con el id del grupo y el de
   sus movimientos en el orden de la lista; un solo grupo por usuario y canal, y nunca el texto, la foto
   ni el audio. El mensaje siguiente por ese canal llega al modelo con los pendientes numerados (tipo,
@@ -431,6 +457,27 @@ cuenta no vienen `id`, `type` ni `creditLimit`.
   - **Lo corregido sigue `PENDING`**, sin mover saldos, y se ve en
     [`GET /api/transactions/pending`](transacciones.md#movimientos-pendientes). Si el modelo llama
     `crear_movimiento` y `corregir_movimiento` en la misma respuesta, solo se registra.
+  - **Confirmar y descartar por número** (FIN-270): el modelo puede llamar `confirmar_movimientos` y
+    `descartar_movimientos`, cada una con `numeros` (los que nombra el usuario) o con `excepto` («guarda
+    todos menos el 2»), y sin ninguno de los dos para todos los pendientes del grupo. Confirmar tiene el
+    efecto de `POST /api/transactions/{id}/approve` (un gasto pendiente en tarjeta con cuotas nace como
+    compra en cuotas) y descartar, el de `/reject`. En un mismo mensaje se aplica en orden: primero se
+    corrige, después se descarta y al final se confirma, con lo corregido ya aplicado. Estas funciones
+    solo se ofrecen con el grupo recordado y un mensaje de texto, igual que `corregir_movimiento`.
+  - **Confirmar no es todo o nada; corregir y descartar sí.** Confirmar guarda los que se pueden y deja
+    pendientes los demás (saldo insuficiente, cuenta desactivada, categoría borrada), con el saldo validado
+    en el orden del registro como en `POST /api/transactions/pending/approve`; `message` nombra cada uno que
+    no se guardó con su motivo, y la respuesta es `UPDATE_TRANSACTIONS` aunque no se guarde ninguno. Una
+    corrección o un descarte que no se puede aplicar es `NEEDS_CLARIFICATION` y no cambia nada, tampoco
+    lo que se iba a confirmar.
+  - **Aclaraciones nuevas** (`NEEDS_CLARIFICATION`, nada cambia y el grupo sigue recordado): nombrar un
+    número que no está pendiente (con los que siguen), el mismo número para descartar y a la vez corregir o
+    confirmar, una
+    elección que no deja ningún pendiente («guarda todos menos el 1» con uno solo), números que no se
+    leen como enteros, o no tener grupo recordado («no tengo movimientos recientes por confirmar o
+    descartar»; se encuentran en Pendientes de la web). Si otra petición confirma o descarta uno de los
+    pendientes mientras responde, dice que algo cambió y no aplica nada del mensaje. Si el modelo llama
+    `crear_movimiento` y `confirmar_movimientos` en la misma respuesta, solo se registra.
 
 **Errores**
 

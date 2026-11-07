@@ -108,11 +108,75 @@ class StubAssistantAdapterTest {
                         corregir_movimiento {"numero":2,"cuenta":"Visa","cuenta_dicha":"Visa","monto":5000,
                         "descripcion":"Pan","fecha":"2026-10-07","cuotas":3}
                         corregir_movimiento {"cuotas":3}"""), CONTEXTO))
-                .expectNext(new AssistantDecision.CorregirMovimientos(List.of(
+                .expectNext(new AssistantDecision.ActuarSobreElGrupo(List.of(
                         new AssistantDecision.CorregirMovimiento("1", null, null, "Mercado", null, null, null, null),
                         new AssistantDecision.CorregirMovimiento("2", "Visa", "Visa", null, "5000", "Pan",
                                 "2026-10-07", "3"),
-                        new AssistantDecision.CorregirMovimiento(null, null, null, null, null, null, null, "3"))))
+                        new AssistantDecision.CorregirMovimiento(null, null, null, null, null, null, null, "3")),
+                        List.of(), List.of()))
+                .verifyComplete();
+    }
+
+    /** FIN-270: confirmar_movimientos con numeros y descartar_movimientos con excepto. */
+    @Test
+    void entiendeConfirmarYDescartarMovimientos() {
+        StepVerifier.create(stub.interpretar(AssistantMessage.deTexto(
+                "confirmar_movimientos {\"numeros\":[1,3]}"), CONTEXTO))
+                .expectNext(new AssistantDecision.ActuarSobreElGrupo(List.of(),
+                        List.of(new AssistantDecision.Seleccion(List.of("1", "3"), List.of())), List.of()))
+                .verifyComplete();
+        StepVerifier.create(stub.interpretar(AssistantMessage.deTexto(
+                "descartar_movimientos {\"excepto\":[2]}"), CONTEXTO))
+                .expectNext(new AssistantDecision.ActuarSobreElGrupo(List.of(), List.of(),
+                        List.of(new AssistantDecision.Seleccion(List.of(), List.of("2")))))
+                .verifyComplete();
+    }
+
+    @Test
+    void unNumeroSueltoCuentaComoListaDeUno() {
+        StepVerifier.create(stub.interpretar(AssistantMessage.deTexto(
+                "confirmar_movimientos {\"numeros\":2}"), CONTEXTO))
+                .expectNext(new AssistantDecision.ActuarSobreElGrupo(List.of(),
+                        List.of(new AssistantDecision.Seleccion(List.of("2"), List.of())), List.of()))
+                .verifyComplete();
+    }
+
+    @Test
+    void unNullEnElArregloDeNumerosSeSalta() {
+        StepVerifier.create(stub.interpretar(AssistantMessage.deTexto(
+                "confirmar_movimientos {\"numeros\":[1,null]}"), CONTEXTO))
+                .expectNext(new AssistantDecision.ActuarSobreElGrupo(List.of(),
+                        List.of(new AssistantDecision.Seleccion(List.of("1"), List.of())), List.of()))
+                .verifyComplete();
+    }
+
+    @Test
+    void confirmarSinArgumentosEsTodosLosPendientes() {
+        StepVerifier.create(stub.interpretar(AssistantMessage.deTexto("confirmar_movimientos {}"), CONTEXTO))
+                .expectNext(new AssistantDecision.ActuarSobreElGrupo(List.of(),
+                        List.of(new AssistantDecision.Seleccion(List.of(), List.of())), List.of()))
+                .verifyComplete();
+    }
+
+    @Test
+    void unaCorreccionYUnaConfirmacionDanUnaSolaDecision() {
+        StepVerifier.create(stub.interpretar(AssistantMessage.deTexto("""
+                        corregir_movimiento {"numero":2,"categoria":"Mercado"}
+                        confirmar_movimientos {}"""), CONTEXTO))
+                .expectNext(new AssistantDecision.ActuarSobreElGrupo(List.of(
+                        new AssistantDecision.CorregirMovimiento("2", null, null, "Mercado", null, null, null, null)),
+                        List.of(new AssistantDecision.Seleccion(List.of(), List.of())), List.of()))
+                .verifyComplete();
+    }
+
+    @Test
+    void conCrearMovimientoYConfirmarMovimientosGanaElAlta() {
+        StepVerifier.create(stub.interpretar(AssistantMessage.deTexto("""
+                        confirmar_movimientos {}
+                        crear_movimiento {"tipo":"EXPENSE","monto":20000,"cuenta":"nequi","cuenta_dicha":"nequi","categoria":"mercado",
+                        "descripcion":"Almuerzo"}"""), CONTEXTO))
+                .expectNext(new AssistantDecision.CrearMovimientos(List.of(new AssistantDecision.CrearMovimiento(
+                        "EXPENSE", "20000", "nequi", null, "mercado", "Almuerzo", null))))
                 .verifyComplete();
     }
 

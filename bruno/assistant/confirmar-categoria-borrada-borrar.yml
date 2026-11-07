@@ -1,0 +1,23 @@
+info:
+  name: Confirmar con la categoría borrada — borra la categoría
+  type: http
+  seq: 184
+
+http:
+  method: DELETE
+  url: "{{baseUrl}}/categories/{{idProvisoria}}"
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "204"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

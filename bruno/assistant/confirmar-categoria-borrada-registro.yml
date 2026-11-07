@@ -1,0 +1,36 @@
+info:
+  name: Confirmar con la categoría borrada — registra el gasto
+  type: http
+  seq: 183
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "crear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":3000,\"cuenta\":\"Efectivo\",\"cuenta_dicha\":\"Efectivo\",\"categoria\":\"Provisoria\",\"descripcion\":\"Con categoria provisoria\"}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: CREATE_TRANSACTION
+  scripts:
+    - type: tests
+      code: |-
+        bru.setVar("idGastoProvisorio", res.getBody().group.transactions[0].id);
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

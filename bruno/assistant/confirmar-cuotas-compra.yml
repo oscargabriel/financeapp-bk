@@ -1,0 +1,36 @@
+info:
+  name: Confirmar — el 3 nace como compra en cuotas
+  type: http
+  seq: 169
+
+http:
+  method: GET
+  url: "{{baseUrl}}/installment-purchases"
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        const compra = res.getBody().find(function (p) { return p.description === "Zapatos confirmar"; });
+
+        test("confirmar el 3 creó la compra en 3 cuotas con su monto como total", function() {
+          expect(compra).to.not.equal(undefined);
+          expect(compra.installmentCount).to.equal(3);
+          expect(compra.amount).to.equal(300000);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  Escenario «Un pendiente con cuotas»: como aprobarlo desde la web (`cuotas-confirmar`).

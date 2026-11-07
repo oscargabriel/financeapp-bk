@@ -1,0 +1,44 @@
+info:
+  name: Descartar todos
+  type: http
+  seq: 180
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "descartar_movimientos {}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: UPDATE_TRANSACTIONS
+  scripts:
+    - type: tests
+      code: |-
+        const cuerpo = res.getBody();
+
+        test("no queda nada pendiente del registro", function() {
+          expect(cuerpo.group.transactions).to.eql([]);
+          expect(cuerpo.message).to.equal("Descarté el movimiento 2. No queda nada pendiente de este registro.");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  Escenario «Descartar todo».

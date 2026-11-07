@@ -7,7 +7,10 @@ import java.time.YearMonth;
 import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -17,20 +20,26 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import org.springframework.stereotype.Service;
 
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.port.out.TextoTraducidoPort;
 import com.oscargabriel.financeapp.ia.application.config.ConversacionProperties;
 import com.oscargabriel.financeapp.ia.domain.exceptions.CorreccionRechazadaException;
+import com.oscargabriel.financeapp.ia.domain.exceptions.DescarteRechazadoException;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantBalance;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantChannel;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantContext;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantConversation;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantContext.CategoriaConAmbito;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantContext.PendienteDelGrupo;
+import com.oscargabriel.financeapp.ia.domain.model.FailedConfirmation;
+import com.oscargabriel.financeapp.ia.domain.model.GroupChanges;
+import com.oscargabriel.financeapp.ia.domain.model.GroupOutcome;
 import com.oscargabriel.financeapp.ia.domain.model.GroupPending;
 import com.oscargabriel.financeapp.ia.domain.model.RememberedGroup;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantDecision;
@@ -53,7 +62,7 @@ import com.oscargabriel.financeapp.ia.domain.port.out.AssistantModelPort;
 import com.oscargabriel.financeapp.ia.domain.port.out.BalanceQueryPort;
 import com.oscargabriel.financeapp.ia.domain.port.out.ConversationPort;
 import com.oscargabriel.financeapp.ia.domain.port.out.NamesQueryPort;
-import com.oscargabriel.financeapp.ia.domain.port.out.PendingCorrectionPort;
+import com.oscargabriel.financeapp.ia.domain.port.out.GroupChangesPort;
 import com.oscargabriel.financeapp.ia.domain.port.out.PendingMovementPort;
 import com.oscargabriel.financeapp.ia.domain.port.out.PreferenciasQueryPort;
 import com.oscargabriel.financeapp.ia.domain.port.out.RememberedGroupPort;
@@ -87,7 +96,7 @@ public class AssistantUseCase implements AssistantPort {
     private final NamesQueryPort nombres;
     private final PreferenciasQueryPort preferencias;
     private final PendingMovementPort pendientes;
-    private final PendingCorrectionPort correcciones;
+    private final GroupChangesPort cambios;
     private final SeriesCatchUpPort series;
     private final ReportQueryPort reportes;
     private final BalanceQueryPort saldos;
@@ -185,13 +194,13 @@ public class AssistantUseCase implements AssistantPort {
 
     /**
      * Lo que se recuerda tras la respuesta (design.md de FIN-269, decision 5): la aclaracion de un alta guarda la
-     * conversacion y olvida el grupo; un alta registrada guarda el grupo nuevo; una correccion, con grupo, renueva su
-     * plazo (o lo olvida si ya no le queda nada); una consulta o un mensaje sin funcion no tocan el grupo. La
-     * conversacion se olvida siempre que no hay aclaracion de un alta.
+     * conversacion y olvida el grupo; un alta registrada guarda el grupo nuevo; una correccion, una confirmacion o un
+     * descarte, con grupo, renuevan su plazo (o lo olvidan si ya no le queda nada; FIN-270); una consulta o un mensaje
+     * sin funcion no tocan el grupo. La conversacion se olvida siempre que no hay aclaracion de un alta.
      */
     private Mono<Void> recordar(UUID userId, AssistantChannel canal, AssistantDecision decision,
             AssistantReply respuesta, Optional<GrupoVigente> grupo) {
-        if (decision instanceof AssistantDecision.CorregirMovimientos && grupo.isPresent()) {
+        if (decision instanceof AssistantDecision.ActuarSobreElGrupo && grupo.isPresent()) {
             RememberedGroup recordado = grupo.get().recordado();
             boolean sinPendientes = respuesta.intent() == AssistantReply.AssistantIntent.UPDATE_TRANSACTIONS
                     && respuesta.group().transactions().isEmpty();
@@ -228,8 +237,8 @@ public class AssistantUseCase implements AssistantPort {
         return switch (decision) {
             case AssistantDecision.CrearMovimientos c ->
                     Mono.defer(() -> crear(userId, canal, c.movimientos(), suyo, prefs));
-            case AssistantDecision.CorregirMovimientos c ->
-                    Mono.defer(() -> corregir(userId, c.correcciones(), grupo, suyo, prefs));
+            case AssistantDecision.ActuarSobreElGrupo c ->
+                    Mono.defer(() -> actuar(userId, c, grupo, suyo, prefs));
             case AssistantDecision.ConsultarMovimientos q ->
                     Mono.defer(() -> consultarMovimientos(userId, q, suyo, prefs));
             case AssistantDecision.ConsultarSaldo s -> Mono.defer(() -> consultarSaldo(userId, s, prefs));
@@ -348,28 +357,81 @@ public class AssistantUseCase implements AssistantPort {
     }
 
     /**
-     * Corrige los pendientes del ultimo grupo por su numero (design.md de FIN-269, decision 3). Todo o nada: se resuelven
-     * todas las llamadas antes de escribir, y el primero que no se pueda pide aclarar sin tocar nada. Las reglas que
-     * dependen del movimiento guardado las aplica el core; su rechazo vuelve como aclaracion con el numero del
-     * movimiento. La respuesta sale de volver a leer lo que sigue pendiente.
+     * Corrige, descarta y confirma pendientes del ultimo grupo por su numero (design.md de FIN-269, decision 3, y de
+     * FIN-270, decisiones 4 y 5). Se resuelve todo antes de escribir, y lo primero que no se pueda pide aclarar sin
+     * tocar nada; el puerto aplica en orden corregir, descartar y confirmar. Las reglas que dependen del movimiento
+     * guardado las aplica el core: lo que rechaza al corregir vuelve como aclaracion con el numero del movimiento, y un
+     * descarte rechazado, como «cambio en medio». Lo que el core no confirma sigue pendiente y el mensaje dice por que.
+     * La respuesta sale de volver a leer lo que sigue pendiente.
      */
-    private Mono<AssistantReply> corregir(UUID userId, List<AssistantDecision.CorregirMovimiento> llamadas,
+    private Mono<AssistantReply> actuar(UUID userId, AssistantDecision.ActuarSobreElGrupo decision,
             Optional<GrupoVigente> grupo, DelUsuario suyo, PreferenciasDelUsuario prefs) {
-        GrupoVigente vigente = grupo.orElseThrow(() -> new Aclaracion("asistente.correccion.sin-grupo"));
-        List<Corregido> resueltas = llamadas.stream()
+        GrupoVigente vigente = grupo.orElseThrow(() -> new Aclaracion(decision.correcciones().isEmpty()
+                ? "asistente.grupo.sin-grupo" : "asistente.correccion.sin-grupo"));
+        List<Corregido> resueltas = decision.correcciones().stream()
                 .flatMap(llamada -> resolver(llamada, vigente, suyo).stream())
                 .toList();
-        if (resueltas.isEmpty()) {
+        List<CreatedMovement> descartados = seleccionados(decision.descartes(), vigente);
+        List<CreatedMovement> confirmados = seleccionados(decision.confirmaciones(), vigente);
+        if (resueltas.isEmpty() && descartados.isEmpty() && confirmados.isEmpty()) {
             throw new Aclaracion("asistente.correccion.sin-cambios");
         }
+        Set<Integer> aDescartar = descartados.stream().map(CreatedMovement::number).collect(Collectors.toSet());
+        Set<Integer> chocan = Stream.concat(resueltas.stream().map(Corregido::numero),
+                confirmados.stream().map(CreatedMovement::number)).collect(Collectors.toSet());
+        chocan.retainAll(aDescartar);
+        if (!chocan.isEmpty()) {
+            throw new Aclaracion("asistente.grupo.ambos", Collections.min(chocan));
+        }
         RememberedGroup recordado = vigente.recordado();
-        return correcciones.correct(userId, resueltas.stream().map(Corregido::correccion).toList())
+        return cambios.apply(userId, new GroupChanges(resueltas.stream().map(Corregido::correccion).toList(),
+                        descartados.stream().map(CreatedMovement::id).toList(),
+                        confirmados.stream().map(CreatedMovement::id).toList()))
                 .onErrorMap(CorreccionRechazadaException.class,
                         e -> rechazo(e, resueltas.get(e.posicion()).numero(), vigente, suyo.idioma()))
-                .then(Mono.defer(() -> grupos.pendientes(userId, recordado.transactionIds()).collectList()))
-                .map(leidos -> AssistantReply.corregido(mensajeCorregido(resueltas, prefs.idioma()),
-                        new CreatedGroup(recordado.groupId(),
-                                numerados(recordado, leidos, AssistantUseCase::sinCerosDeSobra))));
+                .onErrorMap(DescarteRechazadoException.class, e -> new Aclaracion("asistente.grupo.cambio-en-medio"))
+                .flatMap(resultado -> grupos.pendientes(userId, recordado.transactionIds()).collectList()
+                        .map(leidos -> {
+                            List<CreatedMovement> siguen = numerados(recordado, leidos,
+                                    AssistantUseCase::sinCerosDeSobra);
+                            return AssistantReply.corregido(
+                                    mensaje(resueltas, descartados, confirmados, resultado, siguen, prefs.idioma()),
+                                    new CreatedGroup(recordado.groupId(), siguen));
+                        }));
+    }
+
+    /**
+     * Los pendientes que nombran las llamadas de confirmar o de descartar, sin repetir y en el orden del registro: cada
+     * llamada es sus numeros (todos los que siguen pendientes, si no trae) menos los de excepto. Un numero que no se lee
+     * o que no esta pendiente pide aclarar, y una llamada que no deja ninguno tambien.
+     */
+    private static List<CreatedMovement> seleccionados(List<AssistantDecision.Seleccion> llamadas, GrupoVigente grupo) {
+        Set<Integer> elegidos = new HashSet<>();
+        for (AssistantDecision.Seleccion llamada : llamadas) {
+            Set<Integer> numeros = new LinkedHashSet<>();
+            if (llamada.numeros().isEmpty()) {
+                grupo.pendientes().forEach(p -> numeros.add(p.number()));
+            }
+            for (String dicho : llamada.numeros()) {
+                int numero = numero(dicho).orElseThrow(() -> cualDeLosNumeros(grupo));
+                if (grupo.pendientes().stream().noneMatch(p -> p.number() == numero)) {
+                    throw noPendiente(numero, numerosPendientes(grupo, numero));
+                }
+                numeros.add(numero);
+            }
+            for (String dicho : llamada.excepto()) {
+                numeros.remove(numero(dicho).orElseThrow(() -> cualDeLosNumeros(grupo)));
+            }
+            if (numeros.isEmpty()) {
+                throw new Aclaracion("asistente.grupo.ninguno", numerosPendientes(grupo, 0));
+            }
+            elegidos.addAll(numeros);
+        }
+        return grupo.pendientes().stream().filter(p -> elegidos.contains(p.number())).toList();
+    }
+
+    private static Aclaracion cualDeLosNumeros(GrupoVigente grupo) {
+        return new Aclaracion("asistente.grupo.cual", numerosPendientes(grupo, 0));
     }
 
     /** Un movimiento corregido: su numero en el grupo y lo que cambia. */
@@ -445,8 +507,8 @@ public class AssistantUseCase implements AssistantPort {
 
     private static Optional<Integer> numero(String valor) {
         try {
-            return Optional.of(Integer.parseInt(valor.strip()));
-        } catch (NumberFormatException e) {
+            return Optional.of(new BigDecimal(valor.strip()).intValueExact());
+        } catch (NumberFormatException | ArithmeticException e) {
             return Optional.empty();
         }
     }
@@ -494,13 +556,54 @@ public class AssistantUseCase implements AssistantPort {
         };
     }
 
-    /** Los numeros corregidos, sin repetir y en orden. */
-    private String mensajeCorregido(List<Corregido> corregidos, Locale idioma) {
-        List<Integer> numeros = corregidos.stream().map(Corregido::numero).distinct().sorted().toList();
+    /**
+     * El mensaje por partes, separadas por un espacio (design.md de FIN-270, decision 5): lo corregido, lo descartado, lo
+     * guardado, cada uno que el core no confirmo con sus motivos y, si hubo confirmar o descartar, lo que sigue pendiente.
+     */
+    private String mensaje(List<Corregido> corregidos, List<CreatedMovement> descartados,
+            List<CreatedMovement> confirmados, GroupOutcome resultado, List<CreatedMovement> siguen, Locale idioma) {
+        Map<UUID, List<DomainError>> fallidos = resultado.failed().stream()
+                .collect(Collectors.toMap(FailedConfirmation::transactionId, FailedConfirmation::errors, (a, b) -> a));
+        List<String> partes = new ArrayList<>();
+        if (!corregidos.isEmpty()) {
+            partes.add(frase("asistente.correccion.uno", "asistente.correccion.varios",
+                    corregidos.stream().map(Corregido::numero).distinct().sorted().toList(), idioma));
+        }
+        if (!descartados.isEmpty()) {
+            partes.add(frase("asistente.grupo.descartado-uno", "asistente.grupo.descartado-varios",
+                    descartados.stream().map(CreatedMovement::number).toList(), idioma));
+        }
+        List<Integer> guardados = confirmados.stream().filter(c -> !fallidos.containsKey(c.id()))
+                .map(CreatedMovement::number).toList();
+        if (!guardados.isEmpty()) {
+            partes.add(frase("asistente.grupo.confirmado-uno", "asistente.grupo.confirmado-varios", guardados, idioma));
+        }
+        confirmados.stream().filter(c -> fallidos.containsKey(c.id())).forEach(c -> partes.add(textos.texto(
+                "asistente.grupo.no-confirmado", List.of(c.number(), motivos(fallidos.get(c.id()), idioma)), idioma)));
+        if (!confirmados.isEmpty() || !descartados.isEmpty()) {
+            partes.add(siguen.isEmpty()
+                    ? textos.texto("asistente.grupo.nada-pendiente", List.of(), idioma)
+                    : textos.texto("asistente.grupo.siguen", List.of(siguen.stream().map(s -> String.valueOf(s.number()))
+                            .collect(Collectors.joining(", "))), idioma));
+        }
+        return String.join(" ", partes);
+    }
+
+    /** El texto «uno» con el numero solo, o el «varios» con los numeros separados por coma. */
+    private String frase(String uno, String varios, List<Integer> numeros, Locale idioma) {
         return numeros.size() == 1
-                ? textos.texto("asistente.correccion.uno", List.of(numeros.getFirst()), idioma)
-                : textos.texto("asistente.correccion.varios", List.of(numeros.stream().map(String::valueOf)
+                ? textos.texto(uno, List.of(numeros.getFirst()), idioma)
+                : textos.texto(varios, List.of(numeros.stream().map(String::valueOf)
                         .collect(Collectors.joining(", "))), idioma);
+    }
+
+    /** Los textos de los errores del core unidos con «; », sin el punto final de cada uno: la frase pone el suyo. */
+    private String motivos(List<DomainError> errores, Locale idioma) {
+        return errores.stream()
+                .map(e -> textos.texto(e.clave(), e.argumentos(), idioma).strip())
+                .map(t -> t.endsWith(".") ? t.substring(0, t.length() - 1) : t)
+                .distinct()
+                .collect(Collectors.joining("; "));
     }
 
     private static boolean vacio(String valor) {

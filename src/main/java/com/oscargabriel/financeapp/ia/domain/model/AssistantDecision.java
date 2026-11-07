@@ -48,8 +48,19 @@ public sealed interface AssistantDecision {
         }
     }
 
-    /** Una o varias correcciones de un mismo mensaje, en el orden de las llamadas: se aplican juntas (FIN-269). */
-    record CorregirMovimientos(List<CorregirMovimiento> correcciones) implements AssistantDecision {
+    /**
+     * Todo lo que un mensaje hace sobre el ultimo registro (FIN-269, FIN-270), en el orden de las llamadas de cada
+     * familia: correcciones, confirmaciones y descartes se aplican juntos. Las listas nunca son null.
+     */
+    record ActuarSobreElGrupo(List<CorregirMovimiento> correcciones, List<Seleccion> confirmaciones,
+            List<Seleccion> descartes) implements AssistantDecision {
+    }
+
+    /**
+     * Una llamada a confirmar_movimientos o a descartar_movimientos, con los numeros como texto: el conjunto es numeros
+     * (o todos los que siguen pendientes, si viene vacio) menos excepto. Listas vacias, no null.
+     */
+    record Seleccion(List<String> numeros, List<String> excepto) {
     }
 
     /**

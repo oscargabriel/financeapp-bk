@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
 
@@ -54,7 +55,8 @@ public class GeminiAssistantAdapter implements AssistantModelPort {
 
     private static final Duration ESPERA_REINTENTO = Duration.ofMillis(500);
     private static final String NO_DISPONIBLE = "error.asistente.no-disponible";
-    private static final String CORREGIR_MOVIMIENTO = "corregir_movimiento";
+    private static final Set<String> FUNCIONES_DEL_GRUPO = Set.of("corregir_movimiento", "confirmar_movimientos",
+            "descartar_movimientos");
 
     private final WebClient webClient;
     private final String model;
@@ -87,7 +89,7 @@ public class GeminiAssistantAdapter implements AssistantModelPort {
         this.grupoRecordado = leer("asistente/grupo-recordado.txt");
         this.funciones = json.readTree(leer("asistente/funciones.json")).valueStream().toList();
         this.funcionesSinGrupo = funciones.stream()
-                .filter(f -> !CORREGIR_MOVIMIENTO.equals(f.path("name").asString()))
+                .filter(f -> !FUNCIONES_DEL_GRUPO.contains(f.path("name").asString()))
                 .toList();
     }
 

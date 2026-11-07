@@ -1,0 +1,45 @@
+info:
+  name: Corregir y confirmar — el 2 quedó confirmado en Mercado
+  type: http
+  seq: 176
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "consultar_movimientos {\"tipo\": \"EXPENSE\"}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: LIST_TRANSACTIONS
+  scripts:
+    - type: tests
+      code: |-
+        const leche = res.getBody().report.transactions.find(function (t) { return t.id === bru.getVar("idConfirmar2"); });
+
+        test("el 2 aparece entre los movimientos confirmados, en Mercado", function() {
+          expect(leche).to.not.equal(undefined);
+          expect(leche.category).to.equal("Mercado");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  Escenario «Corregir y confirmar todos»: solo los movimientos confirmados entran en la consulta, y el 2 trae la
+  categoría de la corrección.
