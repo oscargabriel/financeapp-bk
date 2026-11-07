@@ -112,6 +112,7 @@ erDiagram
         uuid installment_purchase_id FK
         smallint installment_number
         numeric installment_principal
+        smallint planned_installment_count
         uuid shared_by_user_id FK
         uuid share_id FK
     }
@@ -299,6 +300,19 @@ pendientes por otra vía (el correo, las partes compartidas) tiene que darles
 grupo. El índice `ix_transactions_user_group` sirve la lectura del grupo entero.
 El porqué está en el `design.md` del change `fin-58-pendiente-sin-confirmar`.
 
+**Un pendiente de gasto en tarjeta puede llevar su número de cuotas** (FIN-266):
+`planned_installment_count`, de 2 a 48, es con cuántas cuotas se convertirá al
+aprobarlo; `NULL` es una sola vez. `ck_transactions_planned_installments` lo
+limita a un gasto `PENDING`, así que ningún confirmado ni ingreso lo lleva. Se
+guarda en el pendiente y no se crea la compra por adelantado, porque una compra
+mueve el cupo de la tarjeta (`finance.committed_credit`) y un pendiente no tiene
+efecto hasta que se aprueba; una tabla aparte de «compras por confirmar» duplicaría
+la compra para un dato que cabe en una columna. Aprobar lo convierte en la cuota 1
+de una compra nueva, con el mismo `id` que tenía, y deja la columna en `NULL`; si
+llegó en otra moneda, `original_amount` y `original_currency_code` quedan en
+`NULL`, porque describían el total y la fila pasa a ser una cuota. Ver
+[Compras en cuotas](#compras-en-cuotas).
+
 ### Movimientos programados
 
 Un movimiento `CONFIRMED` con `occurred_at > now()` está programado (FA-106):
@@ -465,6 +479,11 @@ no mueve las cuotas.
   cuota, su capital sale de la función y la cuota entera entra al saldo.
 - Cancelar borra las cuotas futuras y marca `status = 'CANCELLED'`. La fila se
   conserva por las cuotas pasadas que la referencian.
+- **Una compra también nace al aprobar un pendiente con cuotas** (FIN-266): el
+  pendiente guarda `planned_installment_count` y, al aprobarlo, se inserta la
+  compra y el pendiente se convierte en su cuota 1 con el mismo `id` (las demás
+  cuotas son filas nuevas), todo en una transacción. Hasta entonces no hay
+  compra ni cupo comprometido. Ver *Movimientos pendientes*.
 
 ### Transferencias
 
@@ -988,7 +1007,7 @@ recrea solo lo suyo:
 
 | Lado | Usuarios | Los recrea o limpia |
 |---|---|---|
-| Back (`bruno/`) | `prueba@`, `inactivo@`, `pendientes@`, `invitado@`, `borrado@`, `borrado-perfil@`, `gratis@`, `cortesia-vencida@`, `pausa@`, `pausa-par@`, `afiliados-{a,b,c}@`, `compartidos-{a,b,c}@`, `saldos-{a,b,c}@`, `lote-{a,b,c}@`, `aprobar-{a,b}@` y `telegram*@financeapp.local`, `*@bruno.local` | `test-data.sql` |
+| Back (`bruno/`) | `prueba@`, `inactivo@`, `pendientes@`, `invitado@`, `borrado@`, `borrado-perfil@`, `gratis@`, `cortesia-vencida@`, `pausa@`, `pausa-par@`, `afiliados-{a,b,c}@`, `compartidos-{a,b,c}@`, `saldos-{a,b,c}@`, `lote-{a,b,c}@`, `aprobar-{a,b}@`, `pendientes-cuotas@` y `telegram*@financeapp.local`, `*@bruno.local` | `test-data.sql` |
 | Front | `demo@financeapp.local`, sus personas afiliadas `*@demo.financeapp.local`, `*@front.local` | `demo-data.sql` |
 | Desarrollador | `dev@financeapp.local`, sus personas afiliadas `*@dev.financeapp.local` | `demo-data.sql` con `email` y `u = 1` |
 

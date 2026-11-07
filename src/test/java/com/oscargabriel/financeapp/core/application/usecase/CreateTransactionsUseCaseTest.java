@@ -465,6 +465,14 @@ class CreateTransactionsUseCaseTest {
     }
 
     @Test
+    void elAltaNuncaGuardaCuotasPlaneadas() {
+        StepVerifier.create(useCase().create(TransactionMother.USER_ID, TransactionOrigin.TELEGRAM,
+                        TransactionStatus.PENDING, List.of(TransactionMother.unGasto().build())))
+                .assertNext(t -> assertThat(t.plannedInstallmentCount()).isNull())
+                .verifyComplete();
+    }
+
+    @Test
     void todoLoQueEntraPorLaWebQuedaConfirmadoYConSuOrigen() {
         List<CreateTransactionCommand> lote = List.of(TransactionMother.unGasto().build(),
                 TransactionMother.unIngreso().build(), TransactionMother.unaTransferencia().build());

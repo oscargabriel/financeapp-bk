@@ -81,6 +81,36 @@ SET search_path TO finance, public;
 \set grupo_compartido    '71000000-0000-7000-8000-000000000005'
 \set grupo_propio_1      '71000000-0000-7000-8000-000000000006'
 \set grupo_propio_2      '71000000-0000-7000-8000-000000000007'
+\set pendientes_cuotas   '10000000-0000-7000-8000-000000000017'
+\set pc_visa             '20000000-0000-7000-8000-000000000028'
+\set pc_visa_sin_corte   '20000000-0000-7000-8000-000000000029'
+\set pc_ahorros          '20000000-0000-7000-8000-000000000030'
+\set p_tres              '70000000-0000-7000-8000-000000000008'
+\set p_lote_cuotas       '70000000-0000-7000-8000-000000000009'
+\set p_lote_normal       '70000000-0000-7000-8000-000000000010'
+\set p_grupo_cuotas      '70000000-0000-7000-8000-000000000011'
+\set p_grupo_normal      '70000000-0000-7000-8000-000000000012'
+\set p_sin_corte         '70000000-0000-7000-8000-000000000013'
+\set p_sin_corte_otro    '70000000-0000-7000-8000-000000000014'
+\set p_rechazo           '70000000-0000-7000-8000-000000000015'
+\set p_ahorros           '70000000-0000-7000-8000-000000000016'
+\set p_futuro            '70000000-0000-7000-8000-000000000017'
+\set p_ingreso           '70000000-0000-7000-8000-000000000018'
+\set p_dos_pesos         '70000000-0000-7000-8000-000000000019'
+\set p_sin_corte_libre   '70000000-0000-7000-8000-000000000020'
+\set p_cambiar           '70000000-0000-7000-8000-000000000021'
+\set g_tres              '71000000-0000-7000-8000-000000000008'
+\set g_lote_cuotas       '71000000-0000-7000-8000-000000000009'
+\set g_lote_normal       '71000000-0000-7000-8000-000000000010'
+\set g_cuotas            '71000000-0000-7000-8000-000000000011'
+\set g_sin_corte         '71000000-0000-7000-8000-000000000012'
+\set g_rechazo           '71000000-0000-7000-8000-000000000013'
+\set g_ahorros           '71000000-0000-7000-8000-000000000014'
+\set g_futuro            '71000000-0000-7000-8000-000000000015'
+\set g_ingreso           '71000000-0000-7000-8000-000000000016'
+\set g_dos_pesos         '71000000-0000-7000-8000-000000000017'
+\set g_sin_corte_libre   '71000000-0000-7000-8000-000000000018'
+\set g_cambiar           '71000000-0000-7000-8000-000000000019'
 
 BEGIN;
 
@@ -97,7 +127,8 @@ DELETE FROM finance.users
                  'saldos-a@financeapp.local', 'saldos-b@financeapp.local', 'saldos-c@financeapp.local',
                  'lote-a@financeapp.local', 'lote-b@financeapp.local', 'lote-c@financeapp.local',
                  'aprobar-a@financeapp.local', 'aprobar-b@financeapp.local',
-                 'pausa@financeapp.local', 'pausa-par@financeapp.local');
+                 'pausa@financeapp.local', 'pausa-par@financeapp.local',
+                 'pendientes-cuotas@financeapp.local');
 
 -- Los requests de alta de bruno/ crean un usuario nuevo en cada corrida: auth/ con el correo
 -- registro-<timestamp>@bruno.local, monthly-spending/ con sin-datos-<timestamp>@bruno.local,
@@ -658,6 +689,81 @@ SELECT :'compra_ajena'::uuid, :'uid'::uuid, :'credit'::uuid, c.id, 600000, 'COP'
 
 
 -- -----------------------------------------------------------------------------
+-- Cuotas en un pendiente (FIN-266)
+--
+-- Usuario aparte para bruno/pending-installments/, con la misma clave: aprobar un pendiente con
+-- cuotas crea la compra y mueve el cupo de la tarjeta, y los pendientes se aprueban una sola vez.
+-- Entre dos corridas hay que recargar este script. Cuentas:
+--   Visa            CREDIT COP, cupo 5.000.000, corte 20, pago 5, tasa 2
+--   Visa sin corte  CREDIT COP, cupo 1.000.000, sin corte, pago 5
+--   Ahorros         SAVINGS COP con 1.000.000
+--
+-- Todos los pendientes son del usuario y tienen grupo; la fecha es de ayer salvo p_sin_corte (anteayer,
+-- para que sea el primero de su grupo) y p_futuro (mañana). Con cuotas: p_lote_cuotas, p_grupo_cuotas,
+-- p_sin_corte, p_rechazo y p_cambiar (3). Sin cuotas: p_tres, p_lote_normal, p_grupo_normal,
+-- p_sin_corte_otro, p_ahorros, p_futuro, p_ingreso, p_dos_pesos y p_sin_corte_libre. p_ingreso es un
+-- INCOME en Ahorros; p_ahorros, un gasto en Ahorros; p_dos_pesos, un gasto de 2 COP en Visa. Hay
+-- ademas un gasto confirmado de 20.000 en Visa, para que el cupo ya no sea el total.
+-- -----------------------------------------------------------------------------
+INSERT INTO finance.users
+    (id, email, password_hash, first_name, base_currency_code, timezone)
+VALUES
+    (:'pendientes_cuotas'::uuid, 'pendientes-cuotas@financeapp.local',
+     '$2a$10$a1kFiM14Uwu.ShxTcDB0seZDpwZFth4V8tIwytSj8jR46/UK1cAmy',
+     'Pendientes cuotas', 'COP', 'America/Bogota');
+
+INSERT INTO finance.categories
+    (id, user_id, name, applies_to, icon, color, sort_order, is_system, is_fallback)
+SELECT gen_random_uuid(), :'pendientes_cuotas'::uuid, d.name, d.applies_to, d.icon, d.color, d.sort_order, TRUE, d.is_fallback
+  FROM finance.default_categories d
+ WHERE d.is_active AND d.language = 'es';
+
+INSERT INTO finance.accounts
+    (id, user_id, name, type, currency_code, initial_balance,
+     credit_limit, statement_day, payment_due_day, monthly_interest_rate)
+VALUES
+    (:'pc_visa'::uuid,           :'pendientes_cuotas'::uuid, 'Visa',           'CREDIT',  'COP', 0,       5000000,   20,    5,    2),
+    (:'pc_visa_sin_corte'::uuid, :'pendientes_cuotas'::uuid, 'Visa sin corte', 'CREDIT',  'COP', 0,       1000000, NULL,    5, NULL),
+    (:'pc_ahorros'::uuid,        :'pendientes_cuotas'::uuid, 'Ahorros',        'SAVINGS', 'COP', 1000000,    NULL, NULL, NULL, NULL);
+
+INSERT INTO finance.transactions
+    (id, user_id, account_id, category_id, type, amount, currency_code, exchange_rate, amount_base,
+     description, occurred_at, status, origin, group_id, planned_installment_count)
+SELECT p.id, :'pendientes_cuotas'::uuid, p.cuenta, c.id, p.tipo, p.amount, 'COP', 1, p.amount,
+       p.description, p.ocurrio, 'PENDING', 'WEB', p.grupo, p.cuotas
+  FROM (VALUES
+        (:'p_tres'::uuid,             :'pc_visa'::uuid,           'EXPENSE', 300000::numeric, 'Pendiente sin cuotas',      now() - INTERVAL '1 day',  :'g_tres'::uuid,        NULL::smallint),
+        (:'p_lote_cuotas'::uuid,      :'pc_visa'::uuid,           'EXPENSE', 300000::numeric, 'Pendiente del lote a cuotas', now() - INTERVAL '1 day', :'g_lote_cuotas'::uuid, 3::smallint),
+        (:'p_lote_normal'::uuid,      :'pc_visa'::uuid,           'EXPENSE',  50000::numeric, 'Pendiente del lote normal', now() - INTERVAL '1 day',  :'g_lote_normal'::uuid, NULL::smallint),
+        (:'p_grupo_cuotas'::uuid,     :'pc_visa'::uuid,           'EXPENSE', 300000::numeric, 'Pendiente del grupo a cuotas', now() - INTERVAL '1 day', :'g_cuotas'::uuid,     3::smallint),
+        (:'p_grupo_normal'::uuid,     :'pc_visa'::uuid,           'EXPENSE',  40000::numeric, 'Pendiente del grupo normal', now() - INTERVAL '1 day', :'g_cuotas'::uuid,     NULL::smallint),
+        (:'p_sin_corte'::uuid,        :'pc_visa_sin_corte'::uuid, 'EXPENSE', 300000::numeric, 'Pendiente en tarjeta sin corte', now() - INTERVAL '2 days', :'g_sin_corte'::uuid, 3::smallint),
+        (:'p_sin_corte_otro'::uuid,   :'pc_visa'::uuid,           'EXPENSE',  30000::numeric, 'Pendiente del grupo sin corte', now() - INTERVAL '1 day', :'g_sin_corte'::uuid, NULL::smallint),
+        (:'p_rechazo'::uuid,          :'pc_visa'::uuid,           'EXPENSE', 300000::numeric, 'Pendiente para rechazar',   now() - INTERVAL '1 day',  :'g_rechazo'::uuid,     3::smallint),
+        (:'p_ahorros'::uuid,          :'pc_ahorros'::uuid,        'EXPENSE',  60000::numeric, 'Pendiente en ahorros',      now() - INTERVAL '1 day',  :'g_ahorros'::uuid,     NULL::smallint),
+        (:'p_futuro'::uuid,           :'pc_visa'::uuid,           'EXPENSE', 300000::numeric, 'Pendiente de mañana',       now() + INTERVAL '1 day',  :'g_futuro'::uuid,      NULL::smallint),
+        (:'p_ingreso'::uuid,          :'pc_ahorros'::uuid,        'INCOME',  500000::numeric, 'Pendiente de ingreso',      now() - INTERVAL '1 day',  :'g_ingreso'::uuid,     NULL::smallint),
+        (:'p_dos_pesos'::uuid,        :'pc_visa'::uuid,           'EXPENSE',       2::numeric, 'Pendiente de dos pesos',   now() - INTERVAL '1 day',  :'g_dos_pesos'::uuid,   NULL::smallint),
+        (:'p_sin_corte_libre'::uuid,  :'pc_visa_sin_corte'::uuid, 'EXPENSE', 300000::numeric, 'Pendiente libre sin corte', now() - INTERVAL '1 day',  :'g_sin_corte_libre'::uuid, NULL::smallint),
+        (:'p_cambiar'::uuid,          :'pc_visa'::uuid,           'EXPENSE', 300000::numeric, 'Pendiente para cambiar',    now() - INTERVAL '1 day',  :'g_cambiar'::uuid,     3::smallint)
+       ) AS p(id, cuenta, tipo, amount, description, ocurrio, grupo, cuotas)
+  JOIN finance.categories c ON c.user_id = :'pendientes_cuotas'::uuid
+                           AND c.applies_to = p.tipo AND c.deleted_at IS NULL
+                           AND c.name = CASE p.tipo WHEN 'EXPENSE' THEN 'Mercado'
+                                        ELSE (SELECT MIN(i.name) FROM finance.categories i
+                                               WHERE i.user_id = :'pendientes_cuotas'::uuid
+                                                 AND i.applies_to = 'INCOME' AND i.deleted_at IS NULL) END;
+
+INSERT INTO finance.transactions
+    (id, user_id, account_id, category_id, type, amount, currency_code, exchange_rate, amount_base,
+     description, occurred_at, status, origin)
+SELECT gen_random_uuid(), :'pendientes_cuotas'::uuid, :'pc_visa'::uuid, c.id, 'EXPENSE', 20000, 'COP', 1, 20000,
+       'Gasto confirmado en la Visa', now() - INTERVAL '3 days', 'CONFIRMED', 'WEB'
+  FROM finance.categories c
+ WHERE c.user_id = :'pendientes_cuotas'::uuid AND c.name = 'Mercado';
+
+
+-- -----------------------------------------------------------------------------
 -- Vinculación del chat de Telegram (FIN-60) y conversación con el asistente (FIN-61)
 --
 -- bruno/telegram/ vincula el chat de telegram@ compartiendo su contacto, registra,
@@ -900,7 +1006,8 @@ UPDATE finance.users
                  'compartidos-a@financeapp.local', 'compartidos-b@financeapp.local', 'compartidos-c@financeapp.local',
                  'saldos-a@financeapp.local', 'saldos-b@financeapp.local', 'saldos-c@financeapp.local',
                  'lote-a@financeapp.local', 'lote-b@financeapp.local', 'lote-c@financeapp.local',
-                 'aprobar-a@financeapp.local', 'aprobar-b@financeapp.local', 'pausa-par@financeapp.local');
+                 'aprobar-a@financeapp.local', 'aprobar-b@financeapp.local', 'pausa-par@financeapp.local',
+                 'pendientes-cuotas@financeapp.local');
 
 UPDATE finance.users
    SET plan = 'COURTESY', plan_ends_at = now() - INTERVAL '1 day'

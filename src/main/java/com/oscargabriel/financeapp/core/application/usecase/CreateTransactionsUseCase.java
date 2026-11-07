@@ -193,7 +193,8 @@ public class CreateTransactionsUseCase implements CreateTransactionsPort {
     private static Transaction enGrupo(Transaction t, UUID grupo) {
         return new Transaction(t.id(), t.userId(), t.type(), t.accountId(), t.destinationAccountId(), t.categoryId(),
                 t.amount(), t.currencyCode(), t.description(), t.notes(), t.occurredAt(), t.status(), t.origin(),
-                t.recurrenceId(), t.installment(), t.destinationAmount(), t.original(), grupo, t.sharedByUserId(), t.shareId());
+                t.recurrenceId(), t.installment(), t.destinationAmount(), t.original(), grupo, t.sharedByUserId(), t.shareId(),
+                t.plannedInstallmentCount());
     }
 
     /** En el orden del lote: el lote vuelve en ese orden, y el conversor no pide dos veces la misma tasa. */

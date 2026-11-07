@@ -11,6 +11,13 @@ con su `installment` (ver [`POST /api/transactions`](transacciones.md#post-apitr
 
 **Solo en una tarjeta** `CREDIT` con `statementDay` (corte) y `paymentDueDay` (pago).
 
+**También nace al aprobar un gasto pendiente con cuotas** (`plannedInstallmentCount`, ver
+[Cuotas de un pendiente](transacciones.md#cuotas-de-un-pendiente)): con la tarjeta, la categoría, el
+`amount` como total, la descripción, `purchaseDate` el día de `occurredAt` en la zona del usuario,
+`installmentCount` el del pendiente y las mismas reglas de fechas, capital, interés y cupo que el alta.
+La cuota 1 es el movimiento del pendiente, con su mismo `id`. Una vez creada, se lista, edita y cancela
+como cualquier otra compra.
+
 **Fechas.** El primer corte es el día de corte del mes de la compra si la compra cae ese día o antes
 —**una compra del mismo día del corte entra en ese corte**—, y si no, el del mes siguiente. La primera
 cuota vence el día de pago del mes del corte si el pago es posterior al corte, y del mes siguiente si

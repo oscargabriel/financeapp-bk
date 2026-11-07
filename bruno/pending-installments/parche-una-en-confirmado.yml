@@ -1,0 +1,37 @@
+info:
+  name: Una cuota sobre un confirmado
+  type: http
+  seq: 12
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/transactions/{{idConfirmadoPC}}"
+  body:
+    type: json
+    data: |-
+      {"plannedInstallmentCount": 1}
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        test("200, null y el movimiento no cambia", function() {
+          expect(res.getBody().plannedInstallmentCount).to.equal(null);
+          expect(res.getBody().status).to.equal("CONFIRMED");
+          expect(res.getBody().amount).to.equal(20000);
+          expect(res.getBody().description).to.equal("Gasto confirmado en la Visa");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  El valor 1 no evalua las reglas de las cuotas: se acepta sobre un confirmado.

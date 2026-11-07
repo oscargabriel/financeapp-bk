@@ -88,6 +88,11 @@ final class ReferenciasDelUsuario {
         return new SaldoNoNegativo(cuentas);
     }
 
+    /** Una cuenta del usuario, activa o no; el id ya es de una cuenta suya. */
+    Account cuenta(UUID cuenta) {
+        return cuentas.get(cuenta);
+    }
+
     /** La moneda de una cuenta del usuario, activa o no. */
     String moneda(UUID cuenta) {
         return cuentas.get(cuenta).currencyCode();
@@ -104,15 +109,20 @@ final class ReferenciasDelUsuario {
             return null;
         }
         Account cuenta = cuentas.get(id);
-        if (cuenta.type() != AccountType.CREDIT) {
-            errores.add(detalle("error.cuotas.solo-tarjeta", campo));
-            return null;
-        }
-        if (cuenta.statementDay() == null || cuenta.paymentDueDay() == null) {
-            errores.add(detalle("error.cuotas.tarjeta-sin-dias", campo));
+        String sinCuotas = claveSiNoAdmiteCuotas(cuenta);
+        if (sinCuotas != null) {
+            errores.add(detalle(sinCuotas, campo));
             return null;
         }
         return cuenta;
+    }
+
+    /** La clave del error si la cuenta no sirve para cuotas (no es tarjeta, o le falta el corte o el pago); si no, null. */
+    static String claveSiNoAdmiteCuotas(Account cuenta) {
+        if (cuenta.type() != AccountType.CREDIT) {
+            return "error.cuotas.solo-tarjeta";
+        }
+        return cuenta.statementDay() == null || cuenta.paymentDueDay() == null ? "error.cuotas.tarjeta-sin-dias" : null;
     }
 
     UUID categoria(String valor, TransactionType tipo, String campo, List<DomainError> errores) {

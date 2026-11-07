@@ -1,0 +1,36 @@
+info:
+  name: Pendiente a tres cuotas
+  type: http
+  seq: 7
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/transactions/{{idPTres}}"
+  body:
+    type: json
+    data: |-
+      {"plannedInstallmentCount": 3}
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        test("guarda las tres cuotas y sigue pendiente", function() {
+          expect(res.getBody().plannedInstallmentCount).to.equal(3);
+          expect(res.getBody().status).to.equal("PENDING");
+          expect(res.getBody().installment).to.equal(null);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  p_tres, de 300000 en la Visa y sin cuotas, pasa a tres. No mueve saldos ni cupo.

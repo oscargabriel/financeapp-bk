@@ -1,0 +1,42 @@
+info:
+  name: Aprobar el grupo con un pendiente de cuotas
+  type: http
+  seq: 31
+
+http:
+  method: POST
+  url: "{{baseUrl}}/transactions/groups/{{idGrupoCuotas}}/approve"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body
+      operator: length
+      value: "2"
+  scripts:
+    - type: tests
+      code: |-
+        const lista = res.getBody();
+
+        test("salen en el orden del grupo y el primero es la cuota 1", function() {
+          expect(lista.map(function (t) { return t.id; })).to.eql([bru.getVar("idPGrupoCuotas"), bru.getVar("idPGrupoNormal")]);
+          expect(lista[0].status).to.equal("CONFIRMED");
+          expect(lista[0].installment.number).to.equal(1);
+          expect(lista[0].installment.count).to.equal(3);
+          expect(lista[0].amount).to.equal(106000);
+        });
+
+        test("el segundo se confirma como un gasto normal", function() {
+          expect(lista[1].status).to.equal("CONFIRMED");
+          expect(lista[1].installment).to.equal(null);
+          expect(lista[1].amount).to.equal(40000);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

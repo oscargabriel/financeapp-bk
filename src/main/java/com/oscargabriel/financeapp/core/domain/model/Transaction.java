@@ -13,7 +13,8 @@ import java.util.UUID;
  * antes de convertirse (FA-51). groupId reune los que una misma peticion dejo pendientes, que se confirman o se
  * descartan juntos (FIN-58); se conserva al confirmar y es null en lo que entro confirmado.
  * sharedByUserId es quien compartio el movimiento con el usuario, y shareId la parte de la que sale (FIN-66): un
- * pendiente compartido puede no tener cuenta ni categoria hasta aprobarse.
+ * pendiente compartido puede no tener cuenta ni categoria hasta aprobarse. plannedInstallmentCount es el numero de
+ * cuotas de un gasto pendiente (2 a 48), o null: aprobarlo lo convierte en la cuota 1 de una compra (FIN-266).
  */
 public record Transaction(
         UUID id,
@@ -35,7 +36,8 @@ public record Transaction(
         OriginalAmount original,
         UUID groupId,
         UUID sharedByUserId,
-        UUID shareId) {
+        UUID shareId,
+        Integer plannedInstallmentCount) {
 
     /** Con fecha posterior al instante dado: no cuenta en saldos ni reportes hasta entonces (FA-106). */
     public boolean scheduledAt(Instant ahora) {

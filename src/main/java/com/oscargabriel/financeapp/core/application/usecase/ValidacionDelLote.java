@@ -120,7 +120,7 @@ final class ValidacionDelLote {
         Transaction movimiento = new Transaction(ids.get(), userId, tipo, cuenta, destino, categoria,
                 elemento.amount(), monedaDeLaCuenta, elemento.description().trim(), elemento.notes(),
                 instante(elemento.occurredAt()), estado, origen, null, null,
-                elemento.destinationAmount(), null, null, null, null);
+                elemento.destinationAmount(), null, null, null, null, null);
         return new Borrador(movimiento,
                 recibida == null || recibida.equals(monedaDeLaCuenta) ? null : recibida,
                 entreMonedas && elemento.destinationAmount() == null ? referencias.moneda(destino) : null,

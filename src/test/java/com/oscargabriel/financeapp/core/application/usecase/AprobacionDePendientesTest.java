@@ -28,6 +28,8 @@ import com.oscargabriel.financeapp.core.domain.model.Transaction;
 import com.oscargabriel.financeapp.core.domain.model.TransactionOrigin;
 import com.oscargabriel.financeapp.core.domain.model.TransactionStatus;
 import com.oscargabriel.financeapp.core.domain.model.TransactionType;
+import com.oscargabriel.financeapp.core.support.CurrencyMother;
+import com.oscargabriel.financeapp.core.support.InstallmentMother;
 import com.oscargabriel.financeapp.core.support.TransactionMother;
 
 class AprobacionDePendientesTest {
@@ -38,7 +40,7 @@ class AprobacionDePendientesTest {
     private static final Map<UUID, Category> CATEGORIAS = TransactionMother.categoriasDelUsuario().stream()
             .collect(Collectors.toMap(Category::id, Function.identity()));
 
-    private final AprobacionDePendientes aprobacion = new AprobacionDePendientes(CUENTAS, CATEGORIAS, RelojFijo.AHORA);
+    private final AprobacionDePendientes aprobacion = new AprobacionDePendientes(CUENTAS, CATEGORIAS, Map.of(), RelojFijo.AHORA);
 
     @Test
     void unPendienteConCuentaActivaCategoriaVivaYSaldoSeAprueba() {
@@ -74,7 +76,7 @@ class AprobacionDePendientesTest {
         Transaction sinCuenta = new Transaction(UUID.randomUUID(), TransactionMother.USER_ID,
                 TransactionType.EXPENSE, null, null, null, new BigDecimal("30000"), "COP", "Cena", null,
                 TransactionMother.INSTANTE, TransactionStatus.PENDING, TransactionOrigin.WEB, null, null, null, null,
-                UUID.randomUUID(), TransactionMother.USUARIO_B, UUID.randomUUID());
+                UUID.randomUUID(), TransactionMother.USUARIO_B, UUID.randomUUID(), null);
 
         assertThatThrownBy(() -> aprobacion.exigirGrupo(List.of(gasto(TransactionMother.ORIGEN_ID, "1000"), sinCuenta)))
                 .satisfies(e -> errores(e, ErrorCategory.CONFLICT,
@@ -133,6 +135,94 @@ class AprobacionDePendientesTest {
         List<Transaction> grupo = List.of(gasto(TransactionMother.ORIGEN_ID, "1500000"), ingreso);
 
         assertThatCode(() -> aprobacion.exigirGrupo(grupo)).doesNotThrowAnyException();
+    }
+
+    /** Un pendiente de 3 cuotas necesita el corte y el pago de su tarjeta para calcular el plan (FIN-266). */
+    @Nested
+    class ConCuotas {
+
+        private final AprobacionDePendientes conTarjetas = new AprobacionDePendientes(
+                InstallmentMother.cuentasConTarjetas().stream()
+                        .collect(Collectors.toMap(Account::id, Function.identity())),
+                CATEGORIAS, Map.of("COP", CurrencyMother.cop()), RelojFijo.AHORA);
+
+        @Test
+        void unaTarjetaConSusDiasLoAprueba() {
+            assertThatCode(() -> conTarjetas.exigir(tresCuotasEn(InstallmentMother.VISA_ID)))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        void sinDiaDeCorteEsUnConflictoSobreLasCuotas() {
+            assertThatThrownBy(() -> conTarjetas.exigir(tresCuotasEn(InstallmentMother.VISA_SIN_CORTE_ID)))
+                    .satisfies(e -> errores(e, ErrorCategory.CONFLICT,
+                            tuple("plannedInstallmentCount", ErrorCodes.INVALID_STATE.getCode())));
+        }
+
+        @Test
+        void sinDiaDePagoEsUnConflictoSobreLasCuotas() {
+            assertThatThrownBy(() -> conTarjetas.exigir(tresCuotasEn(InstallmentMother.VISA_SIN_PAGO_ID)))
+                    .satisfies(e -> errores(e, ErrorCategory.CONFLICT,
+                            tuple("plannedInstallmentCount", ErrorCodes.INVALID_STATE.getCode())));
+        }
+
+        @Test
+        void conLaMonedaDeLaTarjetaInactivaEsUnConflictoSobreLasCuotas() {
+            AprobacionDePendientes sinMoneda = new AprobacionDePendientes(
+                    InstallmentMother.cuentasConTarjetas().stream()
+                            .collect(Collectors.toMap(Account::id, Function.identity())),
+                    CATEGORIAS, Map.of(), RelojFijo.AHORA);
+
+            assertThatThrownBy(() -> sinMoneda.exigir(tresCuotasEn(InstallmentMother.VISA_ID)))
+                    .satisfies(e -> errores(e, ErrorCategory.CONFLICT,
+                            tuple("plannedInstallmentCount", ErrorCodes.INVALID_STATE.getCode())));
+            assertThat(sinMoneda.enOrden(List.of(tresCuotasEn(InstallmentMother.VISA_ID)))).hasSize(1);
+        }
+
+        @Test
+        void sinCuotasUnaTarjetaSinCorteSeApruebaComoSiempre() {
+            Transaction sinCuotas = TransactionMother.conCuotasPlaneadas(
+                    tresCuotasEn(InstallmentMother.VISA_SIN_CORTE_ID), null);
+
+            assertThatCode(() -> conTarjetas.exigir(sinCuotas)).doesNotThrowAnyException();
+        }
+
+        @Test
+        void saleJuntoConElErrorDeLaCategoriaBorrada() {
+            Transaction pendiente = conCategoria(tresCuotasEn(InstallmentMother.VISA_SIN_CORTE_ID), UUID.randomUUID());
+
+            assertThatThrownBy(() -> conTarjetas.exigir(pendiente))
+                    .satisfies(e -> errores(e, ErrorCategory.CONFLICT,
+                            tuple("plannedInstallmentCount", ErrorCodes.INVALID_STATE.getCode()),
+                            tuple("categoryId", ErrorCodes.INVALID_STATE.getCode())));
+        }
+
+        @Test
+        void enGrupoLlevaElIndiceDelPendiente() {
+            List<Transaction> grupo = List.of(tresCuotasEn(InstallmentMother.VISA_ID),
+                    tresCuotasEn(InstallmentMother.VISA_SIN_CORTE_ID));
+
+            assertThatThrownBy(() -> conTarjetas.exigirGrupo(grupo))
+                    .satisfies(e -> errores(e, ErrorCategory.CONFLICT,
+                            tuple("[1].plannedInstallmentCount", ErrorCodes.INVALID_STATE.getCode())));
+        }
+
+        @Test
+        void enOrdenFallaElPendienteYSeApruebaElSiguiente() {
+            Transaction sinCorte = TransactionMother.conId(tresCuotasEn(InstallmentMother.VISA_SIN_CORTE_ID),
+                    UUID.randomUUID());
+            Transaction siguiente = TransactionMother.conId(tresCuotasEn(InstallmentMother.VISA_ID), UUID.randomUUID());
+
+            Map<UUID, List<DomainError>> fallidos = conTarjetas.enOrden(List.of(sinCorte, siguiente));
+
+            assertThat(fallidos).containsOnlyKeys(sinCorte.id());
+            assertThat(fallidos.get(sinCorte.id())).extracting(DomainError::field, DomainError::code)
+                    .containsExactly(tuple("plannedInstallmentCount", ErrorCodes.INVALID_STATE.getCode()));
+        }
+
+        private Transaction tresCuotasEn(UUID tarjeta) {
+            return TransactionMother.conCuotasPlaneadas(gasto(tarjeta, "300000"), 3);
+        }
     }
 
     /** Ahorros tiene 100000. El saldo se acumula en el orden de la peticion (FIN-139). */
@@ -201,7 +291,7 @@ class AprobacionDePendientesTest {
             Transaction sinCuenta = new Transaction(UUID.randomUUID(), TransactionMother.USER_ID,
                     TransactionType.EXPENSE, null, null, null, new BigDecimal("30000"), "COP", "Cena", null,
                     TransactionMother.INSTANTE, TransactionStatus.PENDING, TransactionOrigin.WEB, null, null, null,
-                    null, UUID.randomUUID(), TransactionMother.USUARIO_B, UUID.randomUUID());
+                    null, UUID.randomUUID(), TransactionMother.USUARIO_B, UUID.randomUUID(), null);
 
             Map<UUID, List<DomainError>> fallidos = aprobacion.enOrden(List.of(primero, sinCuenta));
 

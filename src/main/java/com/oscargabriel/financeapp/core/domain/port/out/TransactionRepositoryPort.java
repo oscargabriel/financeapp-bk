@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.UUID;
 
 import com.oscargabriel.financeapp.core.domain.model.ExpenseShare;
+import com.oscargabriel.financeapp.core.domain.model.PendingInstallmentPurchase;
 import com.oscargabriel.financeapp.core.domain.model.Transaction;
 
 import reactor.core.publisher.Flux;
@@ -69,10 +70,11 @@ public interface TransactionRepositoryPort {
     Flux<Transaction> findByGroup(UUID groupId, UUID userId);
 
     /**
-     * Pasa a CONFIRMED todos esos pendientes del usuario en una sola transaccion de base; false, sin confirmar
-     * ninguno, si alguno ya no era un pendiente que confirmar.
+     * Pasa a CONFIRMED todos esos pendientes del usuario en una sola transaccion de base y, por cada compra, inserta
+     * la compra, convierte su pendiente en la cuota 1 y agrega las demas cuotas (FIN-266); false, sin confirmar ni
+     * crear nada, si alguno ya no era un pendiente que confirmar.
      */
-    Mono<Boolean> confirmAll(List<UUID> ids, UUID userId);
+    Mono<Boolean> confirmAll(List<UUID> ids, List<PendingInstallmentPurchase> compras, UUID userId);
 
     /**
      * Pasa a CONFIRMED los que sigan pendientes de esos, en una sola sentencia (FIN-139), y devuelve sus ids. Los que no

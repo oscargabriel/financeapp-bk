@@ -1,0 +1,31 @@
+info:
+  name: Aprobar el grupo con una tarjeta sin dia de corte
+  type: http
+  seq: 33
+
+http:
+  method: POST
+  url: "{{baseUrl}}/transactions/groups/{{idGrupoSinCorte}}/approve"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "409"
+    - expression: res.body.errors[0].code
+      operator: eq
+      value: INVALID_STATE
+    - expression: res.body.errors[0].field
+      operator: eq
+      value: "[0].plannedInstallmentCount"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  El grupo es todo o nada: el primero (p_sin_corte) no se puede aprobar y ninguno se confirma. El
+  campo lleva el indice del pendiente en el grupo.

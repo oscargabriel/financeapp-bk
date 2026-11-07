@@ -274,7 +274,7 @@ recrea solo lo suyo ([Datos locales](docs/database/modelo-datos.md#datos-locales
 
 Las carpetas de `bruno/` que modifican datos sembrados (`pending/`, `auth/`, `telegram/`,
 `affiliations/`, `shares/`, `affiliate-balances/`, `pending-batch/`, `pending-approve-batch/`,
-`shared-plan/`) **solo pasan con `test-data.sql` recién cargado**; `-RecargarDatos` lo hace. Las que
+`pending-installments/`, `shared-plan/`) **solo pasan con `test-data.sql` recién cargado**; `-RecargarDatos` lo hace. Las que
 afilian o comparten entran con usuarios sembrados, no registran los suyos. El alta solo acepta los
 correos de `registration_allowlist`: un request de alta nuevo en `bruno/` usa `@bruno.local`, o
 recibe 403.

@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -34,6 +35,7 @@ import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
 import com.oscargabriel.financeapp.core.domain.model.ApprovalChoice;
 import com.oscargabriel.financeapp.core.domain.model.FailedApproval;
 import com.oscargabriel.financeapp.core.domain.model.PendingBatchApproval;
+import com.oscargabriel.financeapp.core.domain.model.InstallmentRef;
 import com.oscargabriel.financeapp.core.domain.model.Transaction;
 import com.oscargabriel.financeapp.core.domain.model.TransactionOrigin;
 import com.oscargabriel.financeapp.core.domain.model.TransactionStatus;
@@ -94,6 +96,43 @@ class PendingApprovalControllerTest {
                 .jsonPath("$.status").isEqualTo("CONFIRMED")
                 .jsonPath("$.scheduled").isEqualTo(false)
                 .jsonPath("$.groupId").isEqualTo(GRUPO_ID.toString());
+    }
+
+    @Test
+    void aprobarUnoConCuotasRespondeLaCuotaUnoConSuCompra() {
+        UUID compraId = UUID.fromString("90000000-0000-7000-8000-000000000001");
+        Transaction cuotaUno = gasto();
+        cuotaUno = new Transaction(cuotaUno.id(), cuotaUno.userId(), cuotaUno.type(), cuotaUno.accountId(), null,
+                cuotaUno.categoryId(), new BigDecimal("106000"), "COP", "Televisor", null, cuotaUno.occurredAt(),
+                TransactionStatus.CONFIRMED, TransactionOrigin.WEB, null,
+                new InstallmentRef(compraId, 1, 3, new BigDecimal("100000")), null, null, null, null, null, null);
+        when(aprobacion.approve(TransactionMother.USER_ID, GASTO_ID, ApprovalChoice.NONE))
+                .thenReturn(Mono.just(cuotaUno));
+
+        webTestClient.mutateWith(tokenDelUsuario()).post().uri(URI_BASE + "/" + GASTO_ID + "/approve")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.id").isEqualTo(GASTO_ID.toString())
+                .jsonPath("$.amount").isEqualTo(106000)
+                .jsonPath("$.installment.purchaseId").isEqualTo(compraId.toString())
+                .jsonPath("$.installment.number").isEqualTo(1)
+                .jsonPath("$.installment.count").isEqualTo(3)
+                .jsonPath("$.plannedInstallmentCount").value(Matchers.nullValue());
+    }
+
+    @Test
+    void aprobarUnoConCuotasEnUnaTarjetaSinDiasEsUn409SobreLasCuotas() {
+        when(aprobacion.approve(TransactionMother.USER_ID, GASTO_ID, ApprovalChoice.NONE)).thenReturn(Mono.error(
+                new DomainException(ErrorCategory.CONFLICT, ErrorCodes.INVALID_STATE,
+                        "La tarjeta no tiene dia de corte", "plannedInstallmentCount")));
+
+        webTestClient.mutateWith(tokenDelUsuario()).post().uri(URI_BASE + "/" + GASTO_ID + "/approve")
+                .exchange()
+                .expectStatus().isEqualTo(HttpStatus.CONFLICT)
+                .expectBody()
+                .jsonPath("$.errors[0].code").isEqualTo(ErrorCodes.INVALID_STATE.getCode())
+                .jsonPath("$.errors[0].field").isEqualTo("plannedInstallmentCount");
     }
 
     @Test
@@ -426,13 +465,13 @@ class PendingApprovalControllerTest {
         return new Transaction(GASTO_ID, TransactionMother.USER_ID, TransactionType.EXPENSE,
                 TransactionMother.ORIGEN_ID, null, TransactionMother.MERCADO_ID, new BigDecimal("50000"),
                 "COP", "Mercado", "Pagado en efectivo", Instant.parse("2026-09-20T15:15:00Z"),
-                TransactionStatus.CONFIRMED, TransactionOrigin.WEB, null, null, null, null, null, null, null);
+                TransactionStatus.CONFIRMED, TransactionOrigin.WEB, null, null, null, null, null, null, null, null);
     }
 
     private static Transaction transferencia() {
         return new Transaction(TRANSFERENCIA_ID, TransactionMother.USER_ID, TransactionType.TRANSFER,
                 TransactionMother.ORIGEN_ID, TransactionMother.DESTINO_ID, null, new BigDecimal("100000"),
                 "COP", "Ahorro", null, Instant.parse("2026-09-20T16:00:00Z"),
-                TransactionStatus.CONFIRMED, TransactionOrigin.WEB, null, null, null, null, null, null, null);
+                TransactionStatus.CONFIRMED, TransactionOrigin.WEB, null, null, null, null, null, null, null, null);
     }
 }

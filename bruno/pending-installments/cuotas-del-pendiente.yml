@@ -1,0 +1,42 @@
+info:
+  name: Las cuotas de la compra en el reporte
+  type: http
+  seq: 28
+
+http:
+  method: GET
+  url: "{{baseUrl}}/reports/transactions?from={{desdePC}}&to={{hastaPC}}"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        const cuotas = res.getBody().transactions
+            .filter(function (t) { return t.installment && t.installment.purchaseId === bru.getVar("idCompraPTres"); })
+            .sort(function (a, b) { return a.installment.number - b.installment.number; });
+
+        test("son tres gastos de la Visa y la primera es el pendiente", function() {
+          expect(cuotas).to.have.length(3);
+          expect(cuotas[0].id).to.equal(bru.getVar("idPTres"));
+          cuotas.forEach(function (t) {
+            expect(t.type).to.equal("EXPENSE");
+            expect(t.accountId).to.equal(bru.getVar("idVisaPC"));
+          });
+        });
+
+        test("con los montos y las fechas del plan", function() {
+          expect(cuotas.map(function (t) { return t.amount; })).to.eql([106000, 104000, 102000]);
+          expect(cuotas.map(function (t) { return t.occurredAt; })).to.eql(
+              [1, 2, 3].map(function (k) { return bru.getVar("ayerVence" + k) + "T05:00:00Z"; }));
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

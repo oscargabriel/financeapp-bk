@@ -3,7 +3,9 @@ package com.oscargabriel.financeapp.core.application.usecase;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -19,6 +21,7 @@ import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
 import com.oscargabriel.financeapp.core.domain.model.Account;
 import com.oscargabriel.financeapp.core.domain.model.CreateTransactionCommand;
+import com.oscargabriel.financeapp.core.domain.model.Currency;
 import com.oscargabriel.financeapp.core.domain.model.Transaction;
 import com.oscargabriel.financeapp.core.domain.model.TransactionOrigin;
 import com.oscargabriel.financeapp.core.domain.model.TransactionStatus;
@@ -29,7 +32,9 @@ import com.oscargabriel.financeapp.core.domain.port.in.ResolvePlanPort;
 import com.oscargabriel.financeapp.core.domain.port.in.TransactionPort;
 import com.oscargabriel.financeapp.core.domain.port.out.AccountQueryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.CategoryQueryPort;
+import com.oscargabriel.financeapp.core.domain.port.out.CurrencyQueryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.TransactionRepositoryPort;
+import com.oscargabriel.financeapp.core.domain.port.out.UserRepositoryPort;
 
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -43,6 +48,8 @@ public class TransactionUseCase implements TransactionPort {
     private final CategoryQueryPort categoriasDelUsuario;
     private final CreateTransactionsPort alta;
     private final ResolvePlanPort planes;
+    private final CurrencyQueryPort monedas;
+    private final UserRepositoryPort usuarios;
     private final Clock clock;
 
     /** El alta sigue en su caso de uso porque el asistente tambien registra por ahi (design.md de FIN-131). */
@@ -67,12 +74,15 @@ public class TransactionUseCase implements TransactionPort {
                 .switchIfEmpty(Mono.error(TransactionUseCase::noEncontrado))
                 .flatMap(TransactionUseCase::noCompartido)
                 .flatMap(guardado -> sinPartesPendientes(guardado, parche))
-                .zipWith(ReferenciasDelUsuario.de(userId, cuentasDelUsuario, categoriasDelUsuario))
+                .flatMap(guardado -> Mono.zip(Mono.just(guardado),
+                        ReferenciasDelUsuario.de(userId, cuentasDelUsuario, categoriasDelUsuario),
+                        paraLasCuotas(guardado, parche, userId)))
                 .map(guardadoYReferencias -> {
                     Transaction guardado = guardadoYReferencias.getT1();
                     ReferenciasDelUsuario referencias = guardadoYReferencias.getT2();
-                    Transaction modificado = new ParcheDeMovimiento(referencias).aplicar(guardado, parche);
                     Instant ahora = clock.instant();
+                    Transaction modificado = new ParcheDeMovimiento(referencias, guardadoYReferencias.getT3(), ahora)
+                            .aplicar(guardado, parche);
                     referencias.saldos().exigir(SaldoNoNegativo.diferencia(SaldoNoNegativo.efecto(modificado, ahora),
                             SaldoNoNegativo.efecto(guardado, ahora)), "amount");
                     return modificado;
@@ -81,6 +91,22 @@ public class TransactionUseCase implements TransactionPort {
                         .flatMap(actualizado -> actualizado
                                 ? Mono.just(modificado)
                                 : Mono.error(noEncontrado())));
+    }
+
+    /**
+     * El catalogo de monedas (la unidad minima sale de ahi) y la zona del usuario (el dia de «hoy») solo se leen si el
+     * pendiente queda con 2 cuotas o mas.
+     */
+    private Mono<DatosDeCuotas> paraLasCuotas(Transaction guardado, UpdateTransactionCommand parche, UUID userId) {
+        return ParcheDeMovimiento.cuotasDelResultado(guardado, parche) >= 2
+                ? Mono.zip(monedas.findActive().collectMap(Currency::code), ZonaDelUsuario.de(usuarios, userId))
+                        .map(t -> new DatosDeCuotas(t.getT1(), t.getT2()))
+                : Mono.just(DatosDeCuotas.NINGUNOS);
+    }
+
+    private record DatosDeCuotas(Map<String, Currency> monedasActivas, ZoneId zona) {
+
+        static final DatosDeCuotas NINGUNOS = new DatosDeCuotas(Map.of(), null);
     }
 
     /**
@@ -166,11 +192,25 @@ public class TransactionUseCase implements TransactionPort {
     /** Aplica un parche sobre un movimiento guardado y acumula todos sus errores antes de lanzar. */
     private static final class ParcheDeMovimiento {
 
+        private static final String CUOTAS = "plannedInstallmentCount";
+
         private final ReferenciasDelUsuario referencias;
+        private final DatosDeCuotas datosDeCuotas;
+        private final Instant ahora;
         private final List<DomainError> errores = new ArrayList<>();
 
-        ParcheDeMovimiento(ReferenciasDelUsuario referencias) {
+        ParcheDeMovimiento(ReferenciasDelUsuario referencias, DatosDeCuotas datosDeCuotas, Instant ahora) {
             this.referencias = referencias;
+            this.datosDeCuotas = datosDeCuotas;
+            this.ahora = ahora;
+        }
+
+        /** Las cuotas con que queda el movimiento: las del parche si vienen, si no las que tenia. 1 es una sola. */
+        static int cuotasDelResultado(Transaction guardado, UpdateTransactionCommand parche) {
+            Integer cuotas = parche.plannedInstallmentCount() == null
+                    ? guardado.plannedInstallmentCount()
+                    : parche.plannedInstallmentCount();
+            return cuotas == null ? 1 : cuotas;
         }
 
         Transaction aplicar(Transaction guardado, UpdateTransactionCommand parche) {
@@ -204,18 +244,52 @@ public class TransactionUseCase implements TransactionPort {
                         guardado.currencyCode()));
             }
             BigDecimal montoDestino = montoDestino(guardado, parche, tipo, destino);
+            BigDecimal monto = parche.amount() == null ? guardado.amount() : parche.amount();
+            Instant fecha = parche.occurredAt() == null
+                    ? guardado.occurredAt()
+                    : OffsetDateTime.parse(parche.occurredAt().trim()).toInstant();
+            int cuotas = cuotasDelResultado(guardado, parche);
+            if (cuotas >= 2) {
+                validarCuotas(cuotas, guardado, tipo, cuenta, monto, fecha);
+            }
 
             if (!errores.isEmpty()) {
                 throw new DomainException(ErrorCategory.INVALID_INPUT, errores);
             }
             return new Transaction(guardado.id(), guardado.userId(), tipo, cuenta, destino, categoria,
-                    parche.amount() == null ? guardado.amount() : parche.amount(), guardado.currencyCode(),
+                    monto, guardado.currencyCode(),
                     parche.description() == null ? guardado.description() : parche.description().trim(),
-                    guardado.notes(),
-                    parche.occurredAt() == null
-                            ? guardado.occurredAt()
-                            : OffsetDateTime.parse(parche.occurredAt().trim()).toInstant(),
-                    guardado.status(), guardado.origin(), guardado.recurrenceId(), guardado.installment(), montoDestino, guardado.original(), guardado.groupId(), guardado.sharedByUserId(), guardado.shareId());
+                    guardado.notes(), fecha,
+                    guardado.status(), guardado.origin(), guardado.recurrenceId(), guardado.installment(), montoDestino, guardado.original(), guardado.groupId(), guardado.sharedByUserId(), guardado.shareId(),
+                    cuotas >= 2 ? cuotas : null);
+        }
+
+        /**
+         * Las reglas de las cuotas sobre el movimiento que resulta del parche (FIN-266): solo un gasto pendiente en una
+         * tarjeta con corte y pago, que no sea de fecha futura y cuyo monto alcance para una unidad minima por cuota.
+         */
+        private void validarCuotas(int cuotas, Transaction guardado, TransactionType tipo, UUID cuenta,
+                BigDecimal monto, Instant fecha) {
+            if (guardado.status() != TransactionStatus.PENDING || tipo != TransactionType.EXPENSE) {
+                errores.add(ReferenciasDelUsuario.detalle("error.cuotas-planeadas.solo-gasto-pendiente", CUOTAS));
+                return;
+            }
+            if (cuenta != null) {
+                Account tarjeta = referencias.cuenta(cuenta);
+                String sinCuotas = ReferenciasDelUsuario.claveSiNoAdmiteCuotas(tarjeta);
+                if (sinCuotas != null) {
+                    errores.add(ReferenciasDelUsuario.detalle(sinCuotas, CUOTAS));
+                }
+                Currency moneda = datosDeCuotas.monedasActivas().get(tarjeta.currencyCode());
+                if (moneda != null && PlanDeCompra.bajoElMinimo(monto, cuotas, moneda)) {
+                    errores.add(ReferenciasDelUsuario.detalle("error.compra.monto-minimo", CUOTAS,
+                            PlanDeCompra.unidadMinima(moneda).toPlainString(), moneda.code()));
+                }
+            }
+            ZoneId zona = datosDeCuotas.zona();
+            if (LocalDate.ofInstant(fecha, zona).isAfter(LocalDate.ofInstant(ahora, zona))) {
+                errores.add(ReferenciasDelUsuario.detalle("error.cuotas-planeadas.fecha-futura", CUOTAS));
+            }
         }
 
         /**

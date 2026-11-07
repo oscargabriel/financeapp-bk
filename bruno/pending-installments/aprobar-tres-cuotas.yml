@@ -1,0 +1,47 @@
+info:
+  name: Aprobar un pendiente de tres cuotas
+  type: http
+  seq: 26
+
+http:
+  method: POST
+  url: "{{baseUrl}}/transactions/{{idPTres}}/approve"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.status
+      operator: eq
+      value: CONFIRMED
+  scripts:
+    - type: tests
+      code: |-
+        const t = res.getBody();
+        bru.setVar("idCompraPTres", t.installment.purchaseId);
+
+        test("el pendiente es ahora la cuota 1, con su mismo id", function() {
+          expect(t.id).to.equal(bru.getVar("idPTres"));
+          expect(t.installment).to.eql({ purchaseId: t.installment.purchaseId, number: 1, count: 3 });
+          expect(t.installment.purchaseId).to.be.a("string").that.is.not.empty;
+        });
+
+        test("trae el monto y la fecha de la cuota 1, y ya no trae cuotas planeadas", function() {
+          expect(t.amount).to.equal(106000);
+          expect(t.occurredAt).to.equal(bru.getVar("ayerVence1") + "T05:00:00Z");
+          expect(t.plannedInstallmentCount).to.equal(null);
+          expect(t.originalAmount).to.equal(null);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  p_tres (300000 en la Visa, ya con tres cuotas) se convierte en la cuota 1 de una compra nueva: 106000
+  (100000 de capital y 6000 de interes con la tasa 2 de la Visa), con vencimiento el 5 del mes que
+  corresponde al corte de ayer.

@@ -3,10 +3,13 @@ package com.oscargabriel.financeapp.core.infrastructure.adapter.in.web.dto;
 import java.math.BigDecimal;
 import java.util.stream.Stream;
 
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
+import com.oscargabriel.financeapp.core.domain.model.InstallmentPlan;
 import com.oscargabriel.financeapp.core.domain.model.TransactionType;
 import com.oscargabriel.financeapp.core.domain.model.UpdateTransactionCommand;
 import com.oscargabriel.financeapp.core.infrastructure.adapter.in.web.dto.validation.FechaConOffset;
@@ -51,17 +54,22 @@ public record UpdateTransactionRequest(
         /** Solo en una transferencia entre monedas distintas: el ajuste del destino convertido (FA-51). */
         @Positive(message = "error.validacion.monto-destino-positivo")
         @MontoNumeric(message = "error.validacion.monto-destino-formato")
-        BigDecimal destinationAmount) {
+        BigDecimal destinationAmount,
+
+        /** Las cuotas de un gasto pendiente: 1 lo deja en una sola, y las reglas de 2 o mas las mira el caso de uso (FIN-266). */
+        @Min(value = 1, message = "error.validacion.cuotas-rango")
+        @Max(value = InstallmentPlan.MAXIMO, message = "error.validacion.cuotas-rango")
+        Integer plannedInstallmentCount) {
 
     /** Un parche que no cambia nada se rechaza en el controlador, antes de leer el movimiento. */
     public boolean sinCambios() {
         return Stream.of(type, accountId, destinationAccountId, categoryId, amount, description, occurredAt,
-                        destinationAmount)
+                        destinationAmount, plannedInstallmentCount)
                 .allMatch(campo -> campo == null);
     }
 
     public UpdateTransactionCommand toCommand() {
         return new UpdateTransactionCommand(type, accountId, destinationAccountId, categoryId, amount, description,
-                occurredAt, destinationAmount);
+                occurredAt, destinationAmount, plannedInstallmentCount);
     }
 }

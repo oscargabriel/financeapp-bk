@@ -1,0 +1,46 @@
+info:
+  name: Alta con cuotas en el cuerpo
+  type: http
+  seq: 6
+
+http:
+  method: POST
+  url: "{{baseUrl}}/transactions"
+  body:
+    type: json
+    data: |-
+      [
+        {
+          "type": "EXPENSE",
+          "accountId": "{{idAhorrosPC}}",
+          "categoryId": "{{idMercadoPC}}",
+          "amount": 10000,
+          "description": "Alta que intenta traer cuotas",
+          "occurredAt": "{{ayerPC}}T10:00:00-05:00",
+          "plannedInstallmentCount": 3
+        }
+      ]
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+  scripts:
+    - type: tests
+      code: |-
+        test("el campo se ignora en el alta: sale en null", function() {
+          expect(res.getBody()[0]).to.have.property("plannedInstallmentCount", null);
+          expect(res.getBody()[0].status).to.equal("CONFIRMED");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  El cliente no manda las cuotas en el alta: el campo se ignora. Va en Ahorros para no mover la Visa,
+  cuyo cupo comparan las aprobaciones.

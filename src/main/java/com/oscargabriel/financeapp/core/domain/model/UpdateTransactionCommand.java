@@ -14,5 +14,6 @@ public record UpdateTransactionCommand(
         BigDecimal amount,
         String description,
         String occurredAt,
-        BigDecimal destinationAmount) {
+        BigDecimal destinationAmount,
+        Integer plannedInstallmentCount) {
 }
