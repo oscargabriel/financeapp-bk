@@ -1,0 +1,38 @@
+info:
+  name: Confirmar y descartar el mismo número
+  type: http
+  seq: 171
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "confirmar_movimientos {\"numeros\":[2]}\ndescartar_movimientos {\"numeros\":[2]}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: NEEDS_CLARIFICATION
+    - expression: res.body.message
+      operator: eq
+      value: El movimiento 2 no puede descartarse y a la vez corregirse o confirmarse.
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  Escenario «El mismo número para las dos cosas». No cambia nada: el siguiente request sigue viendo el 2 y el 4.

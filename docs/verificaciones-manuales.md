@@ -843,6 +843,58 @@ Los grupos creados se descartaron (`reject`, 204 cada uno), la fila de `finance.
 de `dev@` y la conversación suelta se borraron; los movimientos, las conversaciones, las compras en
 cuotas y las cuentas de `dev@` quedaron igual que antes (mismos conteos y mismo `md5` por tabla).
 
+## Confirmar y descartar el grupo contra Gemini
+
+`bruno/assistant/confirmar-*.yml` y `bruno/telegram/webhook-confirma-*.yml` prueban con el stub que
+`confirmar_movimientos` y `descartar_movimientos` actúan por número sobre el último grupo registrado, lo
+que no se puede guardar y cada rechazo como aclaración (FIN-270). Que Gemini lea «confirma el 1 y el 3» como
+`numeros` [1, 3], «guarda todos menos el 2» como `excepto` [2], «descarta el 2» como un descarte y no como
+una confirmación, y junte la corrección y la confirmación de «el 2 en Mercado y confirma todos» en el mismo
+mensaje, solo se ve con el modelo real. **Correr esto al tocar `asistente/grupo-recordado.txt`, la regla 1
+de `asistente/instrucciones.txt` o `confirmar_movimientos` y `descartar_movimientos` (o
+`corregir_movimiento`) en `asistente/funciones.json`, o al cambiar el modelo (`GEMINI_MODEL`).** La corre el
+`probador` con el paso 6 en verde.
+
+Con la preparación de *Corregir el grupo contra Gemini* (app en el 8081 con `ASISTENTE_PROVEEDOR=gemini`,
+la función `m`, `$T` de `dev@financeapp.local`, que tiene el «Efectivo» y la categoría «Mercado»). Cada
+escenario arranca con un registro nuevo y, al terminar, se descarta lo que quede pendiente.
+
+| Envío | Esperado |
+|---|---|
+| «almuerzo 20 mil, taxi 15 mil y mercado 50 mil, todos en efectivo»; después `m "confirma el 1 y el 3"` | El registro es `CREATE_TRANSACTION` con tres gastos. La respuesta es `UPDATE_TRANSACTIONS` con el mismo `group.id` y solo el pendiente 2, con `number` 2; el 1 y el 3 quedan `CONFIRMED` y el saldo de Efectivo baja en 70.000; `message` dice que guardó el 1 y el 3 y que sigue pendiente el 2 |
+| El mismo registro de tres gastos; después `m "guarda todos menos el 2"` | `UPDATE_TRANSACTIONS` con solo el 2; el 1 y el 3 `CONFIRMED`. El modelo llamó con `excepto` [2] y no con `numeros` |
+| El mismo registro de tres gastos; después `m "descarta el 2"` | `UPDATE_TRANSACTIONS` con el 1 y el 3, que siguen `PENDING`; el 2 ya no sale en `GET /api/transactions/pending` y ningún saldo cambia. No confirmó nada |
+| Un registro de dos gastos; después `m "el 2 en Mercado y confirma todos"` | `UPDATE_TRANSACTIONS` con `group.transactions` `[]`; los dos `CONFIRMED`, el 2 en «Mercado»; `message` dice que corrigió el 2 y guardó el 1 y el 2. Una sola respuesta, con la corrección aplicada antes de confirmar |
+
+El escenario del bot, con la preparación de *El bot de Telegram con un bot real y Gemini*, desde el
+celular: tras registrar dos gastos, «confirma el 1». El bot envía el `message` («Guardé el movimiento 1.
+Siguen pendientes: 2.»), solo el 2 con su número y los botones Confirmar y Descartar del grupo. Después,
+«confirma todos» responde solo con el `message` («Guardé el movimiento 2. No queda nada pendiente de este
+registro.»), sin movimientos ni botones.
+
+Después, descartar los grupos que queden (`POST /api/transactions/groups/{id}/reject`) y buscar en el log
+de la app las descripciones y los montos usados fuera de `HttpLogging`: lo recordado no aparece en los
+logs.
+
+Resultado del 07-11-2026 con `gemini-3.5-flash-lite` y `dev@financeapp.local`, por
+`POST /api/assistant/messages`. Los cuatro escenarios de la API, ok, en dos o tres corridas cada uno (con
+alguna repetida por lo que dice la observación de abajo):
+
+| Envío | Resultado |
+|---|---|
+| Tres gastos en efectivo; «confirma el 1 y el 3» | Ok, tres corridas iguales. `UPDATE_TRANSACTIONS`, el mismo `group.id`, `message` «Guardé los movimientos 1, 3. Siguen pendientes: 2.», solo el 2 con `number` 2 y `PENDING`. En la base el 1 y el 3 `CONFIRMED` y Efectivo bajó 70.000 |
+| Los mismos tres gastos; «guarda todos menos el 2» | Ok, dos corridas iguales. Mismo resultado que el anterior (`excepto` [2]) |
+| Los mismos tres gastos; «descarta el 2» | Ok, tres corridas iguales. `message` «Descarté el movimiento 2. Siguen pendientes: 1, 3.», el 1 y el 3 `PENDING` con `number` 1 y 3; el 2 ya no está en `GET /api/transactions/pending` ni en la base; ningún saldo cambió |
+| Dos gastos; «el 2 en Mercado y confirma todos» | Ok, dos corridas iguales. `message` «Corregí el movimiento 2. Guardé los movimientos 1, 2. No queda nada pendiente de este registro.», `group.transactions` `[]`; los dos `CONFIRMED`, el 2 en «Mercado» |
+
+Observación fuera de lo que prueba la sección: el mensaje de registro («almuerzo 20 mil y taxi 15 mil, los
+dos en efectivo» y su variante de tres) dio `NEEDS_CLARIFICATION` «Movimiento 1: Falta el tipo de
+movimiento…» en cinco de unas veinte veces, con un grupo ya recordado; el mensaje siguiente («confirma
+…») se tomó entonces como la respuesta a la aclaración y se creó un grupo, y el escenario se repitió. Con
+más de unas decenas de llamadas seguidas Gemini respondió 429 y la app, 502 `EXTERNAL_SERVICE_ERROR`. El
+caso del bot («confirma el 1» y «confirma todos») no se corrió: pide un bot real y un celular. Sin
+descripciones ni montos en el log fuera de `HttpLogging`.
+
 ## El bot de Telegram con un bot real y Gemini
 
 `bruno/telegram/` corre con dos stubs: el de Telegram, que solo deja las respuestas en el log y

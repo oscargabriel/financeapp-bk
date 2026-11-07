@@ -1,0 +1,44 @@
+info:
+  name: Confirmar todos menos — registra dos gastos
+  type: http
+  seq: 178
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "crear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":5000,\"cuenta\":\"Efectivo\",\"cuenta_dicha\":\"Efectivo\",\"descripcion\":\"Pan menos\"}\ncrear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":6000,\"cuenta\":\"Efectivo\",\"cuenta_dicha\":\"Efectivo\",\"descripcion\":\"Leche menos\"}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: CREATE_TRANSACTION
+  scripts:
+    - type: tests
+      code: |-
+        const grupo = res.getBody().group;
+        bru.setVar("idMenos2", grupo.transactions[1].id);
+
+        test("el grupo nuevo trae los dos gastos numerados 1 y 2", function() {
+          expect(grupo.transactions.map(function (t) { return t.number; })).to.eql([1, 2]);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  Registra el grupo de `confirmar-todos-menos` y `descartar-todos` (FIN-270). Guarda el id del 2.

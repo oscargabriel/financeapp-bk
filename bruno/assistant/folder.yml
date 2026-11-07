@@ -57,3 +57,12 @@ docs: |
   en medio, dos correcciones en un mensaje, y los números que no cambian al confirmar el 1 desde la web. Los últimos
   prueban que un alta nueva, o un alta que pide aclaración, olvida el grupo. Dependen del orden: cada uno parte de lo
   que dejó el anterior.
+
+  Del `seq` 167 al 185 se ejerce confirmar y descartar por número el último grupo registrado (FIN-270), con
+  `confirmar_movimientos <json>` y `descartar_movimientos <json>` del stub. `confirmar-registro` deja cuatro gastos
+  (el 3 en la Visa a 3 cuotas y el 4 con un monto que no cabe en Efectivo) y los requests siguientes los resuelven en
+  orden: confirmar el 1 y el 3, los números que no se pueden confirmar, el saldo insuficiente, descartar el 4 y
+  corregir y confirmar el 2 en un mensaje. `confirmar-sin-grupo` prueba que el grupo se olvidó al quedar sin
+  pendientes. Después van «todos menos el 2» y «descartar todos» con un grupo nuevo, y la categoría que se borra
+  antes de confirmar. El 401 de confirmar por el chat lo cubren `sin-credenciales` y `con-basic`, que no dependen de
+  la función. Dependen del orden: cada uno parte de lo que dejó el anterior.

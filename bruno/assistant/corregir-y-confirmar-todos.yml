@@ -1,0 +1,46 @@
+info:
+  name: Corregir y confirmar todos en un mensaje
+  type: http
+  seq: 175
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "corregir_movimiento {\"numero\":2,\"categoria\":\"Mercado\"}\nconfirmar_movimientos {}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: UPDATE_TRANSACTIONS
+  scripts:
+    - type: tests
+      code: |-
+        const cuerpo = res.getBody();
+
+        test("no queda nada pendiente y el mensaje cuenta lo corregido y lo guardado", function() {
+          expect(cuerpo.group.transactions).to.eql([]);
+          expect(cuerpo.message).to.equal("Corregí el movimiento 2. Guardé el movimiento 2. "
+              + "No queda nada pendiente de este registro.");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  Escenario «Corregir y confirmar todos». Lo corregido se aplica antes de confirmar: el siguiente request comprueba la
+  categoría con la que quedó.

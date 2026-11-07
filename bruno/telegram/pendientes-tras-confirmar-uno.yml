@@ -1,0 +1,43 @@
+info:
+  name: Pendientes tras confirmar el 1
+  type: http
+  seq: 96
+
+http:
+  method: GET
+  url: "{{baseUrl}}/transactions/pending"
+  auth:
+    type: bearer
+    token: "{{tokenTelegram}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        const lista = res.getBody();
+        const uno = lista.find(function (t) { return t.description === "Confirmar uno"; });
+        const dos = lista.find(function (t) { return t.description === "Confirmar dos"; });
+
+        test("«Confirmar uno» ya no está pendiente", function() {
+          expect(uno).to.equal(undefined);
+        });
+
+        test("«Confirmar dos» sigue pendiente, con origen TELEGRAM", function() {
+          expect(dos).to.not.equal(undefined);
+          expect(dos.status).to.equal("PENDING");
+          expect(dos.origin).to.equal("TELEGRAM");
+          bru.setVar("grupoConfirmado", dos.groupId);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  Guarda en `grupoConfirmado` el grupo de lo que sigue pendiente para el botón Confirmar.

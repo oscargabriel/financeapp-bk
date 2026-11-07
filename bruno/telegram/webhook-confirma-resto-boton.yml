@@ -1,0 +1,46 @@
+info:
+  name: Webhook con el botón Confirmar del resto del grupo
+  type: http
+  seq: 97
+
+http:
+  method: POST
+  url: "{{baseUrl}}/telegram/webhook"
+  headers:
+    - name: X-Telegram-Bot-Api-Secret-Token
+      value: "{{telegramSecret}}"
+  body:
+    type: json
+    data: |-
+      {
+        "update_id": 10955,
+        "callback_query": {
+          "id": "cb-10955",
+          "from": {"id": 777001, "is_bot": false, "first_name": "Ana"},
+          "message": {
+            "message_id": 953,
+            "date": 1791590600,
+            "chat": {"id": 777001, "type": "private", "first_name": "Ana"},
+            "text": "Registré 2 movimientos sin confirmar:"
+          },
+          "chat_instance": "777001",
+          "data": "confirmar:{{grupoConfirmado}}"
+        }
+      }
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # El botón del registro sirve tras confirmar una parte (FIN-270)
+
+  Confirma lo que sigue pendiente del grupo, el 2. Lo comprueba `Pendientes tras confirmar el resto`.

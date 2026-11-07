@@ -1,0 +1,42 @@
+info:
+  name: Webhook que confirma solo el 1
+  type: http
+  seq: 95
+
+http:
+  method: POST
+  url: "{{baseUrl}}/telegram/webhook"
+  headers:
+    - name: X-Telegram-Bot-Api-Secret-Token
+      value: "{{telegramSecret}}"
+  body:
+    type: json
+    data: |-
+      {
+        "update_id": 10954,
+        "message": {
+          "message_id": 954,
+          "date": 1791590601,
+          "from": {"id": 777001, "is_bot": false, "first_name": "Ana"},
+          "chat": {"id": 777001, "type": "private", "first_name": "Ana"},
+          "text": "confirmar_movimientos {\"numeros\":[1]}"
+        }
+      }
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Confirmar el 1 por el chat (FIN-270)
+
+  Con el asistente stub, el texto es la llamada a `confirmar_movimientos`. El efecto se observa en
+  `Pendientes tras confirmar el 1`; el mensaje con los botones lo fijan los tests de `AtenderUpdateUseCase`.

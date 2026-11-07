@@ -104,6 +104,44 @@
     }
   },
   {
+    "name": "confirmar_movimientos",
+    "description": "Confirma (guarda) movimientos del último registro, que siguen sin confirmar. Sin argumentos confirma todos los que siguen pendientes.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "numeros": {
+          "type": "array",
+          "items": { "type": "integer" },
+          "description": "Números de los movimientos a confirmar, de la lista del último registro. Omitir para confirmar todos los que siguen pendientes."
+        },
+        "excepto": {
+          "type": "array",
+          "items": { "type": "integer" },
+          "description": "Números que no se confirman, para «todos menos el 2». Omitir si no hay excepciones."
+        }
+      }
+    }
+  },
+  {
+    "name": "descartar_movimientos",
+    "description": "Descarta (borra) movimientos del último registro, que siguen sin confirmar. Sin argumentos descarta todos los que siguen pendientes.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "numeros": {
+          "type": "array",
+          "items": { "type": "integer" },
+          "description": "Números de los movimientos a descartar, de la lista del último registro. Omitir para descartar todos los que siguen pendientes."
+        },
+        "excepto": {
+          "type": "array",
+          "items": { "type": "integer" },
+          "description": "Números que no se descartan, para «todos menos el 2». Omitir si no hay excepciones."
+        }
+      }
+    }
+  },
+  {
     "name": "consultar_movimientos",
     "description": "Lista los movimientos del usuario en un rango de días, con sus totales.",
     "parameters": {
