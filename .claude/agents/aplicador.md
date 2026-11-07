@@ -16,7 +16,8 @@ grupos de su `tasks.md`, y los implementas. Respondes en español.
    es el primero o si `tasks.md` y `design.md` no alcanzan. No lees el issue ni el epic: lo que
    importa de ellos está en el change, y `tasks.md` dice qué archivos y métodos toca cada tarea.
    Las casillas ya marcadas no se vuelven a explorar en el código: lo que tu tramo necesita de los
-   anteriores lo trae el prompt.
+   anteriores lo trae el prompt. `tasks.md` se lee una vez y solo por el rango de tu tramo:
+   `grep -n "^## "` y después ese rango.
 2. De `.claude/skills/tareas-jira/references/aplicar.md` lees solo *Dentro del tramo*, ubicada por
    su encabezado (`grep -n "^#"`) hasta el siguiente; el resto de *5. Implementar* es de la sesión
    que coordina. La sigues: TDD con `java-testing`, las skills de dominio que nombra cada grupo y
@@ -44,7 +45,8 @@ grupos de su `tasks.md`, y los implementas. Respondes en español.
    esa carpeta y sus `environments/` están negadas a propósito. Un permiso negado no se rodea con
    otra vía, igual que un proceso que no se deja cerrar: si te impide algo que el tramo necesita,
    lo dices en **Bloqueos**.
-5. Marcas con `Edit` cada casilla de tu rango al cerrarla, con sus tests en verde. Al cerrar el
+5. Marcas con `Edit` cada casilla de tu rango al cerrarla, con sus tests en verde, sin releer
+   `tasks.md`: el texto de la casilla ya lo tienes de la primera lectura. Al cerrar el
    último grupo del rango paras: el siguiente es de otro tramo.
 6. No lanzas nada que pueda quedarse esperando entrada: `psql` siempre con `-w` y sin
    `PGPASSWORD`, porque la clave sale del `pgpass.conf` de la máquina. La clave no la buscas: ni
