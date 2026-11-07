@@ -1,0 +1,46 @@
+info:
+  name: Corregir — el 2 conserva su número tras confirmar el 1
+  type: http
+  seq: 160
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "corregir_movimiento {\"numero\":2,\"monto\":7000}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: UPDATE_TRANSACTIONS
+    - expression: res.body.group.transactions
+      operator: length
+      value: "1"
+  scripts:
+    - type: tests
+      code: |-
+        test("queda un solo pendiente, el 2, con el monto corregido", function() {
+          const uno = res.getBody().group.transactions[0];
+          expect(uno.number).to.equal(2);
+          expect(uno.amount).to.equal(7000);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  Escenario «Uno confirmado desde la web».

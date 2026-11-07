@@ -1,0 +1,43 @@
+info:
+  name: Corregir — sin grupo recordado
+  type: http
+  seq: 166
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "corregir_movimiento {\"numero\":1,\"categoria\":\"Mercado\"}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: NEEDS_CLARIFICATION
+  scripts:
+    - type: tests
+      code: |-
+        test("dice que no hay movimientos recientes que corregir", function() {
+          expect(res.getBody().message).to.contain("No tengo movimientos recientes que corregir");
+          expect(res.getBody().group).to.equal(null);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  Escenarios «Sin grupo» y «Un alta que pide aclaración lo olvida». La corrección borra también la conversación de la
+  aclaración, que no se sigue usando.

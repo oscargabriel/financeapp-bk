@@ -1,0 +1,44 @@
+info:
+  name: Corregir — un alta nueva reemplaza el grupo
+  type: http
+  seq: 162
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "crear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":1500,\"cuenta\":\"Efectivo\",\"cuenta_dicha\":\"Efectivo\",\"categoria\":\"Mercado\",\"descripcion\":\"Alta nueva corregir\"}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: CREATE_TRANSACTION
+  scripts:
+    - type: tests
+      code: |-
+        bru.setVar("grupoCorregirNuevo", res.getBody().group.id);
+
+        test("es otro grupo, de un solo movimiento", function() {
+          expect(res.getBody().group.id).to.not.equal(bru.getVar("grupoCorregir"));
+          expect(res.getBody().group.transactions.length).to.equal(1);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  Escenario «Un alta nueva lo reemplaza», primera parte.

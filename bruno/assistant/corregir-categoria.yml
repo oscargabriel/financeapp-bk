@@ -1,0 +1,55 @@
+info:
+  name: Corregir — la categoría del 1
+  type: http
+  seq: 140
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "corregir_movimiento {\"numero\":1,\"categoria\":\"Mercado\"}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: UPDATE_TRANSACTIONS
+    - expression: res.body.report
+      operator: isNull
+    - expression: res.body.balance
+      operator: isNull
+  scripts:
+    - type: tests
+      code: |-
+        const grupo = res.getBody().group;
+
+        test("es el grupo del registro, con los dos pendientes numerados 1 y 2", function() {
+          expect(grupo.id).to.equal(bru.getVar("grupoCorregir"));
+          expect(grupo.transactions.map(function (t) { return t.number; })).to.eql([1, 2]);
+          expect(grupo.transactions.map(function (t) { return t.id; }))
+            .to.eql([bru.getVar("idCorregir1"), bru.getVar("idCorregir2")]);
+        });
+
+        test("el 1 queda en Mercado y sigue pendiente", function() {
+          expect(grupo.transactions[0].category).to.equal("Mercado");
+          expect(grupo.transactions[0].status).to.equal("PENDING");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  Escenario «La categoría» de la requirement «Corregir un pendiente del grupo por número».

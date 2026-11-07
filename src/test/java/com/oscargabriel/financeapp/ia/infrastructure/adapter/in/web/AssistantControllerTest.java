@@ -179,6 +179,41 @@ class AssistantControllerTest {
                 .jsonPath("$.balance").isEqualTo(null);
     }
 
+    @Test
+    void unaCorreccionSaleComoUpdateTransactionsConElGrupoSusNumerosYSinReporteNiSaldo() {
+        UUID grupo = UUID.fromString("71000000-0000-7000-8000-000000000001");
+        responde(AssistantReply.corregido("Corregí el movimiento 2.", new CreatedGroup(grupo, List.of(
+                new CreatedMovement(2, UUID.randomUUID(), TransactionType.EXPENSE, "PENDING", new BigDecimal("50000"),
+                        "COP", "Almuerzo", Instant.parse("2026-10-08T15:00:00Z"), "Efectivo", null, "Mercado",
+                        null)))));
+
+        envia(Map.of("data", TEXTO))
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.intent").isEqualTo("UPDATE_TRANSACTIONS")
+                .jsonPath("$.message").isEqualTo("Corregí el movimiento 2.")
+                .jsonPath("$.group.id").isEqualTo(grupo.toString())
+                .jsonPath("$.group.transactions.length()").isEqualTo(1)
+                .jsonPath("$.group.transactions[0].number").isEqualTo(2)
+                .jsonPath("$.report").isEqualTo(null)
+                .jsonPath("$.balance").isEqualTo(null);
+    }
+
+    @Test
+    void unaCorreccionSinPendientesSaleConTransactionsVacia() {
+        UUID grupo = UUID.fromString("71000000-0000-7000-8000-000000000001");
+        responde(AssistantReply.corregido("Corregí el movimiento 1.", new CreatedGroup(grupo, List.of())));
+
+        envia(Map.of("data", TEXTO))
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.intent").isEqualTo("UPDATE_TRANSACTIONS")
+                .jsonPath("$.group.id").isEqualTo(grupo.toString())
+                .jsonPath("$.group.transactions.length()").isEqualTo(0)
+                .jsonPath("$.report").isEqualTo(null)
+                .jsonPath("$.balance").isEqualTo(null);
+    }
+
     /** FIN-267: cada movimiento trae solo los campos del requisito, con las cuotas en null si no las tiene. */
     @Test
     void cadaMovimientoCreadoTraeSoloLosCamposDelRequisitoYLasCuotasEnNullSinCuotas() {

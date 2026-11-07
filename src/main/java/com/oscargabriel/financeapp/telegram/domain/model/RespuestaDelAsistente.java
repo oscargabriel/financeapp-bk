@@ -24,6 +24,17 @@ public sealed interface RespuestaDelAsistente {
         }
     }
 
+    /**
+     * Lo que el asistente corrigio de un registro: su mensaje y lo que sigue pendiente del grupo, con los numeros del
+     * registro. Sin movimientos, ya no queda nada que confirmar.
+     */
+    record Correccion(String mensaje, UUID grupo, List<Movimiento> movimientos) implements RespuestaDelAsistente {
+
+        public Correccion {
+            movimientos = List.copyOf(movimientos);
+        }
+    }
+
     /** Los totales en la moneda del usuario; cada movimiento en la suya. */
     record Movimientos(LocalDate desde, LocalDate hasta, String moneda, BigDecimal ingresos, BigDecimal gastos,
             BigDecimal neto, List<Movimiento> movimientos) implements RespuestaDelAsistente {

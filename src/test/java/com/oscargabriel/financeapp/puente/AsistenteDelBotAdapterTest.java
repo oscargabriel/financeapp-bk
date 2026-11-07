@@ -181,6 +181,19 @@ class AsistenteDelBotAdapterTest {
     }
 
     @Test
+    void traduceLaCorreccionConElMensajeElGrupoYCadaMovimientoConSuNumeroYCuotas() {
+        responde(AssistantReply.corregido("Corregí el movimiento 4.", new CreatedGroup(GRUPO, List.of(
+                new CreatedMovement(4, UUID.randomUUID(), TransactionType.EXPENSE, "PENDING", new BigDecimal("45000"),
+                        "COP", "Zapatos", CUANDO, "Visa", null, "Mercado", 3)))));
+
+        StepVerifier.create(puente.atender(USUARIO, "el 4 en 3 cuotas", null, null))
+                .expectNext(new RespuestaDelAsistente.Correccion("Corregí el movimiento 4.", GRUPO, List.of(
+                        new RespuestaDelAsistente.Movimiento(4, "EXPENSE", "Visa", null, "Mercado",
+                                new BigDecimal("45000"), "COP", "Zapatos", CUANDO, 3))))
+                .verifyComplete();
+    }
+
+    @Test
     void traduceLaConsultaDeMovimientosConSusTotalesYLaLista() {
         AssistantReport.Item item = AsistenteMother.unMovimiento(TransactionType.EXPENSE, "10", "40000");
         AssistantReport reporte = AssistantReport.of(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 31), "COP",

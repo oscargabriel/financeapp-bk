@@ -1,0 +1,38 @@
+info:
+  name: Corregir — la cuenta del 2 vuelve a Efectivo
+  type: http
+  seq: 148
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "corregir_movimiento {\"numero\":2,\"cuenta\":\"Efectivo\",\"cuenta_dicha\":\"Efectivo\"}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: UPDATE_TRANSACTIONS
+    - expression: res.body.group.transactions[1].account
+      operator: eq
+      value: Efectivo
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  Deja el 2 en Efectivo, que no es tarjeta, para las cuotas sin número que siguen.

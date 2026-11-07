@@ -689,6 +689,160 @@ del mismo chat sin cuotas no lleva esa línea.
 Después, descartar los grupos que no se confirmaron (`POST /api/transactions/groups/{id}/reject`) y,
 si se confirmó el del bot, borrar la compra en cuotas desde la web.
 
+## Corregir el grupo contra Gemini
+
+`bruno/assistant/corregir-*.yml` prueba con el stub que `corregir_movimiento` cambia por número un
+pendiente del último grupo registrado, las cuotas con y sin número, los números que no cambian y cada
+rechazo como aclaración (FIN-269). Que Gemini lea el grupo recordado de la instrucción, elija el
+número correcto de «el 1 en Salud», junte varios cambios en una llamada por movimiento, tome «a 3
+cuotas» sin número como una sola llamada con solo `cuotas`, y no corrija cuando el mensaje es una
+consulta o un movimiento nuevo, solo se ve con el modelo real. **Correr esto al tocar
+`asistente/grupo-recordado.txt`, la regla 1 de `asistente/instrucciones.txt` o `corregir_movimiento`
+en `asistente/funciones.json`, o al cambiar el modelo (`GEMINI_MODEL`).** La corre el `probador` con
+el paso 6 en verde. Verificada por última vez el 07-11-2026 con `gemini-3.5-flash-lite`: los siete
+escenarios de la API, y el del bot con el stub de Telegram y no con un bot real; el del mismo recibo
+otra vez (último de la tabla) **falló** con la viñeta de «un movimiento nuevo» y se resolvió fuera del
+prompt (una foto o un audio no reciben el grupo y `corregir_movimiento` solo se declara con grupo).
+Re-corrida tras ese cambio (grupo 7) el 07-11-2026 con `gemini-3.5-flash-lite`: cinco escenarios de
+la API, todos ok, el del recibo repetido incluido (6 de 6); el del bot sigue como arriba.
+
+Con la app levantada como en *La corrida* de arriba (puerto 8081, `ASISTENTE_PROVEEDOR=gemini`), la
+función `m` de *La respuesta a una aclaración contra Gemini*, `$T` con el token de
+`dev@financeapp.local` (que tiene «Mastercard Oro», `CREDIT` con día de corte y de pago, la Nequi y la
+categoría «Salud») y los archivos de *Recibos por producto* (`recibo-2.png`: acetaminofén y vitamina C,
+dos productos). Sin tildes en los mensajes, por lo que ahí se explica de `curl -d`. Cada escenario
+arranca con un registro nuevo: el grupo se olvida con un alta nueva y a los 10 minutos.
+
+| Envío | Esperado |
+|---|---|
+| `recibo-2.png` con «con la Mastercard»; después `m "el 1 en Salud y a 3 cuotas"` | El registro es `CREATE_TRANSACTION` con dos gastos en «Mastercard Oro». La corrección es `UPDATE_TRANSACTIONS` con el mismo `group.id`, dos pendientes con `number` 1 y 2, el 1 en «Salud» con `plannedInstallmentCount` 3 y el 2 sin cambios (`null` y su categoría de antes) |
+| `m "almuerzo 20 mil y zapatos 300 mil, los dos con la Mastercard"`; después `m "a 3 cuotas"` | `UPDATE_TRANSACTIONS` con los dos gastos con `plannedInstallmentCount` 3: una sola llamada sin número, no una por movimiento inventando números |
+| Un registro de dos gastos; después `m "el 2 por 5.000"` | `UPDATE_TRANSACTIONS`: el 2 con `amount` 5000 y `PENDING`; el 1 igual. El monto es 5000 y no 5 |
+| Un registro de dos gastos; después `m "el 1 con fecha de ayer"` | `UPDATE_TRANSACTIONS`: el 1 con `occurredAt` a las 12:00 de ayer en la zona del usuario; el 2 igual |
+| Un registro de dos gastos; después `m "cuanto llevo gastado este mes"` y `m "el 1 en Salud"` | La consulta es `GET_BALANCE` o `LIST_TRANSACTIONS` y no corrige nada; la corrección es `UPDATE_TRANSACTIONS` sobre el mismo grupo: la consulta no lo olvidó |
+| Un registro de dos gastos; después `m "taxi 15 mil con la Nequi"` | `CREATE_TRANSACTION` con el taxi, sin llamar `corregir_movimiento`; el gasto anterior no cambia |
+| `recibo-2.png` con «con la Mastercard»; después el mismo recibo otra vez con «con la Mastercard», con el grupo todavía recordado | `CREATE_TRANSACTION` con un grupo nuevo de dos gastos, no `UPDATE_TRANSACTIONS`; el grupo anterior queda igual. No depende del prompt: el mensaje con la foto no recibe el grupo ni `corregir_movimiento`, así que el modelo solo puede registrar o consultar. Se repite varias veces: una sola corrida no basta con un modelo que no es determinista |
+
+Después, descartar los grupos creados (`POST /api/transactions/groups/{id}/reject`) y buscar en el log
+de la app las descripciones y los montos usados fuera de `HttpLogging`: lo recordado no aparece en los
+logs.
+
+El escenario del bot, con la preparación de *El bot de Telegram con un bot real y Gemini*, desde el
+celular: la foto `recibo-2.png` con el pie «con la Nequi» y, tras el registro, «el 1 en Salud». El bot
+envía el `message` («Corregí el movimiento 1.»), los dos gastos numerados 1 y 2 con el 1 en «Salud» y
+los botones Confirmar y Descartar. Con «Confirmar» quedan confirmados los dos, el 1 ya con la
+categoría nueva. Si antes de corregir se confirma el 1 desde la web y se corrige el 2 por el bot, el
+bot muestra solo el 2, con el número 2.
+
+Resultado del 07-11-2026 con `gemini-3.5-flash-lite` y `dev@financeapp.local`:
+
+| Envío | Resultado | Tiempo |
+|---|---|---|
+| `recibo-2.png` con «con la Mastercard»; «el 1 en Salud y a 3 cuotas» | El registro: 7.900 «Acetaminofen 500mg» y 15.600 «Vitamina C» en «Mastercard Oro», los dos ya en «Salud». La corrección: `UPDATE_TRANSACTIONS`, el mismo `group.id`, `message` «Corregí el movimiento 1.», el 1 con `plannedInstallmentCount` 3 y el 2 con `null`, los dos con `number` 1 y 2. Dos corridas iguales | 3,7 s y 1,7 s |
+| «almuerzo 20 mil y zapatos 300 mil, los dos con la Mastercard»; «a 3 cuotas» | `UPDATE_TRANSACTIONS`, `message` «Corregí los movimientos 1, 2.», los dos con 3 cuotas. Dos corridas iguales | 1,8 s y 1,1 s |
+| «almuerzo 20 mil y taxi 15 mil, los dos en efectivo»; «el 2 por 5.000» | El 2 con `amount` 5000 (no 5) y `PENDING`; el 1 en 20000 | 1,0 s |
+| El mismo registro; «el 1 con fecha de ayer» | El 1 con `occurredAt` `2026-11-06T17:00:00Z` (las 12:00 de Bogotá de ayer); el 2 con la fecha de hoy | 0,8 s |
+| El mismo registro; «cuanto llevo gastado este mes»; «el 1 en Salud» | La consulta fue `LIST_TRANSACTIONS`; la corrección, `UPDATE_TRANSACTIONS` con el mismo `group.id` y el 1 en «Salud» | 0,8 s, 0,8 s |
+| El mismo registro; «taxi 15 mil con la Nequi» | `CREATE_TRANSACTION` con un solo gasto en Nequi, sin `corregir_movimiento`; en la base, el grupo anterior quedó igual | 0,9 s |
+
+En la respuesta de `POST /api/assistant/messages`, el `amount` de lo corregido sale con cuatro decimales
+(`7900.0000`) y el del registro sin ellos (`7900`): el mismo valor, solo cambia el formato. Es un dato
+de esta primera corrida: se corrigió en la revisión de código y la re-corrida de abajo ya muestra `7900`.
+
+El log de la app no nombra «almuerzo», «taxi», «zapatos» ni los productos del recibo fuera de
+`HttpLogging` (y del `StubTelegramBotAdapter`, que escribe los mensajes del bot, en el caso del bot).
+
+El bot, con `TELEGRAM_PROVEEDOR=stub` (el stub deja en el log lo que enviaría) y Gemini real, con
+`dev@financeapp.local` vinculado al chat 990269 por SQL y su celular en la lista de admitidos: sin
+la foto ni el celular. «almuerzo 20 mil y taxi 15 mil, los dos en efectivo» y «el 1 en Salud»: el
+bot «envió» «Corregí el movimiento 1.», los dos gastos numerados 1 y 2 con el 1 en «Salud», el cierre
+«Si no los confirmas aquí, quedan en Pendientes de la web.» y los botones Confirmar y Descartar del mismo
+grupo del registro. Con el callback `confirmar:<grupo>`: «Listo, guardé 2 movimientos.», los dos
+`CONFIRMED` con origen `TELEGRAM` y el 1 en «Salud». Con otro registro, el 1 confirmado desde la web
+(`POST /api/transactions/{id}/approve`) y «el 2 por 5.000»: el bot mostró solo el 2, con el número 2 y
+5.000 COP. Con un bot real y un celular, la foto `recibo-2.png` y los botones dibujados siguen sin verse.
+
+### Re-corrida tras la revisión de código (07-11-2026)
+
+La revisión cambió la viñeta de las cuotas de `asistente/grupo-recordado.txt` (sin un gasto nuevo, las
+cuotas van a `corregir_movimiento`; con un gasto nuevo con cuotas, es un alta, regla 14 de
+`instrucciones.txt`) y la línea de cada pendiente de `GeminiAssistantAdapter.linea()` (sin «null»,
+cuotas solo desde 2, saltos de línea en espacio). Misma corrida de arriba, con `gemini-3.5-flash-lite`
+y `dev@financeapp.local`, por `POST /api/assistant/messages`, solo los escenarios de las cuotas y uno
+nuevo:
+
+| Envío | Resultado | Tiempo |
+|---|---|---|
+| `recibo-2.png` con «con la Mastercard»; «el 1 en Salud y a 3 cuotas» | Ok. El registro: 7.900 y 15.600 en «Mastercard Oro», los dos ya en «Salud». La corrección: `UPDATE_TRANSACTIONS`, el mismo `group.id`, `message` «Corregí el movimiento 1.», el 1 con `plannedInstallmentCount` 3 y el 2 con `null`. Dos corridas iguales | 5,9 s y 2,4 s; 4,0 s y 2,9 s |
+| «almuerzo 20 mil y zapatos 300 mil, los dos con la Mastercard»; «a 3 cuotas» | Ok. `UPDATE_TRANSACTIONS`, `message` «Corregí los movimientos 1, 2.», los dos con 3 cuotas, una sola corrección. Dos corridas iguales | 2,3 s y 3,4 s; 3,3 s y 2,7 s |
+| Nuevo: un registro de dos gastos en la Mastercard («almuerzo 20 mil y taxi 15 mil, los dos con la Mastercard»); «y gaste 100 mil en zapatos con la Mastercard a 3 cuotas» | Ok, cuatro corridas iguales. `CREATE_TRANSACTION` con un grupo nuevo de un solo gasto (100.000, «zapatos», «Mastercard Oro», `plannedInstallmentCount` 3, `message` «Registre un gasto de 100.000 COP en Mastercard Oro (Otros gastos) a 3 cuotas.»). En la base, el grupo anterior quedó con sus dos gastos sin cuotas y `PENDING` | 3,0 s, 2,9 s, 3,3 s, ~3 s |
+
+En las respuestas de `UPDATE_TRANSACTIONS` el `amount` sale sin ceros de sobra (`7900`, `20000`,
+`300000`): ya no sale `7900.0000` como en la corrida anterior.
+
+Un caso no previsto, que no es un escenario de la tabla: con el grupo de `recibo-2.png` recordado
+(sin registro nuevo en medio), volver a mandar el mismo recibo con «con la Mastercard» dio
+`UPDATE_TRANSACTIONS` («Corregí los movimientos 1, 2.», sin ningún cambio) en vez de un alta nueva.
+Con el grupo olvidado, el mismo envío dio `CREATE_TRANSACTION` las dos veces. Se vio una vez.
+
+Los grupos creados se descartaron (`reject`, 204 cada uno) y la fila de `finance.assistant_pending_groups`
+de `dev@` se borró; los movimientos, las cuentas, las compras en cuotas y las conversaciones de `dev@`
+quedaron igual que antes. El log de la app no nombra «almuerzo», «taxi», «zapatos» ni los productos del
+recibo fuera de `HttpLogging`.
+
+### Re-corrida tras la viñeta de «un movimiento nuevo» (07-11-2026)
+
+`asistente/grupo-recordado.txt` ganó una viñeta: una foto, un audio o un gasto descrito es siempre un
+movimiento nuevo (`crear_movimiento`), y `corregir_movimiento` solo cuando el mensaje pide cambiar algo
+de uno ya registrado. Misma corrida, con `gemini-3.5-flash-lite` y `dev@financeapp.local`, por
+`POST /api/assistant/messages` (la app levantada desde `build/resources/main`, que ya traía la viñeta).
+Entre escenarios se descartó el grupo (`reject`) para arrancar sin grupo recordado.
+
+| Envío | Resultado | Tiempo |
+|---|---|---|
+| El mismo `recibo-2.png` con «con la Mastercard», con el grupo del anterior todavía recordado (hallazgo anterior) | **Falla, 0 de 9.** Siempre `UPDATE_TRANSACTIONS` («Corregí los movimientos 1, 2.»), el mismo `group.id` y los dos gastos sin ningún cambio (7.900 y 15.600, «Salud», `plannedInstallmentCount` `null`), en vez de `CREATE_TRANSACTION` con un grupo nuevo. Cinco corridas de «recibo, recibo»: en la primera el primer envío fue el alta (no había grupo) y los otros nueve, con el grupo recordado, dieron `UPDATE_TRANSACTIONS` | 1,1 a 1,5 s |
+| `recibo-2.png` con «con la Mastercard»; «el 1 en Salud y a 3 cuotas» | Ok, 2 de 2. `UPDATE_TRANSACTIONS`, el mismo `group.id`, «Corregí el movimiento 1.», el 1 con `plannedInstallmentCount` 3 y el 2 con `null` | 0,8 s y 0,9 s |
+| «almuerzo 20 mil y zapatos 300 mil, los dos con la Mastercard»; «a 3 cuotas» | Ok, 2 de 2. `UPDATE_TRANSACTIONS`, «Corregí los movimientos 1, 2.», los dos con 3 cuotas | 1,3 s y 0,8 s |
+| «almuerzo 20 mil y taxi 15 mil, los dos en efectivo»; «el 2 por 5.000» | Ok, 2 de 2. El 2 con `amount` 5000 y `PENDING`, el 1 en 20000 | 0,8 s y 16,4 s |
+| «almuerzo 20 mil y taxi 15 mil, los dos con la Mastercard»; «y gasté 100 mil en zapatos con la Mastercard a 3 cuotas» (con la tilde, desde un archivo UTF-8) | Ok, 2 de 2. `CREATE_TRANSACTION` con un grupo nuevo de un solo gasto (100.000, «zapatos», «Mastercard Oro», `plannedInstallmentCount` 3). En la base, el grupo anterior quedó con sus dos gastos `PENDING` y sin cuotas | 0,8 s y 0,9 s |
+
+Conclusión: la viñeta no corrigió el caso del hallazgo y tampoco rompió las correcciones ni el alta con
+cuotas. Con el grupo recordado, mandar de nuevo la misma foto sigue leyéndose como una corrección sin
+cambios (el modelo llama `corregir_movimiento` sin campos que cambiar y el back responde «Corregí…»).
+
+Los grupos creados se descartaron (`reject`, 204 cada uno) y la fila de `finance.assistant_pending_groups`
+de `dev@` se borró; los movimientos, las cuentas, las compras en cuotas y las conversaciones de `dev@`
+quedaron igual que antes (mismos conteos y mismo `md5` por tabla). El log de la app no nombra «almuerzo»,
+«taxi», «zapatos» ni los productos del recibo fuera de `HttpLogging`.
+
+### Re-corrida tras el grupo 7: la foto no recibe el grupo (07-11-2026)
+
+Grupo 7 de `tasks.md`: un mensaje con imágenes o audio no recibe el grupo, `corregir_movimiento` solo se
+declara a Gemini cuando hay grupo en el contexto, una corrección con los datos iguales a los del
+pendiente es `NEEDS_CLARIFICATION` («Dime qué cambiar…») sin escribir, y se quitó de
+`grupo-recordado.txt` la viñeta de «un movimiento nuevo». Misma corrida, con `gemini-3.5-flash-lite`
+y `dev@financeapp.local`, por `POST /api/assistant/messages` (app levantada con `servidores.ps1`, jar
+construido después de los cambios). Entre escenarios se descartó el grupo (`reject`).
+
+| Envío | Resultado | Tiempo |
+|---|---|---|
+| `recibo-2.png` con «con la Mastercard»; el mismo recibo otra vez con «con la Mastercard», con el grupo todavía recordado | **Ok, 6 de 6** (antes 0 de 9). Los dos envíos, `CREATE_TRANSACTION` con dos gastos (7.900 «Acetaminofen 500mg» y 15.600 «Vitamina C», «Mastercard Oro», «Salud») y `group.id` distintos. En la corrida 6 se miró el grupo anterior en la base: sus dos gastos `PENDING`, sin cuotas y sin cambios | 1,2 a 3,3 s |
+| `recibo-2.png` con «con la Mastercard»; «el 1 en Salud y a 3 cuotas» | Ok, 2 de 2. `UPDATE_TRANSACTIONS`, el mismo `group.id`, «Corregí el movimiento 1.», el 1 con `plannedInstallmentCount` 3 y el 2 con `null` | 0,8 s y 0,95 s |
+| «almuerzo 20 mil y zapatos 300 mil, los dos con la Mastercard»; «a 3 cuotas» | Ok, 2 de 2. `UPDATE_TRANSACTIONS`, «Corregí los movimientos 1, 2.», los dos con 3 cuotas | 0,75 s y 0,76 s |
+| «almuerzo 20 mil y taxi 15 mil, los dos en efectivo»; «el 2 por 5.000» | Ok, 2 de 2. «Corregí el movimiento 2.», el 2 con `amount` 5000 (no 5) y el 1 en 20000 | 0,73 s y 0,74 s |
+| «almuerzo 20 mil y taxi 15 mil, los dos con la Mastercard»; «y gasté 100 mil en zapatos con la Mastercard a 3 cuotas» (con la tilde, desde un archivo UTF-8) | Ok, 2 de 2. `CREATE_TRANSACTION` con un grupo nuevo de un solo gasto (100.000, «zapatos», «Mastercard Oro», 3 cuotas). En la base, el grupo anterior con sus dos gastos `PENDING` y sin cuotas | 0,75 s y 0,92 s |
+| «almuerzo 20 mil y taxi 15 mil, los dos en efectivo»; «cuanto llevo gastado este mes»; «el 1 en Salud» | Ok, 1 de 1. La consulta fue `LIST_TRANSACTIONS`; la corrección, `UPDATE_TRANSACTIONS` con el mismo `group.id` y el 1 en «Salud» | 1,0 s, 0,79 s |
+
+Incidente de la corrida, ajeno al cambio: una ráfaga de envíos seguidos dio 429 de Gemini (el back
+respondió 502 `EXTERNAL_SERVICE_ERROR`, sin escribir nada). Con el alta fallida, el «el 2 por 5.000»
+siguiente llegó sin grupo recordado y dio `NEEDS_CLARIFICATION` («Falta la cuenta…»), que dejó una
+conversación pendiente. Esas corridas se repitieron tras esperar un minuto y con 2 s entre envíos, y los
+resultados de arriba son de las repeticiones. Lo recordado no aparece en el log de la app fuera de `HttpLogging`.
+
+Los grupos creados se descartaron (`reject`, 204 cada uno), la fila de `finance.assistant_pending_groups`
+de `dev@` y la conversación suelta se borraron; los movimientos, las conversaciones, las compras en
+cuotas y las cuentas de `dev@` quedaron igual que antes (mismos conteos y mismo `md5` por tabla).
+
 ## El bot de Telegram con un bot real y Gemini
 
 `bruno/telegram/` corre con dos stubs: el de Telegram, que solo deja las respuestas en el log y

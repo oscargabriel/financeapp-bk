@@ -1,0 +1,45 @@
+info:
+  name: Corregir — dos correcciones en un mensaje
+  type: http
+  seq: 158
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "corregir_movimiento {\"numero\":1,\"descripcion\":\"Bloqueador 3\"}\ncorregir_movimiento {\"numero\":2,\"monto\":6000}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: UPDATE_TRANSACTIONS
+  scripts:
+    - type: tests
+      code: |-
+        const cuerpo = res.getBody();
+
+        test("el mensaje nombra los movimientos 1 y 2 y se aplicaron las dos", function() {
+          expect(cuerpo.message).to.contain("1, 2");
+          expect(cuerpo.group.transactions[0].description).to.equal("Bloqueador 3");
+          expect(cuerpo.group.transactions[1].amount).to.equal(6000);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  Escenario «Varias correcciones en un mensaje».

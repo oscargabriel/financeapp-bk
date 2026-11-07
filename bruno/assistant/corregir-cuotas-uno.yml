@@ -1,0 +1,44 @@
+info:
+  name: Corregir — el 1 a 3 cuotas
+  type: http
+  seq: 151
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "corregir_movimiento {\"numero\":1,\"cuotas\":3}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: UPDATE_TRANSACTIONS
+  scripts:
+    - type: tests
+      code: |-
+        const lista = res.getBody().group.transactions;
+
+        test("el 1 queda con 3 cuotas y el 2 no cambia", function() {
+          expect(lista[0].plannedInstallmentCount).to.equal(3);
+          expect(lista[1].plannedInstallmentCount).to.equal(null);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  Escenario «Un gasto a 3 cuotas».

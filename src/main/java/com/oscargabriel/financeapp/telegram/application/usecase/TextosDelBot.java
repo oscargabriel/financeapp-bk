@@ -57,6 +57,15 @@ final class TextosDelBot {
                 "\n\n" + texto("telegram.registro.sin-confirmar"));
     }
 
+    String correccion(RespuestaDelAsistente.Correccion correccion, ZoneId zona) {
+        List<String> bloques = correccion.movimientos().stream().map(m -> bloque(m, zona)).toList();
+        if (bloques.isEmpty()) {
+            return correccion.mensaje();
+        }
+        return recortado(correccion.mensaje(), bloques, bloques.size(), "\n\n", this::faltan,
+                "\n\n" + texto("telegram.registro.sin-confirmar"));
+    }
+
     String saldo(RespuestaDelAsistente.Saldo saldo) {
         String cabecera = rango(saldo.desde(), saldo.hasta()) + ":\n"
                 + totales(saldo.ingresos(), saldo.gastos(), saldo.neto(), saldo.moneda())

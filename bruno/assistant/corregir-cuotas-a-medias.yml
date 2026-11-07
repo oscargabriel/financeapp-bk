@@ -1,0 +1,45 @@
+info:
+  name: Corregir — cuotas sin número, una tarjeta sin días
+  type: http
+  seq: 146
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "corregir_movimiento {\"cuotas\":3}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: NEEDS_CLARIFICATION
+  scripts:
+    - type: tests
+      code: |-
+        test("el motivo es del movimiento 2, la tarjeta sin días", function() {
+          const mensaje = res.getBody().message;
+          expect(mensaje.startsWith("Movimiento 2:")).to.equal(true);
+          expect(mensaje).to.contain("La tarjeta necesita dia de corte y dia de pago para calcular las cuotas");
+          expect(res.getBody().group).to.equal(null);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  Escenario «Cuotas que no se pueden aplicar»: «a 3 cuotas» sin número va a los dos gastos de tarjeta y el 2 está en
+  una sin días de corte y pago. `corregir-cuotas-sin-cambios` comprueba que el 1 no quedó con cuotas.

@@ -1,0 +1,47 @@
+info:
+  name: Corregir — registra dos gastos para corregir
+  type: http
+  seq: 139
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "crear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":300000,\"cuenta\":\"Visa\",\"cuenta_dicha\":\"Visa\",\"descripcion\":\"Zapatos corregir\"}\ncrear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":20000,\"cuenta\":\"Efectivo\",\"cuenta_dicha\":\"Efectivo\",\"categoria\":\"Mercado\",\"descripcion\":\"Almuerzo corregir\"}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: CREATE_TRANSACTION
+  scripts:
+    - type: tests
+      code: |-
+        const grupo = res.getBody().group;
+        bru.setVar("grupoCorregir", grupo.id);
+        bru.setVar("idCorregir1", grupo.transactions[0].id);
+        bru.setVar("idCorregir2", grupo.transactions[1].id);
+
+        test("el grupo recordado trae los dos gastos numerados 1 y 2", function() {
+          expect(grupo.transactions.map(function (t) { return t.number; })).to.eql([1, 2]);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  Registra el grupo que corrigen los siguientes requests (FIN-269): el 1 en la Visa, sin categoría, y el 2 en
+  Efectivo y en Mercado. Guarda el grupo y los dos ids. Escenario «Tras registrar en el chat web».

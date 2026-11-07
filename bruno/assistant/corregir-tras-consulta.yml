@@ -1,0 +1,35 @@
+info:
+  name: Corregir — una consulta entre el registro y la corrección
+  type: http
+  seq: 156
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "consultar_saldo {}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: GET_BALANCE
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  Escenario «Una consulta no lo olvida»: el grupo sigue recordado para `corregir-tras-consulta-aplica`.

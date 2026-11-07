@@ -1,0 +1,42 @@
+info:
+  name: Webhook con un texto que registra dos gastos para corregir
+  type: http
+  seq: 88
+
+http:
+  method: POST
+  url: "{{baseUrl}}/telegram/webhook"
+  headers:
+    - name: X-Telegram-Bot-Api-Secret-Token
+      value: "{{telegramSecret}}"
+  body:
+    type: json
+    data: |-
+      {
+        "update_id": 10950,
+        "message": {
+          "message_id": 950,
+          "date": 1791590500,
+          "from": {"id": 777001, "is_bot": false, "first_name": "Ana"},
+          "chat": {"id": 777001, "type": "private", "first_name": "Ana"},
+          "text": "crear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":5000,\"cuenta\":\"Billetera\",\"cuenta_dicha\":\"Billetera\",\"categoria\":\"Mercado\",\"descripcion\":\"Corregir uno\"}\ncrear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":3000,\"cuenta\":\"Billetera\",\"cuenta_dicha\":\"Billetera\",\"categoria\":\"Mercado\",\"descripcion\":\"Corregir dos\"}"
+        }
+      }
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Un grupo de dos gastos que se corrige por el chat (FIN-269)
+
+  Ana registra dos gastos en la Billetera. El asistente recuerda el grupo del bot, y `Pendientes para corregir` guarda
+  su id.

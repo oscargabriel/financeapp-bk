@@ -458,6 +458,33 @@ class AtenderUpdateUseCaseTest {
         }
 
         @Test
+        void unaCorreccionConMovimientosSaleConLosBotonesDeSuGrupo() {
+            envioPosible();
+            vinculado();
+            RespuestaDelAsistente.Correccion correccion = new RespuestaDelAsistente.Correccion("Corregí el movimiento 1.",
+                    GRUPO, List.of(TelegramMother.gasto("Almuerzo")));
+            responde(correccion);
+
+            atiende(TelegramMother.texto("el 1 en Mercado"));
+
+            verify(bot).enviar(TelegramMother.CHAT, new RespuestaDelBot(
+                    ES.correccion(correccion, TelegramMother.ana().zona()),
+                    new TecladoDelBot.ConfirmarODescartar(GRUPO, "Confirmar", "Descartar")));
+        }
+
+        @Test
+        void unaCorreccionSinMovimientosSaleSinTeclado() {
+            envioPosible();
+            vinculado();
+            responde(new RespuestaDelAsistente.Correccion("Corregí el movimiento 1.", GRUPO, List.of()));
+
+            atiende(TelegramMother.texto("el 1 en Mercado"));
+
+            verify(bot).enviar(TelegramMother.CHAT, new RespuestaDelBot("Corregí el movimiento 1.",
+                    TecladoDelBot.NINGUNO));
+        }
+
+        @Test
         void elSaldoSaleSinBotones() {
             envioPosible();
             vinculado();

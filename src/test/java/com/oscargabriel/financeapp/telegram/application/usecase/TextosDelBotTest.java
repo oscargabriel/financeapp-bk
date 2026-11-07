@@ -124,6 +124,29 @@ class TextosDelBotTest {
     }
 
     @Test
+    void unaCorreccionAbreConElMensajeSigueConLosBloquesNumeradosYCierraConElAvisoDeLaWeb() {
+        RespuestaDelAsistente.Movimiento segundo = new RespuestaDelAsistente.Movimiento(2, "EXPENSE", "Billetera",
+                null, "Mercado", new BigDecimal("45000"), "COP", "Pan", gasto("x").fecha(), null);
+        RespuestaDelAsistente.Movimiento tercero = new RespuestaDelAsistente.Movimiento(3, "EXPENSE", "Billetera",
+                null, "Mercado", new BigDecimal("45000"), "COP", "Leche", gasto("x").fecha(), null);
+
+        String texto = es.correccion(new RespuestaDelAsistente.Correccion("Corregí los movimientos 2, 3.", GRUPO,
+                List.of(segundo, tercero)), BOGOTA);
+
+        assertThat(texto).startsWith("Corregí los movimientos 2, 3.\n\n2. Gasto\n")
+                .contains("\n\n3. Gasto\n")
+                .endsWith("\n\nSi no los confirmas aquí, quedan en Pendientes de la web.");
+    }
+
+    @Test
+    void unaCorreccionSinMovimientosEsSoloElMensaje() {
+        String texto = es.correccion(new RespuestaDelAsistente.Correccion("Corregí el movimiento 1.", GRUPO, List.of()),
+                BOGOTA);
+
+        assertThat(texto).isEqualTo("Corregí el movimiento 1.");
+    }
+
+    @Test
     void unGastoEnCuotasLlevaLaLineaDeCuotasDespuesDelMontoYElOtroNo() {
         String texto = es.registro(new RespuestaDelAsistente.Registro(GRUPO,
                 List.of(gastoEnCuotas("Zapatos", 3), gasto("Almuerzo"))), BOGOTA);

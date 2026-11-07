@@ -69,6 +69,9 @@ public class AsistenteDelBotAdapter implements AsistenteDelBotPort {
         return switch (respuesta.intent()) {
             case CREATE_TRANSACTION -> new RespuestaDelAsistente.Registro(respuesta.group().id(),
                     respuesta.group().transactions().stream().map(AsistenteDelBotAdapter::movimiento).toList());
+            case UPDATE_TRANSACTIONS -> new RespuestaDelAsistente.Correccion(respuesta.message(),
+                    respuesta.group().id(),
+                    respuesta.group().transactions().stream().map(AsistenteDelBotAdapter::movimiento).toList());
             case LIST_TRANSACTIONS -> movimientos(respuesta.report());
             case GET_BALANCE -> saldo(respuesta.balance());
             case NEEDS_CLARIFICATION, UNSUPPORTED -> new RespuestaDelAsistente.Texto(respuesta.message());

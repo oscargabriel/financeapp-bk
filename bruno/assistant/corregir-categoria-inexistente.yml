@@ -1,0 +1,44 @@
+info:
+  name: Corregir — una categoría que no tiene
+  type: http
+  seq: 153
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "corregir_movimiento {\"numero\":1,\"categoria\":\"Joyas\"}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: NEEDS_CLARIFICATION
+  scripts:
+    - type: tests
+      code: |-
+        test("la aclaración es del movimiento 1, nombra lo dicho y lista las categorías", function() {
+          const mensaje = res.getBody().message;
+          expect(mensaje.startsWith("Movimiento 1:")).to.equal(true);
+          expect(mensaje).to.contain("Joyas");
+          expect(mensaje).to.contain("Mercado");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  Escenario «Una categoría que no tiene».

@@ -63,6 +63,47 @@
     }
   },
   {
+    "name": "corregir_movimiento",
+    "description": "Corrige un movimiento del último registro, que sigue sin confirmar: solo los datos que el usuario cambia. Sin numero solo para las cuotas de todos los gastos en tarjeta de crédito, o si queda un solo movimiento.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "numero": {
+          "type": "integer",
+          "description": "Número del movimiento en la lista del último registro. Omitir solo en las cuotas de todos los gastos en tarjeta de crédito, o si queda un solo movimiento."
+        },
+        "cuenta": {
+          "type": "string",
+          "description": "Nombre de la cuenta a la que pasa el movimiento, como en crear_movimiento. Omitir si no cambia."
+        },
+        "cuenta_dicha": {
+          "type": "string",
+          "description": "Las palabras con que el usuario nombró la cuenta nueva, copiadas tal cual, sin traducirlas ni completarlas. Omitir si no cambia."
+        },
+        "categoria": {
+          "type": "string",
+          "description": "Nombre exacto de la categoría nueva, de la lista de categorías. Omitir si no cambia."
+        },
+        "monto": {
+          "type": "number",
+          "description": "Monto nuevo, positivo, sin separadores de miles ni símbolo de moneda. Omitir si no cambia."
+        },
+        "descripcion": {
+          "type": "string",
+          "description": "Descripción nueva, corta. Omitir si no cambia."
+        },
+        "fecha": {
+          "type": "string",
+          "description": "Día nuevo del movimiento como AAAA-MM-DD. Omitir si no cambia."
+        },
+        "cuotas": {
+          "type": "integer",
+          "description": "Número de cuotas nuevo de un gasto en tarjeta de crédito; 1 lo devuelve a una sola cuota. Omitir si no cambia."
+        }
+      }
+    }
+  },
+  {
     "name": "consultar_movimientos",
     "description": "Lista los movimientos del usuario en un rango de días, con sus totales.",
     "parameters": {

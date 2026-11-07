@@ -1,0 +1,42 @@
+info:
+  name: Corregir — nombrar el movimiento ya confirmado
+  type: http
+  seq: 161
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "corregir_movimiento {\"numero\":1,\"categoria\":\"Mercado\"}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: NEEDS_CLARIFICATION
+  scripts:
+    - type: tests
+      code: |-
+        test("dice que el 1 ya no está pendiente y que sigue el 2", function() {
+          expect(res.getBody().message).to.contain("movimiento 1 no está pendiente");
+          expect(res.getBody().message).to.contain("Siguen pendientes: 2");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  Escenario «Nombrar el confirmado».
