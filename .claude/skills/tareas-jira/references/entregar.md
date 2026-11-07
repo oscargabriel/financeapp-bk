@@ -6,8 +6,10 @@ llamada a `entregar.ps1`; antes se preparan tres archivos.
 
 ## Antes del script
 
-1. Si el issue tocó `bruno/`, leer en `bruno-personal/` los requests que su `tasks.md` mandó
-   replicar y compararlos con los de `bruno/` en ruta, cuerpo y autenticación. Esa carpeta está en
+1. Si el issue tocó `bruno/`, leer en `bruno-personal/`, con `Glob` y `Read`, los requests que su
+   `tasks.md` mandó replicar y compararlos con los de `bruno/` en ruta, cuerpo y autenticación. La
+   shell sobre esa carpeta está negada a propósito, y un comando negado no se repite cambiando solo
+   lo accesorio. Esa carpeta está en
    `.gitignore`: el PR no la muestra y nadie más va a notar que falta. No se ejecutan, porque
    apuntan a Neon.
 2. Si la entrega toca `docs/api/` (`git status --porcelain -- docs/api`), aplicar *El contrato* de

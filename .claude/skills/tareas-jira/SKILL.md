@@ -101,3 +101,6 @@ entiende `-Archivo` están en `references/jira.md`; leerlo antes del primer uso 
 - **Nunca** inventar el resultado de una verificación que no se corrió.
 - **Nunca** reintentar una escritura que expiró sin leer antes si se aplicó, ni implementar un
   issue que no se pudo leer (`references/jira-falla.md`).
+- **Nunca** editar con `sed -i`, `perl -i` ni un script que reescriba archivos: las casillas de
+  `tasks.md`, los deltas y cualquier otro archivo se editan con `Edit`, o con `Write` si el archivo
+  es nuevo. `guardia.ps1` los niega; esta línea está para no gastar el turno.

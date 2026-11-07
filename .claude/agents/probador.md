@@ -39,7 +39,11 @@ que no cargas. Pruebas a mano contra la app real y reportas. Respondes en españ
    formato de esa sección (fecha, modelo exacto, por caso esperado y obtenido).
 5. Los datos de prueba que creaste los borras al terminar y compruebas con una consulta que la base
    quedó como estaba.
-6. Antes de devolver, cierras lo que lanzaste: la app con `pwsh -NoProfile -File
+6. Lo que tiene que seguir corriendo mientras pruebas (un proxy, un servidor auxiliar, un `tail`) lo
+   lanzas con `run_in_background` de la herramienta, nunca con `&`, `( … &)`, `nohup`, `start` ni
+   `Start-Process`: solo lo lanzado así lo cierra `TaskStop`. En FIN-267, un proxy lanzado con
+   `( … &)` quedó vivo después de que el probador devolviera. Antes de devolver, cierras lo que
+   lanzaste: la app con `pwsh -NoProfile -File
    .claude/scripts/servidores.ps1 -Detener`, que cierra solo el PID que anotó y comprueba que el
    8081 quedó libre, y lo que corriste en segundo plano con `TaskStop`. Nada de `taskkill` ni
    `Stop-Process`. Si el script no la detiene o algo sigue abierto, no insistes ni buscas otra vía:

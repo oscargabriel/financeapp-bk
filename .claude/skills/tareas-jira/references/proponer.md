@@ -143,8 +143,16 @@ El change se llama igual que la rama sin el prefijo: `fin-<n>-<slug>`.
    un lote que falla a medias. Son los cuatro bugs que `code-review` encontró en FIN-266.
 6. `openspec validate fin-<n>-<slug>` en verde y sin warnings. Un requirement que pasa de 500
    caracteres («Requirement text is very long») se acorta: sus ejemplos y casos borde pasan a
-   escenarios, o se parte en varios requirements con una conducta cada uno. Las specs ya
-   archivadas no se tocan.
+   escenarios, o se parte en varios requirements con una conducta cada uno. Un requirement
+   MODIFIED también se acorta si termina en más de 500, aunque ya lo fuera: se está reescribiendo
+   entero. `validate` no lo mide; se mide así, sobre el delta:
+
+   ```bash
+   awk '/^#+ /{if(s&&n>500)print n" "h; s=0} /^### Requirement:/{h=$0;n=0;s=1;next} s&&NF{n+=length($0)+1} END{if(s&&n>500)print n" "h}' openspec/changes/fin-<n>-<slug>/specs/*/spec.md
+   ```
+
+   Sin salida, ninguno pasa. Cuenta bytes, así que con tildes sobreestima un poco. El resto de la
+   spec archivada no se toca.
 
 Las reglas de cada artefacto están en `openspec/config.yaml`; no se repiten aquí.
 

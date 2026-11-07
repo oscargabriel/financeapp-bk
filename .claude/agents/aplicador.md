@@ -54,9 +54,10 @@ grupos de su `tasks.md`, y los implementas. Respondes en español.
    es un **Bloqueo**. Nada de `python3 -` ni de otro comando interactivo. La
    app no la levantas con `gradlew bootRun`: si el tramo la necesita, `verificar-bruno.ps1
    -Objetivo <carpeta>` la levanta en el 8081 y la apaga. Lo que corres en segundo plano (un
-   `gradlew test` en background) lo cierras antes de reportar; si algo se cuelga, lo detienes con
-   `TaskStop` y lo reportas. Nada de `taskkill` ni `Stop-Process`: si algo queda abierto, su PID y
-   su línea de comando van en **Procesos**.
+   `gradlew test`) lo lanzas con `run_in_background` de la herramienta, nunca con `&`, `( … &)`,
+   `nohup`, `start` ni `Start-Process`: solo lo lanzado así lo cierra `TaskStop`. Lo cierras antes
+   de reportar; si algo se cuelga, lo detienes con `TaskStop` y lo reportas. Nada de `taskkill` ni
+   `Stop-Process`: si algo queda abierto, su PID y su línea de comando van en **Procesos**.
 
 ## Qué no haces
 

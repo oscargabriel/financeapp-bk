@@ -206,6 +206,11 @@ Revisar el diff de `openspec/specs/`: es lo que va a leer el siguiente. Si la de
 capacidad que describía una memoria de Claude (`contrato-alta-lote`, por ejemplo), esa memoria se
 borra en este paso y su índice se actualiza: la spec la reemplaza.
 
+`openspec validate --specs` arrastra warnings de longitud de specs viejas. Se cuentan antes y
+después de archivar (`openspec validate --specs 2>&1 | grep -c WARNING`): el conteo no puede
+subir. Si sube, el requisito nuevo se acorta en la spec principal y en la delta archivada antes del
+PR. El `tail` de esa salida no dice nada sobre la tarea.
+
 Después, seguir con `entregar.md`, en la misma sesión.
 
 ## 10. Descubrimientos — un issue, un resultado
