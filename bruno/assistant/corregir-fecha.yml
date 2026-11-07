@@ -1,0 +1,49 @@
+info:
+  name: Corregir — la fecha del 2, ayer
+  type: http
+  seq: 143
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "corregir_movimiento {\"numero\":2,\"fecha\":\"{{ayerCorregir}}\"}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: UPDATE_TRANSACTIONS
+  scripts:
+    - type: before-request
+      code: |-
+        const dos = function (n) { return String(n).padStart(2, "0"); };
+        const f = new Date(Date.now() - 24 * 60 * 60 * 1000);
+        bru.setVar("ayerCorregir", f.getFullYear() + "-" + dos(f.getMonth() + 1) + "-" + dos(f.getDate()));
+    - type: tests
+      code: |-
+        const dos = res.getBody().group.transactions[1];
+
+        test("el 2 queda con la fecha de ayer", function() {
+          expect(dos.number).to.equal(2);
+          expect(dos.occurredAt.substring(0, 10)).to.equal(bru.getVar("ayerCorregir"));
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  Escenario «La fecha»: el 2 queda a las 12:00 de ayer. La fecha de ayer se calcula en el script previo.

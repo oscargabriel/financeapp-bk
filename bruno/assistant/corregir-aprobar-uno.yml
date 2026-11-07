@@ -1,0 +1,29 @@
+info:
+  name: Corregir — se confirma el 1 desde la web
+  type: http
+  seq: 159
+
+http:
+  method: POST
+  url: "{{baseUrl}}/transactions/{{idCorregir1}}/approve"
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.status
+      operator: eq
+      value: CONFIRMED
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  Deja el 2 como único pendiente del grupo para «Los números del grupo no cambian».

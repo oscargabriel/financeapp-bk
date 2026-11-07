@@ -706,6 +706,30 @@ que no hace falta un barrido. `ON DELETE CASCADE` hace que `test-data.sql` y
 `demo-data.sql` la limpien al recrear sus usuarios. El porqué está en el
 `design.md` del change `fin-136-memoria-aclaracion`.
 
+### Grupo recordado del asistente
+
+`assistant_pending_groups` guarda el último grupo de pendientes que el asistente
+registró para el usuario (FIN-269), para que pueda corregirlos por número en el
+mensaje siguiente: el `pending_group_id` y los ids de los pendientes en
+`transaction_ids`, en el orden del registro, porque la posición más uno es el
+número que ve el usuario. Hay a lo sumo una fila por usuario y canal (`WEB_CHAT`
+o `TELEGRAM`), por la clave primaria. Nunca guarda el texto, la foto ni el audio.
+
+No tiene FK a `transactions`: el grupo es una lista de ids que el usuario puede
+dejar atrás aprobando, rechazando o borrando un pendiente por otra vía, y al leer
+la app salta los que ya no están pendientes en vez de fallar. Un grupo sin
+pendientes se trata como ausente.
+
+Cada mensaje atendido la reescribe con `ON CONFLICT DO UPDATE` o la borra, según
+la tabla de la decisión 5 del `design.md` del change
+`fin-269-corregir-grupo-desde-el-chat`: un alta con pendientes guarda el grupo
+nuevo; una corrección lo renueva (`updated_at`) o, si ya no queda ningún pendiente,
+lo borra; una aclaración de alta lo borra. El vencimiento
+(`asistente.conversacion.vence`, el mismo de la aclaración) lo decide la app con
+su `Clock` al leer, no el SQL, y una fila vencida queda hasta el siguiente mensaje
+que la toca. `ON DELETE CASCADE` hace que `test-data.sql` y `demo-data.sql` la
+limpien al recrear sus usuarios. Desvincular Telegram no la borra: es del usuario.
+
 ### Sesiones y refresh tokens
 
 `users.token_version` cuenta los cambios de contraseña: el access lleva la

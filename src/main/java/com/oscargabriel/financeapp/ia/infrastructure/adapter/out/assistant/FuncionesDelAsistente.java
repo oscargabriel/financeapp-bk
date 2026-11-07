@@ -10,11 +10,12 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * Traduce las llamadas de funcion de una respuesta a la decision del dominio. La comparten Gemini y el stub, para que
- * Bruno ejerza la misma traduccion que produccion. Una funcion que no sea de las tres no hace nada.
+ * Bruno ejerza la misma traduccion que produccion. Una funcion que no sea de las cuatro no hace nada.
  */
 final class FuncionesDelAsistente {
 
     private static final String CREAR = "crear_movimiento";
+    private static final String CORREGIR = "corregir_movimiento";
 
     private FuncionesDelAsistente() {
     }
@@ -25,14 +26,14 @@ final class FuncionesDelAsistente {
 
     static boolean existe(String nombre) {
         return switch (nombre) {
-            case CREAR, "consultar_movimientos", "consultar_saldo" -> true;
+            case CREAR, CORREGIR, "consultar_movimientos", "consultar_saldo" -> true;
             default -> false;
         };
     }
 
     /**
-     * Si el modelo llamo crear_movimiento, todas esas llamadas en orden y nada mas (FIN-58); si no, la primera llamada.
-     * Sin llamadas, no hay funcion.
+     * Si el modelo llamo crear_movimiento, todas esas llamadas en orden y nada mas (FIN-58); si no, todas las de
+     * corregir_movimiento en orden (FIN-269); si no, la primera llamada. Sin llamadas, no hay funcion.
      */
     static AssistantDecision decision(List<Llamada> llamadas) {
         List<AssistantDecision.CrearMovimiento> movimientos = llamadas.stream()
@@ -41,6 +42,13 @@ final class FuncionesDelAsistente {
                 .toList();
         if (!movimientos.isEmpty()) {
             return new AssistantDecision.CrearMovimientos(movimientos);
+        }
+        List<AssistantDecision.CorregirMovimiento> correcciones = llamadas.stream()
+                .filter(llamada -> CORREGIR.equals(llamada.nombre()))
+                .map(llamada -> correccion(llamada.args()))
+                .toList();
+        if (!correcciones.isEmpty()) {
+            return new AssistantDecision.CorregirMovimientos(correcciones);
         }
         return llamadas.isEmpty()
                 ? new AssistantDecision.SinFuncion()
@@ -62,6 +70,12 @@ final class FuncionesDelAsistente {
                 texto(args, "fecha"), texto(args, "recibo"), texto(args, "total_recibo"),
                 texto(args, "categoria_recibo"), texto(args, "cuenta_dicha"), texto(args, "cuenta_destino_dicha"),
                 texto(args, "cuotas"));
+    }
+
+    static AssistantDecision.CorregirMovimiento correccion(JsonNode args) {
+        return new AssistantDecision.CorregirMovimiento(texto(args, "numero"), texto(args, "cuenta"),
+                texto(args, "cuenta_dicha"), texto(args, "categoria"), texto(args, "monto"),
+                texto(args, "descripcion"), texto(args, "fecha"), texto(args, "cuotas"));
     }
 
     /** El camino inverso de movimiento: los argumentos con los nombres de funciones.json, sin los null (FIN-136). */

@@ -1,0 +1,37 @@
+info:
+  name: Corregir — el 1 de vuelta a una cuota
+  type: http
+  seq: 150
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "corregir_movimiento {\"numero\":1,\"cuotas\":1}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: UPDATE_TRANSACTIONS
+    - expression: res.body.group.transactions[0].plannedInstallmentCount
+      operator: isNull
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  Escenario «De vuelta a una cuota»: 1 llega al `PATCH` como 1 y deja `plannedInstallmentCount` en `null`.

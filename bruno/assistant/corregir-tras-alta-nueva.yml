@@ -1,0 +1,43 @@
+info:
+  name: Corregir — el 2 del grupo anterior ya no se alcanza
+  type: http
+  seq: 163
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "corregir_movimiento {\"numero\":2,\"monto\":9000}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: NEEDS_CLARIFICATION
+  scripts:
+    - type: tests
+      code: |-
+        test("el grupo nuevo no tiene movimiento 2: sigue pendiente solo el 1", function() {
+          expect(res.getBody().message).to.contain("movimiento 2 no está pendiente");
+          expect(res.getBody().message).to.contain("Siguen pendientes: 1");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  Escenario «Un alta nueva lo reemplaza», segunda parte. `corregir-grupo-anterior` comprueba que el 2 del grupo anterior
+  no cambió.

@@ -49,3 +49,11 @@ docs: |
   cupo` (sin días) y `Efectivo`: `cuotas` 3 deja el pendiente con `plannedInstallmentCount` 3, 1 lo deja en `null`,
   y 49, una cuenta que no es tarjeta o una tarjeta sin días piden aclarar. `cuotas-completar` usa la aclaración que
   deja `cuotas-tarjeta-sin-dias`, y `cuotas-confirmar` aprueba el grupo de `cuotas-recibo`.
+
+  Del `seq` 139 al 166 se ejerce corregir por número el último grupo registrado (FIN-269), con
+  `corregir_movimiento <json>` del stub. `corregir-registro` deja un grupo de dos gastos (el 1 en la Visa, el 2 en
+  Efectivo y en Mercado) y los requests siguientes lo corrigen en orden: categoría, monto, fecha, descripción, cuenta,
+  cuotas (con `corregir-cuotas-a-medias` probando que el lote se revierte entero), las aclaraciones, una consulta
+  en medio, dos correcciones en un mensaje, y los números que no cambian al confirmar el 1 desde la web. Los últimos
+  prueban que un alta nueva, o un alta que pide aclaración, olvida el grupo. Dependen del orden: cada uno parte de lo
+  que dejó el anterior.

@@ -1,0 +1,38 @@
+info:
+  name: Corregir — la corrección rechazada no dejó cuotas en el 1
+  type: http
+  seq: 147
+
+http:
+  method: GET
+  url: "{{baseUrl}}/transactions/pending"
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        const lista = res.getBody();
+        const uno = lista.find(function (t) { return t.id === bru.getVar("idCorregir1"); });
+        const dos = lista.find(function (t) { return t.id === bru.getVar("idCorregir2"); });
+
+        test("ninguno de los dos quedó con cuotas: el lote se revirtió entero", function() {
+          expect(uno.plannedInstallmentCount).to.equal(null);
+          expect(dos.plannedInstallmentCount).to.equal(null);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  Prueba la reversión del lote: el 1 se corrigió bien y el 2 fue rechazado, y la transacción del puente deshace el 1.
+  Es el riesgo de «un lote que falla a medias» de `design.md`.

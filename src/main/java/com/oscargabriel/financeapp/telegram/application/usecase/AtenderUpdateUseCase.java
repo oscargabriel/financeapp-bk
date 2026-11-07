@@ -147,6 +147,10 @@ public class AtenderUpdateUseCase implements AtenderUpdatePort {
             case RespuestaDelAsistente.Texto texto -> new RespuestaDelBot(texto.mensaje(), TecladoDelBot.NINGUNO);
             case RespuestaDelAsistente.Registro registro -> new RespuestaDelBot(textos.registro(registro, zona),
                     textos.confirmarODescartar(registro.grupo()));
+            case RespuestaDelAsistente.Correccion correccion -> new RespuestaDelBot(
+                    textos.correccion(correccion, zona),
+                    correccion.movimientos().isEmpty()
+                            ? TecladoDelBot.NINGUNO : textos.confirmarODescartar(correccion.grupo()));
             case RespuestaDelAsistente.Movimientos consulta -> new RespuestaDelBot(
                     textos.movimientos(consulta, zona), TecladoDelBot.NINGUNO);
             case RespuestaDelAsistente.Saldo saldo -> new RespuestaDelBot(textos.saldo(saldo),

@@ -1,0 +1,35 @@
+info:
+  name: Corregir — el 2 del grupo anterior no cambió
+  type: http
+  seq: 164
+
+http:
+  method: GET
+  url: "{{baseUrl}}/transactions/pending"
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        const dos = res.getBody().find(function (t) { return t.id === bru.getVar("idCorregir2"); });
+
+        test("el 2 del grupo anterior conserva el monto de su última corrección", function() {
+          expect(dos).to.not.equal(undefined);
+          expect(dos.amount).to.equal(7000);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  Lo que el 9000 de `corregir-tras-alta-nueva` habría cambiado si el grupo anterior siguiera recordado.

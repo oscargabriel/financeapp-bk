@@ -7,7 +7,8 @@ autenticación y errores— está en [generalidades.md](generalidades.md).
 
 Recibe un mensaje en lenguaje natural ("gasté 20 mil en almuerzo con la Nequi", "¿cuánto gasté este
 mes?") y lo resuelve con un modelo de IA (FA-77). **Bearer.** Registra uno o varios movimientos,
-consulta los movimientos o consulta el saldo, siempre del usuario del token. El mensaje puede ser un
+corrige por número lo que acaba de registrar, consulta los movimientos o consulta el saldo, siempre del
+usuario del token. El mensaje puede ser un
 texto, una nota de voz o la foto de un recibo (FIN-57).
 
 **Cuerpo — solo texto**, en `application/json`:
@@ -138,10 +139,36 @@ Con `curl`: `curl -H "Authorization: Bearer $TOKEN" -F "file=@recibo.jpg;type=im
 | `intent` | Qué hizo | Objeto que trae |
 |---|---|---|
 | `CREATE_TRANSACTION` | Registró uno o varios gastos, ingresos o transferencias **sin confirmar**, en un grupo | `group`: el `id` del grupo y `transactions`, lo registrado en el orden del mensaje. Cada elemento trae solo `number` (su posición en el mensaje, desde 1; es el que el bot de Telegram muestra), `id`, `type`, `status`, `amount`, `currencyCode`, `description`, `occurredAt`, `plannedInstallmentCount` (las cuotas de un gasto de tarjeta, `null` si no tiene) y los nombres `account`, `destinationAccount` y `category` |
+| `UPDATE_TRANSACTIONS` | Corrigió pendientes del último grupo registrado (FIN-269) | `group`: su `id` y en `transactions` lo que sigue pendiente de ese grupo, en el orden del registro y con el mismo formato y el mismo `number` de `CREATE_TRANSACTION`; `[]` si ya no queda ninguno. `message` nombra los movimientos corregidos. El chat web lo muestra desde FIN-271 |
 | `LIST_TRANSACTIONS` | Consultó los movimientos | `report`: el rango, los totales en la moneda base y la lista de movimientos, cada uno con las cuentas y la categoría por nombre (ver [`report`](#report)) |
 | `GET_BALANCE` | Consultó ingresos, gastos y cuentas | `balance`: los totales del rango, el neto desde siempre y las cuentas activas con su saldo y, las tarjetas con cupo, su cupo disponible (ver [`balance`](#balance)) |
 | `NEEDS_CLARIFICATION` | Nada: le falta o no reconoce un dato, y `message` dice cuál | Ninguno |
-| `UNSUPPORTED` | Nada: lo pedido no es ninguna de las tres acciones | Ninguno |
+| `UNSUPPORTED` | Nada: lo pedido no es ninguna de las acciones del asistente | Ninguno |
+
+Una corrección («el 1 en Mercado» tras registrar dos gastos) responde con el mismo grupo, el
+`number` de cada uno intacto y la corrección ya aplicada:
+
+```json
+{
+  "intent": "UPDATE_TRANSACTIONS",
+  "message": "Corregí el movimiento 1.",
+  "group": {
+    "id": "0199a1d1-...",
+    "transactions": [
+      { "number": 1, "id": "0199a1d0-...", "type": "EXPENSE", "status": "PENDING", "amount": 20000,
+        "currencyCode": "COP", "description": "Almuerzo", "occurredAt": "2026-10-10T17:30:12.345Z",
+        "plannedInstallmentCount": null, "account": "Nequi", "destinationAccount": null,
+        "category": "Mercado" },
+      { "number": 2, "id": "0199a1d0-...", "type": "EXPENSE", "status": "PENDING", "amount": 15000,
+        "currencyCode": "COP", "description": "Taxi", "occurredAt": "2026-10-10T17:30:12.345Z",
+        "plannedInstallmentCount": null, "account": "Nequi", "destinationAccount": null,
+        "category": "Transporte" }
+    ]
+  },
+  "report": null,
+  "balance": null
+}
+```
 
 Solo viene el objeto del `intent`; los otros dos salen en `null`. `message` es un texto para
 mostrar al usuario, escrito siempre por el servidor y nunca por el modelo. Como toda `description`,
@@ -357,9 +384,53 @@ cuenta no vienen `id`, `type` ni `creditLimit`.
   al modelo con ellos: «de Nequi» tras «Falta la cuenta» registra el gasto del mensaje anterior. Se
   olvida al registrar, al responder una consulta, con un mensaje que no la responde (`UNSUPPORTED`,
   otro gasto completo, la aclaración de una consulta) y a los 10 minutos. Un 502 del modelo la deja
-  como estaba. Nunca se guarda el texto, la foto ni el audio del usuario, y la aclaración de una
+  como estaba. Registrar olvida la aclaración pero recuerda el grupo registrado (ver la viñeta
+  siguiente). Nunca se guarda el texto, la foto ni el audio del usuario, y la aclaración de una
   consulta no se recuerda. El hilo del chat web sigue sin guardarse: fuera de una aclaración de alta
-  pendiente, cada mensaje es independiente.
+  pendiente y del grupo recién registrado, cada mensaje es independiente.
+- **El grupo registrado se recuerda y se corrige por número** (FIN-269). Tras un `CREATE_TRANSACTION`
+  el asistente recuerda ese grupo por usuario y canal (chat web o bot), con el id del grupo y el de
+  sus movimientos en el orden de la lista; un solo grupo por usuario y canal, y nunca el texto, la foto
+  ni el audio. El mensaje siguiente por ese canal llega al modelo con los pendientes numerados (tipo,
+  monto, cuenta, categoría, descripción, fecha y cuotas, sin ids ni saldos) y el modelo puede llamar
+  `corregir_movimiento` una vez por movimiento, con `numero` y solo lo que cambia: `cuenta` (y
+  `cuenta_dicha`, con el control de la viñeta de la cuenta), `categoria`, `monto`, `descripcion`,
+  `fecha` y `cuotas`. Valen las reglas de `PATCH /api/transactions/{id}`; la cuenta y la categoría se
+  buscan por nombre como en el alta y la fecha como ahí (hoy, el instante de la petición; otro día, a
+  las 12:00). Se olvida cuando al grupo no le queda ningún pendiente (se confirmó o se descartó, por
+  botón o desde la web), con un alta nueva por ese canal (registre o pida aclaración) y a los 10
+  minutos, o el plazo de `ASISTENTE_CONVERSACION_VENCE`, desde la última respuesta sobre él, que
+  renueva el plazo (el registro, o una corrección aplicada o no). Una consulta, un `UNSUPPORTED` o una
+  falla del modelo ni lo olvidan ni cuentan.
+  - **Una foto o un audio no reciben el grupo**: un mensaje con imágenes o audio llega al modelo sin
+    los pendientes y sin `corregir_movimiento`, así que siempre registra o consulta; el grupo sigue
+    recordado para el siguiente mensaje de texto. Reenviar la misma foto da un registro nuevo, no una
+    corrección.
+  - **Un dato igual al actual no es un cambio**: el campo de una corrección que coincide con el del
+    pendiente (cuenta, categoría, monto, descripción, día en la zona del usuario, y las cuotas con
+    «sin cuotas» igual a 1) se quita; el movimiento que se queda sin campos no se escribe, y si no
+    queda ninguno es `NEEDS_CLARIFICATION` pidiendo qué cambiar. El `message` nombra solo los números
+    que cambiaron.
+  - **Los números no cambian**: el `number` es la posición en la lista del registro, aunque otro del
+    grupo se confirme o se descarte. Nombrar uno que ya no está pendiente es `NEEDS_CLARIFICATION` con
+    los que siguen pendientes, y no cambia nada.
+  - **Las cuotas** son un entero de 1 a 48. Con número aplican a ese pendiente; sin número y con solo
+    `cuotas` («a 3 cuotas»), a todos los gastos pendientes del grupo en tarjeta de crédito, aunque
+    quede uno solo. 1 devuelve el gasto a una cuota (`plannedInstallmentCount` `null`). Sin ninguna
+    tarjeta pendiente es `NEEDS_CLARIFICATION`.
+  - **Sin número y con otra cosa que cuotas** pide el número con los que siguen pendientes, salvo que
+    el grupo tenga un solo pendiente: ese se corrige.
+  - **Varias correcciones en un mensaje** se aplican juntas y `message` lista los números distintos,
+    de menor a mayor.
+  - **Todo o nada**: una corrección que no se puede aplicar (una categoría o cuenta que no existe, un
+    monto o unas cuotas inválidas, un número que no está pendiente, sin grupo recordado) es
+    `NEEDS_CLARIFICATION` con el motivo, no cambia ningún movimiento del mensaje, y el grupo sigue
+    recordado. Si la corrección es de un solo movimiento, el motivo lleva «Movimiento N:» antes; las
+    cuotas sin número que van a varias tarjetas no lo llevan. Sin grupo recordado, `message` dice que no
+    hay movimientos recientes que corregir y que se corrigen en Pendientes de la web.
+  - **Lo corregido sigue `PENDING`**, sin mover saldos, y se ve en
+    [`GET /api/transactions/pending`](transacciones.md#movimientos-pendientes). Si el modelo llama
+    `crear_movimiento` y `corregir_movimiento` en la misma respuesta, solo se registra.
 
 **Errores**
 

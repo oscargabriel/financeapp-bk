@@ -48,6 +48,39 @@ public sealed interface AssistantDecision {
         }
     }
 
+    /** Una o varias correcciones de un mismo mensaje, en el orden de las llamadas: se aplican juntas (FIN-269). */
+    record CorregirMovimientos(List<CorregirMovimiento> correcciones) implements AssistantDecision {
+    }
+
+    /**
+     * Una llamada a corregir_movimiento, con el texto que escribio el modelo: ningun campo es obligatorio y solo
+     * cambian los que vienen. numero es la posicion del movimiento en el ultimo registro (FIN-269); sin numero solo valen
+     * las cuotas, para todos los gastos de tarjeta, o un grupo de un solo pendiente. cuentaDicha es como en
+     * CrearMovimiento.
+     */
+    record CorregirMovimiento(String numero, String cuenta, String cuentaDicha, String categoria, String monto,
+            String descripcion, String fecha, String cuotas) {
+
+        /** Sin ningun campo a cambiar: ni cuenta (dicha o no), ni categoria, monto, descripcion, fecha o cuotas. */
+        public boolean sinCambios() {
+            return sinOtrosCampos() && vacio(cuotas);
+        }
+
+        /** Trae cuotas y ningun otro campo a cambiar: vale para todos los gastos de tarjeta sin numero. */
+        public boolean soloCuotas() {
+            return sinOtrosCampos() && !vacio(cuotas);
+        }
+
+        private boolean sinOtrosCampos() {
+            return vacio(cuenta) && vacio(cuentaDicha) && vacio(categoria) && vacio(monto) && vacio(descripcion)
+                    && vacio(fecha);
+        }
+
+        private static boolean vacio(String valor) {
+            return valor == null || valor.isBlank();
+        }
+    }
+
     /** desde y hasta, los dos o ninguno; los filtros en null no filtran. */
     record ConsultarMovimientos(String desde, String hasta, String tipo, String categoria, String cuenta)
             implements AssistantDecision {

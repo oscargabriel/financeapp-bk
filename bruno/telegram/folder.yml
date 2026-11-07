@@ -62,5 +62,9 @@ docs: |
   el texto «Telegram requiere acceso total.» los fija `AtenderUpdateUseCaseTest`. Esta parte
   también **pide los datos recién cargados**.
 
+  **Corregir un grupo por el chat (FIN-269).** Del `seq` 88 al 93, Ana registra dos gastos en la Billetera, corrige
+  el monto del 1 con `corregir_movimiento` y el botón Confirmar del registro confirma lo que sigue pendiente, con el
+  4.000 aplicado. El mensaje de la corrección y sus botones no se ven desde Bruno: los fija `AtenderUpdateUseCaseTest`.
+
   Necesita `auth/login` antes, por el `accessToken` de `Webhook con Bearer` y de
   `Perfil con un chat guardado sin telefono admitido`.

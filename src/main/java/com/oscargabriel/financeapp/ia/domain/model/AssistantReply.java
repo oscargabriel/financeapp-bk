@@ -13,6 +13,7 @@ public record AssistantReply(
 
     public enum AssistantIntent {
         CREATE_TRANSACTION,
+        UPDATE_TRANSACTIONS,
         LIST_TRANSACTIONS,
         GET_BALANCE,
         NEEDS_CLARIFICATION,
@@ -21,6 +22,10 @@ public record AssistantReply(
 
     public static AssistantReply creado(String message, CreatedGroup group) {
         return new AssistantReply(AssistantIntent.CREATE_TRANSACTION, message, group, null, null);
+    }
+
+    public static AssistantReply corregido(String message, CreatedGroup group) {
+        return new AssistantReply(AssistantIntent.UPDATE_TRANSACTIONS, message, group, null, null);
     }
 
     public static AssistantReply reporte(String message, AssistantReport report) {
