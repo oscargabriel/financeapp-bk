@@ -647,6 +647,48 @@ Ningún primer envío dio 502, y esa noche Gemini no respondió ningún 503. Los
 destaparon que `application-local.yaml` y `application-prod.yaml` fijaban su propio
 `GEMINI_TIMEOUT` (20 s y 50 s) y pisaban el de `application.yaml`: se borró esa línea de los dos.
 
+## Las cuotas contra Gemini
+
+`bruno/assistant/cuotas-*.yml` prueba con el stub que `cuotas` en `crear_movimiento` deja el gasto
+pendiente con `plannedInstallmentCount`, y que cada motivo de rechazo sale como aclaración (FIN-267).
+Que Gemini ponga `cuotas` solo en los gastos de tarjeta, lo tome de «a 3 cuotas» y lo aplique a todos
+los gastos del mensaje cuando el usuario no dice a cuál, solo se ve con el modelo real. **Correr esto
+al tocar la regla de cuotas de `asistente/instrucciones.txt`, `cuotas` en `funciones.json` o
+`{tarjetas}`, o al cambiar el modelo (`GEMINI_MODEL`).** La corre el `probador` con el paso 6 en
+verde. Verificado por última vez el 07-11-2026 con `gemini-3.5-flash-lite`: los dos primeros
+escenarios; el del bot (tercero) está pendiente, porque exige un bot real y un celular.
+
+Con la app levantada como en *La corrida* de arriba (puerto 8081, `ASISTENTE_PROVEEDOR=gemini`), la
+función `m` de *La respuesta a una aclaración contra Gemini* y el token de `dev@financeapp.local`,
+que tiene la tarjeta «Mastercard Oro» (`CREDIT`, con día de corte y de pago). Los dos primeros
+escenarios, sin tildes por lo que ahí se explica de `curl -d`:
+
+| Envío | Esperado |
+|---|---|
+| El `recibo.png` de *Recibos por producto* con el texto «con la Mastercard a 3 cuotas» | `CREATE_TRANSACTION`: cada gasto del recibo en «Mastercard Oro» con `plannedInstallmentCount` 3, y `message` con «a 3 cuotas» junto a cada uno. Si el recibo trae un total mayor, el «Otros» queda sin cuotas (`plannedInstallmentCount` `null`) |
+| `m "almuerzo 20 mil en efectivo y zapatos 300 mil con la Mastercard, a 3 cuotas"` | Dos movimientos: el almuerzo en la cuenta de efectivo con `plannedInstallmentCount` `null`, y los zapatos en «Mastercard Oro» con 3. Lo que nunca debe pasar es `cuotas` en el almuerzo |
+
+Resultado del 07-11-2026 con `gemini-3.5-flash-lite` y `dev@financeapp.local`:
+
+| Envío | Resultado | Tiempo |
+|---|---|---|
+| `recibo-1.png` («Restaurante El Buen Sabor», 3 productos) con «con la Mastercard a 3 cuotas» | `CREATE_TRANSACTION`: 28.000, 6.000 y 4.500 en «Mastercard Oro», `number` 1, 2 y 3, `plannedInstallmentCount` 3 en los tres; `message` con «a 3 cuotas» en cada uno. Dos envíos, los dos iguales | 3,4 s |
+| `recibo-parcial.png` (dos productos, total 38.500) con lo mismo | El modelo mandó dos gastos con `cuotas` 3; el «Otros» de 4.500 que agrega el back también salió con 3. Corrido antes del grupo 6: hoy el «Otros» queda sin cuotas | 2,4 s |
+| «almuerzo 20 mil en efectivo y zapatos 300 mil con la Mastercard, a 3 cuotas» | Almuerzo en Efectivo con `plannedInstallmentCount` `null`, zapatos en «Mastercard Oro» con 3. 4 de 4 envíos iguales | 1,5 s |
+
+Los argumentos que Gemini mandó, vistos con un proxy local entre la app y el proveedor
+(`GEMINI_BASE_URL`), porque el log de la app no trae los argumentos de la función: `cuotas` llegó
+siempre como el entero JSON `3` (nunca `3.0` ni `"3"`), y el gasto de efectivo no trajo la clave
+`cuotas`.
+
+Después, el tercer escenario, en el bot: con la preparación de *El bot de Telegram con un bot real y
+Gemini*, desde el celular, «zapatos 300 mil con la Mastercard a 3 cuotas». El registro lleva la línea
+`Cuotas: 3` después del monto; con «Confirmar» queda la cuota 1 de una compra en 3 cuotas. Un gasto
+del mismo chat sin cuotas no lleva esa línea.
+
+Después, descartar los grupos que no se confirmaron (`POST /api/transactions/groups/{id}/reject`) y,
+si se confirmó el del bot, borrar la compra en cuotas desde la web.
+
 ## El bot de Telegram con un bot real y Gemini
 
 `bruno/telegram/` corre con dos stubs: el de Telegram, que solo deja las respuestas en el log y

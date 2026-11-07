@@ -315,6 +315,7 @@ public final class TransactionMother {
         private String notes;
         private String occurredAt;
         private List<ShareRequest> shares;
+        private Integer plannedInstallmentCount;
 
         /** Sin argumentos, la lista vacia: un movimiento sin compartir. */
         public Elemento shares(ShareRequest... partes) {
@@ -372,8 +373,17 @@ public final class TransactionMother {
             return this;
         }
 
+        /** Las cuotas planeadas no viajan en el request web: solo las trae el asistente. */
+        public Elemento plannedInstallmentCount(Integer valor) {
+            this.plannedInstallmentCount = valor;
+            return this;
+        }
+
         public CreateTransactionCommand build() {
-            return request().toCommand();
+            CreateTransactionCommand base = request().toCommand();
+            return new CreateTransactionCommand(base.type(), base.accountId(), base.destinationAccountId(),
+                    base.categoryId(), base.amount(), base.destinationAmount(), base.currencyCode(),
+                    base.description(), base.notes(), base.occurredAt(), base.shares(), plannedInstallmentCount);
         }
 
         /** El mismo elemento como llega en el cuerpo, para validar sus reglas de formato. */

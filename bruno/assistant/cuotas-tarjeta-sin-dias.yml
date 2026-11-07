@@ -1,0 +1,43 @@
+info:
+  name: Cuotas — tarjeta sin día de corte ni de pago
+  type: http
+  seq: 135
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "crear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":20000,\"cuenta\":\"Tarjeta sin cupo\",\"cuenta_dicha\":\"Tarjeta sin cupo\",\"descripcion\":\"Libro\",\"cuotas\":3}\ncrear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":30000,\"cuenta\":\"Tarjeta sin cupo\",\"cuenta_dicha\":\"Tarjeta sin cupo\",\"descripcion\":\"Cuaderno\",\"cuotas\":3}\ncrear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":40000,\"cuenta\":\"Tarjeta sin cupo\",\"cuenta_dicha\":\"Tarjeta sin cupo\",\"descripcion\":\"Lapicero\",\"cuotas\":3}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: NEEDS_CLARIFICATION
+  scripts:
+    - type: tests
+      code: |-
+        test("el motivo de la tarjeta sale una sola vez aunque los tres gastos lo repitan", function() {
+          const motivo = "La tarjeta necesita dia de corte y dia de pago para calcular las cuotas";
+          expect(res.getBody().message.split(motivo).length - 1).to.equal(1);
+          expect(res.getBody().group).to.equal(null);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  Deja guardada la aclaración con los tres gastos y `cuotas` 3 para `cuotas-completar`.

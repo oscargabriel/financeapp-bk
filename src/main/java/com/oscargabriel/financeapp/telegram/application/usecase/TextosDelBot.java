@@ -49,9 +49,7 @@ final class TextosDelBot {
 
     String registro(RespuestaDelAsistente.Registro registro, ZoneId zona) {
         List<RespuestaDelAsistente.Movimiento> movimientos = registro.movimientos();
-        List<String> bloques = Stream.iterate(0, i -> i < movimientos.size(), i -> i + 1)
-                .map(i -> bloque(i + 1, movimientos.get(i), zona))
-                .toList();
+        List<String> bloques = movimientos.stream().map(m -> bloque(m, zona)).toList();
         String cabecera = movimientos.size() == 1
                 ? texto("telegram.registro.uno")
                 : texto("telegram.registro.varios", movimientos.size());
@@ -209,12 +207,14 @@ final class TextosDelBot {
         return cuerpo.append(cierre).toString();
     }
 
-    private String bloque(int numero, RespuestaDelAsistente.Movimiento m, ZoneId zona) {
+    private String bloque(RespuestaDelAsistente.Movimiento m, ZoneId zona) {
         return Stream.of(
-                        numero + ". " + tipo(m.tipo()),
+                        m.numero() + ". " + tipo(m.tipo()),
                         texto("telegram.rotulo.cuenta") + " " + cuenta(m),
                         m.categoria() == null ? null : texto("telegram.rotulo.categoria") + " " + m.categoria(),
                         texto("telegram.rotulo.monto") + " " + dinero(m.monto(), m.moneda()),
+                        m.cuotas() == null || m.cuotas() <= 1
+                                ? null : texto("telegram.rotulo.cuotas") + " " + m.cuotas(),
                         m.descripcion() == null ? null : texto("telegram.rotulo.descripcion") + " " + m.descripcion(),
                         texto("telegram.rotulo.fecha") + " " + fecha(m.fecha().atZone(zona).toLocalDate()))
                 .filter(Objects::nonNull)

@@ -52,11 +52,17 @@ Reglas:
     muestre un medio de pago.
 13. La descripción de cada movimiento va con las palabras del usuario, en el idioma en que las dijo,
     sin traducirla («lunch» queda «lunch», «almuerzo» queda «almuerzo»).
+14. Si el usuario dice en cuántas cuotas paga un gasto en tarjeta de crédito («a 3 cuotas»), envía
+    cuotas con ese número. Si no dice a cuál movimiento aplica, va en todos sus gastos en tarjetas
+    de crédito y en ninguno más. Nunca envíes cuotas si el usuario no las menciona.
 
 Hoy es {hoy}.
 
 Cuentas del usuario:
 {cuentas}
+
+Tarjetas de crédito del usuario:
+{tarjetas}
 
 Categorías del usuario (nombre: tipo de movimiento al que aplica):
 {categorias}

@@ -103,7 +103,7 @@ descarga.
 
 | El asistente… | Respuesta del bot | Teclado |
 |---|---|---|
-| Registra | `Registré N movimiento(s) sin confirmar:` y cada uno numerado, con tipo, cuenta (`origen → destino` en una transferencia), categoría, monto (`45.000 COP`), descripción y fecha en su formato y en la zona del usuario. Cierra con `Si no los confirmas aquí, quedan en Pendientes de la web.` | Botones «Confirmar» y «Descartar» del grupo |
+| Registra | `Registré N movimiento(s) sin confirmar:` y cada uno con el número que le dio el asistente, con tipo, cuenta (`origen → destino` en una transferencia), categoría, monto (`45.000 COP`), la línea `Cuotas: N` (`Installments: N` en inglés) si tiene más de una, descripción y fecha en su formato y en la zona del usuario. Cierra con `Si no los confirmas aquí, quedan en Pendientes de la web.` | Botones «Confirmar» y «Descartar» del grupo |
 | Consulta movimientos | El rango, cuántos son, ingresos, gastos y neto, y una línea por movimiento (fecha · tipo · monto · descripción · cuenta · categoría), hasta 20. Si hay más: `y N más. La lista completa está en la web.` | — |
 | Consulta el saldo | El rango, ingresos, gastos, neto, neto desde siempre, y una línea por cuenta: `Billetera: 120.000 COP`. Una tarjeta con cupo disponible (aun en 0) muestra el cupo en lugar de su saldo: `Visa: 4.342.000 COP disponible`; sin cupo cargado, su saldo como cualquier cuenta | — |
 | Pide una aclaración o no hace lo pedido | Su `message`, tal cual | — |

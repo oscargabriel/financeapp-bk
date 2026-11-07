@@ -45,9 +45,13 @@ public sealed interface RespuestaDelAsistente {
     record ArchivoNoAdmitido() implements RespuestaDelAsistente {
     }
 
-    /** {@code tipo} es EXPENSE, INCOME o TRANSFER; {@code cuentaDestino} solo en una transferencia. */
-    record Movimiento(String tipo, String cuenta, String cuentaDestino, String categoria, BigDecimal monto,
-            String moneda, String descripcion, Instant fecha) {
+    /**
+     * {@code tipo} es EXPENSE, INCOME o TRANSFER; {@code cuentaDestino} solo en una transferencia. {@code numero} es
+     * el que dio el asistente al registrar y {@code cuotas} las de un gasto de tarjeta; los dos van nulos en una
+     * consulta.
+     */
+    record Movimiento(Integer numero, String tipo, String cuenta, String cuentaDestino, String categoria,
+            BigDecimal monto, String moneda, String descripcion, Instant fecha, Integer cuotas) {
     }
 
     record Cuenta(String nombre, String moneda, BigDecimal saldo, BigDecimal cupoDisponible) {

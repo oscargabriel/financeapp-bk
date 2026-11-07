@@ -73,6 +73,6 @@ public record CreateTransactionRequest(
     public CreateTransactionCommand toCommand() {
         return new CreateTransactionCommand(type, accountId, destinationAccountId, categoryId, amount,
                 destinationAmount, currencyCode, description, notes, occurredAt,
-                shares == null ? null : shares.stream().map(ShareRequest::toCommand).toList());
+                shares == null ? null : shares.stream().map(ShareRequest::toCommand).toList(), null);
     }
 }

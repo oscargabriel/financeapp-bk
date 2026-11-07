@@ -3,6 +3,7 @@ package com.oscargabriel.financeapp.core.application.usecase;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.EnumSet;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
@@ -34,6 +35,7 @@ import com.oscargabriel.financeapp.core.domain.port.out.AffiliationRepositoryPor
 import com.oscargabriel.financeapp.core.domain.port.out.CategoryQueryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.CurrencyQueryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.TransactionRepositoryPort;
+import com.oscargabriel.financeapp.core.domain.port.out.UserRepositoryPort;
 
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -49,6 +51,7 @@ public class CreateTransactionsUseCase implements CreateTransactionsPort {
     private final ResolveExchangeRatePort tasas;
     private final AffiliationRepositoryPort afiliaciones;
     private final ResolvePlanPort planes;
+    private final UserRepositoryPort usuarios;
     private final Clock clock;
 
     /**
@@ -95,13 +98,19 @@ public class CreateTransactionsUseCase implements CreateTransactionsPort {
                             .flatMap(aceptadas -> sinAccesoTotal(lote, aceptadas)
                                     .map(gratis -> new Afiliadas(aceptadas, gratis)));
 
+            Mono<ZoneId> zona = lote.stream().anyMatch(e -> e.plannedInstallmentCount() != null
+                    && e.plannedInstallmentCount() >= 2)
+                    ? ZonaDelUsuario.de(usuarios, userId)
+                    : Mono.just(clock.getZone());
+
             Instant ahora = clock.instant();
             Iterator<UUID> ids = idsCrecientes(lote.size());
-            return Mono.zip(suyas, vivas, activas, afiliadas)
+            return Mono.zip(suyas, vivas, activas, afiliadas, zona)
                     .flatMap(referencias -> {
                         List<Borrador> borradores = new ValidacionDelLote(userId, referencias.getT1(),
                                 referencias.getT2(), referencias.getT3(), referencias.getT4().aceptadas(),
-                                referencias.getT4().gratis(), ids::next, ahora, origen, estado).aBorradores(lote);
+                                referencias.getT4().gratis(), ids::next, ahora, referencias.getT5(), origen, estado)
+                                .aBorradores(lote);
                         return convertir(borradores, referencias.getT3())
                                 .map(this::agruparPendientes)
                                 .doOnNext(movimientos -> new SaldoNoNegativo(referencias.getT1())

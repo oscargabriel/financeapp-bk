@@ -1,6 +1,7 @@
 package com.oscargabriel.financeapp.telegram.application.usecase;
 
 import static com.oscargabriel.financeapp.telegram.support.TelegramMother.gasto;
+import static com.oscargabriel.financeapp.telegram.support.TelegramMother.gastoEnCuotas;
 import static com.oscargabriel.financeapp.telegram.support.TelegramMother.transferencia;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -101,13 +102,50 @@ class TextosDelBotTest {
 
     @Test
     void unIngresoSinDescripcionNoLlevaEsaLinea() {
-        RespuestaDelAsistente.Movimiento ingreso = new RespuestaDelAsistente.Movimiento("INCOME", "Billetera", null,
-                "Salario", new BigDecimal("1000000"), "COP", null, gasto("x").fecha());
+        RespuestaDelAsistente.Movimiento ingreso = new RespuestaDelAsistente.Movimiento(1, "INCOME", "Billetera",
+                null, "Salario", new BigDecimal("1000000"), "COP", null, gasto("x").fecha(), null);
 
         String texto = es.registro(new RespuestaDelAsistente.Registro(GRUPO, List.of(ingreso)), BOGOTA);
 
         assertThat(texto).contains("1. Ingreso\nCuenta: Billetera\nCategoría: Salario\nMonto: 1.000.000 COP\nFecha: ")
                 .doesNotContain("Descripción");
+    }
+
+    @Test
+    void cadaMovimientoLlevaElNumeroQueLeDioElAsistente() {
+        RespuestaDelAsistente.Movimiento tercero = new RespuestaDelAsistente.Movimiento(3, "EXPENSE", "Billetera",
+                null, "Mercado", new BigDecimal("45000"), "COP", "Pan", gasto("x").fecha(), null);
+        RespuestaDelAsistente.Movimiento quinto = new RespuestaDelAsistente.Movimiento(5, "EXPENSE", "Billetera",
+                null, "Mercado", new BigDecimal("45000"), "COP", "Leche", gasto("x").fecha(), null);
+
+        String texto = es.registro(new RespuestaDelAsistente.Registro(GRUPO, List.of(tercero, quinto)), BOGOTA);
+
+        assertThat(texto).contains("3. Gasto\n", "5. Gasto\n").doesNotContain("1. Gasto", "2. Gasto");
+    }
+
+    @Test
+    void unGastoEnCuotasLlevaLaLineaDeCuotasDespuesDelMontoYElOtroNo() {
+        String texto = es.registro(new RespuestaDelAsistente.Registro(GRUPO,
+                List.of(gastoEnCuotas("Zapatos", 3), gasto("Almuerzo"))), BOGOTA);
+
+        assertThat(texto).contains("Monto: 45.000 COP\nCuotas: 3\nDescripción: Zapatos");
+        assertThat(texto.split("Cuotas:", -1)).hasSize(2);
+    }
+
+    @Test
+    void unGastoEnCuotasEnInglesDiceInstallments() {
+        String texto = en.registro(new RespuestaDelAsistente.Registro(GRUPO,
+                List.of(gastoEnCuotas("Shoes", 3))), BOGOTA);
+
+        assertThat(texto).contains("Amount: 45,000 COP\nInstallments: 3\nDescription: Shoes");
+    }
+
+    @Test
+    void unaSolaCuotaNoLlevaLaLinea() {
+        String texto = es.registro(new RespuestaDelAsistente.Registro(GRUPO,
+                List.of(gastoEnCuotas("Zapatos", 1))), BOGOTA);
+
+        assertThat(texto).doesNotContain("Cuotas");
     }
 
     @Test
@@ -196,8 +234,8 @@ class TextosDelBotTest {
 
     @Test
     void unGastoRegistradoEnInglesMuestraSusRotulosYElMontoEnFormatoUs() {
-        RespuestaDelAsistente.Movimiento gasto = new RespuestaDelAsistente.Movimiento("EXPENSE", "Billetera", null,
-                "Mercado", new BigDecimal("45000.5"), "COP", "Almuerzo", gasto("x").fecha());
+        RespuestaDelAsistente.Movimiento gasto = new RespuestaDelAsistente.Movimiento(1, "EXPENSE", "Billetera",
+                null, "Mercado", new BigDecimal("45000.5"), "COP", "Almuerzo", gasto("x").fecha(), null);
         RespuestaDelAsistente.Registro registro = new RespuestaDelAsistente.Registro(GRUPO, List.of(gasto));
 
         assertThat(en.registro(registro, BOGOTA)).isEqualTo("""
@@ -225,8 +263,8 @@ class TextosDelBotTest {
 
     @Test
     void unIngresoEnInglesSeLlamaIncome() {
-        RespuestaDelAsistente.Movimiento ingreso = new RespuestaDelAsistente.Movimiento("INCOME", "Billetera", null,
-                "Salario", new BigDecimal("1000000"), "COP", null, gasto("x").fecha());
+        RespuestaDelAsistente.Movimiento ingreso = new RespuestaDelAsistente.Movimiento(1, "INCOME", "Billetera",
+                null, "Salario", new BigDecimal("1000000"), "COP", null, gasto("x").fecha(), null);
 
         assertThat(en.registro(new RespuestaDelAsistente.Registro(GRUPO, List.of(ingreso)), BOGOTA))
                 .contains("1. Income\nAccount: Billetera\nCategory: Salario\nAmount: 1,000,000 COP\nDate: ")
@@ -404,8 +442,8 @@ class TextosDelBotTest {
 
     @Test
     void unRegistroEnInglesConDotCommaUsaLosSeparadoresDelUsuario() {
-        RespuestaDelAsistente.Movimiento gasto = new RespuestaDelAsistente.Movimiento("EXPENSE", "Billetera", null,
-                "Mercado", new BigDecimal("45000.5"), "COP", "Almuerzo", gasto("x").fecha());
+        RespuestaDelAsistente.Movimiento gasto = new RespuestaDelAsistente.Movimiento(1, "EXPENSE", "Billetera",
+                null, "Mercado", new BigDecimal("45000.5"), "COP", "Almuerzo", gasto("x").fecha(), null);
 
         String texto = de("en", DateFormat.DMY, NumberFormat.DOT_COMMA)
                 .registro(new RespuestaDelAsistente.Registro(GRUPO, List.of(gasto)), BOGOTA);

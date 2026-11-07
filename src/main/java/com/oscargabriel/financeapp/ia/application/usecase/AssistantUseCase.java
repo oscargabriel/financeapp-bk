@@ -72,6 +72,7 @@ public class AssistantUseCase implements AssistantPort {
     private static final int MAX_DESCRIPCION = 255;
     private static final int MAX_DECIMALES = 4;
     private static final int MAX_ENTEROS = 13;
+    private static final int MAX_CUOTAS = 48;
     private static final String SUJETO_CUENTA = "asistente.sujeto.cuenta";
 
     private final AssistantModelPort modelo;
@@ -161,7 +162,7 @@ public class AssistantUseCase implements AssistantPort {
         return pendientes.register(userId, canal, resueltos.stream().map(Resuelto::nuevo).toList())
                 .map(registrado -> AssistantReply.creado(mensaje(resueltos, prefs), new CreatedGroup(registrado.groupId(),
                         IntStream.range(0, resueltos.size())
-                                .mapToObj(i -> resueltos.get(i).creado(registrado.movements().get(i)))
+                                .mapToObj(i -> resueltos.get(i).creado(registrado.movements().get(i), i + 1))
                                 .toList())));
     }
 
@@ -194,9 +195,10 @@ public class AssistantUseCase implements AssistantPort {
 
     /**
      * La diferencia entre el primer total valido del recibo y la suma de sus productos, con la cuenta y la fecha del
-     * primero y la primera categoria del recibo (design.md de FIN-137, decisiones 4 y 5). Si ninguna trae categoria, sale
-     * sin ella y la resolucion le pone la de respaldo (FIN-145). Nada si no hay total, si un monto no es valido (la
-     * resolucion lo va a pedir aclarar) o si no falta nada.
+     * primero y la primera categoria del recibo (design.md de FIN-137, decisiones 4 y 5). Siempre sin cuotas (FIN-267,
+     * design.md decision 4): a menudo es un redondeo y heredarlas lo dejaria bajo el minimo por cuota. Si ninguna trae
+     * categoria, sale sin ella y la resolucion le pone la de respaldo (FIN-145). Nada si no hay total, si un monto no es
+     * valido (la resolucion lo va a pedir aclarar) o si no falta nada.
      */
     private static Optional<AssistantDecision.CrearMovimiento> otros(List<AssistantDecision.CrearMovimiento> productos,
             String descripcion) {
@@ -221,20 +223,21 @@ public class AssistantUseCase implements AssistantPort {
                 .orElse(primero.categoria());
         return Optional.of(new AssistantDecision.CrearMovimiento(TransactionType.EXPENSE.name(), falta.toPlainString(),
                 primero.cuenta(), null, categoria, descripcion, primero.fecha(), null, null, null, primero.cuentaDicha(),
-                null));
+                null, null));
     }
 
     private Resuelto resolver(AssistantDecision.CrearMovimiento c, DelUsuario suyo) {
         TransactionType tipo = tipo(c.tipo(), true);
         BigDecimal monto = monto(c.monto());
         String descripcion = descripcion(c.descripcion());
+        Integer cuotas = cuotas(c.cuotas());
         UserAccount cuenta = suyo.cuenta(c.cuenta(), c.cuentaDicha(), SUJETO_CUENTA);
         UserAccount destino = tipo == TransactionType.TRANSFER
                 ? suyo.cuenta(c.cuentaDestino(), c.cuentaDestinoDicha(), "asistente.sujeto.cuenta-destino") : null;
         UserCategory categoria = tipo == TransactionType.TRANSFER ? null
                 : suyo.categoriaPara(tipo, c.categoria() == null || c.categoria().isBlank()
                         ? c.categoriaRecibo() : c.categoria());
-        return new Resuelto(tipo, monto, descripcion, cuenta, destino, categoria, instante(c.fecha()));
+        return new Resuelto(tipo, monto, descripcion, cuenta, destino, categoria, instante(c.fecha()), cuotas);
     }
 
     private String mensaje(List<Resuelto> resueltos, PreferenciasDelUsuario prefs) {
@@ -327,6 +330,26 @@ public class AssistantUseCase implements AssistantPort {
         return montoValido(valor).orElseThrow(() -> new Aclaracion("asistente.monto", MAX_DECIMALES));
     }
 
+    /**
+     * De 1 a MAX_CUOTAS: solo se valida el formato, el resto de las reglas las aplica el alta (design.md de FIN-267,
+     * decision 1). Una cuota es un gasto normal (decision 2), asi que 1 y vacio salen como null.
+     */
+    private static Integer cuotas(String valor) {
+        if (valor == null || valor.isBlank()) {
+            return null;
+        }
+        int cuotas;
+        try {
+            cuotas = Integer.parseInt(valor.strip());
+        } catch (NumberFormatException e) {
+            throw new Aclaracion("asistente.cuotas");
+        }
+        if (cuotas < 1 || cuotas > MAX_CUOTAS) {
+            throw new Aclaracion("asistente.cuotas");
+        }
+        return cuotas == 1 ? null : cuotas;
+    }
+
     /** Las mismas reglas que CreateTransactionRequest le pone al monto del alta. */
     private static Optional<BigDecimal> montoValido(String valor) {
         BigDecimal monto;
@@ -380,33 +403,39 @@ public class AssistantUseCase implements AssistantPort {
     private String descripciones(Throwable e, Locale idioma) {
         return textos.texto("asistente.descripciones", List.of(((DomainException) e).getErrors()
                 .stream().map(error -> textos.texto(error.clave(), error.argumentos(), idioma))
+                .distinct()
                 .collect(Collectors.joining("; "))), idioma);
     }
 
     private record Rango(LocalDate desde, LocalDate hasta) {
     }
 
-    /** Un movimiento con los nombres ya resueltos a los del usuario; fecha es la de NewMovement. */
+    /**
+     * Un movimiento con los nombres ya resueltos a los del usuario; fecha es la de NewMovement y cuotas, null o de 2 a
+     * MAX_CUOTAS.
+     */
     private record Resuelto(TransactionType tipo, BigDecimal monto, String descripcion, UserAccount cuenta,
-            UserAccount destino, UserCategory categoria, String fecha) {
+            UserAccount destino, UserCategory categoria, String fecha, Integer cuotas) {
 
         NewMovement nuevo() {
             return new NewMovement(tipo, cuenta.id(), destino == null ? null : destino.id(),
-                    categoria == null ? null : categoria.id(), monto, cuenta.currencyCode(), descripcion, fecha);
+                    categoria == null ? null : categoria.id(), monto, cuenta.currencyCode(), descripcion, fecha, cuotas);
         }
 
-        CreatedMovement creado(RegisteredMovement r) {
-            return new CreatedMovement(r.id(), tipo, r.status(), monto, cuenta.currencyCode(), descripcion,
+        CreatedMovement creado(RegisteredMovement r, int number) {
+            return new CreatedMovement(number, r.id(), tipo, r.status(), monto, cuenta.currencyCode(), descripcion,
                     r.occurredAt(), cuenta.name(), destino == null ? null : destino.name(),
-                    categoria == null ? null : categoria.name());
+                    categoria == null ? null : categoria.name(), cuotas);
         }
 
         String frase(PreferenciasDelUsuario prefs, TextoTraducidoPort textos) {
             Locale idioma = prefs.idioma();
             String cuanto = dinero(monto, cuenta.currencyCode(), prefs);
             return switch (tipo) {
-                case EXPENSE -> textos.texto("asistente.frase.gasto", List.of(cuanto, cuenta.name(), categoria.name()),
-                        idioma);
+                case EXPENSE -> cuotas == null
+                        ? textos.texto("asistente.frase.gasto", List.of(cuanto, cuenta.name(), categoria.name()), idioma)
+                        : textos.texto("asistente.frase.gasto-cuotas",
+                                List.of(cuanto, cuenta.name(), categoria.name(), cuotas), idioma);
                 case INCOME -> textos.texto("asistente.frase.ingreso", List.of(cuanto, cuenta.name(), categoria.name()),
                         idioma);
                 case TRANSFER -> textos.texto("asistente.frase.transferencia",
@@ -448,6 +477,7 @@ public class AssistantUseCase implements AssistantPort {
 
         AssistantContext contexto(LocalDate hoy, AssistantConversation pendiente) {
             return new AssistantContext(hoy, cuentas.stream().map(UserAccount::name).toList(),
+                    cuentas.stream().filter(UserAccount::tarjeta).map(UserAccount::name).toList(),
                     categorias.stream().map(c -> new CategoriaConAmbito(c.name(), c.appliesTo())).toList(), pendiente);
         }
 

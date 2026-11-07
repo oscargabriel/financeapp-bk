@@ -215,10 +215,10 @@ class TransactionControllerTest {
         assertThat(lote.getValue()).containsExactly(
                 new CreateTransactionCommand("EXPENSE", "30000000-0000-7000-8000-000000000001", null,
                         "40000000-0000-7000-8000-000000000001", new BigDecimal("50000"), null, null,
-                        "Mercado", "Pagado en efectivo", "2026-09-20T10:15:00-05:00", null),
+                        "Mercado", "Pagado en efectivo", "2026-09-20T10:15:00-05:00", null, null),
                 new CreateTransactionCommand("TRANSFER", "30000000-0000-7000-8000-000000000001",
                         "30000000-0000-7000-8000-000000000002", null, new BigDecimal("100000"),
-                        null, "COP", "Ahorro", null, "2026-09-20T11:00:00-05:00", null));
+                        null, "COP", "Ahorro", null, "2026-09-20T11:00:00-05:00", null, null));
     }
 
     /** La fecha la pone el caso de uso: el controlador no la exige ni la inventa (FA-60). */

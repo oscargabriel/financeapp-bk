@@ -27,7 +27,7 @@ import tools.jackson.databind.json.JsonMapper;
 class StubAssistantAdapterTest {
 
     private static final AssistantContext CONTEXTO = new AssistantContext(LocalDate.of(2026, 10, 8), List.of(),
-            List.of(), null);
+            List.of(), List.of(), null);
 
     private final StubAssistantAdapter stub = new StubAssistantAdapter(JsonMapper.builder().build());
 
@@ -50,6 +50,28 @@ class StubAssistantAdapterTest {
                 .expectNext(new AssistantDecision.CrearMovimientos(List.of(new AssistantDecision.CrearMovimiento(
                         "TRANSFER", "20000", "Efectivo", "Ahorros", null, null, null, null, null, null,
                         "el efectivo", "ahorros"))))
+                .verifyComplete();
+    }
+
+    /** FIN-267: cuotas viaja como texto, igual que el monto. */
+    @Test
+    void leeLasCuotasDelGasto() {
+        StepVerifier.create(stub.interpretar(AssistantMessage.deTexto("""
+                        crear_movimiento {"tipo":"EXPENSE","monto":30000,"cuenta":"Visa","cuenta_dicha":"Visa","cuotas":3}"""),
+                        CONTEXTO))
+                .expectNext(new AssistantDecision.CrearMovimientos(List.of(new AssistantDecision.CrearMovimiento(
+                        "EXPENSE", "30000", "Visa", null, null, null, null, null, null, null, "Visa", null, "3"))))
+                .verifyComplete();
+    }
+
+    @Test
+    void completarConservaLasCuotasDelMovimientoPendiente() {
+        StepVerifier.create(stub.interpretar(AssistantMessage.deTexto("completar {\"cuenta\":\"Visa\",\"cuenta_dicha\":\"Visa\"}"),
+                        conPendiente(new AssistantDecision.CrearMovimiento("EXPENSE", "20000", "Efectivo", null,
+                                "mercado", "Libro", null, null, null, null, "Efectivo", null, "3"))))
+                .expectNext(new AssistantDecision.CrearMovimientos(List.of(new AssistantDecision.CrearMovimiento(
+                        "EXPENSE", "20000", "Visa", null, "mercado", "Libro", null, null, null, null, "Visa", null,
+                        "3"))))
                 .verifyComplete();
     }
 
@@ -115,7 +137,7 @@ class StubAssistantAdapterTest {
 
     /** FIN-136: completar simula lo que Gemini hace con la aclaracion pendiente de la instruccion. */
     private static AssistantContext conPendiente(AssistantDecision.CrearMovimiento... movimientos) {
-        return new AssistantContext(CONTEXTO.hoy(), List.of(), List.of(), new AssistantConversation(
+        return new AssistantContext(CONTEXTO.hoy(), List.of(), List.of(), List.of(), new AssistantConversation(
                 List.of(movimientos), "Falta la cuenta.", Instant.parse("2026-10-08T15:00:00Z")));
     }
 

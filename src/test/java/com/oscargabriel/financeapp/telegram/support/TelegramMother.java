@@ -86,13 +86,20 @@ public final class TelegramMother {
 
     /** Un gasto de 45000 COP en Billetera, categoria Mercado, el 17-10-2026 a las 22:00 de Bogota (ya 18 en UTC). */
     public static RespuestaDelAsistente.Movimiento gasto(String descripcion) {
-        return new RespuestaDelAsistente.Movimiento("EXPENSE", "Billetera", null, "Mercado", new BigDecimal("45000"),
-                "COP", descripcion, Instant.parse("2026-10-18T03:00:00Z"));
+        return new RespuestaDelAsistente.Movimiento(1, "EXPENSE", "Billetera", null, "Mercado",
+                new BigDecimal("45000"), "COP", descripcion, Instant.parse("2026-10-18T03:00:00Z"), null);
+    }
+
+    /** El gasto de {@link #gasto} pagado a las cuotas dadas. */
+    public static RespuestaDelAsistente.Movimiento gastoEnCuotas(String descripcion, int cuotas) {
+        RespuestaDelAsistente.Movimiento g = gasto(descripcion);
+        return new RespuestaDelAsistente.Movimiento(g.numero(), g.tipo(), g.cuenta(), g.cuentaDestino(), g.categoria(),
+                g.monto(), g.moneda(), g.descripcion(), g.fecha(), cuotas);
     }
 
     public static RespuestaDelAsistente.Movimiento transferencia() {
-        return new RespuestaDelAsistente.Movimiento("TRANSFER", "Billetera", "Ahorros", null, new BigDecimal("100000.5"),
-                "COP", "Al ahorro", Instant.parse("2026-10-17T15:00:00Z"));
+        return new RespuestaDelAsistente.Movimiento(2, "TRANSFER", "Billetera", "Ahorros", null,
+                new BigDecimal("100000.5"), "COP", "Al ahorro", Instant.parse("2026-10-17T15:00:00Z"), null);
     }
 
     public static ArchivoDeTelegram notaDeVoz() {
