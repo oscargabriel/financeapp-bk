@@ -133,7 +133,10 @@ El change se llama igual que la rama sin el prefijo: `fin-<n>-<slug>`.
 4. **`tasks.md` lleva el mapa de archivos**: cada tarea nombra los archivos y los métodos que crea o
    toca, con lo que esta sesión ya exploró. Ni la sesión que coordina la implementación ni el
    `aplicador` vuelven a explorar: parten de ese mapa.
-5. `openspec validate fin-<n>-<slug>` en verde.
+5. `openspec validate fin-<n>-<slug>` en verde y sin warnings. Un requirement que pasa de 500
+   caracteres («Requirement text is very long») se acorta: sus ejemplos y casos borde pasan a
+   escenarios, o se parte en varios requirements con una conducta cada uno. Las specs ya
+   archivadas no se tocan.
 
 Las reglas de cada artefacto están en `openspec/config.yaml`; no se repiten aquí.
 
@@ -213,7 +216,7 @@ tomarla, se cumple todo esto:
 Cambia esto; lo demás sigue igual:
 
 - **Paso 3**: el change es `proposal.md` y `tasks.md`, sin `design.md` ni deltas, con
-  `skip_specs: true` en `.openspec.yaml`. `openspec validate` en verde.
+  `skip_specs: true` en `.openspec.yaml`. `openspec validate` en verde y sin warnings.
 - **Paso 4**: se aprueba igual, pero no se corta: la sesión tiene poco contexto y no hay `aplicador`.
 - **Paso 5**: esta sesión edita y marca las casillas, sin `aplicador`.
 - **Paso 6**: `verificar`, sin cambios.

@@ -30,8 +30,9 @@ que no cargas. Pruebas a mano contra la app real y reportas. Respondes en españ
      llamada a otra: `T=$(pwsh -NoProfile -File .claude/scripts/token-dev.ps1)`. El script lee la
      credencial Basic de `bruno/.env` por dentro; ese archivo no lo lees ni pides la credencial. Si
      sale con un código distinto de 0, paras y lo reportas con lo que dijo.
-   - **La base local**: consultas de lectura con `psql` para ver qué quedó escrito, con `-w` y la
-     clave como la pone `PsqlLocal` de `verificar-bruno.ps1`, igual que el aplicador.
+   - **La base local**: consultas de lectura con `psql -w` para ver qué quedó escrito, sin
+     `PGPASSWORD`: la clave sale del `pgpass.conf` de la máquina. No la buscas ni lees
+     `application-local.yaml`; si `psql -w` falla por autenticación, es un bloqueo.
 3. Si una comprobación necesita un script (una petición con un archivo, una secuencia de llamadas),
    lo escribes en una carpeta temporal fuera del repo (`$env:TEMP\probador-fin-<n>\`).
 4. Si el change pide registrar el resultado, lo anotas en `docs/verificaciones-manuales.md` con el

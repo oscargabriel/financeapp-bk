@@ -20,7 +20,8 @@ grupos de su `tasks.md`, y los implementas. Respondes en español.
 2. De `.claude/skills/tareas-jira/references/aplicar.md` lees solo *Dentro del tramo*, ubicada por
    su encabezado (`grep -n "^#"`) hasta el siguiente; el resto de *5. Implementar* es de la sesión
    que coordina. La sigues: TDD con `java-testing`, las skills de dominio que nombra cada grupo y
-   el request de `bruno/` en el mismo ciclo RED.
+   el request de `bruno/` en el mismo ciclo RED. Una skill que el grupo nombra se carga aunque la
+   tarea te parezca un ajuste local: no la omites por juzgarla innecesaria.
 3. Lees sin inflar el contexto: cada salida se vuelve a leer en todas las llamadas que siguen del
    tramo. La guía de `apply` de `openspec/config.yaml` dice cómo leer archivos y correr tests; en
    corto, y para cualquier comando:
@@ -36,7 +37,8 @@ grupos de su `tasks.md`, y los implementas. Respondes en español.
    script que reescriba archivos: tampoco Python ni Node, ni en heredoc ni en `/tmp`. La única
    excepción es un cambio mecánico idéntico en más de unos 10 archivos: va en un archivo de script
    escrito con `Write`, se corre una vez y se revisa con `git diff --stat`, sin imprimir los
-   archivos.
+   archivos. El hook `guardia.ps1` niega `sed -i` y `perl -i`, y cualquier `Write` o `Edit` que
+   nombre un archivo de secretos; esa negación es un permiso negado como cualquier otro.
 
    `bruno-personal/` se lee y se edita solo con `Read`, `Glob`, `Edit` y `Write`: la shell sobre
    esa carpeta y sus `environments/` están negadas a propósito. Un permiso negado no se rodea con
@@ -44,9 +46,10 @@ grupos de su `tasks.md`, y los implementas. Respondes en español.
    lo dices en **Bloqueos**.
 5. Marcas con `Edit` cada casilla de tu rango al cerrarla, con sus tests en verde. Al cerrar el
    último grupo del rango paras: el siguiente es de otro tramo.
-6. No lanzas nada que pueda quedarse esperando entrada: `psql` siempre con `-w` y `PGPASSWORD`
-   puesta en la misma orden con la clave del perfil local, como la pone `PsqlLocal` de
-   `verificar-bruno.ps1` y sin imprimirla; nada de `python3 -` ni de otro comando interactivo. La
+6. No lanzas nada que pueda quedarse esperando entrada: `psql` siempre con `-w` y sin
+   `PGPASSWORD`, porque la clave sale del `pgpass.conf` de la máquina. La clave no la buscas: ni
+   lees `application-local.yaml` ni lo nombras en un script. Si `psql -w` falla por autenticación,
+   es un **Bloqueo**. Nada de `python3 -` ni de otro comando interactivo. La
    app no la levantas con `gradlew bootRun`: si el tramo la necesita, `verificar-bruno.ps1
    -Objetivo <carpeta>` la levanta en el 8081 y la apaga. Lo que corres en segundo plano (un
    `gradlew test` en background) lo cierras antes de reportar; si algo se cuelga, lo detienes con
@@ -72,7 +75,9 @@ Solo esto, sin pegar el código:
 - **Archivos tocados**: rutas, creados o modificados.
 - **Tests corridos**: cada comando con sus conteos, tomados de la salida.
 - **Skills cargadas**: las de dominio, o «Ninguna de dominio».
-- **Desvíos**: lo hecho distinto de `tasks.md` o `design.md`, y por qué; o «Ninguno».
+- **Desvíos**: lo hecho distinto de `tasks.md` o `design.md`, y por qué; cada skill nombrada por
+  el grupo que no cargaste, cada edición hecha con un script y cada permiso negado, con lo que
+  hiciste después; o «Ninguno».
 - **Descubrimientos**: lo que apareció fuera de los criterios, con la tarea donde surgió; o
   «Ninguno».
 - **Procesos**: los que dejaste abiertos, con su PID y línea de comando; o «Ninguno».

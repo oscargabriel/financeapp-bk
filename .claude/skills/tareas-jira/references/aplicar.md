@@ -95,6 +95,11 @@ excepción es el *Ciclo reducido* de `proponer.md`, que edita desde esta sesión
    - **Bloqueos**: si el diseño no alcanza, esta sesión corrige el change con `/opsx:update` y
      relanza el tramo; sigue desde la primera casilla sin marcar.
    - **Desvíos**: uno que se aparta de lo aprobado se dice en chat; no se acepta en silencio.
+     Cuentan también como desvío, y van todos al resumen para el usuario, sin agrupar ni
+     atenuar: cada skill nombrada por el grupo y no cargada, cada edición hecha con un script
+     (`sed`, `perl`, Python, PowerShell) y cada permiso negado que el aplicador intentó rodear.
+     Las skills se cuentan cruzando **Skills cargadas** con lo que nombra cada grupo de
+     `tasks.md`, no solo con lo que el reporte declara en **Desvíos**.
    - **Descubrimientos**: se deciden con el paso 10.
    - **Skills cargadas**: se anotan para el `## Skills cargadas` del PR.
    - **Procesos**: si quedó alguno abierto, se le da al usuario `! taskkill //F //T //PID <pid>`
