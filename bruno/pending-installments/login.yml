@@ -1,0 +1,78 @@
+info:
+  name: Usuario de pendientes con cuotas — login
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{baseUrl}}/auth/login"
+  body:
+    type: json
+    data: |-
+      {
+        "email": "pendientes-cuotas@financeapp.local",
+        "password": "{{testUserPassword}}"
+      }
+  auth:
+    type: basic
+    username: "{{basicUser}}"
+    password: "{{basicPass}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: after-response
+      code: |-
+        bru.setVar("tokenPendientesCuotas", res.getBody().accessToken);
+
+        bru.setVar("idVisaPC", "20000000-0000-7000-8000-000000000028");
+        bru.setVar("idVisaSinCortePC", "20000000-0000-7000-8000-000000000029");
+        bru.setVar("idAhorrosPC", "20000000-0000-7000-8000-000000000030");
+
+        bru.setVar("idPTres", "70000000-0000-7000-8000-000000000008");
+        bru.setVar("idPLoteCuotas", "70000000-0000-7000-8000-000000000009");
+        bru.setVar("idPLoteNormal", "70000000-0000-7000-8000-000000000010");
+        bru.setVar("idPGrupoCuotas", "70000000-0000-7000-8000-000000000011");
+        bru.setVar("idPGrupoNormal", "70000000-0000-7000-8000-000000000012");
+        bru.setVar("idPSinCorte", "70000000-0000-7000-8000-000000000013");
+        bru.setVar("idPSinCorteOtro", "70000000-0000-7000-8000-000000000014");
+        bru.setVar("idPRechazo", "70000000-0000-7000-8000-000000000015");
+        bru.setVar("idPAhorros", "70000000-0000-7000-8000-000000000016");
+        bru.setVar("idPFuturo", "70000000-0000-7000-8000-000000000017");
+        bru.setVar("idPIngreso", "70000000-0000-7000-8000-000000000018");
+        bru.setVar("idPDosPesos", "70000000-0000-7000-8000-000000000019");
+        bru.setVar("idPSinCorteLibre", "70000000-0000-7000-8000-000000000020");
+        bru.setVar("idPCambiar", "70000000-0000-7000-8000-000000000021");
+
+        bru.setVar("idGrupoCuotas", "71000000-0000-7000-8000-000000000011");
+        bru.setVar("idGrupoSinCorte", "71000000-0000-7000-8000-000000000012");
+
+        const dos = function (n) { return String(n).padStart(2, "0"); };
+        const comoDia = function (f) {
+          return f.getFullYear() + "-" + dos(f.getMonth() + 1) + "-" + dos(f.getDate());
+        };
+        const ahora = new Date();
+        const hoy = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate());
+        const ayer = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() - 1);
+
+        // Visa: corte 20 y pago 5. El primer corte es el del mes de la compra si cae el 20 o antes, y la
+        // cuota k vence el 5 del mes k despues del corte. Los pendientes son de ayer.
+        const venceVisa = function (compra, k) {
+          const corte = compra.getDate() <= 20 ? 0 : 1;
+          return new Date(compra.getFullYear(), compra.getMonth() + corte + k, 5);
+        };
+
+        bru.setVar("desdePC", comoDia(new Date(hoy.getFullYear() - 2, 0, 1)));
+        bru.setVar("hastaPC", comoDia(new Date(hoy.getFullYear() + 2, 11, 31)));
+        bru.setVar("ayerPC", comoDia(ayer));
+        [1, 2, 3].forEach(function (k) { bru.setVar("ayerVence" + k, comoDia(venceVisa(ayer, k))); });
+        bru.setVar("pasadoManianaPC", new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString());
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

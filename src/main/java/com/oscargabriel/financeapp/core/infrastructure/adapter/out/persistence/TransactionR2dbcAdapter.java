@@ -14,6 +14,7 @@ import org.springframework.transaction.reactive.TransactionalOperator;
 import com.oscargabriel.financeapp.core.domain.model.ExpenseShare;
 import com.oscargabriel.financeapp.core.domain.model.InstallmentRef;
 import com.oscargabriel.financeapp.core.domain.model.OriginalAmount;
+import com.oscargabriel.financeapp.core.domain.model.PendingInstallmentPurchase;
 import com.oscargabriel.financeapp.core.domain.model.Transaction;
 import com.oscargabriel.financeapp.core.domain.model.TransactionOrigin;
 import com.oscargabriel.financeapp.core.domain.model.TransactionStatus;
@@ -38,11 +39,13 @@ public class TransactionR2dbcAdapter implements TransactionRepositoryPort {
                    (id, user_id, account_id, destination_account_id, category_id, type,
                     amount, currency_code, amount_base, description, notes, occurred_at, status, origin, recurrence_id,
                     installment_purchase_id, installment_number, installment_principal,
-                    destination_amount, original_amount, original_currency_code, group_id, shared_by_user_id, share_id)
+                    destination_amount, original_amount, original_currency_code, group_id, shared_by_user_id, share_id,
+                    planned_installment_count)
             VALUES (:id, :userId, :accountId, :destinationAccountId, :categoryId, :type,
                     :amount, :currencyCode, :amount, :description, :notes, :occurredAt, :status, :origin, :recurrenceId,
                     :installmentPurchaseId, :installmentNumber, :installmentPrincipal,
-                    :destinationAmount, :originalAmount, :originalCurrencyCode, :groupId, :sharedByUserId, :shareId)
+                    :destinationAmount, :originalAmount, :originalCurrencyCode, :groupId, :sharedByUserId, :shareId,
+                    :plannedInstallmentCount)
             """;
 
     private static final String INSERTAR_PARTE = """
@@ -58,7 +61,7 @@ public class TransactionR2dbcAdapter implements TransactionRepositoryPort {
             t.id, t.user_id, t.type, t.account_id, t.destination_account_id, t.category_id,
                    t.amount, t.currency_code, t.description, t.notes, t.occurred_at, t.status, t.origin,
                    t.recurrence_id, t.destination_amount, t.original_amount, t.original_currency_code, t.group_id,
-                   t.shared_by_user_id, t.share_id, %s"""
+                   t.shared_by_user_id, t.share_id, t.planned_installment_count, %s"""
             .formatted(CuotaDeLaFila.COLUMNAS);
 
     private static final String BUSCAR = """
@@ -117,7 +120,8 @@ public class TransactionR2dbcAdapter implements TransactionRepositoryPort {
                    amount_base = :amount,
                    destination_amount = :destinationAmount,
                    description = :description,
-                   occurred_at = :occurredAt
+                   occurred_at = :occurredAt,
+                   planned_installment_count = :plannedInstallmentCount
              WHERE id = :id
                AND user_id = :userId
             """;
@@ -240,6 +244,31 @@ public class TransactionR2dbcAdapter implements TransactionRepositoryPort {
              WHERE id = ANY(:ids)
                AND user_id = :userId
                AND status = 'PENDING'
+            """;
+
+    /**
+     * El pendiente con cuotas pasa a ser la cuota 1 de su compra (FIN-266): amount y occurred_at son los de la
+     * cuota; original_amount queda en NULL porque describia el total. El trigger aplica la fila como en cualquier
+     * aprobacion. El WHERE exige que monto, fecha y cuotas sigan siendo los del pendiente leido: un PATCH en medio
+     * deja cero filas y el plan calculado ya no vale.
+     */
+    private static final String CONVERTIR_EN_CUOTA = """
+            UPDATE finance.transactions
+               SET status = 'CONFIRMED',
+                   amount = :amount,
+                   occurred_at = :occurredAt,
+                   installment_purchase_id = :purchaseId,
+                   installment_number = 1,
+                   installment_principal = :principal,
+                   planned_installment_count = NULL,
+                   original_amount = NULL,
+                   original_currency_code = NULL
+             WHERE id = :id
+               AND user_id = :userId
+               AND status = 'PENDING'
+               AND amount = :pendingAmount
+               AND occurred_at = :pendingOccurredAt
+               AND planned_installment_count = :pendingCount
             """;
 
     private static final String CONFIRMAR_PENDIENTES = """
@@ -426,14 +455,54 @@ public class TransactionR2dbcAdapter implements TransactionRepositoryPort {
      * que el grupo no quede confirmado a medias.
      */
     @Override
-    public Mono<Boolean> confirmAll(List<UUID> ids, UUID userId) {
+    public Mono<Boolean> confirmAll(List<UUID> ids, List<PendingInstallmentPurchase> compras, UUID userId) {
+        return confirmarVarios(ids, userId)
+                .thenMany(Flux.fromIterable(compras).concatMap(compra -> convertir(compra, userId)))
+                .then(Mono.just(true))
+                .as(transaccion::transactional)
+                .onErrorMap(SinTasaDeCambio::traducir)
+                .onErrorResume(GrupoCambiado.class, e -> Mono.just(false));
+    }
+
+    private Mono<Void> confirmarVarios(List<UUID> ids, UUID userId) {
+        if (ids.isEmpty()) {
+            return Mono.empty();
+        }
         return databaseClient.sql(CONFIRMAR_VARIOS)
                 .bind("ids", ids.toArray(UUID[]::new))
                 .bind("userId", userId)
                 .fetch().rowsUpdated()
-                .flatMap(filas -> filas == ids.size() ? Mono.just(true) : Mono.<Boolean>error(new GrupoCambiado()))
-                .as(transaccion::transactional)
-                .onErrorResume(GrupoCambiado.class, e -> Mono.just(false));
+                .flatMap(filas -> exigir(filas, ids.size()))
+                .then();
+    }
+
+    /**
+     * Inserta la compra, convierte el pendiente en su cuota 1 y agrega las demas. La compra va primero: las cuotas
+     * la referencian. Si el pendiente ya no estaba pendiente con cuotas, cero filas deshace tambien la compra.
+     */
+    private Mono<Void> convertir(PendingInstallmentPurchase convertido, UUID userId) {
+        Transaction cuotaUno = convertido.cuotaUno();
+        return FilaDeCompra.insertar(databaseClient, convertido.compra())
+                .flatMap(filas -> exigir(filas, 1))
+                .then(Mono.defer(() -> databaseClient.sql(CONVERTIR_EN_CUOTA)
+                        .bind("id", cuotaUno.id())
+                        .bind("userId", userId)
+                        .bind("amount", cuotaUno.amount())
+                        .bind("occurredAt", OffsetDateTime.ofInstant(cuotaUno.occurredAt(), ZoneOffset.UTC))
+                        .bind("purchaseId", cuotaUno.installment().purchaseId())
+                        .bind("principal", cuotaUno.installment().principal())
+                        .bind("pendingAmount", convertido.compra().amount())
+                        .bind("pendingOccurredAt",
+                                OffsetDateTime.ofInstant(convertido.occurredAtDelPendiente(), ZoneOffset.UTC))
+                        .bind("pendingCount", convertido.compra().installmentCount())
+                        .fetch().rowsUpdated()))
+                .flatMap(filas -> exigir(filas, 1))
+                .thenMany(Flux.defer(() -> saveAll(convertido.demas())))
+                .then();
+    }
+
+    private static Mono<Long> exigir(Long filas, long esperadas) {
+        return filas == esperadas ? Mono.just(filas) : Mono.error(new GrupoCambiado());
     }
 
     /** Una sola sentencia: el bloqueo de fila y status = 'PENDING' impiden confirmar dos veces (FIN-139). */
@@ -576,6 +645,9 @@ public class TransactionR2dbcAdapter implements TransactionRepositoryPort {
                 .bind("occurredAt", OffsetDateTime.ofInstant(t.occurredAt(), ZoneOffset.UTC));
         // Un pendiente compartido llega sin cuenta hasta que lo aprueban (FIN-66).
         sentencia = opcional(sentencia, "accountId", t.accountId());
+        sentencia = t.plannedInstallmentCount() == null
+                ? sentencia.bindNull("plannedInstallmentCount", Short.class)
+                : sentencia.bind("plannedInstallmentCount", t.plannedInstallmentCount().shortValue());
         sentencia = t.destinationAmount() == null
                 ? sentencia.bindNull("destinationAmount", BigDecimal.class)
                 : sentencia.bind("destinationAmount", t.destinationAmount());
@@ -608,7 +680,13 @@ public class TransactionR2dbcAdapter implements TransactionRepositoryPort {
                 original(row),
                 row.get("group_id", UUID.class),
                 row.get("shared_by_user_id", UUID.class),
-                row.get("share_id", UUID.class));
+                row.get("share_id", UUID.class),
+                cuotasPlaneadas(row));
+    }
+
+    private static Integer cuotasPlaneadas(Row row) {
+        Short cuotas = row.get("planned_installment_count", Short.class);
+        return cuotas == null ? null : cuotas.intValue();
     }
 
     private static OriginalAmount original(Row row) {

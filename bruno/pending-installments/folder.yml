@@ -1,0 +1,29 @@
+info:
+  name: Pending installments
+  type: folder
+  seq: 26
+
+request:
+  auth:
+    type: bearer
+    token: "{{tokenPendientesCuotas}}"
+
+docs: |
+  # Cuotas en un pendiente (FIN-266)
+
+  Corre con el usuario `pendientes-cuotas@financeapp.local` que siembra `docs/database/test-data.sql`,
+  con su token en `tokenPendientesCuotas`. Es un usuario aparte porque aprobar un pendiente con cuotas
+  crea una compra y mueve el cupo, y en `installments/` las listas cambiarian segun el orden.
+
+  **Necesita `test-data.sql` recien cargado**: la carpeta modifica y aprueba las filas sembradas, y en
+  una segunda corrida sin recargar ya no estan como parten. `verificar-bruno.ps1 -RecargarDatos`
+  recarga antes de cada corrida.
+
+  Lo sembrado, todo en COP: `Visa` (cupo 5.000.000, corte 20, pago 5, tasa 2), `Visa sin corte` (sin
+  `statementDay`, solo para las reglas de las cuotas) y `Ahorros` (SAVINGS con 1.000.000), un gasto
+  confirmado de 20.000 en `Visa` y 14 pendientes de ayer, cada uno con su grupo, salvo `p_sin_corte`
+  (anteayer) y `p_futuro` (manana). Con 3 cuotas: `p_lote_cuotas`, `p_grupo_cuotas`, `p_sin_corte`,
+  `p_rechazo` y `p_cambiar`. Cada request dice cual usa.
+
+  Ningun endpoint crea pendientes con cuotas: el numero de cuotas se guarda con el `PATCH` (o lo
+  siembra el escenario), y aprobar lo convierte en la cuota 1 de una compra nueva.

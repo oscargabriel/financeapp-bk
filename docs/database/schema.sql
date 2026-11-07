@@ -588,6 +588,7 @@ CREATE TABLE finance.transactions (
     -- La FK se agrega después de crear expense_shares, que a su vez apunta aquí.
     share_id                UUID,
     group_id                UUID,
+    planned_installment_count SMALLINT,
     CONSTRAINT ck_transactions_type      CHECK (type IN ('EXPENSE', 'INCOME', 'TRANSFER')),
     CONSTRAINT ck_transactions_origin      CHECK (origin IN ('WEB', 'TELEGRAM', 'IMPORT', 'EMAIL', 'WEB_CHAT')),
     CONSTRAINT ck_transactions_status      CHECK (status IN ('PENDING', 'CONFIRMED')),
@@ -629,6 +630,11 @@ CREATE TABLE finance.transactions (
         (original_amount IS NULL AND original_currency_code IS NULL)
         OR
         (original_amount > 0 AND original_currency_code IS NOT NULL)
+    ),
+    -- Las cuotas de un pendiente de gasto que se convertirá en compra al aprobarlo (FIN-266).
+    CONSTRAINT ck_transactions_planned_installments CHECK (
+        planned_installment_count IS NULL
+        OR (status = 'PENDING' AND type = 'EXPENSE' AND planned_installment_count BETWEEN 2 AND 48)
     )
 );
 
@@ -647,6 +653,7 @@ COMMENT ON COLUMN finance.transactions.installment_principal IS 'Capital de la c
 COMMENT ON COLUMN finance.transactions.shared_by_user_id IS 'Quién compartió el movimiento con el usuario (FIN-16): quien pagó, en la parte de quien debe; quien debe, en el ingreso de quien pagó; quien transfirió, en una transferencia compartida.';
 COMMENT ON COLUMN finance.transactions.share_id IS 'Parte compartida de la que sale el movimiento: el gasto de quien debe y el ingreso de quien pagó al aprobarse.';
 COMMENT ON COLUMN finance.transactions.group_id IS 'Grupo de pendientes con que entró (FIN-58): los movimientos que una misma petición dejó sin confirmar, que se confirman o se descartan juntos. Se conserva al confirmar. NULL si entró confirmado.';
+COMMENT ON COLUMN finance.transactions.planned_installment_count IS 'Cuotas con que se convertirá el pendiente al aprobarlo (FIN-266): el gasto de una tarjeta que se pagará en cuotas, de 2 a 48. Solo un gasto PENDING lo lleva; la compra no existe hasta aprobar, así que el cupo no se mueve antes. Al aprobar, el pendiente pasa a ser la cuota 1 de la compra, con el mismo id, y la columna queda en NULL. NULL: una sola vez.';
 
 CREATE INDEX ix_transactions_user_date
     ON finance.transactions (user_id, occurred_at DESC);

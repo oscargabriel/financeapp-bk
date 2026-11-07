@@ -66,7 +66,7 @@ class PendienteDelAsistenteAdapterTest {
     private static Transaction guardado() {
         return new Transaction(GUARDADO, USUARIO, com.oscargabriel.financeapp.core.domain.model.TransactionType.EXPENSE,
                 CUENTA, null, CATEGORIA, new BigDecimal("20000"), "COP", "Almuerzo", null, CUANDO,
-                TransactionStatus.PENDING, TransactionOrigin.WEB_CHAT, null, null, null, null, GRUPO, null, null);
+                TransactionStatus.PENDING, TransactionOrigin.WEB_CHAT, null, null, null, null, GRUPO, null, null, null);
     }
 
     /** FIN-112: cada canal del asistente entra con su origen. */

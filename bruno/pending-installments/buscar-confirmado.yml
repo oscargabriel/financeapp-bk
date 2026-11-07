@@ -1,0 +1,31 @@
+info:
+  name: Buscar el gasto confirmado
+  type: http
+  seq: 4
+
+http:
+  method: GET
+  url: "{{baseUrl}}/reports/transactions?from={{desdePC}}&to={{hastaPC}}"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        const gasto = res.getBody().transactions.find(function (t) { return t.description === "Gasto confirmado en la Visa"; });
+        bru.setVar("idConfirmadoPC", gasto.id);
+
+        test("es un gasto de 20000 en la Visa", function() {
+          expect(gasto.amount).to.equal(20000);
+          expect(gasto.accountId).to.equal(bru.getVar("idVisaPC"));
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

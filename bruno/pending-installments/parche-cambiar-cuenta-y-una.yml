@@ -1,0 +1,36 @@
+info:
+  name: Cambiar la cuenta y volver a una cuota
+  type: http
+  seq: 25
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/transactions/{{idPCambiar}}"
+  body:
+    type: json
+    data: |-
+      {"accountId": "{{idAhorrosPC}}", "plannedInstallmentCount": 1}
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        test("cambia a Ahorros y las cuotas quedan en null", function() {
+          expect(res.getBody().accountId).to.equal(bru.getVar("idAhorrosPC"));
+          expect(res.getBody().plannedInstallmentCount).to.equal(null);
+          expect(res.getBody().status).to.equal("PENDING");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  El 1 es la salida para cambiar la cuenta de un pendiente con cuotas.

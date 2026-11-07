@@ -1,0 +1,34 @@
+info:
+  name: Restaurar las tres cuotas
+  type: http
+  seq: 11
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/transactions/{{idPRechazo}}"
+  body:
+    type: json
+    data: |-
+      {"plannedInstallmentCount": 3}
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        test("vuelve a tres cuotas", function() {
+          expect(res.getBody().plannedInstallmentCount).to.equal(3);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  Deja p_rechazo como estaba sembrado, para rechazarlo con cuotas mas adelante.

@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import com.oscargabriel.financeapp.core.support.TransactionMother;
 import com.oscargabriel.financeapp.compartido.support.Violaciones;
@@ -60,6 +61,10 @@ class UpdateTransactionRequestTest {
                         "La descripcion no puede ir en blanco: para no cambiarla, omitela"),
                 Arguments.of("descripcion de 256", unParche().description("x".repeat(256)), "description",
                         "La descripcion no puede superar los 255 caracteres"),
+                Arguments.of("cero cuotas", unParche().plannedInstallmentCount(0), "plannedInstallmentCount",
+                        "Las cuotas van de 1 a 48"),
+                Arguments.of("49 cuotas", unParche().plannedInstallmentCount(49), "plannedInstallmentCount",
+                        "Las cuotas van de 1 a 48"),
                 Arguments.of("fecha en blanco", unParche().occurredAt(" "), "occurredAt",
                         "La fecha no puede ir en blanco: para no cambiarla, omitela"),
                 Arguments.of("fecha sin offset", unParche().occurredAt("2026-09-21T10:00:00"), "occurredAt",
@@ -80,6 +85,12 @@ class UpdateTransactionRequestTest {
                 .containsExactlyInAnyOrder("amount", "occurredAt");
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = {1, 48})
+    void losExtremosDeLasCuotasPasan(int cuotas) {
+        assertThat(Violaciones.de(unParche().plannedInstallmentCount(cuotas).request())).isEmpty();
+    }
+
     @Test
     void unParcheSinCamposNoTraeCambios() {
         assertThat(unParche().request().sinCambios()).isTrue();
@@ -91,5 +102,6 @@ class UpdateTransactionRequestTest {
         assertThat(unParche().amount(BigDecimal.ONE).request().sinCambios()).isFalse();
         assertThat(unParche().categoryId("x").request().sinCambios()).isFalse();
         assertThat(unParche().destinationAmount(BigDecimal.TEN).request().sinCambios()).isFalse();
+        assertThat(unParche().plannedInstallmentCount(3).request().sinCambios()).isFalse();
     }
 }

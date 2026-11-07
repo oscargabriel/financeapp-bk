@@ -39,7 +39,7 @@ de su recurso en el mismo PR; aquí, solo su fila de la tabla.
 | `GET` | `/api/catalogs/categories` | Bearer | Categorías del usuario para elegir `categoryId` | [catalogos.md](catalogos.md) |
 | `GET` | `/api/exchange-rates` | Bearer | Tasa de cambio de un par de monedas en una fecha | [tasas-de-cambio.md](tasas-de-cambio.md) |
 | `POST` | `/api/transactions` | Bearer | Registrar un lote de movimientos, compartidos o no con afiliados; compartir exige acceso total de las dos personas | [transacciones.md](transacciones.md) |
-| `PATCH` | `/api/transactions/{id}` | Bearer | Modificar un movimiento | [transacciones.md](transacciones.md) |
+| `PATCH` | `/api/transactions/{id}` | Bearer | Modificar un movimiento, y las cuotas de un gasto pendiente de tarjeta | [transacciones.md](transacciones.md) |
 | `DELETE` | `/api/transactions/{id}` | Bearer | Eliminar un movimiento | [transacciones.md](transacciones.md) |
 | `GET` | `/api/transactions/pending` | Bearer | Movimientos pendientes de aprobación, o solo los que compartió una persona; sin acceso total no trae los compartidos | [transacciones.md](transacciones.md) |
 | `POST` | `/api/transactions/{id}/approve` | Bearer | Aprobar un pendiente; con cuenta, y categoría si no la trae, si llegó compartido (un compartido exige acceso total) | [transacciones.md](transacciones.md) |

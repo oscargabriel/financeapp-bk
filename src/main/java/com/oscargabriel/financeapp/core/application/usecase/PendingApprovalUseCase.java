@@ -5,6 +5,8 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -20,10 +22,12 @@ import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
+import com.oscargabriel.financeapp.core.domain.model.Account;
 import com.oscargabriel.financeapp.core.domain.model.ApprovalChoice;
 import com.oscargabriel.financeapp.core.domain.model.Currency;
 import com.oscargabriel.financeapp.core.domain.model.FailedApproval;
 import com.oscargabriel.financeapp.core.domain.model.PendingBatchApproval;
+import com.oscargabriel.financeapp.core.domain.model.PendingInstallmentPurchase;
 import com.oscargabriel.financeapp.core.domain.model.Transaction;
 import com.oscargabriel.financeapp.core.domain.model.TransactionStatus;
 import com.oscargabriel.financeapp.core.domain.model.TransactionType;
@@ -37,6 +41,7 @@ import com.oscargabriel.financeapp.core.domain.port.out.CategoryQueryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.CategoryRepositoryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.CurrencyQueryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.TransactionRepositoryPort;
+import com.oscargabriel.financeapp.core.domain.port.out.UserRepositoryPort;
 
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -51,6 +56,7 @@ public class PendingApprovalUseCase implements PendingApprovalPort {
     private final AccountQueryPort cuentasDelUsuario;
     private final CategoryQueryPort categoriasDelUsuario;
     private final CurrencyQueryPort monedas;
+    private final UserRepositoryPort usuarios;
     private final ResolveExchangeRatePort tasas;
     private final ResolvePlanPort planes;
     private final Clock clock;
@@ -71,11 +77,47 @@ public class PendingApprovalUseCase implements PendingApprovalPort {
     }
 
     private Mono<Transaction> comoEsta(UUID userId, Transaction pendiente) {
-        return AprobacionDePendientes.de(List.of(pendiente), userId, cuentas, categorias, clock.instant())
+        return AprobacionDePendientes.de(List.of(pendiente), userId, cuentas, categorias, monedas, clock.instant())
                 .doOnNext(aprobacion -> aprobacion.exigir(pendiente))
-                .then(Mono.defer(() -> repositorio.confirm(pendiente.id(), userId)))
-                .flatMap(PendingApprovalUseCase::exigirEscritura)
-                .thenReturn(AprobacionDePendientes.confirmado(pendiente));
+                .flatMap(aprobacion -> comprasDe(userId, List.of(pendiente), aprobacion))
+                .flatMap(compras -> {
+                    PendingInstallmentPurchase compra = compras.get(pendiente.id());
+                    return (compra == null
+                            ? repositorio.confirm(pendiente.id(), userId)
+                            : repositorio.confirmAll(List.of(), List.of(compra), userId))
+                            .flatMap(PendingApprovalUseCase::exigirEscritura)
+                            .thenReturn(confirmadoComo(pendiente, compras));
+                });
+    }
+
+    /**
+     * La compra de cada pendiente con 2 cuotas o mas (FIN-266), por id y en el orden recibido: el plan lo calcula
+     * PlanDeCompra con la tarjeta y su moneda activa, que ya cargo y exigio {@code aprobacion}, y la zona del usuario.
+     * Sin ninguno no se consulta nada.
+     */
+    private Mono<Map<UUID, PendingInstallmentPurchase>> comprasDe(UUID userId, List<Transaction> pendientes,
+            AprobacionDePendientes aprobacion) {
+        List<Transaction> conCuotas = pendientes.stream().filter(AprobacionDePendientes::conCuotas).toList();
+        if (conCuotas.isEmpty()) {
+            return Mono.just(Map.of());
+        }
+        return ZonaDelUsuario.de(usuarios, userId)
+                .map(zona -> {
+                    Instant ahora = clock.instant();
+                    Map<UUID, PendingInstallmentPurchase> compras = new LinkedHashMap<>();
+                    for (Transaction p : conCuotas) {
+                        Account tarjeta = aprobacion.cuenta(p.accountId());
+                        compras.put(p.id(), PlanDeCompra.desdePendiente(p, tarjeta,
+                                aprobacion.moneda(tarjeta.currencyCode()), zona, ahora));
+                    }
+                    return compras;
+                });
+    }
+
+    /** Lo que la respuesta muestra de un pendiente aprobado: la cuota 1 si se convirtio en una compra. */
+    private static Transaction confirmadoComo(Transaction pendiente, Map<UUID, PendingInstallmentPurchase> compras) {
+        PendingInstallmentPurchase compra = compras.get(pendiente.id());
+        return compra == null ? AprobacionDePendientes.confirmado(pendiente) : compra.cuotaUno();
     }
 
     /** Cambiar la cuenta o la categoria de un pendiente que ya las tiene sigue siendo un PATCH. */
@@ -138,7 +180,8 @@ public class PendingApprovalUseCase implements PendingApprovalPort {
         String moneda = referencias.moneda(cuenta);
         Transaction conCuenta = new Transaction(p.id(), p.userId(), p.type(), cuenta, null, categoria, p.amount(),
                 moneda, p.description(), p.notes(), p.occurredAt(), p.status(), p.origin(), p.recurrenceId(),
-                p.installment(), null, null, p.groupId(), p.sharedByUserId(), p.shareId());
+                p.installment(), null, null, p.groupId(), p.sharedByUserId(), p.shareId(),
+                p.plannedInstallmentCount());
         return new Borrador(conCuenta, moneda.equals(p.currencyCode()) ? null : p.currencyCode(), null, List.of(),
                 false);
     }
@@ -161,7 +204,7 @@ public class PendingApprovalUseCase implements PendingApprovalPort {
         Transaction ingreso = new Transaction(UuidV7.from(ahora), pendiente.sharedByUserId(), TransactionType.INCOME,
                 null, null, null, pendiente.amount(), pendiente.currencyCode(), pendiente.description(), null, ahora,
                 TransactionStatus.PENDING, pendiente.origin(), null, null, null, null, UuidV7.from(ahora), userId,
-                pendiente.shareId());
+                pendiente.shareId(), null);
         return repositorio.payShare(confirmado, ingreso);
     }
 
@@ -227,10 +270,20 @@ public class PendingApprovalUseCase implements PendingApprovalPort {
                         List<Transaction> aprobables = pendientes.stream()
                                 .filter(t -> !porPlan.containsKey(t.id()))
                                 .toList();
-                        return AprobacionDePendientes.de(aprobables, userId, cuentas, categorias, clock.instant())
-                                .map(aprobacion -> unir(porPlan, aprobacion.enOrden(aprobables)))
-                                .flatMap(fallidos -> confirmarAprobables(pendientes, fallidos, userId)
-                                        .map(confirmados -> resultadoDelLote(ids, suyos, fallidos, confirmados)));
+                        return AprobacionDePendientes.de(aprobables, userId, cuentas, categorias, monedas,
+                                clock.instant())
+                                .flatMap(aprobacion -> {
+                                    Map<UUID, List<DomainError>> fallidos = unir(porPlan,
+                                            aprobacion.enOrden(aprobables));
+                                    List<Transaction> sinFallo = pendientes.stream()
+                                            .filter(t -> !fallidos.containsKey(t.id()))
+                                            .toList();
+                                    return comprasDe(userId, sinFallo, aprobacion)
+                                            .flatMap(compras -> confirmarAprobables(sinFallo, compras, userId)
+                                                    .map(escrito -> resultadoDelLote(ids, suyos,
+                                                            unir(fallidos, escrito.fallidos()), escrito.ids(),
+                                                            compras)));
+                                });
                     });
                 });
     }
@@ -260,24 +313,50 @@ public class PendingApprovalUseCase implements PendingApprovalPort {
         return todos;
     }
 
-    private Mono<Set<UUID>> confirmarAprobables(List<Transaction> pendientes, Map<UUID, List<DomainError>> fallidos,
-            UUID userId) {
-        List<UUID> aprobables = pendientes.stream().map(Transaction::id)
-                .filter(id -> !fallidos.containsKey(id))
+    /** Lo que dejo la escritura del lote: los ids confirmados y, de las compras que lanzaron, sus errores de dominio. */
+    private record Confirmados(Set<UUID> ids, Map<UUID, List<DomainError>> fallidos) {
+    }
+
+    /**
+     * Los que no tienen cuotas, en una sola sentencia; cada uno con cuotas, en su propia transaccion con su compra
+     * (FIN-266). Un false de confirmAll deja al pendiente fuera, como la carrera de arriba; un error de dominio de la
+     * compra lo deja en fallidos y el lote sigue con las demas.
+     */
+    private Mono<Confirmados> confirmarAprobables(List<Transaction> aprobables,
+            Map<UUID, PendingInstallmentPurchase> compras, UUID userId) {
+        List<UUID> normales = aprobables.stream().map(Transaction::id)
+                .filter(id -> !compras.containsKey(id))
                 .toList();
-        return aprobables.isEmpty()
+        Mono<Set<UUID>> sinCuotas = normales.isEmpty()
                 ? Mono.just(Set.of())
-                : repositorio.confirmPendingIn(aprobables, userId).collect(Collectors.toSet());
+                : repositorio.confirmPendingIn(normales, userId).collect(Collectors.toSet());
+        return sinCuotas.flatMap(confirmados -> Mono.defer(() -> {
+            Set<UUID> ids = new HashSet<>(confirmados);
+            Map<UUID, List<DomainError>> fallidos = new HashMap<>();
+            return Flux.fromIterable(compras.entrySet())
+                    .concatMap(compra -> repositorio.confirmAll(List.of(), List.of(compra.getValue()), userId)
+                            .doOnNext(escrito -> {
+                                if (escrito) {
+                                    ids.add(compra.getKey());
+                                }
+                            })
+                            .onErrorResume(DomainException.class, e -> {
+                                fallidos.put(compra.getKey(), e.getErrors());
+                                return Mono.empty();
+                            }))
+                    .then(Mono.fromSupplier(() -> new Confirmados(ids, fallidos)));
+        }));
     }
 
     private static PendingBatchApproval resultadoDelLote(List<UUID> ids, Map<UUID, Transaction> suyos,
-            Map<UUID, List<DomainError>> fallidos, Set<UUID> confirmados) {
+            Map<UUID, List<DomainError>> fallidos, Set<UUID> confirmados,
+            Map<UUID, PendingInstallmentPurchase> compras) {
         List<Transaction> aprobados = new ArrayList<>();
         List<FailedApproval> noAprobados = new ArrayList<>();
         for (UUID id : ids) {
             Transaction t = suyos.get(id);
             if (confirmados.contains(id)) {
-                aprobados.add(AprobacionDePendientes.confirmado(t));
+                aprobados.add(confirmadoComo(t, compras));
             } else if (t == null) {
                 noAprobados.add(new FailedApproval(id, List.of(noExiste())));
             } else if (t.status() != TransactionStatus.PENDING) {
@@ -315,13 +394,17 @@ public class PendingApprovalUseCase implements PendingApprovalPort {
     public Flux<Transaction> approveGroup(UUID userId, UUID groupId) {
         return pendientesDelGrupo(groupId, userId)
                 .flatMap(pendientes -> accesoSiHayCompartidos(userId, pendientes))
-                .flatMapMany(pendientes -> AprobacionDePendientes.de(pendientes, userId, cuentas, categorias,
+                .flatMapMany(pendientes -> AprobacionDePendientes.de(pendientes, userId, cuentas, categorias, monedas,
                                 clock.instant())
                         .doOnNext(aprobacion -> aprobacion.exigirGrupo(pendientes))
-                        .then(Mono.defer(() -> repositorio.confirmAll(
-                                pendientes.stream().map(Transaction::id).toList(), userId)))
-                        .flatMap(escrito -> escrito ? Mono.empty() : Mono.error(grupoNoEncontrado()))
-                        .thenMany(Flux.fromIterable(pendientes).map(AprobacionDePendientes::confirmado)));
+                        .flatMap(aprobacion -> comprasDe(userId, pendientes, aprobacion))
+                        .flatMapMany(compras -> repositorio.confirmAll(
+                                        pendientes.stream().map(Transaction::id)
+                                                .filter(id -> !compras.containsKey(id)).toList(),
+                                        List.copyOf(compras.values()), userId)
+                                .flatMap(escrito -> escrito ? Mono.empty() : Mono.error(grupoNoEncontrado()))
+                                .thenMany(Flux.fromIterable(pendientes)
+                                        .map(t -> confirmadoComo(t, compras)))));
     }
 
     /** Descartar es borrar, como rechazar uno: un pendiente no movio saldos (FIN-58). */

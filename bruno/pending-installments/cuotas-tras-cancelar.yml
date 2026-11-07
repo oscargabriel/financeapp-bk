@@ -1,0 +1,35 @@
+info:
+  name: Las cuotas tras cancelar la compra
+  type: http
+  seq: 40
+
+http:
+  method: GET
+  url: "{{baseUrl}}/reports/transactions?from={{desdePC}}&to={{hastaPC}}"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        const movimientos = res.getBody().transactions;
+
+        test("no queda ninguna cuota de la compra, tampoco la que fue el pendiente", function() {
+          expect(movimientos.filter(function (t) {
+            return t.installment && t.installment.purchaseId === bru.getVar("idCompraPTres");
+          })).to.have.length(0);
+          expect(movimientos.map(function (t) { return t.id; })).to.not.include(bru.getVar("idPTres"));
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  Las tres cuotas eran futuras, asi que se borran todas, la primera incluida.
