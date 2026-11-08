@@ -698,10 +698,13 @@ número correcto de «el 1 en Salud», junte varios cambios en una llamada por m
 cuotas» sin número como una sola llamada con solo `cuotas`, y no corrija cuando el mensaje es una
 consulta o un movimiento nuevo, solo se ve con el modelo real. **Correr esto al tocar
 `asistente/grupo-recordado.txt`, la regla 1 de `asistente/instrucciones.txt` o `corregir_movimiento`
-en `asistente/funciones.json`, la reinterpretación sin grupo de `AssistantUseCase`, o al cambiar el
-modelo (`GEMINI_MODEL`).** La corre el `probador` con el paso 6 en verde. Verificada por última vez
-el 07-11-2026 con `gemini-3.5-flash-lite`: los siete escenarios de la API, y el del bot con el stub
-de Telegram y no con un bot real; el del mismo recibo otra vez (último de la tabla) **falló** con la
+en `asistente/funciones.json`, la reinterpretación sin grupo de `AssistantUseCase` (incluida la
+pregunta del registro repetido, FIN-277), el log `DEBUG` de las llamadas de `GeminiAssistantAdapter`,
+o al cambiar el modelo (`GEMINI_MODEL`).** Para ver qué llamó el modelo, la app se levanta con
+`LOGGING_LEVEL_COM_OSCARGABRIEL_FINANCEAPP_IA_INFRASTRUCTURE_ADAPTER_OUT_ASSISTANT=DEBUG`: cada
+línea trae el nombre de la función, `numero` y las claves de los argumentos, nunca sus valores. La
+corre el `probador` con el paso 6 en verde. Verificada el 07-11-2026 con `gemini-3.5-flash-lite`: los
+siete escenarios de la API, y el del bot con el stub de Telegram y no con un bot real; el del mismo recibo otra vez (último de la tabla) **falló** con la
 viñeta de «un movimiento nuevo» y se resolvió fuera del prompt (una foto o un audio no reciben el
 grupo y `corregir_movimiento` solo se declara con grupo).
 Re-corrida tras ese cambio (grupo 7) el 07-11-2026 con `gemini-3.5-flash-lite`: cinco escenarios de
@@ -709,6 +712,8 @@ la API, todos ok, el del recibo repetido incluido (6 de 6); el del bot sigue com
 Re-corrida tras FIN-274 (reinterpretación sin grupo) el 08-11-2026 con `gemini-3.5-flash-lite`: el registro
 repetido sobre un grupo a 3 cuotas dio 10 de 10 `CREATE_TRANSACTION` y los demás escenarios de la API, ok
 (*Re-corrida tras FIN-274*, abajo).
+Verificada por última vez el 08-11-2026 tras FIN-277 (la pregunta del registro repetido), con
+`gemini-3.1-flash-lite`: todas las filas de la tabla, ok (*Re-corrida tras FIN-277*, abajo).
 
 Con la app levantada como en *La corrida* de arriba (puerto 8081, `ASISTENTE_PROVEEDOR=gemini`), la
 función `m` de *La respuesta a una aclaración contra Gemini*, `$T` con el token de
@@ -728,6 +733,10 @@ arranca con un registro nuevo: el grupo se olvida con un alta nueva y a los 10 m
 | Un registro de dos gastos con el 1 ya en una categoría; después `m "el 1 en <esa categoría>"` | `NEEDS_CLARIFICATION` con «Dime qué cambiar…» y nada registrado: la segunda lectura sin grupo no es un alta |
 | Un registro de dos gastos; después `m "taxi 15 mil con la Nequi"` | `CREATE_TRANSACTION` con el taxi, sin llamar `corregir_movimiento`; el gasto anterior no cambia |
 | `recibo-2.png` con «con la Mastercard»; después el mismo recibo otra vez con «con la Mastercard», con el grupo todavía recordado | `CREATE_TRANSACTION` con un grupo nuevo de dos gastos, no `UPDATE_TRANSACTIONS`; el grupo anterior queda igual. No depende del prompt: el mensaje con la foto no recibe el grupo ni `corregir_movimiento`, así que el modelo solo puede registrar o consultar. Se repite varias veces: una sola corrida no basta con un modelo que no es determinista |
+| `m "almuerzo 20 mil y zapatos 300 mil, los dos con la Mastercard"`; después `m "el 2 por 5.000"`; después el mismo registro otra vez | El tercer mensaje es `NEEDS_CLARIFICATION` con «Esos 2 gastos se parecen a los del último registro. ¿Los registro otra vez como nuevos?…» y sin `group` (la segunda lectura registra gastos con las descripciones del grupo), o un alta directa (camino de FIN-274); nunca una corrección ni una confirmación del grupo anterior. En la base, el 2 del primer grupo sigue en 5.000 y `PENDING` |
+| La pregunta anterior; después `m "sí, regístralos"` | `CREATE_TRANSACTION` con un grupo nuevo de dos gastos; el grupo anterior sigue con el 2 en 5.000. Una corrección siguiente actúa sobre el grupo nuevo |
+| La pregunta anterior; después `m "el 2 por 300.000"` | `UPDATE_TRANSACTIONS` sobre el grupo recordado con el 2 en 300000, sin registrar nada |
+| Un registro de dos gastos; después `m "el 2 por 300.000"` y `m "el 1 en Salud"` | `UPDATE_TRANSACTIONS` sin pregunta, 10 de 10; si alguna pregunta, el change de FIN-277 para y se decide con `/opsx:update` |
 
 Después, descartar los grupos creados (`POST /api/transactions/groups/{id}/reject`) y buscar en el log
 de la app las descripciones y los montos usados fuera de `HttpLogging`: lo recordado no aparece en los
@@ -881,6 +890,29 @@ Los grupos creados se descartaron (`reject`, 204 cada uno) y la fila de `finance
 y la conversación de `dev@` se borraron entre corridas y al final; los movimientos, las conversaciones,
 las compras en cuotas, los grupos recordados y las cuentas de `dev@` quedaron igual que antes (mismos
 conteos y mismo `md5` por tabla; 14 `PENDING` y 344 `CONFIRMED`).
+
+### Re-corrida tras FIN-277 (08-11-2026)
+
+FIN-277 hace que una corrección que cambia algo se lea otra vez sin el grupo ni la aclaración, y que
+el asistente pregunte si esa segunda lectura registra los mismos gastos del grupo (por descripción).
+Tras la pregunta, una confirmación se toma como «sí». El diseño pasó por tres señales, y cada una se
+midió con el `probador`, `dev@financeapp.local` y el log `DEBUG` de las llamadas:
+
+| Corrida | Modelo | Resultado |
+|---|---|---|
+| Punto de control: «correcciones de cada pendiente con descripción y monto» | 3.5 | **No sirve**, 0 de 15: ante el registro repetido, Gemini corrige solo el 2, corrige los dos con la cuenta o además confirma sin que se lo pidan (a3: los dos quedaron `CONFIRMED`); `descripcion` no aparece nunca |
+| Primera verificación: «preguntar si la segunda lectura registra» | 3.5 | **Falla**: sin el grupo, «el 2 por 5.000» se lee como un gasto nuevo, y toda corrección de monto preguntaba (0 de 10); la respuesta «el 2 por 300.000» volvía a preguntar (0 de 3). La cuota diaria de 3.5 se agotó a mitad de la corrida |
+| Segunda verificación: «preguntar si lo registrado coincide con el grupo» | 3.1 | Ok todo salvo el «sí»: «el 2 por 5.000» y «el 2 por 300.000» sin pregunta, 10 de 10; «el 1 en Salud», 10 de 10; tras la pregunta, «el 2 por 300.000» corrige, 3 de 3; FIN-274, 10 de 10 alta directa; las filas de la tabla, ok. «el almuerzo por 25 mil y los zapatos por 280 mil» preguntó 5 de 5 (aceptado). **«sí, regístralos» salió `confirmar_movimientos` 7 de 7 y confirmaba el grupo anterior** |
+| Tras tomar la confirmación como «sí» | 3.1 | **Ok, 10 de 10**: el registro repetido preguntó en las 10; el «sí» (`confirmar_movimientos` en las 10) registró un grupo nuevo, y el anterior quedó con el 2 en 5.000 `PENDING`, ninguno `CONFIRMED`. Tras la pregunta, «el 2 por 300.000» corrigió 2 de 2 |
+
+Fuera de las 10 corridas oficiales, una del mismo guion corrigió los dos gastos en silencio en vez de
+preguntar: 1 de 13 en total. Antes de FIN-277, con 3.5, eran 3 de 5 (a1 a a3 del punto de control).
+
+Con 3.1, 8 s entre envíos: el límite es de 15 por minuto y una corrección hace dos llamadas. Hubo un 429
+y una ventana de 503 del modelo, reintentados; ninguno es del cambio. Los grupos se descartaron (`reject`;
+los 14 movimientos que confirmó la corrida del «sí» fallido se borraron por la API), las tablas del
+asistente de `dev@` quedaron vacías y los movimientos con el mismo conteo y `md5` (344 `CONFIRMED`, 14
+`PENDING`); `check-saldos.sql` cuadra. El log no deja valores: solo nombre, `numero` y claves.
 
 ## Confirmar y descartar el grupo contra Gemini
 

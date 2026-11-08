@@ -439,6 +439,18 @@ cuenta no vienen `id`, `type` ni `creditLimit`.
     es un alta con un grupo nuevo y el anterior no cambia (repetir un registro con un grupo recordado);
     si no, es `NEEDS_CLARIFICATION` pidiendo qué cambiar. El `message` nombra solo los números que
     cambiaron.
+  - **Un registro que el modelo lee como corrección**: si una corrección cambia algo, el asistente
+    vuelve a interpretar el mensaje sin el grupo (FIN-277); solo si entonces el modelo registra gastos
+    cuya descripción coincide con la de un pendiente del grupo (sin tildes, mayúsculas ni espacios de
+    más), la respuesta es `NEEDS_CLARIFICATION` con la pregunta de si se registran como nuevos, sin
+    `group` y sin escribir nada, tampoco las confirmaciones o descartes del mismo mensaje. Si no
+    coincide, o si esa segunda lectura falla, se atiende la corrección como siempre. El grupo sigue
+    recordado. «Sí» registra un grupo nuevo y el anterior no cambia; el número y el dato («el 2 por
+    300.000») corrigen el grupo recordado. Si el modelo lee el «sí» como una confirmación del grupo
+    (una `ActuarSobreElGrupo` con solo confirmaciones, con la pregunta pendiente), se toma igual como el
+    «sí»: registra un grupo nuevo con los gastos de la pregunta y no confirma nada del anterior. Un
+    descarte o una corrección siguen su camino. Cada corrección que cambia algo cuesta dos llamadas al
+    modelo.
   - **Los números no cambian**: el `number` es la posición en la lista del registro, aunque otro del
     grupo se confirme o se descarte. Nombrar uno que ya no está pendiente es `NEEDS_CLARIFICATION` con
     los que siguen pendientes, y no cambia nada.

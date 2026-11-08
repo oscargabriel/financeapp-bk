@@ -529,6 +529,62 @@ class GeminiAssistantAdapterTest {
                 .verifyComplete();
     }
 
+    /** FIN-277: en DEBUG el log dice que llamo el modelo (nombre, numero, claves), nunca los valores. */
+    @Test
+    void enDebugElLogDiceLaFuncionElNumeroYLasClavesPeroNingunValor() {
+        responde("""
+                {"functionCall":{"name":"corregir_movimiento","args":{"numero":"2","monto":"300000",
+                "descripcion":"zapatos"}}}""");
+
+        conNivel(ch.qos.logback.classic.Level.DEBUG, () ->
+                StepVerifier.create(adapter().interpretar(MENSAJE, CONTEXTO)).expectNextCount(1).verifyComplete());
+
+        assertThat(logs.list).filteredOn(evento -> evento.getFormattedMessage().contains("corregir_movimiento"))
+                .singleElement()
+                .satisfies(evento -> {
+                    assertThat(evento.getLevel()).isEqualTo(ch.qos.logback.classic.Level.DEBUG);
+                    assertThat(evento.getFormattedMessage()).contains("numero=2", "monto", "descripcion")
+                            .doesNotContain("300000", "zapatos");
+                });
+    }
+
+    @Test
+    void unNumeroQueNoSonDigitosSaleComoInterrogacion() {
+        responde("""
+                {"functionCall":{"name":"corregir_movimiento","args":{"numero":"el almuerzo de Juan","monto":"1"}}},
+                {"functionCall":{"name":"corregir_movimiento","args":{"numero":"2\\nFalso: ok","monto":"1"}}}""");
+
+        conNivel(ch.qos.logback.classic.Level.DEBUG, () ->
+                StepVerifier.create(adapter().interpretar(MENSAJE, CONTEXTO)).expectNextCount(1).verifyComplete());
+
+        assertThat(logs.list).filteredOn(evento -> evento.getFormattedMessage().contains("corregir_movimiento"))
+                .hasSize(2)
+                .allSatisfy(evento -> assertThat(evento.getFormattedMessage()).contains("numero=?")
+                        .doesNotContain("Juan", "Falso", "\n"));
+    }
+
+    @Test
+    void enInfoElLogNoDejaLasLlamadasDelModelo() {
+        responde("""
+                {"functionCall":{"name":"corregir_movimiento","args":{"numero":"2","monto":"300000"}}}""");
+
+        conNivel(ch.qos.logback.classic.Level.INFO, () ->
+                StepVerifier.create(adapter().interpretar(MENSAJE, CONTEXTO)).expectNextCount(1).verifyComplete());
+
+        assertThat(logs.list).isEmpty();
+    }
+
+    private static void conNivel(ch.qos.logback.classic.Level nivel, Runnable cuerpo) {
+        Logger logger = (Logger) LoggerFactory.getLogger(GeminiAssistantAdapter.class);
+        ch.qos.logback.classic.Level anterior = logger.getLevel();
+        logger.setLevel(nivel);
+        try {
+            cuerpo.run();
+        } finally {
+            logger.setLevel(anterior);
+        }
+    }
+
     /** Como una consulta, una correccion cede ante un alta de la misma respuesta. */
     @Test
     void conCrearMovimientoYCorregirMovimientoGanaElAlta() {

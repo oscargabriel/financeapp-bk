@@ -1,0 +1,49 @@
+info:
+  name: Repetido — una confirmación tras la pregunta registra un grupo nuevo
+  type: http
+  seq: 205
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "confirmar_movimientos {}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: CREATE_TRANSACTION
+  scripts:
+    - type: tests
+      code: |-
+        const grupo = res.getBody().group;
+        bru.setVar("grupoRepetidoConfirmado", grupo.id);
+
+        test("el grupo es otro y trae los dos gastos de la pregunta", function() {
+          expect(grupo.id).to.not.equal(bru.getVar("grupoRepetidoNuevo"));
+          expect(grupo.transactions.length).to.equal(2);
+          expect(grupo.transactions[0].amount).to.equal(20000);
+          expect(grupo.transactions[1].amount).to.equal(30000);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  Con la pregunta pendiente y el grupo vigente, el modelo (gemini-3.1-flash-lite) lee «sí, regístralos» como
+  confirmar_movimientos. FIN-277 lo toma como el alta de los gastos de la pregunta: registra un grupo nuevo y no
+  confirma nada. Guarda el id del grupo nuevo para descartarlo al final.
