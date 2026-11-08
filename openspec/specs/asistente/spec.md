@@ -1147,8 +1147,8 @@ usuario. El grupo de un canal SHALL NOT llegar al modelo con un mensaje del otro
 El grupo recordado SHALL olvidarse cuando ya no le queda ningún pendiente del usuario, con un alta
 nueva por ese canal (registre o pida aclaración) y cuando pasan 10 minutos, o el plazo de
 `ASISTENTE_CONVERSACION_VENCE`, desde la última respuesta sobre él: el registro, o una corrección, una
-confirmación o un descarte, aplicados o no. Una consulta, un `UNSUPPORTED` o una falla del modelo SHALL
-NOT olvidarlo ni contar como respuesta sobre él.
+confirmación, un descarte o la pregunta del registro repetido, aplicados o no. Una consulta, un
+`UNSUPPORTED` o una falla del modelo SHALL NOT olvidarlo ni contar como respuesta sobre él.
 
 #### Scenario: Una consulta no lo olvida
 - **WHEN** tras registrar el usuario pide su saldo y después «el 1 en Mercado»
@@ -1161,6 +1161,10 @@ NOT olvidarlo ni contar como respuesta sobre él.
 #### Scenario: Un alta que pide aclaración lo olvida
 - **WHEN** tras registrar el usuario manda un gasto sin cuenta y después pide corregir «el 1»
 - **THEN** la corrección es `NEEDS_CLARIFICATION` porque no hay grupo recordado
+
+#### Scenario: La pregunta del registro repetido no lo olvida
+- **WHEN** tras la pregunta del registro repetido el usuario pide corregir «el 1»
+- **THEN** la corrección es `UPDATE_TRANSACTIONS` sobre el grupo recordado
 
 #### Scenario: Sin pendientes
 - **WHEN** el usuario confirma todo el grupo con su botón o desde la web y después pide corregir «el 1»
@@ -1506,7 +1510,94 @@ la categoría deducida. La sección del grupo SHALL NOT traer ejemplos que nombr
 - **WHEN** el asistente arma la instrucción con un grupo recordado
 - **THEN** la sección del grupo dice cómo confirmar, descartar y corregir, sin el ejemplo «el 2 en Mercado y guarda todos»
 
-### Requirement: Repetir un registro con el grupo recordado
+### Requirement: Preguntar ante un registro repetido sobre un grupo corregido
+Con un grupo recordado, si el modelo responde con alguna corrección que cambia un dato, el asistente
+SHALL interpretar el mensaje otra vez, sin el grupo ni la aclaración pendiente, antes de escribir. Si
+entonces registra gastos cuya descripción coincide cada una con la de un pendiente del grupo, la
+respuesta SHALL ser `NEEDS_CLARIFICATION` preguntando si los registra como nuevos, sin escribir nada. Si
+no, la respuesta original SHALL atenderse como siempre.
+
+#### Scenario: El registro repetido pregunta
+- **WHEN** con un grupo de «almuerzo» y «zapatos» y el 2 corregido a 5.000, el modelo responde con grupo una corrección que devuelve el 2 a 300.000, y sin grupo registra «Almuerzo» y «zapatos»
+- **THEN** la respuesta es `NEEDS_CLARIFICATION` con la pregunta, sin `group`, y los dos pendientes siguen con sus datos, el 2 en 5.000
+
+#### Scenario: Con una confirmación tampoco escribe
+- **WHEN** el modelo responde con grupo correcciones que cambian algo y una confirmación de todo el grupo, y sin grupo registra los mismos gastos
+- **THEN** la respuesta es la pregunta y los dos gastos siguen pendientes con sus datos
+
+#### Scenario: Una corrección real se aplica
+- **WHEN** con un grupo de dos gastos el modelo corrige el monto del 2, y sin grupo no registra
+- **THEN** la respuesta es `UPDATE_TRANSACTIONS` con la corrección y el modelo se consulta dos veces
+
+#### Scenario: Una corrección que sin el grupo se lee como otro gasto se aplica
+- **WHEN** el modelo corrige el monto del 2, y sin grupo registra un gasto cuya descripción no es la de ningún pendiente del grupo
+- **THEN** la respuesta es `UPDATE_TRANSACTIONS` con la corrección
+
+#### Scenario: Un alta que coincide solo en parte se aplica como corrección
+- **WHEN** sin grupo el modelo registra «almuerzo» y «taxi», y el grupo es de «almuerzo» y «zapatos»
+- **THEN** la respuesta es `UPDATE_TRANSACTIONS` con la corrección
+
+#### Scenario: Si la segunda lectura falla, se corrige
+- **WHEN** el modelo corrige el 2 y la segunda lectura falla
+- **THEN** la respuesta es `UPDATE_TRANSACTIONS` con la corrección, no un 502
+
+#### Scenario: La segunda lectura no recibe la aclaración
+- **WHEN** tras la pregunta del registro repetido el modelo corrige el 2 y el asistente lo interpreta otra vez
+- **THEN** la petición al modelo no trae la sección de la aclaración ni la del grupo
+
+#### Scenario: Una corrección real con confirmación
+- **WHEN** el modelo corrige el 1 y confirma el 2, y sin grupo no registra
+- **THEN** el 1 se corrige y el 2 se confirma, como siempre
+
+#### Scenario: Solo confirmaciones o descartes no se reinterpretan
+- **WHEN** con un grupo recordado el modelo solo confirma o descarta
+- **THEN** se atiende como siempre, con una sola consulta al modelo
+
+#### Scenario: Una corrección que no cambia nada sigue siendo un alta
+- **WHEN** las correcciones no cambian ningún dato, o alguna llega vacía, y sin grupo el modelo registra
+- **THEN** la respuesta es `CREATE_TRANSACTION` con un grupo nuevo, como en *Repetir un registro sin cambios con el grupo recordado*, sin preguntar y con dos consultas al modelo como máximo
+
+#### Scenario: La pregunta de un solo gasto
+- **WHEN** la segunda lectura registra un solo gasto que coincide con el grupo
+- **THEN** la pregunta habla de ese gasto en singular
+
+#### Scenario: Una corrección rechazada no pregunta
+- **WHEN** el modelo corrige el 1 a una categoría que el usuario no tiene y el 2 a otro monto
+- **THEN** la respuesta es `NEEDS_CLARIFICATION` con el motivo y el modelo se consulta una sola vez
+
+### Requirement: La respuesta a la pregunta del registro repetido
+La pregunta SHALL guardarse como la aclaración de un alta, con los gastos que entendió la segunda
+interpretación, y el grupo SHALL seguir recordado con su plazo renovado. Si el usuario responde que los
+registre, también si el modelo lo lee como una confirmación, SHALL registrarse un grupo nuevo y el
+anterior SHALL seguir pendiente sin cambios. Si en cambio
+pide una corrección por número, SHALL aplicarse sobre el grupo recordado y la conversación SHALL
+olvidarse.
+
+#### Scenario: Responde que los registre
+- **WHEN** tras la pregunta el usuario responde «sí, regístralos»
+- **THEN** la respuesta es `CREATE_TRANSACTION` con un grupo nuevo de dos gastos, el grupo anterior sigue con el 2 en 5.000, y una corrección siguiente actúa sobre el grupo nuevo
+
+#### Scenario: Una confirmación responde que sí
+- **WHEN** tras la pregunta el modelo responde al mensaje del usuario solo con una confirmación
+- **THEN** la respuesta es `CREATE_TRANSACTION` con un grupo nuevo de los gastos de la pregunta, y ningún movimiento del grupo anterior queda confirmado
+
+#### Scenario: Responde con una corrección
+- **WHEN** tras la pregunta el usuario responde «el 2 por 300.000»
+- **THEN** la respuesta es `UPDATE_TRANSACTIONS` sobre el grupo recordado con el 2 en 300.000, no se registra ningún gasto y el usuario queda sin conversación en ese canal
+
+#### Scenario: Lo que recibe el modelo tras la pregunta
+- **WHEN** el usuario responde la pregunta
+- **THEN** la instrucción del modelo trae la sección de la aclaración con los gastos entendidos y la pregunta, y la sección del grupo recordado
+
+#### Scenario: El registro repetido con el modelo real
+- **WHEN** con Gemini, tras «almuerzo 20 mil y zapatos 300 mil, los dos con la Mastercard» y «el 2 por 5.000», el usuario manda otra vez el registro y después «sí, regístralos»
+- **THEN** en 10 de 10 corridas la primera respuesta es la pregunta o un alta, nunca una corrección ni una confirmación del grupo anterior; tras la pregunta, la segunda es `CREATE_TRANSACTION` con un grupo nuevo de dos gastos, y el anterior sigue pendiente con el 2 en 5.000
+
+#### Scenario: Las correcciones explícitas con el modelo real
+- **WHEN** con Gemini, tras registrar dos gastos, el usuario dice «el 2 por 5.000», «el 2 por 300.000», «el 1 en Salud» o, con dos gastos en la Mastercard, «a 3 cuotas»
+- **THEN** en 10 de 10 corridas la respuesta es `UPDATE_TRANSACTIONS` con la corrección pedida, sin pregunta
+
+### Requirement: Repetir un registro sin cambios con el grupo recordado
 Con un grupo recordado, si la respuesta del modelo a un mensaje de texto solo trae correcciones que no
 cambian nada, el asistente SHALL interpretar el mismo mensaje otra vez sin el grupo. Si entonces el
 modelo registra, SHALL atenderse como un alta y el grupo anterior SHALL seguir pendiente sin cambios.
@@ -1528,9 +1619,9 @@ Si no, la respuesta SHALL ser la aclaración que pide qué cambiar.
 - **WHEN** con un grupo recordado, el modelo responde una corrección sin cambios con grupo y sin él
 - **THEN** la respuesta es `NEEDS_CLARIFICATION` pidiendo qué cambiar, nada se escribe y el grupo sigue recordado con su plazo renovado
 
-#### Scenario: Una corrección que cambia algo no se reinterpreta
+#### Scenario: Una corrección que cambia algo no se atiende como alta sin preguntar
 - **WHEN** con un grupo recordado, el modelo llama `corregir_movimiento` con un dato distinto del pendiente
-- **THEN** se corrige como siempre y el modelo se consulta una sola vez
+- **THEN** la decide *Preguntar ante un registro repetido sobre un grupo corregido*: se corrige, o se pregunta si sin el grupo el modelo registra
 
 #### Scenario: Una corrección rechazada no se reinterpreta
 - **WHEN** con un grupo recordado, el modelo corrige el 1 a una categoría que el usuario no tiene

@@ -1,0 +1,43 @@
+info:
+  name: Repetido — la misma pregunta sobre el grupo nuevo
+  type: http
+  seq: 201
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "corregir_movimiento {\"numero\":2,\"monto\":30000}\n--- sin grupo ---\ncrear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":20000,\"cuenta\":\"Efectivo\",\"cuenta_dicha\":\"Efectivo\",\"descripcion\":\"Almuerzo repetido\"}\ncrear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":30000,\"cuenta\":\"Efectivo\",\"cuenta_dicha\":\"Efectivo\",\"descripcion\":\"Zapatos repetido\"}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: NEEDS_CLARIFICATION
+  scripts:
+    - type: tests
+      code: |-
+        test("pregunta otra vez y no trae grupo", function() {
+          expect(res.getBody().message).to.contain("otra vez como nuevos");
+          expect(res.getBody().group == null).to.equal(true);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  El grupo que registró el «sí» es el recordado: con su 2 corregido, el mismo mensaje vuelve a preguntar. Deja la
+  conversación de la pregunta guardada para el request siguiente.

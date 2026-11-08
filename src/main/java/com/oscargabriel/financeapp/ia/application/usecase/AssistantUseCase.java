@@ -5,6 +5,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneId;
+import java.text.Normalizer;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -126,25 +127,53 @@ public class AssistantUseCase implements AssistantPort {
                     Mono<AssistantDecision> sinElGrupo = paraElModelo.isEmpty() ? Mono.empty()
                             : Mono.defer(() -> modelo.interpretar(mensaje, suyo.contexto(LocalDate.now(clock),
                                     aclaracionPendiente, List.of(), clock.getZone())));
+                    // La lectura que verifica el registro repetido (FIN-277) va sin el grupo y sin la aclaracion
+                    // pendiente, y su falla no cambia la respuesta: solo verifica.
+                    Mono<AssistantDecision> lecturaDelRepetido = paraElModelo.isEmpty() ? Mono.empty()
+                            : Mono.defer(() -> modelo.interpretar(mensaje, suyo.contexto(LocalDate.now(clock), null,
+                                            List.of(), clock.getZone())))
+                                    .onErrorResume(DomainException.class, e -> Mono.empty());
                     return modelo.interpretar(mensaje, suyo.contexto(LocalDate.now(clock), aclaracionPendiente,
                                     paraElModelo, clock.getZone()))
-                            .flatMap(decision -> atendida(userId, canal, decision, suyo, prefs, t.getT5())
+                            .map(decision -> comoSiLaRespuestaFueraSi(decision, aclaracionPendiente, t.getT5()))
+                            .flatMap(decision -> atendidaOPregunta(userId, canal, decision, suyo, prefs, t.getT5(),
+                                            lecturaDelRepetido)
                                     .flatMap(a -> a.reinterpretable()
                                             ? sinElGrupo
                                                     .filter(AssistantDecision.CrearMovimientos.class::isInstance)
                                                     .flatMap(alta -> atendida(userId, canal, alta, suyo, prefs, t.getT5()))
                                                     .defaultIfEmpty(a)
                                             : Mono.just(a)))
-                            .flatMap(a -> recordar(userId, canal, a.decision(), a.respuesta(), t.getT5())
+                            .flatMap(a -> recordar(userId, canal, a, t.getT5())
                                     .thenReturn(a.respuesta()));
                 });
     }
 
     /**
-     * La decision que produjo la respuesta, que es la que recuerda {@code recordar} (design.md de FIN-274, decision 4),
-     * y si la respuesta es la aclaracion de una correccion que no cambia nada.
+     * Con la pregunta del registro repetido pendiente (aclaracion y grupo a la vez), el modelo lee el «si, registralos»
+     * como una confirmacion del grupo; se toma como el alta de la aclaracion (design.md de FIN-277, decision 4).
      */
-    private record Atendida(AssistantDecision decision, AssistantReply respuesta, boolean sinCambios) {
+    private static AssistantDecision comoSiLaRespuestaFueraSi(AssistantDecision decision,
+            AssistantConversation aclaracionPendiente, Optional<GrupoVigente> grupo) {
+        if (aclaracionPendiente != null && grupo.isPresent()
+                && decision instanceof AssistantDecision.ActuarSobreElGrupo actuar && actuar.correcciones().isEmpty()
+                && actuar.descartes().isEmpty() && !actuar.confirmaciones().isEmpty()) {
+            return new AssistantDecision.CrearMovimientos(aclaracionPendiente.movimientos());
+        }
+        return decision;
+    }
+
+    /**
+     * La decision que produjo la respuesta, que es la que recuerda {@code recordar} (design.md de FIN-274, decision 4),
+     * si la respuesta es la aclaracion de una correccion que no cambia nada, y si es la pregunta del registro repetido
+     * (FIN-277), que guarda la conversacion sin olvidar el grupo.
+     */
+    private record Atendida(AssistantDecision decision, AssistantReply respuesta, boolean sinCambios,
+            boolean repetido) {
+
+        Atendida(AssistantDecision decision, AssistantReply respuesta, boolean sinCambios) {
+            this(decision, respuesta, sinCambios, false);
+        }
 
         /**
          * El modelo leyo el mensaje como una correccion de la lista que no cambia nada y la decision no trae descartes
@@ -167,6 +196,70 @@ public class AssistantUseCase implements AssistantPort {
                         AssistantReply.aclaracion(a.texto(textos, idioma)), a.esSinCambios())))
                 .onErrorResume(AssistantUseCase::esDeValidacion, e -> Mono.just(new Atendida(decision,
                         AssistantReply.aclaracion(descripciones(e, idioma)), false)));
+    }
+
+    /**
+     * El modelo lee el registro repetido como una correccion que cambia algo y ninguna forma de la llamada lo separa de
+     * una correccion real (design.md de FIN-277, decision 2): con correcciones que cambian algo se lee otra vez sin el
+     * grupo, y si entonces registra gastos que coinciden con los del grupo, se pregunta sin escribir nada. Si no, se
+     * atiende la decision original.
+     */
+    private Mono<Atendida> atendidaOPregunta(UUID userId, AssistantChannel canal, AssistantDecision decision,
+            DelUsuario suyo, PreferenciasDelUsuario prefs, Optional<GrupoVigente> grupo,
+            Mono<AssistantDecision> lecturaDelRepetido) {
+        Mono<Atendida> comoSiempre = Mono.defer(() -> atendida(userId, canal, decision, suyo, prefs, grupo));
+        if (grupo.isEmpty() || !(decision instanceof AssistantDecision.ActuarSobreElGrupo actuar)
+                || actuar.correcciones().isEmpty()) {
+            return comoSiempre;
+        }
+        return Mono.fromCallable(() -> cambiaAlgo(actuar, grupo.get(), suyo))
+                .onErrorReturn(e -> e instanceof Aclaracion || esDeValidacion(e), false)
+                .flatMap(cambia -> cambia ? lecturaDelRepetido : Mono.<AssistantDecision>empty())
+                .ofType(AssistantDecision.CrearMovimientos.class)
+                .filter(alta -> coincideConElGrupo(alta, grupo.get()))
+                .map(alta -> new Atendida(alta, AssistantReply.aclaracion(textos.texto("asistente.repetido.pregunta",
+                        List.of(alta.movimientos().size()), prefs.idioma())), false, true))
+                .switchIfEmpty(comoSiempre);
+    }
+
+    /**
+     * Si alguna correccion cambia un dato del grupo, sin escribir: reusa {@code resolver}, que quita lo igual. Es falso
+     * si {@code actuar} respondera SIN_CAMBIOS para la decision (una llamada sin campos): ahi decide el camino de FIN-274.
+     * Cualquier otra aclaracion o rechazo se propaga.
+     */
+    private boolean cambiaAlgo(AssistantDecision.ActuarSobreElGrupo decision, GrupoVigente grupo, DelUsuario suyo) {
+        boolean cambia = false;
+        for (AssistantDecision.CorregirMovimiento llamada : decision.correcciones()) {
+            try {
+                cambia |= !resolver(llamada, grupo, suyo).isEmpty();
+            } catch (Aclaracion a) {
+                if (a.esSinCambios()) {
+                    return false;
+                }
+                throw a;
+            }
+        }
+        return cambia;
+    }
+
+    /**
+     * Si cada gasto del alta tiene la descripcion de algun pendiente del grupo, comparada sin tildes, sin mayusculas y con
+     * los espacios colapsados (design.md de FIN-277, decision 2). Un gasto sin descripcion no coincide.
+     */
+    private static boolean coincideConElGrupo(AssistantDecision.CrearMovimientos alta, GrupoVigente grupo) {
+        Set<String> delGrupo = grupo.pendientes().stream()
+                .map(p -> normalizada(p.description()))
+                .collect(Collectors.toSet());
+        return !alta.movimientos().isEmpty() && alta.movimientos().stream()
+                .allMatch(m -> m.descripcion() != null && delGrupo.contains(normalizada(m.descripcion())));
+    }
+
+    private static String normalizada(String descripcion) {
+        return Normalizer.normalize(descripcion == null ? "" : descripcion, Normalizer.Form.NFD)
+                .replaceAll("\\p{M}+", "")
+                .toLowerCase(Locale.ROOT)
+                .replaceAll("\\s+", " ")
+                .strip();
     }
 
     /** La conversacion del canal, si no vencio (design.md de FIN-136, decision 5). */
@@ -232,10 +325,12 @@ public class AssistantUseCase implements AssistantPort {
      * Lo que se recuerda tras la respuesta (design.md de FIN-269, decision 5): la aclaracion de un alta guarda la
      * conversacion y olvida el grupo; un alta registrada guarda el grupo nuevo; una correccion, una confirmacion o un
      * descarte, con grupo, renuevan su plazo (o lo olvidan si ya no le queda nada; FIN-270); una consulta o un mensaje
-     * sin funcion no tocan el grupo. La conversacion se olvida siempre que no hay aclaracion de un alta.
+     * sin funcion no tocan el grupo. La conversacion se olvida siempre que no hay aclaracion de un alta. La pregunta del
+     * registro repetido (FIN-277) es la aclaracion de un alta que, en vez de olvidar el grupo, renueva su plazo.
      */
-    private Mono<Void> recordar(UUID userId, AssistantChannel canal, AssistantDecision decision,
-            AssistantReply respuesta, Optional<GrupoVigente> grupo) {
+    private Mono<Void> recordar(UUID userId, AssistantChannel canal, Atendida atendida, Optional<GrupoVigente> grupo) {
+        AssistantDecision decision = atendida.decision();
+        AssistantReply respuesta = atendida.respuesta();
         if (decision instanceof AssistantDecision.ActuarSobreElGrupo && grupo.isPresent()) {
             RememberedGroup recordado = grupo.get().recordado();
             boolean sinPendientes = respuesta.intent() == AssistantReply.AssistantIntent.UPDATE_TRANSACTIONS
@@ -243,14 +338,17 @@ public class AssistantUseCase implements AssistantPort {
             return conversaciones.delete(userId, canal)
                     .then(Mono.defer(() -> sinPendientes
                             ? grupos.delete(userId, canal)
-                            : grupos.save(userId, canal, new RememberedGroup(recordado.groupId(),
-                                    recordado.transactionIds(), clock.instant()))));
+                            : grupos.save(userId, canal, renovar(recordado))));
         }
         if (decision instanceof AssistantDecision.CrearMovimientos c) {
             if (respuesta.intent() == AssistantReply.AssistantIntent.NEEDS_CLARIFICATION) {
-                return conversaciones.save(userId, canal,
-                                new AssistantConversation(c.movimientos(), respuesta.message(), clock.instant()))
-                        .then(grupos.delete(userId, canal));
+                Mono<Void> guardada = conversaciones.save(userId, canal,
+                        new AssistantConversation(c.movimientos(), respuesta.message(), clock.instant()));
+                if (atendida.repetido()) {
+                    RememberedGroup recordado = grupo.orElseThrow().recordado();
+                    return guardada.then(Mono.defer(() -> grupos.save(userId, canal, renovar(recordado))));
+                }
+                return guardada.then(grupos.delete(userId, canal));
             }
             return conversaciones.delete(userId, canal)
                     .then(Mono.defer(() -> grupos.save(userId, canal, new RememberedGroup(respuesta.group().id(),
@@ -258,6 +356,11 @@ public class AssistantUseCase implements AssistantPort {
                             clock.instant()))));
         }
         return conversaciones.delete(userId, canal);
+    }
+
+    /** El mismo grupo con el plazo contado desde ahora. */
+    private RememberedGroup renovar(RememberedGroup recordado) {
+        return new RememberedGroup(recordado.groupId(), recordado.transactionIds(), clock.instant());
     }
 
     /**

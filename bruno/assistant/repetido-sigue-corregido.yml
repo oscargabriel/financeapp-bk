@@ -1,0 +1,40 @@
+info:
+  name: Repetido — la pregunta no escribió nada
+  type: http
+  seq: 198
+
+http:
+  method: GET
+  url: "{{baseUrl}}/transactions/pending"
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        const lista = res.getBody();
+        const uno = lista.find(function (t) { return t.id === bru.getVar("idRepetido1"); });
+        const dos = lista.find(function (t) { return t.id === bru.getVar("idRepetido2"); });
+
+        test("el 2 sigue en 5.000 y el 1 en 20.000", function() {
+          expect(uno).to.not.equal(undefined);
+          expect(dos).to.not.equal(undefined);
+          expect(uno.amount).to.equal(20000);
+          expect(dos.amount).to.equal(5000);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  La pregunta del request anterior no corrigió el 2 ni registró nada: los dos ids del grupo siguen como estaban y el
+  request «sí» siguiente registra los gastos nuevos con otros ids.

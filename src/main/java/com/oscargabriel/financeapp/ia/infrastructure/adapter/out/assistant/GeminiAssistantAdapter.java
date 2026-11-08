@@ -223,7 +223,22 @@ public class GeminiAssistantAdapter implements AssistantModelPort {
                 .map(parte -> parte.path("functionCall"))
                 .filter(llamada -> !llamada.isMissingNode())
                 .map(llamada -> new FuncionesDelAsistente.Llamada(llamada.path("name").asString(), llamada.path("args")))
+                .peek(this::registrar)
                 .toList());
+    }
+
+    /**
+     * FIN-277: que llamo el modelo, sin ningun valor del usuario salvo el numero del movimiento, que lo escribe el modelo:
+     * solo sale si son de 1 a 3 digitos.
+     */
+    private void registrar(FuncionesDelAsistente.Llamada llamada) {
+        if (log.isDebugEnabled()) {
+            JsonNode numero = llamada.args().path("numero");
+            log.debug("Llamada del modelo: {}{} claves={}", llamada.nombre(),
+                    numero.isMissingNode() ? "" : " numero=" + (numero.asString().matches("\\d{1,3}")
+                            ? numero.asString() : "?"),
+                    List.copyOf(llamada.args().propertyNames()));
+        }
     }
 
     private static DomainException noDisponible(Throwable e) {

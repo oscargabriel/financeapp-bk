@@ -1,0 +1,43 @@
+info:
+  name: Repetido — el registro leído como corrección pregunta sin escribir
+  type: http
+  seq: 197
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "corregir_movimiento {\"numero\":2,\"monto\":30000}\n--- sin grupo ---\ncrear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":20000,\"cuenta\":\"Efectivo\",\"cuenta_dicha\":\"Efectivo\",\"descripcion\":\"Almuerzo repetido\"}\ncrear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":30000,\"cuenta\":\"Efectivo\",\"cuenta_dicha\":\"Efectivo\",\"descripcion\":\"Zapatos repetido\"}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: NEEDS_CLARIFICATION
+  scripts:
+    - type: tests
+      code: |-
+        test("pregunta si los registra otra vez y no trae grupo", function() {
+          expect(res.getBody().message).to.contain("otra vez como nuevos");
+          expect(res.getBody().group == null).to.equal(true);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  Con el grupo recordado, el stub responde una corrección que devuelve el 2 a 30.000 (cambia algo, porque está en 5.000);
+  sin el grupo responde el registro de dos gastos. FIN-277 pregunta y no escribe nada: el request siguiente lo comprueba.
