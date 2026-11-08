@@ -2081,6 +2081,185 @@ class AssistantUseCaseTest {
     }
 
     /**
+     * FIN-274: un mensaje que repite el registro del grupo y el modelo lee como correccion que no cambia nada se
+     * interpreta otra vez sin el grupo, y solo un alta de esa segunda lectura se adopta.
+     */
+    @Nested
+    class RegistroRepetido {
+
+        private final UUID primero = UUID.fromString("30000000-0000-7000-8000-0000000000a1");
+        private final UUID segundo = UUID.fromString("30000000-0000-7000-8000-0000000000a2");
+
+        private final ArgumentCaptor<RememberedGroup> guardado = ArgumentCaptor.forClass(RememberedGroup.class);
+
+        @BeforeEach
+        void hayGrupo() {
+            when(grupos.find(USER_ID, WEB_CHAT)).thenReturn(Mono.just(
+                    new RememberedGroup(UUID.fromString("71000000-0000-7000-8000-0000000000ff"),
+                            List.of(primero, segundo), AHORA.minus(Duration.ofMinutes(8)))));
+            when(grupos.pendientes(eq(USER_ID), any())).thenAnswer(i -> Flux.just(
+                    new GroupPending(primero, TransactionType.EXPENSE, new BigDecimal("5000"), "COP", "Cafe",
+                            Instant.parse("2026-10-04T17:00:00Z"), "Efectivo", false, null, "Mercado", null),
+                    new GroupPending(segundo, TransactionType.EXPENSE, new BigDecimal("7000"), "COP", "Pan",
+                            Instant.parse("2026-10-04T17:00:00Z"), "Efectivo", false, null, "Mercado", null)));
+            when(correcciones.apply(eq(USER_ID), any())).thenReturn(Mono.just(new GroupOutcome(List.of())));
+        }
+
+        private AssistantDecision corrigeConDatosIguales() {
+            return new AssistantDecision.ActuarSobreElGrupo(List.of(new AssistantDecision.CorregirMovimiento("1", null,
+                    null, null, "5000", null, null, null)), List.of(), List.of());
+        }
+
+        private AssistantDecision altaDeDos() {
+            return new AssistantDecision.CrearMovimientos(List.of(gasto("5000", "Efectivo", "Mercado", "Cafe", null),
+                    gasto("7000", "Efectivo", "Mercado", "Pan", null)));
+        }
+
+        /** La primera lectura (con grupo) y la segunda (sin grupo), segun lo que trae el contexto. */
+        private void elModeloLee(AssistantDecision conGrupo, AssistantDecision sinGrupo) {
+            when(modelo.interpretar(eq(MENSAJE), any())).thenAnswer(i -> Mono.just(
+                    i.<AssistantContext>getArgument(1).grupo().isEmpty() ? sinGrupo : conGrupo));
+        }
+
+        private void respuesta(Consumer<AssistantReply> comprobacion) {
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE)).assertNext(comprobacion).verifyComplete();
+        }
+
+        @Test
+        void unaCorreccionSinCambiosSeReinterpretaSinElGrupoYRegistraElAlta() {
+            elModeloLee(corrigeConDatosIguales(), altaDeDos());
+
+            respuesta(r -> {
+                assertThat(r.intent()).isEqualTo(AssistantIntent.CREATE_TRANSACTION);
+                assertThat(r.group().transactions()).hasSize(2);
+            });
+
+            verify(pendientes).register(eq(USER_ID), eq(WEB_CHAT), nuevos.capture());
+            assertThat(nuevos.getValue()).hasSize(2);
+            verify(correcciones, never()).apply(any(), any());
+            verify(grupos).save(eq(USER_ID), eq(WEB_CHAT), guardado.capture());
+            assertThat(guardado.getValue().groupId()).isEqualTo(GRUPO_ID);
+            assertThat(guardado.getValue().transactionIds()).hasSize(2).doesNotContain(primero, segundo);
+            assertThat(guardado.getValue().actualizado()).isEqualTo(AHORA);
+        }
+
+        @Test
+        void laSegundaInterpretacionNoRecibeElGrupo() {
+            elModeloLee(corrigeConDatosIguales(), altaDeDos());
+
+            respuesta(r -> assertThat(r.intent()).isEqualTo(AssistantIntent.CREATE_TRANSACTION));
+
+            verify(modelo, times(2)).interpretar(eq(MENSAJE), contexto.capture());
+            AssistantContext primera = contexto.getAllValues().get(0);
+            AssistantContext segunda = contexto.getAllValues().get(1);
+            assertThat(primera.grupo()).hasSize(2);
+            assertThat(segunda.grupo()).isEmpty();
+            assertThat(segunda).isEqualTo(new AssistantContext(primera.hoy(), primera.cuentas(), primera.tarjetas(),
+                    primera.categorias(), primera.pendiente(), List.of()));
+        }
+
+        @Test
+        void unaLlamadaSinCamposTambienSeReinterpreta() {
+            elModeloLee(new AssistantDecision.ActuarSobreElGrupo(List.of(new AssistantDecision.CorregirMovimiento("1",
+                    null, null, null, null, null, null, null)), List.of(), List.of()), altaDeDos());
+
+            respuesta(r -> assertThat(r.intent()).isEqualTo(AssistantIntent.CREATE_TRANSACTION));
+
+            verify(pendientes).register(eq(USER_ID), eq(WEB_CHAT), any());
+            verify(correcciones, never()).apply(any(), any());
+        }
+
+        @Test
+        void sinGrupoTampocoRegistraYSigueLaAclaracionSinCambios() {
+            elModeloLee(corrigeConDatosIguales(), new AssistantDecision.SinFuncion());
+
+            respuesta(r -> esAclaracion(r, "Dime qué cambiar"));
+
+            verify(pendientes, never()).register(any(), any(), any());
+            verify(correcciones, never()).apply(any(), any());
+            verify(grupos).save(eq(USER_ID), eq(WEB_CHAT), guardado.capture());
+            assertThat(guardado.getValue().transactionIds()).containsExactly(primero, segundo);
+            assertThat(guardado.getValue().actualizado()).isEqualTo(AHORA);
+        }
+
+        @Test
+        void unaConsultaEnLaSegundaInterpretacionNoSeAtiende() {
+            elModeloLee(corrigeConDatosIguales(), new AssistantDecision.ConsultarSaldo(null, null));
+
+            respuesta(r -> esAclaracion(r, "Dime qué cambiar"));
+
+            verifyNoInteractions(saldos);
+            verify(pendientes, never()).register(any(), any(), any());
+        }
+
+        @Test
+        void unaCorreccionQueCambiaAlgoNoSeReinterpreta() {
+            elModeloLee(new AssistantDecision.ActuarSobreElGrupo(List.of(new AssistantDecision.CorregirMovimiento("1",
+                    null, null, "Mercado", "9000", null, null, null)), List.of(), List.of()), altaDeDos());
+            when(grupos.pendientes(eq(USER_ID), any())).thenAnswer(i -> Flux.just(
+                    new GroupPending(primero, TransactionType.EXPENSE, new BigDecimal("5000"), "COP", "Cafe",
+                            Instant.parse("2026-10-04T17:00:00Z"), "Efectivo", false, null, "Mercado", null)));
+
+            respuesta(r -> assertThat(r.intent()).isEqualTo(AssistantIntent.UPDATE_TRANSACTIONS));
+
+            verify(modelo, times(1)).interpretar(any(), any());
+            verify(pendientes, never()).register(any(), any(), any());
+        }
+
+        private AssistantDecision correccionVaciaCon(List<AssistantDecision.Seleccion> confirmaciones,
+                List<AssistantDecision.Seleccion> descartes) {
+            return new AssistantDecision.ActuarSobreElGrupo(List.of(new AssistantDecision.CorregirMovimiento("1",
+                    null, null, null, null, null, null, null)), confirmaciones, descartes);
+        }
+
+        @Test
+        void unaCorreccionVaciaConConfirmacionesNoSeReinterpreta() {
+            elModeloLee(correccionVaciaCon(List.of(new AssistantDecision.Seleccion(List.of("2"), List.of())),
+                    List.of()), altaDeDos());
+
+            respuesta(r -> esAclaracion(r, "Dime qué cambiar"));
+
+            verify(modelo, times(1)).interpretar(any(), any());
+            verify(pendientes, never()).register(any(), any(), any());
+        }
+
+        @Test
+        void unaCorreccionVaciaConDescartesNoSeReinterpreta() {
+            elModeloLee(correccionVaciaCon(List.of(),
+                    List.of(new AssistantDecision.Seleccion(List.of("2"), List.of()))), altaDeDos());
+
+            respuesta(r -> esAclaracion(r, "Dime qué cambiar"));
+
+            verify(modelo, times(1)).interpretar(any(), any());
+            verify(pendientes, never()).register(any(), any(), any());
+        }
+
+        @Test
+        void unaCorreccionRechazadaNoSeReinterpreta() {
+            elModeloLee(new AssistantDecision.ActuarSobreElGrupo(List.of(new AssistantDecision.CorregirMovimiento("1",
+                    null, null, "Inexistente", null, null, null, null)), List.of(), List.of()), altaDeDos());
+
+            respuesta(r -> assertThat(r.intent()).isEqualTo(AssistantIntent.NEEDS_CLARIFICATION));
+
+            verify(modelo, times(1)).interpretar(any(), any());
+            verify(pendientes, never()).register(any(), any(), any());
+        }
+
+        @Test
+        void elAltaDeLaReinterpretacionQuePideAclararGuardaLaConversacion() {
+            elModeloLee(corrigeConDatosIguales(), new AssistantDecision.CrearMovimientos(List.of(
+                    gasto("5000", null, "Mercado", "Cafe", null))));
+
+            respuesta(r -> assertThat(r.intent()).isEqualTo(AssistantIntent.NEEDS_CLARIFICATION));
+
+            verify(conversaciones).save(eq(USER_ID), eq(WEB_CHAT), any());
+            verify(grupos).delete(USER_ID, WEB_CHAT);
+            verify(grupos, never()).save(any(), any(), any());
+            verify(pendientes, never()).register(any(), any(), any());
+        }
+    }
+
+    /**
      * FIN-270: confirmar y descartar por numero los pendientes del ultimo grupo, solos o junto a una correccion. El caso
      * de uso resuelve los numeros antes de escribir; el puerto recibe ids en el orden del registro.
      */

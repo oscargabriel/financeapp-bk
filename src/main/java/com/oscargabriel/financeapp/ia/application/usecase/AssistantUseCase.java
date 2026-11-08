@@ -91,6 +91,7 @@ public class AssistantUseCase implements AssistantPort {
     private static final int MAX_ENTEROS = 13;
     private static final int MAX_CUOTAS = 48;
     private static final String SUJETO_CUENTA = "asistente.sujeto.cuenta";
+    private static final String SIN_CAMBIOS = "asistente.correccion.sin-cambios";
 
     private final AssistantModelPort modelo;
     private final NamesQueryPort nombres;
@@ -118,19 +119,54 @@ public class AssistantUseCase implements AssistantPort {
                     Locale idioma = prefs.idioma();
                     DelUsuario suyo = new DelUsuario(t.getT1(), t.getT2(), textos, idioma);
                     // Una foto o un audio no reciben el grupo, que no se toca por eso (design.md de FIN-269, decision 4).
-                    List<CreatedMovement> paraElModelo =mensaje.archivos().isEmpty()
+                    List<CreatedMovement> paraElModelo = mensaje.archivos().isEmpty()
                             ? t.getT5().map(GrupoVigente::pendientes).orElse(List.of())
                             : List.of();
-                    return modelo.interpretar(mensaje, suyo.contexto(LocalDate.now(clock), t.getT3().orElse(null),
+                    AssistantConversation aclaracionPendiente = t.getT3().orElse(null);
+                    Mono<AssistantDecision> sinElGrupo = paraElModelo.isEmpty() ? Mono.empty()
+                            : Mono.defer(() -> modelo.interpretar(mensaje, suyo.contexto(LocalDate.now(clock),
+                                    aclaracionPendiente, List.of(), clock.getZone())));
+                    return modelo.interpretar(mensaje, suyo.contexto(LocalDate.now(clock), aclaracionPendiente,
                                     paraElModelo, clock.getZone()))
-                            .flatMap(decision -> ejecutar(userId, canal, decision, suyo, prefs, t.getT5())
-                                    .onErrorResume(Aclaracion.class,
-                                            a -> Mono.just(AssistantReply.aclaracion(a.texto(textos, idioma))))
-                                    .onErrorResume(AssistantUseCase::esDeValidacion,
-                                            e -> Mono.just(AssistantReply.aclaracion(descripciones(e, idioma))))
-                                    .flatMap(respuesta -> recordar(userId, canal, decision, respuesta, t.getT5())
-                                            .thenReturn(respuesta)));
+                            .flatMap(decision -> atendida(userId, canal, decision, suyo, prefs, t.getT5())
+                                    .flatMap(a -> a.reinterpretable()
+                                            ? sinElGrupo
+                                                    .filter(AssistantDecision.CrearMovimientos.class::isInstance)
+                                                    .flatMap(alta -> atendida(userId, canal, alta, suyo, prefs, t.getT5()))
+                                                    .defaultIfEmpty(a)
+                                            : Mono.just(a)))
+                            .flatMap(a -> recordar(userId, canal, a.decision(), a.respuesta(), t.getT5())
+                                    .thenReturn(a.respuesta()));
                 });
+    }
+
+    /**
+     * La decision que produjo la respuesta, que es la que recuerda {@code recordar} (design.md de FIN-274, decision 4),
+     * y si la respuesta es la aclaracion de una correccion que no cambia nada.
+     */
+    private record Atendida(AssistantDecision decision, AssistantReply respuesta, boolean sinCambios) {
+
+        /**
+         * El modelo leyo el mensaje como una correccion de la lista que no cambia nada y la decision no trae descartes
+         * ni confirmaciones: se lee otra vez sin el grupo, una sola vez (FIN-274). El modelo lee el registro repetido
+         * como correccion y la unica salida es dejarlo sin la lista.
+         */
+        boolean reinterpretable() {
+            return sinCambios && decision instanceof AssistantDecision.ActuarSobreElGrupo actuar
+                    && actuar.descartes().isEmpty() && actuar.confirmaciones().isEmpty();
+        }
+    }
+
+    /** Ejecuta la decision y traduce sus aclaraciones y rechazos de validacion en una respuesta. */
+    private Mono<Atendida> atendida(UUID userId, AssistantChannel canal, AssistantDecision decision, DelUsuario suyo,
+            PreferenciasDelUsuario prefs, Optional<GrupoVigente> grupo) {
+        Locale idioma = prefs.idioma();
+        return ejecutar(userId, canal, decision, suyo, prefs, grupo)
+                .map(respuesta -> new Atendida(decision, respuesta, false))
+                .onErrorResume(Aclaracion.class, a -> Mono.just(new Atendida(decision,
+                        AssistantReply.aclaracion(a.texto(textos, idioma)), a.esSinCambios())))
+                .onErrorResume(AssistantUseCase::esDeValidacion, e -> Mono.just(new Atendida(decision,
+                        AssistantReply.aclaracion(descripciones(e, idioma)), false)));
     }
 
     /** La conversacion del canal, si no vencio (design.md de FIN-136, decision 5). */
@@ -374,7 +410,7 @@ public class AssistantUseCase implements AssistantPort {
         List<CreatedMovement> descartados = seleccionados(decision.descartes(), vigente);
         List<CreatedMovement> confirmados = seleccionados(decision.confirmaciones(), vigente);
         if (resueltas.isEmpty() && descartados.isEmpty() && confirmados.isEmpty()) {
-            throw new Aclaracion("asistente.correccion.sin-cambios");
+            throw new Aclaracion(SIN_CAMBIOS);
         }
         Set<Integer> aDescartar = descartados.stream().map(CreatedMovement::number).collect(Collectors.toSet());
         Set<Integer> chocan = Stream.concat(resueltas.stream().map(Corregido::numero),
@@ -447,7 +483,7 @@ public class AssistantUseCase implements AssistantPort {
     private List<Corregido> resolver(AssistantDecision.CorregirMovimiento llamada, GrupoVigente grupo, DelUsuario suyo) {
         boolean cuenta = !vacio(llamada.cuenta()) || !vacio(llamada.cuentaDicha());
         if (llamada.sinCambios()) {
-            throw new Aclaracion("asistente.correccion.sin-cambios");
+            throw new Aclaracion(SIN_CAMBIOS);
         }
         List<CreatedMovement> objetivos = objetivos(llamada, grupo);
         try {
@@ -839,6 +875,10 @@ public class AssistantUseCase implements AssistantPort {
             super(clave, null, false, false);
             this.clave = clave;
             this.argumentos = List.of(argumentos);
+        }
+
+        boolean esSinCambios() {
+            return SIN_CAMBIOS.equals(clave);
         }
 
         String texto(TextoTraducidoPort textos, Locale idioma) {

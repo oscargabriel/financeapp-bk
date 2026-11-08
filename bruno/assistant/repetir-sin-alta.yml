@@ -1,0 +1,42 @@
+info:
+  name: Repetir — una corrección sin cambios que no registra pide qué cambiar
+  type: http
+  seq: 191
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "corregir_movimiento {\"numero\":1,\"monto\":21000}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: NEEDS_CLARIFICATION
+  scripts:
+    - type: tests
+      code: |-
+        test("pide qué cambiar", function() {
+          expect(res.getBody().message).to.contain("Dime qué cambiar");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  Sin separador, el stub responde lo mismo con y sin grupo: la segunda lectura sigue siendo una corrección sin cambios
+  y no hay alta que atender, así que queda la aclaración original.

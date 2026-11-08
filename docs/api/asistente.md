@@ -435,8 +435,10 @@ cuenta no vienen `id`, `type` ni `creditLimit`.
   - **Un dato igual al actual no es un cambio**: el campo de una corrección que coincide con el del
     pendiente (cuenta, categoría, monto, descripción, día en la zona del usuario, y las cuotas con
     «sin cuotas» igual a 1) se quita; el movimiento que se queda sin campos no se escribe, y si no
-    queda ninguno es `NEEDS_CLARIFICATION` pidiendo qué cambiar. El `message` nombra solo los números
-    que cambiaron.
+    queda ninguno el mensaje se interpreta otra vez sin el grupo (FIN-274): si así el modelo registra,
+    es un alta con un grupo nuevo y el anterior no cambia (repetir un registro con un grupo recordado);
+    si no, es `NEEDS_CLARIFICATION` pidiendo qué cambiar. El `message` nombra solo los números que
+    cambiaron.
   - **Los números no cambian**: el `number` es la posición en la lista del registro, aunque otro del
     grupo se confirme o se descarte. Nombrar uno que ya no está pendiente es `NEEDS_CLARIFICATION` con
     los que siguen pendientes, y no cambia nada.
