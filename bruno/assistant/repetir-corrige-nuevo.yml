@@ -1,0 +1,45 @@
+info:
+  name: Repetir — el siguiente mensaje corrige el grupo nuevo
+  type: http
+  seq: 192
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "corregir_movimiento {\"numero\":1,\"monto\":22000}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: UPDATE_TRANSACTIONS
+  scripts:
+    - type: tests
+      code: |-
+        const grupo = res.getBody().group;
+
+        test("corrige el grupo nuevo y no el anterior", function() {
+          expect(grupo.id).to.equal(bru.getVar("grupoRepetirNuevo"));
+          expect(grupo.transactions[0].id).to.equal(bru.getVar("idRepetirNuevo1"));
+          expect(grupo.transactions[0].amount).to.equal(22000);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  El alta reinterpretada se recordó como grupo del chat: «el 1» con otro monto actúa sobre ese grupo.

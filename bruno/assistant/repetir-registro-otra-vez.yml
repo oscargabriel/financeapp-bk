@@ -1,0 +1,51 @@
+info:
+  name: Repetir — el mismo registro con un grupo recordado es un alta nueva
+  type: http
+  seq: 189
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "corregir_movimiento {\"numero\":1,\"monto\":21000}\n--- sin grupo ---\ncrear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":21000,\"cuenta\":\"Efectivo\",\"cuenta_dicha\":\"Efectivo\",\"descripcion\":\"Almuerzo repetir\"}\ncrear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":3100,\"cuenta\":\"Efectivo\",\"cuenta_dicha\":\"Efectivo\",\"descripcion\":\"Cafe repetir\"}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: CREATE_TRANSACTION
+  scripts:
+    - type: tests
+      code: |-
+        const grupo = res.getBody().group;
+        bru.setVar("grupoRepetirNuevo", grupo.id);
+        bru.setVar("idRepetirNuevo1", grupo.transactions[0].id);
+        bru.setVar("idRepetirNuevo2", grupo.transactions[1].id);
+
+        test("el grupo es otro y trae los dos gastos", function() {
+          expect(grupo.id).to.not.equal(bru.getVar("grupoRepetir"));
+          expect(grupo.transactions.length).to.equal(2);
+          expect(grupo.transactions[0].id).to.not.equal(bru.getVar("idRepetir1"));
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  Con el grupo anterior en el contexto, el stub responde la parte de antes de «--- sin grupo ---»: un corregir_movimiento
+  del 1 con su mismo monto, que no cambia nada. Sin FIN-274 el resultado era NEEDS_CLARIFICATION («Dime qué cambiar»);
+  con él, el mensaje se interpreta otra vez sin el grupo y la segunda lectura, que registra los dos gastos, se atiende
+  como alta con un grupo nuevo.

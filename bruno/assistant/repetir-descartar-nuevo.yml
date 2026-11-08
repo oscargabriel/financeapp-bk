@@ -1,0 +1,26 @@
+info:
+  name: Repetir — descarta el grupo nuevo
+  type: http
+  seq: 194
+
+http:
+  method: POST
+  url: "{{baseUrl}}/transactions/groups/{{grupoRepetirNuevo}}/reject"
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "204"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  Segundo descarte de FIN-274: el grupo que creó la reinterpretación sin grupo.

@@ -1,0 +1,41 @@
+info:
+  name: Repetir — el primer grupo no cambió
+  type: http
+  seq: 190
+
+http:
+  method: GET
+  url: "{{baseUrl}}/transactions/pending"
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        const lista = res.getBody();
+        const uno = lista.find(function (t) { return t.id === bru.getVar("idRepetir1"); });
+        const dos = lista.find(function (t) { return t.id === bru.getVar("idRepetir2"); });
+
+        test("los dos del primer grupo siguen con su monto y su descripción", function() {
+          expect(uno).to.not.equal(undefined);
+          expect(dos).to.not.equal(undefined);
+          expect(uno.amount).to.equal(21000);
+          expect(uno.description).to.equal("Almuerzo repetir");
+          expect(dos.amount).to.equal(3100);
+          expect(dos.description).to.equal("Cafe repetir");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  El alta del request anterior no tocó el grupo que ya estaba registrado.

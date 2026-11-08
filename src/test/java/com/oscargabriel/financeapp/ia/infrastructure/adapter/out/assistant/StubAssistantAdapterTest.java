@@ -29,6 +29,10 @@ class StubAssistantAdapterTest {
     private static final AssistantContext CONTEXTO = new AssistantContext(LocalDate.of(2026, 10, 8), List.of(),
             List.of(), List.of(), null, List.of());
 
+    private static final AssistantContext CON_GRUPO = new AssistantContext(LocalDate.of(2026, 10, 8), List.of(),
+            List.of(), List.of(), null, List.of(new AssistantContext.PendienteDelGrupo(1, "EXPENSE", "5000", "COP",
+                    "Efectivo", null, "Mercado", "Cafe", LocalDate.of(2026, 10, 7), null)));
+
     private final StubAssistantAdapter stub = new StubAssistantAdapter(JsonMapper.builder().build());
 
     @Test
@@ -115,6 +119,37 @@ class StubAssistantAdapterTest {
                         new AssistantDecision.CorregirMovimiento(null, null, null, null, null, null, null, "3")),
                         List.of(), List.of()))
                 .verifyComplete();
+    }
+
+    /** FIN-274: la linea --- sin grupo --- separa la respuesta con grupo en el contexto de la respuesta sin grupo. */
+    @Test
+    void laLineaSinGrupoElijeLaRespuestaSegunElGrupoDelContexto() {
+        String texto = """
+                corregir_movimiento {"numero":1,"categoria":"Mercado"}
+                --- sin grupo ---
+                crear_movimiento {"tipo":"EXPENSE","monto":20000,"cuenta":"nequi","cuenta_dicha":"nequi","categoria":"mercado"}""";
+
+        StepVerifier.create(stub.interpretar(AssistantMessage.deTexto(texto), CON_GRUPO))
+                .expectNext(new AssistantDecision.ActuarSobreElGrupo(List.of(
+                        new AssistantDecision.CorregirMovimiento("1", null, null, "Mercado", null, null, null, null)),
+                        List.of(), List.of()))
+                .verifyComplete();
+        StepVerifier.create(stub.interpretar(AssistantMessage.deTexto(texto), CONTEXTO))
+                .expectNext(new AssistantDecision.CrearMovimientos(List.of(new AssistantDecision.CrearMovimiento(
+                        "EXPENSE", "20000", "nequi", null, "mercado", null, null))))
+                .verifyComplete();
+    }
+
+    @Test
+    void sinLaLineaSinGrupoResponderLoMismoConYSinGrupo() {
+        String texto = "crear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":20000,\"cuenta\":\"nequi\",\"cuenta_dicha\":\"nequi\"}";
+        var esperada = new AssistantDecision.CrearMovimientos(List.of(new AssistantDecision.CrearMovimiento(
+                "EXPENSE", "20000", "nequi", null, null, null, null)));
+
+        StepVerifier.create(stub.interpretar(AssistantMessage.deTexto(texto), CON_GRUPO))
+                .expectNext(esperada).verifyComplete();
+        StepVerifier.create(stub.interpretar(AssistantMessage.deTexto(texto), CONTEXTO))
+                .expectNext(esperada).verifyComplete();
     }
 
     /** FIN-270: confirmar_movimientos con numeros y descartar_movimientos con excepto. */
