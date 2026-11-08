@@ -139,7 +139,8 @@ public class GeminiAssistantAdapter implements AssistantModelPort {
                 "contents", List.of(Map.of("role", "user", "parts", partes(mensaje))),
                 "tools", List.of(Map.of("functionDeclarations",
                         contexto.grupo().isEmpty() ? funcionesSinGrupo : funciones)),
-                "toolConfig", Map.of("functionCallingConfig", Map.of("mode", "AUTO")));
+                // Con AUTO Gemini no hace cumplir required y devuelve llamadas sin tipo (FIN-272, decisión 1).
+                "toolConfig", Map.of("functionCallingConfig", Map.of("mode", "VALIDATED")));
     }
 
     /**

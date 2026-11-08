@@ -148,7 +148,7 @@ class GeminiAssistantAdapterTest {
     }
 
     @Test
-    void mandaLasReglasConLaFechaYLosNombresLasCuatroFuncionesYElModoAuto() {
+    void mandaLasReglasConLaFechaYLosNombresLasCuatroFuncionesYElModoValidated() {
         responde("{\"text\":\"hola\"}");
 
         StepVerifier.create(adapter().interpretar(MENSAJE, CONTEXTO)).expectNextCount(1).verifyComplete();
@@ -168,7 +168,7 @@ class GeminiAssistantAdapterTest {
         assertThat(cuerpo.path("tools").path(0).path("functionDeclarations").valueStream()
                 .map(f -> f.path("name").asString()))
                 .containsExactly("crear_movimiento", "consultar_movimientos", "consultar_saldo");
-        assertThat(cuerpo.path("toolConfig").path("functionCallingConfig").path("mode").asString()).isEqualTo("AUTO");
+        assertThat(cuerpo.path("toolConfig").path("functionCallingConfig").path("mode").asString()).isEqualTo("VALIDATED");
         JsonNode crear = cuerpo.path("tools").path(0).path("functionDeclarations").path(0).path("parameters");
         assertThat(crear.path("properties").path("recibo").path("type").asString()).isEqualTo("number");
         assertThat(crear.path("properties").path("total_recibo").path("type").asString()).isEqualTo("number");
@@ -470,6 +470,17 @@ class GeminiAssistantAdapterTest {
                         "descartar_movimientos", "consultar_movimientos", "consultar_saldo");
     }
 
+    /** FIN-272: con AUTO Gemini no hace cumplir required y devuelve llamadas sin tipo; con grupo tambien es VALIDATED. */
+    @Test
+    void conGrupoLaPeticionTambienPideElModoValidated() {
+        responde("{\"text\":\"hola\"}");
+
+        StepVerifier.create(adapter().interpretar(MENSAJE, unGrupo())).expectNextCount(1).verifyComplete();
+
+        assertThat(json.readTree(cuerpoRecibido.get()).path("toolConfig").path("functionCallingConfig").path("mode")
+                .asString()).isEqualTo("VALIDATED");
+    }
+
     /** FIN-269: la declaracion de corregir_movimiento no exige ningun campo y los numeros son numeros. */
     @Test
     void corregirMovimientoNoExigeNingunCampo() {
@@ -606,6 +617,16 @@ class GeminiAssistantAdapterTest {
 
         assertThat(instruccion)
                 .contains("confirmar_movimientos", "descartar_movimientos", "excepto", "todos menos el 2");
+    }
+
+    /** FIN-272: un ejemplo con nombre de categoria en la seccion del grupo hacia que el modelo la escribiera mal. */
+    @Test
+    void laSeccionDelGrupoNoTraeEjemplosConCategoria() {
+        String instruccion = instruccionConGrupo(new PendienteDelGrupo(1, "EXPENSE", "20000", "COP", "Nequi", null,
+                "Restaurantes", "Almuerzo", LocalDate.of(2026, 10, 8), null));
+
+        assertThat(instruccion)
+                .doesNotContain("el 2 en Mercado y guarda todos", "Una corrección y una confirmación");
     }
 
     @Test

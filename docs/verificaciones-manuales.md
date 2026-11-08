@@ -852,7 +852,8 @@ que no se puede guardar y cada rechazo como aclaración (FIN-270). Que Gemini le
 una confirmación, y junte la corrección y la confirmación de «el 2 en Mercado y confirma todos» en el mismo
 mensaje, solo se ve con el modelo real. **Correr esto al tocar `asistente/grupo-recordado.txt`, la regla 1
 de `asistente/instrucciones.txt` o `confirmar_movimientos` y `descartar_movimientos` (o
-`corregir_movimiento`) en `asistente/funciones.json`, o al cambiar el modelo (`GEMINI_MODEL`).** La corre el
+`corregir_movimiento`) en `asistente/funciones.json`, el modo de llamadas de `GeminiAssistantAdapter`
+(`functionCallingConfig.mode`), o al cambiar el modelo (`GEMINI_MODEL`).** La corre el
 `probador` con el paso 6 en verde.
 
 Con la preparación de *Corregir el grupo contra Gemini* (app en el 8081 con `ASISTENTE_PROVEEDOR=gemini`,
@@ -865,6 +866,29 @@ escenario arranca con un registro nuevo y, al terminar, se descarta lo que quede
 | El mismo registro de tres gastos; después `m "guarda todos menos el 2"` | `UPDATE_TRANSACTIONS` con solo el 2; el 1 y el 3 `CONFIRMED`. El modelo llamó con `excepto` [2] y no con `numeros` |
 | El mismo registro de tres gastos; después `m "descarta el 2"` | `UPDATE_TRANSACTIONS` con el 1 y el 3, que siguen `PENDING`; el 2 ya no sale en `GET /api/transactions/pending` y ningún saldo cambia. No confirmó nada |
 | Un registro de dos gastos; después `m "el 2 en Mercado y confirma todos"` | `UPDATE_TRANSACTIONS` con `group.transactions` `[]`; los dos `CONFIRMED`, el 2 en «Mercado»; `message` dice que corrigió el 2 y guardó el 1 y el 2. Una sola respuesta, con la corrección aplicada antes de confirmar |
+| El registro de tres gastos («almuerzo 20 mil, taxi 15 mil y mercado 50 mil, todos en efectivo»), 20 veces seguidas, con un grupo ya recordado | `CREATE_TRANSACTION` las 20, con tres gastos cada una y ninguna aclaración (ni «Falta el tipo» ni una categoría que no existe). Es lo que `functionCallingConfig.mode` y la sección del grupo deciden (FIN-272) |
+| Un registro de dos gastos; después `m "el 2 en Mercado y descarta el 1"` | `UPDATE_TRANSACTIONS`: el 2 en «Mercado» y `PENDING`, el 1 descartado (ya no sale en `GET /api/transactions/pending`); `message` dice que corrigió el 2, descartó el 1 y sigue pendiente el 2 |
+| `m "hola"` | `UNSUPPORTED`: el modo `VALIDATED` no obliga a llamar una función, y un saludo no registra nada |
+
+Las 20 del registro, en Git Bash y con la preparación de arriba. Antes de cada envío se borra la aclaración
+pendiente de `dev@` en `WEB_CHAT`, para que una falla no contamine el envío siguiente (el mensaje que
+sigue se tomaría como su respuesta); se cuentan los `intent` y se guarda cada `group.id` para descartarlo
+al final. Cuatro segundos entre envíos, por el 429 de Gemini:
+
+```bash
+ID=$(psql -w -U postgres -d financeapp -At -c "select id from finance.users where email = 'dev@financeapp.local'")
+: > /tmp/grupos.txt
+for i in $(seq 20); do
+  psql -w -U postgres -d financeapp -q -c "delete from finance.assistant_conversations where user_id = '$ID' and channel = 'WEB_CHAT'"
+  m "almuerzo 20 mil, taxi 15 mil y mercado 50 mil, todos en efectivo" | head -n 1 | jq -r '.intent, (.group.id // empty)' >> /tmp/grupos.txt
+  sleep 4
+done
+grep -c '^CREATE_TRANSACTION$' /tmp/grupos.txt      # 20
+grep -v '^CREATE_TRANSACTION$' /tmp/grupos.txt | grep -vE '^[0-9a-f-]{36}$' | sort | uniq -c   # las que no fueron un alta
+for g in $(grep -E '^[0-9a-f-]{36}$' /tmp/grupos.txt); do
+  curl -s -o /dev/null -w "%{http_code} " -X POST -H "Authorization: Bearer $T" http://localhost:8081/api/transactions/groups/$g/reject
+done
+```
 
 El escenario del bot, con la preparación de *El bot de Telegram con un bot real y Gemini*, desde el
 celular: tras registrar dos gastos, «confirma el 1». El bot envía el `message` («Guardé el movimiento 1.
@@ -887,13 +911,62 @@ alguna repetida por lo que dice la observación de abajo):
 | Los mismos tres gastos; «descarta el 2» | Ok, tres corridas iguales. `message` «Descarté el movimiento 2. Siguen pendientes: 1, 3.», el 1 y el 3 `PENDING` con `number` 1 y 3; el 2 ya no está en `GET /api/transactions/pending` ni en la base; ningún saldo cambió |
 | Dos gastos; «el 2 en Mercado y confirma todos» | Ok, dos corridas iguales. `message` «Corregí el movimiento 2. Guardé los movimientos 1, 2. No queda nada pendiente de este registro.», `group.transactions` `[]`; los dos `CONFIRMED`, el 2 en «Mercado» |
 
-Observación fuera de lo que prueba la sección: el mensaje de registro («almuerzo 20 mil y taxi 15 mil, los
-dos en efectivo» y su variante de tres) dio `NEEDS_CLARIFICATION` «Movimiento 1: Falta el tipo de
-movimiento…» en cinco de unas veinte veces, con un grupo ya recordado; el mensaje siguiente («confirma
-…») se tomó entonces como la respuesta a la aclaración y se creó un grupo, y el escenario se repitió. Con
-más de unas decenas de llamadas seguidas Gemini respondió 429 y la app, 502 `EXTERNAL_SERVICE_ERROR`. El
-caso del bot («confirma el 1» y «confirma todos») no se corrió: pide un bot real y un celular. Sin
+Con más de unas decenas de llamadas seguidas Gemini respondió 429 y la app, 502 `EXTERNAL_SERVICE_ERROR`.
+El caso del bot («confirma el 1» y «confirma todos») no se corrió: pide un bot real y un celular. Sin
 descripciones ni montos en el log fuera de `HttpLogging`.
+
+### La medición de FIN-272 (07-11-2026)
+
+El mensaje de registro dio `NEEDS_CLARIFICATION` con un grupo ya recordado: «Movimiento 1: Falta el tipo de
+movimiento…» en cinco de unas veinte veces durante la verificación de FIN-270. FIN-272 lo midió con
+`gemini-3.5-flash-lite`, `dev@financeapp.local` y `POST /api/assistant/messages`, con la app en el 8081.
+Mensaje A: «almuerzo 20 mil y taxi 15 mil, los dos en efectivo». Mensaje B: «almuerzo 20 mil, taxi 15 mil y
+mercado 50 mil, todos en efectivo». «Con grupo»: antes de cada envío había un grupo recordado. Cada envío
+arrancó sin aclaración pendiente. Cada versión se emuló poniendo sus archivos de `asistente/` sobre `dev`.
+
+| Configuración | Modo | Mensaje | Grupo | Fallas |
+|---|---|---|---|---|
+| `dev` | `AUTO` | A | con | 0 de 20 |
+| `dev` | `AUTO` | B | con | **9 de 35**: 4 «Falta el tipo», 5 «No encontré la categoría «Restraurantes»» (o «Resturantes») |
+| `dev` | `AUTO` | B | sin | 0 de 20 |
+| FIN-269 | `AUTO` | B | con | 0 de 20 |
+| Antes de FIN-269 | `AUTO` | B | no existía | 0 de 20 |
+| Textos de FIN-269 y `funciones.json` de `dev` | `AUTO` | B | con | **9 de 20**, todas «Falta el tipo» |
+| `dev` | `VALIDATED` | B | con | **4 de 20**, todas de categoría; ninguna sin tipo |
+| Textos de FIN-269 y `funciones.json` de `dev` | `VALIDATED` | B | con | 0 de 20 |
+| `instrucciones.txt` de `dev`, `grupo-recordado.txt` de FIN-269 | `VALIDATED` | B | con | 0 de 20 |
+| `dev` sin la viñeta de corrección y confirmación | `VALIDATED` | B | con | 0 de 20 |
+
+Con esa última configuración, «el 2 en Mercado y descarta el 1» dio 6 de 6 `UPDATE_TRANSACTIONS`.
+
+La causa de cada falla, las dos de FIN-270:
+
+- **«Falta el tipo».** Las tres llamadas a `crear_movimiento` llegan sin `tipo`, que está en `required`:
+  con `functionCallingConfig.mode: AUTO` Gemini no hace cumplir el esquema. Lo desencadenan las
+  declaraciones de `confirmar_movimientos` y `descartar_movimientos`, que no tienen campos obligatorios. Se
+  corrige con `VALIDATED`.
+- **La categoría mal escrita** («Restraurantes», «Resturantes»). La provoca la viñeta de
+  `grupo-recordado.txt` de «una corrección y una confirmación o un descarte en el mismo mensaje», con su
+  ejemplo «el 2 en Mercado y guarda todos»: con `VALIDATED`, la sección completa falla 4 de 20 y sin la
+  viñeta, 0 de 20. Se quitó.
+
+La verificación con el cambio aplicado (07 y 08-11-2026, `gemini-3.5-flash-lite`, `VALIDATED` y sin la viñeta),
+en dos tandas por el 429 de Gemini:
+
+| Escenario | Resultado |
+|---|---|
+| El registro de tres gastos con grupo, con el bucle de arriba | Ok, 20 de 20 `CREATE_TRANSACTION`, ninguna aclaración |
+| Dos gastos; «el 2 en Mercado y descarta el 1» | Ok, 5 de 5 |
+| «hola» | Ok, 4 de 4 `UNSUPPORTED` (3 con grupo, 1 sin) |
+| *Confirmar y descartar*: «confirma el 1 y el 3», «guarda todos menos el 2», «descarta el 2», «el 2 en Mercado y confirma todos» | Ok, 4, 3, 3 y 3 corridas |
+| *Corregir el grupo*: los siete escenarios de la API | Ok, 2 corridas cada uno |
+| *La respuesta a una aclaración* | Ok, 1 corrida |
+| *Recibos por producto*, `recibo-2.png` «con la Nequi» | Ok, 1 corrida: dos productos que suman 23.500, sin «Otros» |
+| Corregir un pendiente que no es de hoy: «almuerzo 20 mil ayer con la Nequi» → «el 1 en Mercado» o «el 1 por 25 mil»; `recibo-2.png` → «el 1 en Mercado» | Ok, 9 de 9 conservan su fecha (ayer o el 14-10): `VALIDATED` no hace que la corrección mande `fecha` con el día de hoy |
+
+Fuera de lo que cambia FIN-272: con el grupo recordado ya con los mismos gastos, repetir el registro
+(«almuerzo 20 mil y zapatos 300 mil, los dos con la Mastercard» tras «a 3 cuotas») responde «Dime qué
+cambiar…» en vez de registrar, 5 de 5 con `VALIDATED` y 5 de 5 con `AUTO`. Lo sigue FIN-274.
 
 ## El bot de Telegram con un bot real y Gemini
 
