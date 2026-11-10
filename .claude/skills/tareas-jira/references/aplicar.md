@@ -235,21 +235,36 @@ incluye al otro repo. Si lo hay, el caso va en un comentario allí y no se crea 
 casos: su `## Contexto` los nombra y un criterio pide investigar la causa raíz y resolver el
 mecanismo. Varios hallazgos del mismo mecanismo no son varios issues.
 
+**Un caso del mismo mecanismo que el issue en curso se le pregunta al usuario**: si entra en este
+issue o queda como issue nuevo en `pendiente`, con las líneas de abajo. No se deja fuera de alcance
+por cuenta propia, tampoco si el change ya lo excluyó al proponer: FIN-277 se abrió como «el mismo
+mecanismo de FIN-274», que lo había dejado en su `## Fuera de alcance`.
+
 **El issue nuevo** (ver `crear-issue.md`) lleva el componente del repo donde se resuelve, el tipo
 correspondiente, prioridad `Medium` salvo que sea un bug o una urgencia, y bajo `## Contexto` por qué
-surgió, en qué issue apareció y una línea `Reproducido: sí, por <agente o usuario>, con <cómo>` o
-`Reproducido: no`. El epic es el de la tarea en curso, también cuando el issue es del otro repo o es
+surgió y cuatro líneas, para que el usuario decida en un minuto si lo toma, espera o lo descarta:
+
+```markdown
+Origen: <uso del usuario, probador o code-review>, en FIN-<n>.
+Reproducido: sí, por <agente o usuario>, con <cómo> | no
+Cuándo le pasa a un usuario: <la condición real; «solo al redimensionar la ventana de escritorio a móvil con un diálogo abierto»>
+Si no se hace: <qué pierde el usuario>
+```
+
+El epic es el de la tarea en curso, también cuando el issue es del otro repo o es
 un bug. Si de verdad es de otro tema, se usa el epic de ese tema; si ninguno encaja, el issue no se
 crea, porque este repo no crea epics: va como viñeta de **Pendiente para ti** (*En chat* de
 `entregar.md`) para `crear-tareas` de la raíz, igual que un hallazgo de revisión. Sus dependencias se
 resuelven con *Dependencias y orden* antes de crearlo: haber surgido del issue en curso no es una
 dependencia.
 
-**Su estado** es `Por hacer` si se reprodujo o si es de seguridad o de integridad de datos, y
-`pendiente` en cualquier otro caso, igual que si espera una decisión del usuario.
+**Su estado** es `pendiente` hasta que el usuario lo revise, aunque se haya reproducido. Solo uno de
+seguridad o de integridad de datos va en `Por hacer`. En el lote de FIN-266 seis issues pasaron a
+`Por hacer` porque los reprodujo el probador, y el usuario los tomó sin revisarlos.
 
 Decir siempre en chat qué issues se crearon o qué issue recibió el caso, con el orden de ejecución
-que queda.
+que queda. En **Pendiente para ti** (*En chat* de `entregar.md`) cada issue creado va con sus líneas
+`Origen:`, `Cuándo le pasa a un usuario:` y `Si no se hace:`.
 
 Un mock o stub acordado se registra igual: el issue en Jira es el registro. En la memoria solo va
 la decisión de diseño, si la hubo.

@@ -128,6 +128,10 @@ El change se llama igual que la rama sin el prefijo: `fin-<n>-<slug>`.
    queda fuera del change. Un pedido que toca esta tarea y ningún criterio cubre se dice en el resumen
    del paso 4. El change aplica el modelo y el contrato de la tarea como ya decididos. Si al proponer
    aparece que hace falta otra forma, se para y se dice en chat: no se elige en `design.md`.
+   **Un caso del mismo mecanismo que el issue no va al `Fuera de alcance` del change por cuenta
+   propia**: en el paso 4 se pregunta si entra en este issue o queda como issue nuevo en `pendiente`
+   (paso 10 de `aplicar.md`). FIN-278 salió del `Fuera de alcance` de FIN-275 y FIN-277 del de
+   FIN-274.
 3. **Lo que se aclare en el chat se escribe en los artefactos.** Un alcance que solo se dijo
    conversando —como el de FA-55, que no estaba en la tarea— no existe para el siguiente que lea.
 4. **`tasks.md` lleva el mapa de archivos**: cada tarea nombra los archivos y los métodos que crea o

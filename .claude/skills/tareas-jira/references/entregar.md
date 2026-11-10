@@ -154,8 +154,11 @@ En este orden, y nada después de la última línea: lo que va debajo, el usuari
 2. Lo que el usuario tiene que hacer o decidir, en un bloque `**Pendiente para ti (N)**` con una
    viñeta por punto: cambios que quedaron sin commit, hallazgos de revisión no corregidos,
    verificaciones que no se pudieron hacer, acciones en Cloud Run o GitHub, problemas fuera del
-   alcance que no tienen issue. Si no hay ninguno, en su lugar va `Sin pendientes.`: sin esa línea
-   no se distingue «nada pendiente» de un olvido.
+   alcance que no tienen issue, y cada issue que se creó con sus líneas `Origen:`,
+   `Cuándo le pasa a un usuario:` y `Si no se hace:` (paso 10 de `aplicar.md`), para que el
+   usuario decida si lo toma, espera o descarta. Si es el último issue del lote, además las pruebas
+   del lote (*Validación del lote*, abajo). Si no hay ninguno, en su lugar va `Sin pendientes.`: sin
+   esa línea no se distingue «nada pendiente» de un olvido.
 3. Última línea:
 
    > Al probarla: `corrige FIN-<n>: <lo que viste>` o `valida FIN-<n>`. Antes de 1 h, en esta sesión;
@@ -167,3 +170,22 @@ los 138k, y una menor, el 2 %. Pasada la hora, tampoco conviene `/resume`.
 Un hallazgo de revisión no corregido sale con *Descubrimientos* (paso 10 de `aplicar.md`), y su viñeta
 lleva la clave. Si ningún epic encaja, su viñeta lo deja para `crear-tareas` de la raíz, con lo
 necesario para crear el issue.
+
+### Validación del lote
+
+El lote son los issues que `crear-tareas` creó desde la raíz, en los dos repos: los que llevan
+`## Validación del usuario` en la descripción. Los que abren los agentes no la llevan. Al cerrar un
+issue que la tiene:
+
+1. `jira.ps1 buscar 'parent = FIN-<epic> AND status in ("Por hacer", "En curso") AND text ~ "Antes del pase"' -Campos summary,components`.
+   Si devuelve alguno, el lote no terminó y no se hace nada más.
+2. Si no, `parent = FIN-<epic> AND status = "Por revisar" AND text ~ "Antes del pase"`, y de cada
+   uno `getJiraIssue` en markdown con `fields: ["description"]`, para leer su
+   `## Validación del usuario`.
+3. Una viñeta de **Pendiente para ti** junta las listas `Antes del pase`, por issue, y le recuerda
+   al usuario que las pruebe en local antes de tomar los issues en `pendiente` que dejaron los
+   agentes. Otra junta las listas `Después del pase`, para el cuerpo del PR hacia `main`, que abre
+   el usuario.
+
+En el lote de FIN-266 el usuario usó Telegram por primera vez al final, y los nueve issues que abrieron
+los agentes se hicieron antes de que usara la función.
