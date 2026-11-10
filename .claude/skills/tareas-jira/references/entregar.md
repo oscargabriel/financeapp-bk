@@ -177,11 +177,13 @@ El lote son los issues que `crear-tareas` creó desde la raíz, en los dos repos
 `## Validación del usuario` en la descripción. Los que abren los agentes no la llevan. Al cerrar un
 issue que la tiene:
 
-1. `jira.ps1 buscar 'parent = FIN-<epic> AND status in ("Por hacer", "En curso") AND text ~ "Antes del pase"' -Campos summary,components`.
-   Si devuelve alguno, el lote no terminó y no se hace nada más.
-2. Si no, `parent = FIN-<epic> AND status = "Por revisar" AND text ~ "Antes del pase"`, y de cada
-   uno `getJiraIssue` en markdown con `fields: ["description"]`, para leer su
-   `## Validación del usuario`.
+1. `jira.ps1 buscar 'parent = FIN-<epic> AND status in ("pendiente", "Por hacer", "En curso") AND text ~ "\"Validación del usuario\""' -Campos summary,components`.
+   Si devuelve alguno, el lote no terminó y no se hace nada más. Entra `pendiente` porque
+   `crear-tareas` también deja ahí issues del lote que esperan una decisión.
+2. Si no, `parent = FIN-<epic> AND status = "Por revisar" AND text ~ "\"Validación del usuario\""`, y
+   de cada uno `getJiraIssue` en markdown con `fields: ["description"]`, para leer su
+   `## Validación del usuario`. La frase va entre comillas escapadas para que Jira la busque
+   exacta: con palabras sueltas entraría un issue de agente que las mencione.
 3. Una viñeta de **Pendiente para ti** junta las listas `Antes del pase`, por issue, y le recuerda
    al usuario que las pruebe en local antes de tomar los issues en `pendiente` que dejaron los
    agentes. Otra junta las listas `Después del pase`, para el cuerpo del PR hacia `main`, que abre
