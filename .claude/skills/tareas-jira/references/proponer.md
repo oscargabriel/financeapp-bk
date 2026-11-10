@@ -194,7 +194,7 @@ Si el issue es un bug, su causa raíz se busca al proponer, con `java-debugging`
 `## Contexto` del issue ya trae la reproducción y la causa con su archivo: entonces la causa se cita
 en `proposal.md` y el test de arranque la comprueba.
 
-`java-testing` no se nombra: la carga siempre la guía de `apply`. Una fila cuenta cuando el grupo
+`java-testing` no se nombra: el `aplicador` la trae precargada. Una fila cuenta cuando el grupo
 cambia algo de lo que la skill decide, no cuando solo mueve, renombra o junta lo que ya existe
 siguiendo una regla de `AGENTS.md`: un refactor que fusiona ports por controller no nombra
 `java-architect`, y uno que no toca errores no nombra `java-exceptions`. Si el grupo no toca nada
@@ -221,7 +221,9 @@ artefactos (paso 3.3): la sesión que sigue y el `aplicador` solo leen el change
 
 Se corta siempre, también con una tarea pequeña: la sesión que coordina la implementación arranca
 con el change (unos 60-80k) en vez de con todo lo explorado al proponer (unos 180k), y esa
-diferencia se paga en cada uno de sus turnos. Con la excepción de arriba («propón e implementa sin
+diferencia se paga en cada uno de sus turnos. Además, si la aprobación tarda más de una hora, el
+caché expira y el contexto entero se vuelve a escribir al doble de precio; una sesión nueva lo
+evita. Con la excepción de arriba («propón e implementa sin
 parar») o en el *Ciclo reducido* se sigue con el paso 5 de `aplicar.md` en la misma sesión.
 
 ## Ciclo reducido

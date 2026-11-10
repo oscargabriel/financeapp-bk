@@ -90,8 +90,11 @@ excepción es el *Ciclo reducido* de `proponer.md`, que edita desde esta sesión
    Cada tramo cuesta unos $0,40 fijos (arranque del aplicador, turnos de esta sesión, `verificar`) y
    un turno con mucho contexto cuesta apenas un 50% más que uno al principio: partir de más cuesta
    más de lo que ahorra. El corte sirve para verificar temprano y no pasar de ~60 turnos por tramo.
-2. Por cada tramo, `Agent` con `subagent_type: aplicador` y un prompt con el change y el rango
-   («fin-<n>-<slug>, grupos 4 a 6»). Si el tramo toca `bruno/`, el prompt lleva también lo que dice
+2. Por cada tramo, `Agent` con `subagent_type: aplicador` y un prompt que abre con las skills de
+   dominio que nombran los grupos del rango, sacadas de `tasks.md` por esta sesión («Skills:
+   java-architect, bruno-cli», o «Skills: ninguna»), y sigue con el change y el rango
+   («fin-<n>-<slug>, grupos 4 a 6»). Dejar que el aplicador las encuentre leyendo `tasks.md` no
+   alcanzó: cargó todas las nombradas en 6 de cada 10 tramos. Si el tramo toca `bruno/`, el prompt lleva también lo que dice
    la memoria `convencion-coleccion-bruno`: el subagente no carga las memorias de la sesión. Desde
    el segundo tramo, lleva además en 2 a 4 líneas, sacadas de los reportes anteriores, lo que
    dejaron los tramos previos y este usa (clases o archivos creados, nombres de claves o códigos):
@@ -104,8 +107,8 @@ excepción es el *Ciclo reducido* de `proponer.md`, que edita desde esta sesión
      Cuentan también como desvío, y van todos al resumen para el usuario, sin agrupar ni
      atenuar: cada skill nombrada por el grupo y no cargada, cada edición hecha con un script
      (`sed`, `perl`, Python, PowerShell) y cada permiso negado que el aplicador intentó rodear.
-     Las skills se cuentan cruzando **Skills cargadas** con lo que nombra cada grupo de
-     `tasks.md`, no solo con lo que el reporte declara en **Desvíos**.
+     Las skills se cuentan cruzando **Skills cargadas** con la línea «Skills:» del prompt, no
+     solo con lo que el reporte declara en **Desvíos**.
    - **Descubrimientos**: se deciden con el paso 10.
    - **Skills cargadas**: se anotan para el `## Skills cargadas` del PR.
    - **Procesos**: si quedó alguno abierto, se le da al usuario `! taskkill //F //T //PID <pid>`
@@ -122,8 +125,10 @@ del rango del tramo. La disciplina dentro de cada tarea no la da OpenSpec: la da
 de `openspec/config.yaml`, que también dice cómo leer y editar sin gastar de más, y estas skills:
 
 - `java-testing` para el ciclo RED-GREEN-REFACTOR y la ubicación de los tests por capa hexagonal.
-- **Las de dominio que nombra cada grupo de `tasks.md`, y solo esas**, con `Skill` antes de su
-  primera tarea. Un grupo que no nombra ninguna no carga ninguna. Si al implementar aparece algo de
+  El `aplicador` la trae precargada en su frontmatter (`skills:`).
+- **Las de dominio que nombran los grupos del tramo, y solo esas**, con `Skill` antes de la
+  primera tarea. Llegan en la primera línea del prompt («Skills: x, y»); con «Skills: ninguna» no
+  se carga ninguna. Si al implementar aparece algo de
   una skill que el grupo no nombró —un `ErrorCodes` nuevo que nadie previó—, se carga en ese
   momento. Las reglas de la skill ceden ante `AGENTS.md` y `.claude/rules/` cuando chocan.
 - Si el issue agrega o cambia endpoints, el request de `bruno/` con su bloque `runtime.assertions`
@@ -201,6 +206,9 @@ principal, la delta archivada, su `design.md` y `docs/api/`: en FIN-266 esa tand
 la delta se fusiona en `openspec/specs/` y el change pasa a
 `openspec/changes/archive/<fecha>-fin-<n>-<slug>/`. Se archiva dentro del PR porque aquí el merge a
 `dev` es inmediato; esperar al merge, como recomienda OpenSpec, no protegería nada.
+
+La fusión la hace la skill de archivo. Si para hacerla se escribe un programa propio (en TEMP),
+se acepta, pero se dice en el resumen para el usuario y ese diff se revisa requisito por requisito.
 
 Revisar el diff de `openspec/specs/`: es lo que va a leer el siguiente. Si la delta toca una
 capacidad que describía una memoria de Claude (`contrato-alta-lote`, por ejemplo), esa memoria se

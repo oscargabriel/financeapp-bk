@@ -44,7 +44,7 @@ rules:
 operations:
   apply:
     guidance:
-      - Antes de la primera tarea de cada grupo, carga solo las skills de dominio que ese grupo nombra en tasks.md.
+      - Antes de la primera tarea, carga solo las skills de dominio de la línea «Skills:» del prompt, que son las que nombran los grupos del tramo en tasks.md.
       - Cada tarea se hace con TDD siguiendo java-testing; el test se ve fallar por la razón correcta antes de escribir el código.
       - "Un test RED por cada criterio o escenario que la tarea cubre, y uno por cada comportamiento existente que comparte el código que tocas (validación, mapper, consulta, helper) que pruebe que sigue igual. Ningún caso más: sin tests de relleno."
       - No marques una tarea sin haber corrido su verificación; el último grupo exige gradlew build y bru run en verde.

@@ -22,7 +22,8 @@ llamada a `entregar.ps1`; antes se preparan tres archivos.
    corregido y lo abierto. Lo abierto se decidió además con el paso 10 de `aplicar.md`, un issue
    por mecanismo (ver *En chat*): en el PR solo, nadie lo retoma. El *Ciclo reducido* de
    `proponer.md` no evalúa la lista: es `Riesgo: ninguno`.
-4. Escribir en el scratchpad:
+4. Escribir en el scratchpad con la herramienta `Write`, no con here-strings ni `Set-Content` desde
+   la shell: el arnés bloquea esos comandos cuando llevan rutas.
    - `commit.txt`: el mensaje del commit. La primera línea es `FIN-<n> <qué entrega>` y es también
      el título del PR; al final, las líneas de atribución que pida la sesión.
    - `pr.md`: el cuerpo del PR, que es también el comentario de cierre en Jira. Se escribe una vez y
@@ -98,8 +99,11 @@ Se corre con timeout de 600000 ms, o en segundo plano esperando la notificación
 pasa de los 2 min que corta una llamada por defecto.
 
 `-Archivos` lleva **solo** los archivos y carpetas del issue, incluido todo `openspec/` que tocó: el
-working tree suele tener cambios del usuario que no son de la entrega. Primero con `-Simular`, que
-valida la rama, el stage vacío y que cada ruta tenga cambios, y lista lo que va a entrar.
+working tree suele tener cambios del usuario que no son de la entrega. Van separadas por comas, en
+una variable array o sueltas. Primero con `-Simular`, que valida la rama, que el stage no tenga
+nada fuera de `-Archivos` (un `git mv` que pidió `tasks.md` entra si van su origen y su destino, o
+una carpeta que los contenga) y que cada ruta tenga cambios, y lista lo que va a entrar. Un change
+archivado va por su ruta de `archive/`: si se nombra la de `openspec/changes/`, el script dice cuál.
 
 Sin `-Simular`, en este orden: `git add` de esas rutas, commit, push, `gh pr create --base dev`,
 `merge-pr-dev.ps1` (espera hasta 8 min a que el check del PR termine y no mergea si no pasa o no
@@ -123,11 +127,18 @@ Si falla, dice en qué paso y qué quedó hecho. Lo que falta se termina a mano 
 `.claude/scripts/merge-pr-dev.ps1 <número>` y `jira.ps1 comentar`/`transicion`; nada de lo hecho
 se repite.
 
-Si para en `merge-pr-dev.ps1`, el PR sigue abierto y `entregar.ps1` no se vuelve a correr: su
-commit y su PR ya existen. Si el check falló, se corrige en la misma rama y se hace push; si la
-espera se agotó, no hace falta nada. Después se corre solo `.claude/scripts/merge-pr-dev.ps1 <número>`,
-con el mismo timeout, y se cierra a mano lo que el script hace tras el merge (sin la transición si es
-una corrección):
+Si para en `merge-pr-dev.ps1`, su commit y su PR ya existen. Si el check falló, se corrige en la
+misma rama y se hace push; si la espera se agotó o falló la red, no hace falta nada. Después se
+retoma con el mismo timeout, sin `-Archivos` ni `-Mensaje`: sigue desde el merge (desde las notas
+si el PR ya quedó mergeado) y el cierre lleva todos los commits del PR.
+
+```powershell
+pwsh -NoProfile -File ../.claude/scripts/entregar.ps1 -Clave FIN-<n> -Retomar <número> `
+  -Cuerpo <scratchpad>/pr.md -Notas <scratchpad>/notas.md
+```
+
+Si para después del merge, se termina a mano lo que falte de esto (sin la transición si es una
+corrección):
 
 ```powershell
 pwsh -NoProfile -File ../.claude/scripts/jira.ps1 comentar FIN-<n> -Archivo <scratchpad>/notas.md
