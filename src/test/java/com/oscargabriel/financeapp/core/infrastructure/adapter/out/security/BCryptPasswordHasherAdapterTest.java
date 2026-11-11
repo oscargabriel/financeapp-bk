@@ -36,6 +36,25 @@ class BCryptPasswordHasherAdapterTest {
         assertThat(hasher.matches("otraClave", hasher.hash("unaClaveLarga"))).isFalse();
     }
 
+    @Test
+    void elSenueloEsUnHashDelMismoAlgoritmoYCostoQueElEncoder() {
+        String senuelo = hasher.decoyHash();
+
+        assertThat(senuelo).hasSameSizeAs(hasher.hash("unaClaveLarga")).startsWith("$2");
+        assertThat(encoder.upgradeEncoding(senuelo)).isFalse();
+        assertThat(hasher.matches("cualquierClave", senuelo)).isFalse();
+    }
+
+    @Test
+    void elSenueloEsElMismoEnCadaLlamada() {
+        assertThat(hasher.decoyHash()).isEqualTo(hasher.decoyHash());
+    }
+
+    @Test
+    void dosAdaptersTienenSenuelosDistintos() {
+        assertThat(new BCryptPasswordHasherAdapter(encoder).decoyHash()).isNotEqualTo(hasher.decoyHash());
+    }
+
     /**
      * El hash del escenario de docs/database/test-data.sql. Si alguien lo regenera sin actualizar
      * la clave documentada, los requests de login de bruno/auth/ se caen sin decir por que.

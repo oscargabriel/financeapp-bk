@@ -13,4 +13,11 @@ public interface PasswordHasherPort {
      * uno distinto cada vez y solo el algoritmo sabe verificarlo.
      */
     boolean matches(String plainPassword, String passwordHash);
+
+    /**
+     * Un hash del mismo algoritmo y costo que los de {@link #hash}, de una clave que nadie conoce.
+     * Existe para que el login verifique contra algo cuando no hay hash guardado y tarde lo mismo
+     * que con uno real. Su resultado nunca autentica: quien lo use lo descarta.
+     */
+    String decoyHash();
 }
