@@ -106,9 +106,10 @@ public class UserUseCase implements UserPort {
         return Mono.defer(() -> usuarios.findActiveCredentials(userId))
                 .switchIfEmpty(Mono.error(UserUseCase::usuarioNoActivo))
                 .flatMap(UserUseCase::hashOSinContrasena)
-                .filter(hash -> hasher.matches(command.currentPassword(), hash))
+                .filterWhen(hash -> hasher.matches(command.currentPassword(), hash))
                 .switchIfEmpty(Mono.error(UserUseCase::claveActualEquivocada))
-                .flatMap(hash -> usuarios.updatePassword(userId, hasher.hash(command.newPassword())));
+                .flatMap(hash -> hasher.hash(command.newPassword()))
+                .flatMap(nuevoHash -> usuarios.updatePassword(userId, nuevoHash));
     }
 
     /**
@@ -125,8 +126,8 @@ public class UserUseCase implements UserPort {
                 .filter(credenciales -> credenciales.passwordHash() == null)
                 .switchIfEmpty(Mono.error(UserUseCase::yaTieneContrasena))
                 .flatMap(credenciales -> confirmarIdentidad(credenciales, command.idToken()))
-                .flatMap(credenciales -> usuarios.setFirstPassword(userId, credenciales.googleSub(),
-                        hasher.hash(command.newPassword())))
+                .flatMap(credenciales -> hasher.hash(command.newPassword())
+                        .flatMap(nuevoHash -> usuarios.setFirstPassword(userId, credenciales.googleSub(), nuevoHash)))
                 .filter(Boolean::booleanValue)
                 .switchIfEmpty(Mono.error(UserUseCase::yaTieneContrasena))
                 .then();
@@ -162,7 +163,7 @@ public class UserUseCase implements UserPort {
                                 ErrorCodes.VALIDATION_ERROR, "error.usuario.correo-requiere-clave",
                                 "currentPassword"))
                         : Mono.just(hash))
-                .filter(hash -> hasher.matches(claveActual, hash))
+                .filterWhen(hash -> hasher.matches(claveActual, hash))
                 .switchIfEmpty(Mono.error(UserUseCase::claveActualEquivocada))
                 .then(Mono.defer(() -> usuarios.existsByEmailForOtherUser(email, userId)))
                 .filter(existe -> !existe)

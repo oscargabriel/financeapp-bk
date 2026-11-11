@@ -62,7 +62,8 @@ public class AuthUseCase implements AuthPort {
             return monedaExiste(moneda)
                     .then(Mono.defer(() -> reglas.emailAdmitido(email)))
                     .then(Mono.defer(() -> reglas.emailDisponible(email)))
-                    .then(Mono.fromSupplier(() -> nuevoUsuario(command, email, moneda)))
+                    .then(Mono.defer(() -> hasher.hash(command.password())))
+                    .map(hash -> nuevoUsuario(command, email, moneda, hash))
                     .flatMap(usuario -> usuarios.createWithDefaultCategories(usuario)
                             .map(copiadas -> new RegisteredUser(usuario, copiadas)));
         });
@@ -83,12 +84,11 @@ public class AuthUseCase implements AuthPort {
         return Mono.defer(() -> usuarios.findActiveByEmail(normalizarEmail(command.email()))
                 .filter(credenciales -> credenciales.passwordHash() != null)
                 .flatMap(credenciales -> hasher.matches(command.password(), credenciales.passwordHash())
-                        ? aperturaDeSesion.abrir(credenciales.id(), credenciales.tokenVersion())
-                        : Mono.<SessionTokens>error(credencialesInvalidas()))
-                .switchIfEmpty(Mono.defer(() -> {
-                    hasher.matches(command.password(), hasher.decoyHash());
-                    return Mono.error(credencialesInvalidas());
-                })));
+                        .flatMap(coincide -> coincide
+                                ? aperturaDeSesion.abrir(credenciales.id(), credenciales.tokenVersion())
+                                : Mono.<SessionTokens>error(credencialesInvalidas())))
+                .switchIfEmpty(Mono.defer(() -> hasher.matches(command.password(), hasher.decoyHash())
+                        .then(Mono.<SessionTokens>error(credencialesInvalidas())))));
     }
 
     /**
@@ -152,11 +152,11 @@ public class AuthUseCase implements AuthPort {
         return Mono.defer(() -> sesiones.revocarSesionDe(generador.hash(refreshToken), clock.instant()));
     }
 
-    private User nuevoUsuario(RegistrationCommand command, String email, String moneda) {
+    private User nuevoUsuario(RegistrationCommand command, String email, String moneda, String passwordHash) {
         return new User(
                 UuidV7.from(clock.instant()),
                 email,
-                hasher.hash(command.password()),
+                passwordHash,
                 command.firstName().trim(),
                 opcional(command.lastName()),
                 moneda,

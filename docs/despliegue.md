@@ -545,7 +545,7 @@ nivel gratuito.
 |---|---|---|---|
 | `db-password` | `DB_PASSWORD` | `spring.r2dbc.password` | Contraseña del rol de Neon con el que se conecta la app |
 | `jwt-secret` | `JWT_SECRET` | `spring.security.jwt.secret` | Clave HS256 de los tokens. 32 bytes o más, o `JwtConfig` aborta el arranque |
-| `basic-password` | `BASIC_PASSWORD` | `spring.security.basic.password` | Contraseña de la credencial compartida de `/auth/*` y `/status` |
+| `basic-password` | `BASIC_PASSWORD` | `spring.security.basic.password` | Contraseña de la credencial compartida de `/auth/*` y `/status`. En blanco la app no arranca |
 | `gemini-api-key` | `GEMINI_API_KEY` | `asistente.gemini.api-key` | Key de Google AI Studio para el asistente (FA-77). Hoy es la misma que la de local (decisión del 10-10-2026, FA-100) |
 | `telegram-bot-token` | `TELEGRAM_BOT_TOKEN` | `telegram.bot-token` | Token del bot que entrega @BotFather (FIN-89). Creado el 17-10-2026 (FIN-134) |
 | `telegram-webhook-secret` | `TELEGRAM_WEBHOOK_SECRET` | `telegram.webhook-secret` | Secreto con el que Telegram autentica cada update del webhook: 32 a 256 caracteres de `A-Z`, `a-z`, `0-9`, `_` y `-`, o `SecurityConfig` aborta el arranque (FIN-89). Creado el 17-10-2026 (FIN-134) |
@@ -575,7 +575,7 @@ producción.
 | `DB_PORT` | `5432` | Puerto de `spring.r2dbc.url`. Secreto hasta el 21-10-2026 |
 | `DB_NAME` | Base de Neon | Base de `spring.r2dbc.url`. Secreto hasta el 21-10-2026 |
 | `DB_USERNAME` | Rol de Neon con el que se conecta la app | `spring.r2dbc.username`, sin default. Secreto hasta el 21-10-2026 |
-| `BASIC_USERNAME` | Usuario de la credencial compartida de `/auth/*` y `/status` | `spring.security.basic.username`, sin default. Secreto hasta el 21-10-2026 |
+| `BASIC_USERNAME` | Usuario de la credencial compartida de `/auth/*` y `/status` | `spring.security.basic.username`, sin default; en blanco la app no arranca. Secreto hasta el 21-10-2026 |
 | `CORS_ALLOWED_ORIGINS` | `*` | Provisional mientras no haya frontend (26-09-2026). Se reemplaza en FA-65 |
 | `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Elegido en FA-100 (10-10-2026): el de la prueba contra Gemini real de FA-101. Desde FIN-164 (24-10-2026) el local usa el mismo: 3.1 daba 503 y colas de hasta 39 s. El asistente solo elige una de tres funciones y extrae sus argumentos; `gemini-3.5-flash` quedó descartado por costo. Cambiarlo no requiere desplegar |
 | `GOOGLE_CLIENT_ID` | El ID del OAuth Client *Aplicación web* de Google Cloud Console, con `https://financeapp-fr.vercel.app` como origen autorizado | El mismo que usa el front (FIN-52). Es público, pero va sin default: con uno ajeno la app aceptaría tokens de otro cliente. El *Client secret* de ese cliente no se usa y no se guarda. Definido el 17-10-2026 (FIN-134) |

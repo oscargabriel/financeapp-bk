@@ -14,12 +14,16 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.http.HttpHeaders;
+import org.springframework.security.authentication.ReactiveAuthenticationManager;
 import org.springframework.security.core.context.ReactiveSecurityContextHolder;
+import org.springframework.security.core.userdetails.ReactiveUserDetailsService;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -49,6 +53,9 @@ class JwtSecurityIT {
 
     @Value("${local.server.port}")
     private int port;
+
+    @Autowired
+    private ApplicationContext contexto;
 
     private WebTestClient webTestClient;
 
@@ -346,6 +353,38 @@ class JwtSecurityIT {
                 .headers(BasicMother.cabecera())
                 .exchange()
                 .expectStatus().isEqualTo(503);
+    }
+
+    /** El usuario se compara igual que la clave: con la clave correcta y otro usuario, el mismo 401 y el mismo reto. */
+    @Test
+    void devuelve401ConElUsuarioBasicEquivocadoYLaClaveCorrecta() {
+        webTestClient.get().uri("/api/status")
+                .headers(BasicMother.cabeceraConUsuarioIncorrecto())
+                .exchange()
+                .expectStatus().isUnauthorized()
+                .expectHeader().valueEquals(HttpHeaders.WWW_AUTHENTICATE, "Basic")
+                .expectBody()
+                .jsonPath("$.errors[0].code").isEqualTo("UNAUTHENTICATED")
+                .jsonPath("$.errors[0].description").isEqualTo("Autenticacion requerida")
+                .jsonPath("$.errors[0].field").isEqualTo("authorization");
+    }
+
+    /**
+     * La credencial Basic se compara en AutenticacionBasic, que no es un bean: ningun usuario en
+     * memoria ni autenticador en el contexto, para que ninguna otra cadena los tome por defecto.
+     */
+    @Test
+    void noHayUnUsuarioEnMemoriaQueAutentique() {
+        assertThat(contexto.getBeanNamesForType(ReactiveUserDetailsService.class))
+                .as("un ReactiveUserDetailsService seria el usuario por defecto de cualquier cadena "
+                        + "que no declare su autenticador, y la credencial Basic dejaria de compararse "
+                        + "solo en AutenticacionBasic")
+                .isEmpty();
+        assertThat(contexto.getBeanNamesForType(ReactiveAuthenticationManager.class))
+                .as("un ReactiveAuthenticationManager seria el autenticador por defecto de cualquier "
+                        + "cadena que no declare el suyo, y aceptaria credenciales fuera de la cadena "
+                        + "que corresponde")
+                .isEmpty();
     }
 
     /** El Bearer no sirve en la cadena del Basic, aunque el token sea impecable. */

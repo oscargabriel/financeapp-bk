@@ -95,8 +95,9 @@ Un módulo de negocio **no importa nada de otro**: lo que necesita lo declara co
 propio, y el adaptador que lo cumple, llamando a un puerto de entrada del otro, vive en `puente/`
 ([Módulos y puentes](docs/arquitectura.md#módulos-y-puentes)). **`ArquitecturaTest` lo hace
 cumplir** con las reglas de `ReglasDeArquitectura`: los módulos, `domain/` sin Spring y
-`application/` sin su capa web, y un port de entrada por controller, con los tipos admitidos en
-`PERMITIDOS`. Nombra los módulos uno por uno: un módulo nuevo se agrega ahí. Los puentes solo
+`application/` sin su capa web, un port de entrada por controller, con los tipos admitidos en
+`PERMITIDOS`, y que el `PasswordEncoder` solo lo use el adapter del hasher (y la configuración que
+declara el bean). Nombra los módulos uno por uno: un módulo nuevo se agrega ahí. Los puentes solo
 traducen; una decisión es de un módulo.
 
 **El plan efectivo (`FREE`, `COURTESY` o `PAID`) lo resuelve solo `ResolvePlanPort` del core.**
@@ -201,7 +202,8 @@ Detalle y porqué: [docs/arquitectura.md](docs/arquitectura.md#configuración).
   placeholder nuevo sin default se agrega también como `-D` al `RUN` de entrenamiento de
   `deployment/Dockerfile`, o el `docker build` falla. `R2dbcCredentialsCheck` hace fallar en el acto a
   `DB_USERNAME` y `DB_PASSWORD`: no lo borres por parecer vacío. `JWT_SECRET` mide 32 bytes o más y
-  `TELEGRAM_WEBHOOK_SECRET`, 32 a 256 de `A-Za-z0-9_-`.
+  `TELEGRAM_WEBHOOK_SECRET`, 32 a 256 de `A-Za-z0-9_-`. `BASIC_USERNAME` y `BASIC_PASSWORD` no
+  pueden quedar en blanco: la app no arranca.
 - **El esquema `finance` lo fija `R2dbcSearchPathConfig`, no la URL**, y su customizer **reemplaza el
   mapa de opciones completo**: otra opción de arranque de Postgres va ahí, o se pierde
   ([por qué](docs/database/modelo-datos.md#configuración-de-la-aplicación)).
@@ -216,6 +218,10 @@ Detalle y porqué: [docs/arquitectura.md](docs/arquitectura.md#configuración).
   de `comun(...)`; las reglas van **sin** `/api` ([Seguridad](docs/arquitectura.md#seguridad)). Al
   tocarlas se prueba que las otras credenciales **no** sirvan: `JwtSecurityIT` y `TelegramWebhookIT`
   avisan si un matcher se corre.
+- **BCrypt es solo para las contraseñas de los usuarios y siempre por `PasswordHasherPort`**, que es
+  reactivo y lo saca del event loop: nadie inyecta el `PasswordEncoder` fuera de su adapter. La
+  credencial Basic y el secreto de Telegram se comparan en tiempo constante
+  (`AutenticacionBasic`, `AutenticacionDelWebhook`), sin `UserDetailsService`.
 - **La clave de firma vive solo en `JwtConfig`**; `JwtTokenIssuerAdapter` recibe ese mismo bean. El
   decoder consulta la base en cada request Bearer (claim `sv` y `SesionDelTokenPort`), así que los
   slices que importan `JwtConfig` y los `*IT` que firman con `TokenMother` importan

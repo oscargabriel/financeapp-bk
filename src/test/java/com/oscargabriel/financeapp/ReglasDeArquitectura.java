@@ -65,6 +65,14 @@ final class ReglasDeArquitectura {
 						.as("application no depende de la capa web de Spring"));
 	}
 
+	static ArchRule soloElHasherUsaElPasswordEncoder(String raiz) {
+		return noClasses().that().resideInAPackage(raiz + "..")
+				.and().resideOutsideOfPackages("..infrastructure.adapter.out.security..", "..infrastructure.config..")
+				.should().dependOnClassesThat()
+				.haveFullyQualifiedName("org.springframework.security.crypto.password.PasswordEncoder")
+				.as("solo el adapter del hasher usa el PasswordEncoder");
+	}
+
 	static ArchRule controllersConUnPort(String raiz) {
 		return classes().that().areAnnotatedWith(RestController.class).and().resideInAPackage(raiz + "..")
 				.should(dependerDeUnSoloPort())

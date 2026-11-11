@@ -7,6 +7,9 @@ import org.springframework.stereotype.Component;
 
 import com.oscargabriel.financeapp.core.domain.port.out.PasswordHasherPort;
 
+import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
+
 /** Reusa el PasswordEncoder que ya declara SecurityConfig, para que haya un solo algoritmo. */
 @Component
 public class BCryptPasswordHasherAdapter implements PasswordHasherPort {
@@ -24,14 +27,20 @@ public class BCryptPasswordHasherAdapter implements PasswordHasherPort {
         this.decoyHash = passwordEncoder.encode(UUID.randomUUID().toString());
     }
 
+    /**
+     * boundedElastic y no parallel: sus hilos admiten bloqueo, y la sal de BCrypt sale de
+     * SecureRandom, que en Linux lee /dev/urandom.
+     */
     @Override
-    public String hash(String plainPassword) {
-        return passwordEncoder.encode(plainPassword);
+    public Mono<String> hash(String plainPassword) {
+        return Mono.fromCallable(() -> passwordEncoder.encode(plainPassword))
+                .subscribeOn(Schedulers.boundedElastic());
     }
 
     @Override
-    public boolean matches(String plainPassword, String passwordHash) {
-        return passwordEncoder.matches(plainPassword, passwordHash);
+    public Mono<Boolean> matches(String plainPassword, String passwordHash) {
+        return Mono.fromCallable(() -> passwordEncoder.matches(plainPassword, passwordHash))
+                .subscribeOn(Schedulers.boundedElastic());
     }
 
     @Override

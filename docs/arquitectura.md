@@ -76,7 +76,7 @@ cada parte. Lo que necesita la base sigue en el caso de uso.
 
 | Orden | Rutas | Autenticación |
 |---|---|---|
-| `@Order(0)` | `securityMatcher` con `POST /auth/register`, `/auth/login`, `/auth/refresh` y `/auth/logout` (FIN-47), `/auth/google/register` y `/auth/google/login` (FIN-52) y `GET /status` | `httpBasic` contra el único usuario del `MapReactiveUserDetailsService` |
+| `@Order(0)` | `securityMatcher` con `POST /auth/register`, `/auth/login`, `/auth/refresh` y `/auth/logout` (FIN-47), `/auth/google/register` y `/auth/google/login` (FIN-52) y `GET /status` | `httpBasic` con `AutenticacionBasic`: el usuario y la clave de la credencial compartida se comparan en tiempo constante, sin usuario en memoria ni BCrypt |
 | `@Order(1)` | Solo `POST /telegram/webhook` (FIN-89) | La cabecera `X-Telegram-Bot-Api-Secret-Token`, comparada en tiempo constante con el secreto del webhook (`AutenticacionDelWebhook`) |
 | `@Order(2)` | Todo lo demás | `oauth2ResourceServer().jwt()`, con el Basic deshabilitado; por eso va última |
 
