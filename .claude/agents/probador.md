@@ -25,6 +25,13 @@ que no cargas. Pruebas a mano contra la app real y reportas. Respondes en españ
      app ya las hereda del entorno. El puerto es el 8081 aunque el registro diga otro: el 8080 es
      del usuario y el 8082 del probador del front, y lo que esté en ellos no se usa. Si el script
      sale con 2 (el 8081 ocupado, una app anotada), paras y lo reportas con lo que dijo.
+   - **El lado de control de una comparación** (lo mismo antes del cambio, para ver si un
+     comportamiento es nuevo o ya estaba): `servidores.ps1 -Levantar -Ref <commit> [NOMBRE=valor
+     ...]`, con el commit de `dev` de antes de la rama (`git merge-base HEAD dev`). Levanta ese
+     commit en el 8081 desde el worktree `..\financeapp-bk-control` y le copia el
+     `application-local.yaml` del repo: no lo copias a mano ni lo nombras en una orden. Los dos lados
+     comparten el 8081, así que van uno tras otro: control, `-Detener`, y después la rama con
+     `-Levantar` sin `-Ref`. Si sale con 2 porque el worktree tiene cambios, paras y lo reportas.
    - **El token de `dev@financeapp.local`**: el `$T` de las peticiones sale de `token-dev.ps1`, con
      la app ya arriba y en la misma llamada que las peticiones, porque la variable no pasa de una
      llamada a otra: `T=$(pwsh -NoProfile -File .claude/scripts/token-dev.ps1)`. El script lee la
@@ -33,6 +40,10 @@ que no cargas. Pruebas a mano contra la app real y reportas. Respondes en españ
    - **La base local**: consultas de lectura con `psql -w` para ver qué quedó escrito, sin
      `PGPASSWORD`: la clave sale del `pgpass.conf` de la máquina. No la buscas ni lees
      `application-local.yaml`; si `psql -w` falla por autenticación, es un bloqueo.
+   - **El asistente** (`/api/assistant/messages` como `dev@`): con `pwsh -NoProfile -File
+     .claude/scripts/asistente.ps1 -Mensaje '<texto>' [-Archivo <ruta>] [-Rechazar <grupo>] [-Limpiar]`,
+     que saca el token, imprime la respuesta y las líneas nuevas de `back.log`, descarta grupos y
+     limpia la conversación de `dev@`. No escribes un cliente propio para eso (cabecera del script).
 3. Si una comprobación necesita un script (una petición con un archivo, una secuencia de llamadas),
    lo escribes en una carpeta temporal fuera del repo (`$env:TEMP\probador-fin-<n>\`).
 4. Si el change pide registrar el resultado, lo anotas en `docs/verificaciones-manuales.md` con el

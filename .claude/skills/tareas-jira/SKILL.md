@@ -29,6 +29,13 @@ la implementación entra con «aplica fin-<n>-<slug>» y no carga la propuesta.
 | `jira.ps1` o el MCP fallan, o una escritura expira | `references/jira-falla.md` | |
 | Aparece una `FA-n` o una etiqueta `notion-FA-n` | `references/notion.md` | |
 
+«siguiente tarea» y «qué sigue» solo eligen entre los issues en `Por hacer`. «toma FIN-n» sobre uno
+en `pendiente` no lo toma: muestra sus líneas `Origen:`, `Cuándo le pasa a un usuario:` y
+`Si no se hace:` del `## Contexto` y pregunta si se toma. Si el usuario responde que sí en el chat,
+se pasa a `Por hacer` (`jira.ps1 transicion FIN-n 21`) y se sigue con el paso 1. Un
+issue que abrió un agente queda en `pendiente` hasta esa revisión (paso 10 de
+`references/aplicar.md`).
+
 ## Dónde está el tablero
 
 Proyecto `FIN`.

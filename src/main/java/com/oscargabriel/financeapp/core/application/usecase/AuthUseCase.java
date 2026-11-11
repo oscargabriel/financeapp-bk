@@ -73,14 +73,22 @@ public class AuthUseCase implements AuthPort {
      * contrasena incorrecta terminan en el mismo 401 con el mismo texto. Distinguirlos convertiria el
      * login en un oraculo para saber que correos estan registrados (OWASP A07). Que los dos campos
      * vengan lo exige LoginRequest.
+     *
+     * <p>La verificacion del hash corre en todos los intentos, para que el tiempo de la respuesta no
+     * delate si el correo existe. Sin hash guardado se verifica contra {@code hasher.decoyHash()} y el
+     * resultado se descarta: el senuelo nunca autentica.
      */
     @Override
     public Mono<SessionTokens> login(LoginCommand command) {
         return Mono.defer(() -> usuarios.findActiveByEmail(normalizarEmail(command.email()))
-                .filter(credenciales -> credenciales.passwordHash() != null
-                        && hasher.matches(command.password(), credenciales.passwordHash()))
-                .switchIfEmpty(Mono.error(AuthUseCase::credencialesInvalidas))
-                .flatMap(credenciales -> aperturaDeSesion.abrir(credenciales.id(), credenciales.tokenVersion())));
+                .filter(credenciales -> credenciales.passwordHash() != null)
+                .flatMap(credenciales -> hasher.matches(command.password(), credenciales.passwordHash())
+                        ? aperturaDeSesion.abrir(credenciales.id(), credenciales.tokenVersion())
+                        : Mono.<SessionTokens>error(credencialesInvalidas()))
+                .switchIfEmpty(Mono.defer(() -> {
+                    hasher.matches(command.password(), hasher.decoyHash());
+                    return Mono.error(credencialesInvalidas());
+                })));
     }
 
     /**

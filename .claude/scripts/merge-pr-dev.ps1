@@ -17,31 +17,45 @@ if ($info.state -ne 'OPEN') {
 # agente; al agotarse, el PR sigue abierto y se retoma corriendo de nuevo este script.
 $limite = (Get-Date).AddMinutes(8)
 function Detener([string]$motivo) {
-    Write-Error "$motivo No se mergea. Se retoma con .claude/scripts/merge-pr-dev.ps1 $Pr."
+    Write-Error "$motivo No se mergea: el PR #$Pr sigue abierto."
     exit 1
+}
+
+# Un fallo de red o de gh no deja JSON ni "no checks reported": no es un veredicto, se reintenta.
+function Checks {
+    for ($intento = 1; ; $intento++) {
+        $salida = "$(gh pr checks $Pr --json name,bucket 2>&1)"
+        if ($salida.TrimStart().StartsWith('[') -or $salida -match 'no checks reported') { return $salida }
+        if ($intento -eq 3) { Detener "gh pr checks fallo 3 veces: $salida." }
+        Start-Sleep -Seconds 15
+    }
 }
 
 # Recien creado el PR (o tras un push), el check tarda en registrarse y gh responde "no checks
 # reported" con salida 1, la misma de un check fallido; --watch tambien sale ahi. Se espera a que
 # aparezca: salida en JSON, sea cual sea el codigo (8 mientras esta pendiente).
 while ($true) {
-    $salida = gh pr checks $Pr --json bucket 2>&1
-    if ("$salida".TrimStart().StartsWith('[')) { break }
-    if ("$salida" -notmatch 'no checks reported') { Detener "gh pr checks fallo: $salida." }
+    if ((Checks).TrimStart().StartsWith('[')) { break }
     if ((Get-Date) -ge $limite) { Detener "El PR #$Pr no registro ningun check en 8 min." }
     Start-Sleep -Seconds 10
 }
 
-$restante = [int]($limite - (Get-Date)).TotalMilliseconds
-$watch = Start-Process gh -ArgumentList 'pr', 'checks', $Pr, '--watch', '--fail-fast', '--interval', '20' -NoNewWindow -PassThru
-if (-not $watch.WaitForExit([Math]::Max($restante, 0))) {
-    $watch.Kill()
-    Detener "Los checks del PR #$Pr no terminaron en 8 min."
+# --watch tambien sale si gh pierde la red: con checks pendientes y ninguno fallido, se vuelve a esperar.
+while ($true) {
+    $restante = [int]($limite - (Get-Date)).TotalMilliseconds
+    $watch = Start-Process gh -ArgumentList 'pr', 'checks', $Pr, '--watch', '--fail-fast', '--interval', '20' -NoNewWindow -PassThru
+    if (-not $watch.WaitForExit([Math]::Max($restante, 0))) {
+        $watch.Kill()
+        Detener "Los checks del PR #$Pr no terminaron en 8 min."
+    }
+    $checks = @(Checks | ConvertFrom-Json)
+    if ('pending' -notin $checks.bucket -or ($checks | Where-Object bucket -in 'fail', 'cancel')) { break }
+    Start-Sleep -Seconds 10
 }
 
 # El veredicto sale de los buckets y no del codigo de --watch: un check cancelado o que quedo
 # pendiente tampoco es verde.
-$noVerdes = @(gh pr checks $Pr --json name,bucket | ConvertFrom-Json | Where-Object bucket -notin 'pass', 'skipping')
+$noVerdes = @($checks | Where-Object bucket -notin 'pass', 'skipping')
 if ($noVerdes) {
     Detener "Checks del PR #$Pr sin pasar: $(($noVerdes | ForEach-Object { "$($_.name)=$($_.bucket)" }) -join ', ')."
 }

@@ -20,6 +20,10 @@ Jira escapa `- [ ]` y los criterios quedan como texto), crea, enlaza y verifica 
    ## Contexto
    Parte del epic FIN-<x>: leer sus `## Decisiones` antes de proponer. <Por qué surgió, en qué
    issue apareció o el encargo tal como llegó, y las rutas de archivo que lo muestran.>
+   Origen: <uso del usuario, probador o code-review>, en FIN-<n>.
+   Reproducido: sí, por <agente o usuario>, con <cómo> | no
+   Cuándo le pasa a un usuario: <la condición real en que aparece>
+   Si no se hace: <qué pierde el usuario>
    ## Modelo de datos
    <solo si el issue crea o cambia una tabla, columna, índice o restricción>
    ## Contrato
@@ -35,6 +39,9 @@ Jira escapa `- [ ]` y los criterios quedan como texto), crea, enlaza y verifica 
 
    - El `## Contexto` **no copia** las decisiones ni los pedidos del epic: los nombra por su clave.
      Una decisión que solo afecta a esta tarea sí va, como criterio.
+   - Las líneas `Origen:`, `Reproducido:`, `Cuándo le pasa a un usuario:` y `Si no se hace:` van
+     en todo issue que abre un agente (paso 10 de `aplicar.md`); un encargo suelto del usuario las
+     omite.
    - `## Modelo de datos`, `## Contrato` y `## Contrato que consume` se omiten si el issue no crea
      ni cambia lo que nombran, y van como bullets `- <qué>: <valor>`: tabla y columnas con tipo,
      nulabilidad, default y restricciones, y lo que hace el update; o endpoints, campo, tipo, todos
@@ -119,6 +126,12 @@ Para saber si el front la usa:
 Si el front la usa y no hay ningún issue `Frontend` abierto que la cubra, se crea con este mismo
 procedimiento el issue `Frontend` que trae la copia con `npm run sincronizar-contrato` y ajusta lo
 que use la parte que cambió, en el epic del issue del back, en `pendiente` y bloqueado por él.
+
+**Salvo que el cambio sea solo de texto**: sin campos, tipos, valores ni códigos nuevos, y sin que
+el front tenga que mostrar algo distinto. Entonces no se crea el issue `Frontend`: la sincronización
+va como comentario en el siguiente issue `Frontend` abierto del epic, o, si no hay ninguno, como
+viñeta de **Pendiente para ti** (*En chat* de `entregar.md`). FIN-276 y FIN-280 solo trajeron la
+copia y fijaron con tests lo que el chat ya hacía.
 
 Se aplica al crear, si el issue ya dice qué parte del contrato cambia, y otra vez al cerrar (paso
 9), si el change terminó tocando el contrato.

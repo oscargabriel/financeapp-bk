@@ -128,6 +128,10 @@ El change se llama igual que la rama sin el prefijo: `fin-<n>-<slug>`.
    queda fuera del change. Un pedido que toca esta tarea y ningún criterio cubre se dice en el resumen
    del paso 4. El change aplica el modelo y el contrato de la tarea como ya decididos. Si al proponer
    aparece que hace falta otra forma, se para y se dice en chat: no se elige en `design.md`.
+   **Un caso del mismo mecanismo que el issue no va al `Fuera de alcance` del change por cuenta
+   propia**: en el paso 4 se pregunta si entra en este issue o queda como issue nuevo en `pendiente`
+   (paso 10 de `aplicar.md`). FIN-278 salió del `Fuera de alcance` de FIN-275 y FIN-277 del de
+   FIN-274.
 3. **Lo que se aclare en el chat se escribe en los artefactos.** Un alcance que solo se dijo
    conversando —como el de FA-55, que no estaba en la tarea— no existe para el siguiente que lea.
 4. **`tasks.md` lleva el mapa de archivos**: cada tarea nombra los archivos y los métodos que crea o
@@ -190,7 +194,7 @@ Si el issue es un bug, su causa raíz se busca al proponer, con `java-debugging`
 `## Contexto` del issue ya trae la reproducción y la causa con su archivo: entonces la causa se cita
 en `proposal.md` y el test de arranque la comprueba.
 
-`java-testing` no se nombra: la carga siempre la guía de `apply`. Una fila cuenta cuando el grupo
+`java-testing` no se nombra: el `aplicador` la trae precargada. Una fila cuenta cuando el grupo
 cambia algo de lo que la skill decide, no cuando solo mueve, renombra o junta lo que ya existe
 siguiendo una regla de `AGENTS.md`: un refactor que fusiona ports por controller no nombra
 `java-architect`, y uno que no toca errores no nombra `java-exceptions`. Si el grupo no toca nada
@@ -217,7 +221,9 @@ artefactos (paso 3.3): la sesión que sigue y el `aplicador` solo leen el change
 
 Se corta siempre, también con una tarea pequeña: la sesión que coordina la implementación arranca
 con el change (unos 60-80k) en vez de con todo lo explorado al proponer (unos 180k), y esa
-diferencia se paga en cada uno de sus turnos. Con la excepción de arriba («propón e implementa sin
+diferencia se paga en cada uno de sus turnos. Además, si la aprobación tarda más de una hora, el
+caché expira y el contexto entero se vuelve a escribir al doble de precio; una sesión nueva lo
+evita. Con la excepción de arriba («propón e implementa sin
 parar») o en el *Ciclo reducido* se sigue con el paso 5 de `aplicar.md` en la misma sesión.
 
 ## Ciclo reducido

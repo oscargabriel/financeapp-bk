@@ -90,8 +90,11 @@ excepción es el *Ciclo reducido* de `proponer.md`, que edita desde esta sesión
    Cada tramo cuesta unos $0,40 fijos (arranque del aplicador, turnos de esta sesión, `verificar`) y
    un turno con mucho contexto cuesta apenas un 50% más que uno al principio: partir de más cuesta
    más de lo que ahorra. El corte sirve para verificar temprano y no pasar de ~60 turnos por tramo.
-2. Por cada tramo, `Agent` con `subagent_type: aplicador` y un prompt con el change y el rango
-   («fin-<n>-<slug>, grupos 4 a 6»). Si el tramo toca `bruno/`, el prompt lleva también lo que dice
+2. Por cada tramo, `Agent` con `subagent_type: aplicador` y un prompt que abre con las skills de
+   dominio que nombran los grupos del rango, sacadas de `tasks.md` por esta sesión («Skills:
+   java-architect, bruno-cli», o «Skills: ninguna»), y sigue con el change y el rango
+   («fin-<n>-<slug>, grupos 4 a 6»). Dejar que el aplicador las encuentre leyendo `tasks.md` no
+   alcanzó: cargó todas las nombradas en 6 de cada 10 tramos. Si el tramo toca `bruno/`, el prompt lleva también lo que dice
    la memoria `convencion-coleccion-bruno`: el subagente no carga las memorias de la sesión. Desde
    el segundo tramo, lleva además en 2 a 4 líneas, sacadas de los reportes anteriores, lo que
    dejaron los tramos previos y este usa (clases o archivos creados, nombres de claves o códigos):
@@ -104,8 +107,8 @@ excepción es el *Ciclo reducido* de `proponer.md`, que edita desde esta sesión
      Cuentan también como desvío, y van todos al resumen para el usuario, sin agrupar ni
      atenuar: cada skill nombrada por el grupo y no cargada, cada edición hecha con un script
      (`sed`, `perl`, Python, PowerShell) y cada permiso negado que el aplicador intentó rodear.
-     Las skills se cuentan cruzando **Skills cargadas** con lo que nombra cada grupo de
-     `tasks.md`, no solo con lo que el reporte declara en **Desvíos**.
+     Las skills se cuentan cruzando **Skills cargadas** con la línea «Skills:» del prompt, no
+     solo con lo que el reporte declara en **Desvíos**.
    - **Descubrimientos**: se deciden con el paso 10.
    - **Skills cargadas**: se anotan para el `## Skills cargadas` del PR.
    - **Procesos**: si quedó alguno abierto, se le da al usuario `! taskkill //F //T //PID <pid>`
@@ -122,8 +125,10 @@ del rango del tramo. La disciplina dentro de cada tarea no la da OpenSpec: la da
 de `openspec/config.yaml`, que también dice cómo leer y editar sin gastar de más, y estas skills:
 
 - `java-testing` para el ciclo RED-GREEN-REFACTOR y la ubicación de los tests por capa hexagonal.
-- **Las de dominio que nombra cada grupo de `tasks.md`, y solo esas**, con `Skill` antes de su
-  primera tarea. Un grupo que no nombra ninguna no carga ninguna. Si al implementar aparece algo de
+  El `aplicador` la trae precargada en su frontmatter (`skills:`).
+- **Las de dominio que nombran los grupos del tramo, y solo esas**, con `Skill` antes de la
+  primera tarea. Llegan en la primera línea del prompt («Skills: x, y»); con «Skills: ninguna» no
+  se carga ninguna. Si al implementar aparece algo de
   una skill que el grupo no nombró —un `ErrorCodes` nuevo que nadie previó—, se carga en ese
   momento. Las reglas de la skill ceden ante `AGENTS.md` y `.claude/rules/` cuando chocan.
 - Si el issue agrega o cambia endpoints, el request de `bruno/` con su bloque `runtime.assertions`
@@ -202,6 +207,9 @@ la delta se fusiona en `openspec/specs/` y el change pasa a
 `openspec/changes/archive/<fecha>-fin-<n>-<slug>/`. Se archiva dentro del PR porque aquí el merge a
 `dev` es inmediato; esperar al merge, como recomienda OpenSpec, no protegería nada.
 
+La fusión la hace la skill de archivo. Si para hacerla se escribe un programa propio (en TEMP),
+se acepta, pero se dice en el resumen para el usuario y ese diff se revisa requisito por requisito.
+
 Revisar el diff de `openspec/specs/`: es lo que va a leer el siguiente. Si la delta toca una
 capacidad que describía una memoria de Claude (`contrato-alta-lote`, por ejemplo), esa memoria se
 borra en este paso y su índice se actualiza: la spec la reemplaza.
@@ -235,21 +243,36 @@ incluye al otro repo. Si lo hay, el caso va en un comentario allí y no se crea 
 casos: su `## Contexto` los nombra y un criterio pide investigar la causa raíz y resolver el
 mecanismo. Varios hallazgos del mismo mecanismo no son varios issues.
 
+**Un caso del mismo mecanismo que el issue en curso se le pregunta al usuario**: si entra en este
+issue o queda como issue nuevo en `pendiente`, con las líneas de abajo. No se deja fuera de alcance
+por cuenta propia, tampoco si el change ya lo excluyó al proponer: FIN-277 se abrió como «el mismo
+mecanismo de FIN-274», que lo había dejado en su `## Fuera de alcance`.
+
 **El issue nuevo** (ver `crear-issue.md`) lleva el componente del repo donde se resuelve, el tipo
 correspondiente, prioridad `Medium` salvo que sea un bug o una urgencia, y bajo `## Contexto` por qué
-surgió, en qué issue apareció y una línea `Reproducido: sí, por <agente o usuario>, con <cómo>` o
-`Reproducido: no`. El epic es el de la tarea en curso, también cuando el issue es del otro repo o es
+surgió y cuatro líneas, para que el usuario decida en un minuto si lo toma, espera o lo descarta:
+
+```markdown
+Origen: <uso del usuario, probador o code-review>, en FIN-<n>.
+Reproducido: sí, por <agente o usuario>, con <cómo> | no
+Cuándo le pasa a un usuario: <la condición real; «solo al redimensionar la ventana de escritorio a móvil con un diálogo abierto»>
+Si no se hace: <qué pierde el usuario>
+```
+
+El epic es el de la tarea en curso, también cuando el issue es del otro repo o es
 un bug. Si de verdad es de otro tema, se usa el epic de ese tema; si ninguno encaja, el issue no se
 crea, porque este repo no crea epics: va como viñeta de **Pendiente para ti** (*En chat* de
 `entregar.md`) para `crear-tareas` de la raíz, igual que un hallazgo de revisión. Sus dependencias se
 resuelven con *Dependencias y orden* antes de crearlo: haber surgido del issue en curso no es una
 dependencia.
 
-**Su estado** es `Por hacer` si se reprodujo o si es de seguridad o de integridad de datos, y
-`pendiente` en cualquier otro caso, igual que si espera una decisión del usuario.
+**Su estado** es `pendiente` hasta que el usuario lo revise, aunque se haya reproducido. Solo uno de
+seguridad o de integridad de datos va en `Por hacer`. En el lote de FIN-266 seis issues pasaron a
+`Por hacer` porque los reprodujo el probador, y el usuario los tomó sin revisarlos.
 
 Decir siempre en chat qué issues se crearon o qué issue recibió el caso, con el orden de ejecución
-que queda.
+que queda. En **Pendiente para ti** (*En chat* de `entregar.md`) cada issue creado va con sus líneas
+`Origen:`, `Cuándo le pasa a un usuario:` y `Si no se hace:`.
 
 Un mock o stub acordado se registra igual: el issue en Jira es el registro. En la memoria solo va
 la decisión de diseño, si la hubo.

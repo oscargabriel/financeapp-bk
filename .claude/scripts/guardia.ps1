@@ -12,7 +12,7 @@ $ErrorActionPreference = 'Stop'
 $entrada = [Console]::In.ReadToEnd() | ConvertFrom-Json
 if (-not $entrada.tool_name) { throw 'entrada sin tool_name' }
 
-$secretos = 'application-(local|prod)\.ya?ml|bruno[\\/]+\.env\b|bruno[\\/]+environments[\\/]+local-|bruno-personal[\\/]+environments'
+$secretos = 'application-(local|prod)\.ya?ml|bruno[\\/]+\.env(?![\w.-])|bruno[\\/]+environments[\\/]+local-|bruno-personal[\\/]+environments'
 
 function Negar([string]$motivo) {
     @{ hookSpecificOutput = @{

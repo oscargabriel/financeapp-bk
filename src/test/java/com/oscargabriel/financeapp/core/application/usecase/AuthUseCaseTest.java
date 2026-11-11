@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -351,6 +352,8 @@ class AuthUseCaseTest {
 
         private static final String HASH_DEL_REFRESH = "hash-del-refresh";
 
+        private static final String SENUELO = "hash-senuelo";
+
         private static final SessionTokens SESION =
                 new SessionTokens(TOKEN, new RefreshToken(REFRESH, DURACION_DE_LA_SESION));
 
@@ -371,17 +374,46 @@ class AuthUseCaseTest {
 
         /**
          * FIN-52: un usuario registrado con Google no tiene hash. Sale el mismo 401 que una clave
-         * incorrecta, sin pasarle un nulo al verificador.
+         * incorrecta, sin pasarle un nulo al verificador: verifica contra el senuelo (FIN-38).
          */
         @Test
         void devuelve401AUnUsuarioSinContrasena() {
             when(usuarios.findActiveByEmail(anyString()))
                     .thenReturn(Mono.just(new UserCredentials(ID, null, VERSION, "sub-de-google")));
+            when(hasher.decoyHash()).thenReturn(SENUELO);
 
             StepVerifier.create(useCaseConAperturaReal().login(new LoginCommand(UserMother.EMAIL, UserMother.PASSWORD)))
                     .verifyErrorSatisfies(error -> assertThat(unaCredencialInvalida(error)).isTrue());
 
-            verifyNoInteractions(hasher, emisor, generador, sesiones);
+            verify(hasher).matches(UserMother.PASSWORD, SENUELO);
+            verifyNoInteractions(emisor, generador, sesiones);
+        }
+
+        /** FIN-38: aunque el verificador coincidiera con el senuelo, el login no abre sesion. */
+        @Test
+        void elSenueloNoAbreSesion() {
+            when(usuarios.findActiveByEmail(anyString())).thenReturn(Mono.empty());
+            when(hasher.decoyHash()).thenReturn(SENUELO);
+            when(hasher.matches(anyString(), eq(SENUELO))).thenReturn(true);
+
+            StepVerifier.create(useCaseConAperturaReal().login(new LoginCommand(UserMother.EMAIL, UserMother.PASSWORD)))
+                    .verifyErrorSatisfies(error -> assertThat(unaCredencialInvalida(error)).isTrue());
+
+            verifyNoInteractions(emisor, generador, sesiones);
+        }
+
+        /** FIN-38: con hash guardado se verifica una sola vez y nunca contra el senuelo. */
+        @Test
+        void elLoginCorrectoVerificaUnaSolaVez() {
+            loginPosible();
+            lenient().when(hasher.decoyHash()).thenReturn(SENUELO);
+
+            StepVerifier.create(useCaseConAperturaReal().login(new LoginCommand(UserMother.EMAIL, UserMother.PASSWORD)))
+                    .expectNextCount(1)
+                    .verifyComplete();
+
+            verify(hasher, times(1)).matches(UserMother.PASSWORD, UserMother.HASH);
+            verify(hasher, never()).matches(anyString(), eq(SENUELO));
         }
 
         @Test
@@ -415,6 +447,9 @@ class AuthUseCaseTest {
             StepVerifier.create(useCaseConAperturaReal().login(new LoginCommand(UserMother.EMAIL, "otraClave")))
                     .verifyErrorSatisfies(error -> assertThat(unaCredencialInvalida(error)).isTrue());
 
+            verify(hasher, times(1)).matches("otraClave", UserMother.HASH);
+            verify(hasher, times(1)).matches(anyString(), anyString());
+            verify(hasher, never()).decoyHash();
             verifyNoInteractions(emisor, generador, sesiones);
         }
 
@@ -425,10 +460,12 @@ class AuthUseCaseTest {
         @Test
         void devuelve401CuandoNoHayUsuarioQuePuedaAutenticarse() {
             when(usuarios.findActiveByEmail(anyString())).thenReturn(Mono.empty());
+            when(hasher.decoyHash()).thenReturn(SENUELO);
 
             StepVerifier.create(useCaseConAperturaReal().login(new LoginCommand(UserMother.EMAIL, UserMother.PASSWORD)))
                     .verifyErrorSatisfies(error -> assertThat(unaCredencialInvalida(error)).isTrue());
 
+            verify(hasher).matches(UserMother.PASSWORD, SENUELO);
             verifyNoInteractions(emisor, generador, sesiones);
         }
 

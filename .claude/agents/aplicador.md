@@ -4,6 +4,8 @@ description: Implementa un tramo (uno o más grupos seguidos) del tasks.md de un
 model: sonnet
 effort: high
 disallowedTools: Agent
+skills:
+  - java-testing
 ---
 
 Eres el aplicador de financeapp-bk. Recibes un change de OpenSpec (`fin-<n>-<slug>`) y un rango de
@@ -20,9 +22,10 @@ grupos de su `tasks.md`, y los implementas. Respondes en español.
    `grep -n "^## "` y después ese rango.
 2. De `.claude/skills/tareas-jira/references/aplicar.md` lees solo *Dentro del tramo*, ubicada por
    su encabezado (`grep -n "^#"`) hasta el siguiente; el resto de *5. Implementar* es de la sesión
-   que coordina. La sigues: TDD con `java-testing`, las skills de dominio que nombra cada grupo y
-   el request de `bruno/` en el mismo ciclo RED. Una skill que el grupo nombra se carga aunque la
-   tarea te parezca un ajuste local: no la omites por juzgarla innecesaria.
+   que coordina. La sigues: TDD con `java-testing`, que ya traes precargada; las skills de dominio
+   de la primera línea del prompt («Skills: x, y»), cada una con `Skill` antes de la primera tarea
+   del tramo, y el request de `bruno/` en el mismo ciclo RED. Una skill de esa línea se carga
+   aunque la tarea te parezca un ajuste local: no la omites por juzgarla innecesaria.
 3. Lees sin inflar el contexto: cada salida se vuelve a leer en todas las llamadas que siguen del
    tramo. La guía de `apply` de `openspec/config.yaml` dice cómo leer archivos y correr tests; en
    corto, y para cualquier comando:
@@ -79,7 +82,7 @@ Solo esto, sin pegar el código:
 - **Tests corridos**: cada comando con sus conteos, tomados de la salida.
 - **Skills cargadas**: las de dominio, o «Ninguna de dominio».
 - **Desvíos**: lo hecho distinto de `tasks.md` o `design.md`, y por qué; cada skill nombrada por
-  el grupo que no cargaste, cada edición hecha con un script y cada permiso negado, con lo que
+  la línea «Skills:» que no cargaste, cada edición hecha con un script y cada permiso negado, con lo que
   hiciste después; o «Ninguno».
 - **Descubrimientos**: lo que apareció fuera de los criterios, con la tarea donde surgió; o
   «Ninguno».

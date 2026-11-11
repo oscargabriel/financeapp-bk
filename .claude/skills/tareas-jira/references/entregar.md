@@ -22,7 +22,8 @@ llamada a `entregar.ps1`; antes se preparan tres archivos.
    corregido y lo abierto. Lo abierto se decidió además con el paso 10 de `aplicar.md`, un issue
    por mecanismo (ver *En chat*): en el PR solo, nadie lo retoma. El *Ciclo reducido* de
    `proponer.md` no evalúa la lista: es `Riesgo: ninguno`.
-4. Escribir en el scratchpad:
+4. Escribir en el scratchpad con la herramienta `Write`, no con here-strings ni `Set-Content` desde
+   la shell: el arnés bloquea esos comandos cuando llevan rutas.
    - `commit.txt`: el mensaje del commit. La primera línea es `FIN-<n> <qué entrega>` y es también
      el título del PR; al final, las líneas de atribución que pida la sesión.
    - `pr.md`: el cuerpo del PR, que es también el comentario de cierre en Jira. Se escribe una vez y
@@ -98,8 +99,11 @@ Se corre con timeout de 600000 ms, o en segundo plano esperando la notificación
 pasa de los 2 min que corta una llamada por defecto.
 
 `-Archivos` lleva **solo** los archivos y carpetas del issue, incluido todo `openspec/` que tocó: el
-working tree suele tener cambios del usuario que no son de la entrega. Primero con `-Simular`, que
-valida la rama, el stage vacío y que cada ruta tenga cambios, y lista lo que va a entrar.
+working tree suele tener cambios del usuario que no son de la entrega. Van separadas por comas, en
+una variable array o sueltas. Primero con `-Simular`, que valida la rama, que el stage no tenga
+nada fuera de `-Archivos` (un `git mv` que pidió `tasks.md` entra si van su origen y su destino, o
+una carpeta que los contenga) y que cada ruta tenga cambios, y lista lo que va a entrar. Un change
+archivado va por su ruta de `archive/`: si se nombra la de `openspec/changes/`, el script dice cuál.
 
 Sin `-Simular`, en este orden: `git add` de esas rutas, commit, push, `gh pr create --base dev`,
 `merge-pr-dev.ps1` (espera hasta 8 min a que el check del PR termine y no mergea si no pasa o no
@@ -123,11 +127,18 @@ Si falla, dice en qué paso y qué quedó hecho. Lo que falta se termina a mano 
 `.claude/scripts/merge-pr-dev.ps1 <número>` y `jira.ps1 comentar`/`transicion`; nada de lo hecho
 se repite.
 
-Si para en `merge-pr-dev.ps1`, el PR sigue abierto y `entregar.ps1` no se vuelve a correr: su
-commit y su PR ya existen. Si el check falló, se corrige en la misma rama y se hace push; si la
-espera se agotó, no hace falta nada. Después se corre solo `.claude/scripts/merge-pr-dev.ps1 <número>`,
-con el mismo timeout, y se cierra a mano lo que el script hace tras el merge (sin la transición si es
-una corrección):
+Si para en `merge-pr-dev.ps1`, su commit y su PR ya existen. Si el check falló, se corrige en la
+misma rama y se hace push; si la espera se agotó o falló la red, no hace falta nada. Después se
+retoma con el mismo timeout, sin `-Archivos` ni `-Mensaje`: sigue desde el merge (desde las notas
+si el PR ya quedó mergeado) y el cierre lleva todos los commits del PR.
+
+```powershell
+pwsh -NoProfile -File ../.claude/scripts/entregar.ps1 -Clave FIN-<n> -Retomar <número> `
+  -Cuerpo <scratchpad>/pr.md -Notas <scratchpad>/notas.md
+```
+
+Si para después del merge, se termina a mano lo que falte de esto (sin la transición si es una
+corrección):
 
 ```powershell
 pwsh -NoProfile -File ../.claude/scripts/jira.ps1 comentar FIN-<n> -Archivo <scratchpad>/notas.md
@@ -154,8 +165,11 @@ En este orden, y nada después de la última línea: lo que va debajo, el usuari
 2. Lo que el usuario tiene que hacer o decidir, en un bloque `**Pendiente para ti (N)**` con una
    viñeta por punto: cambios que quedaron sin commit, hallazgos de revisión no corregidos,
    verificaciones que no se pudieron hacer, acciones en Cloud Run o GitHub, problemas fuera del
-   alcance que no tienen issue. Si no hay ninguno, en su lugar va `Sin pendientes.`: sin esa línea
-   no se distingue «nada pendiente» de un olvido.
+   alcance que no tienen issue, y cada issue que se creó con sus líneas `Origen:`,
+   `Cuándo le pasa a un usuario:` y `Si no se hace:` (paso 10 de `aplicar.md`), para que el
+   usuario decida si lo toma, espera o descarta. Si es el último issue del lote, además las pruebas
+   del lote (*Validación del lote*, abajo). Si no hay ninguno, en su lugar va `Sin pendientes.`: sin
+   esa línea no se distingue «nada pendiente» de un olvido.
 3. Última línea:
 
    > Al probarla: `corrige FIN-<n>: <lo que viste>` o `valida FIN-<n>`. Antes de 1 h, en esta sesión;
@@ -167,3 +181,24 @@ los 138k, y una menor, el 2 %. Pasada la hora, tampoco conviene `/resume`.
 Un hallazgo de revisión no corregido sale con *Descubrimientos* (paso 10 de `aplicar.md`), y su viñeta
 lleva la clave. Si ningún epic encaja, su viñeta lo deja para `crear-tareas` de la raíz, con lo
 necesario para crear el issue.
+
+### Validación del lote
+
+El lote son los issues que `crear-tareas` creó desde la raíz, en los dos repos: los que llevan
+`## Validación del usuario` en la descripción. Los que abren los agentes no la llevan. Al cerrar un
+issue que la tiene:
+
+1. `jira.ps1 buscar 'parent = FIN-<epic> AND status in ("pendiente", "Por hacer", "En curso") AND text ~ "\"Validación del usuario\""' -Campos summary,components`.
+   Si devuelve alguno, el lote no terminó y no se hace nada más. Entra `pendiente` porque
+   `crear-tareas` también deja ahí issues del lote que esperan una decisión.
+2. Si no, `parent = FIN-<epic> AND status = "Por revisar" AND text ~ "\"Validación del usuario\""`, y
+   de cada uno `getJiraIssue` en markdown con `fields: ["description"]`, para leer su
+   `## Validación del usuario`. La frase va entre comillas escapadas para que Jira la busque
+   exacta: con palabras sueltas entraría un issue de agente que las mencione.
+3. Una viñeta de **Pendiente para ti** junta las listas `Antes del pase`, por issue, y le recuerda
+   al usuario que las pruebe en local antes de tomar los issues en `pendiente` que dejaron los
+   agentes. Otra junta las listas `Después del pase`, para el cuerpo del PR hacia `main`, que abre
+   el usuario.
+
+En el lote de FIN-266 el usuario usó Telegram por primera vez al final, y los nueve issues que abrieron
+los agentes se hicieron antes de que usara la función.
