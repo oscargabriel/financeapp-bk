@@ -289,7 +289,7 @@ class UserUseCaseTest {
         @Test
         void conLaClaveEquivocadaNoCambiaNadaNiConsultaElCorreo() {
             actualizacionPosible();
-            when(hasher.matches("noEsLaClave", UserMother.HASH)).thenReturn(false);
+            when(hasher.matches("noEsLaClave", UserMother.HASH)).thenReturn(Mono.just(false));
 
             StepVerifier.create(useCase().update(UserMother.ID, parche(null, null, CORREO_NUEVO, null, null, "noEsLaClave")))
                     .verifyErrorSatisfies(error -> esperaError(error, ErrorCategory.INVALID_INPUT, ErrorCodes.INVALID_CREDENTIALS, "currentPassword"));
@@ -397,7 +397,7 @@ class UserUseCaseTest {
         }
 
         private void claveCorrecta() {
-            lenient().when(hasher.matches(UserMother.PASSWORD, UserMother.HASH)).thenReturn(true);
+            lenient().when(hasher.matches(UserMother.PASSWORD, UserMother.HASH)).thenReturn(Mono.just(true));
         }
 
         /** Como unPerfilEnIngles(), con el chat de Telegram vinculado. */
@@ -504,8 +504,8 @@ class UserUseCaseTest {
         @Test
         void guardaElHashDeLaNuevaSiLaActualCoincide() {
             when(usuarios.findActiveCredentials(UserMother.ID)).thenReturn(Mono.just(UserMother.credenciales()));
-            when(hasher.matches(UserMother.PASSWORD, UserMother.HASH)).thenReturn(true);
-            when(hasher.hash(NUEVA)).thenReturn(HASH_NUEVO);
+            when(hasher.matches(UserMother.PASSWORD, UserMother.HASH)).thenReturn(Mono.just(true));
+            when(hasher.hash(NUEVA)).thenReturn(Mono.just(HASH_NUEVO));
             when(usuarios.updatePassword(UserMother.ID, HASH_NUEVO)).thenReturn(Mono.empty());
 
             StepVerifier.create(useCase().changePassword(UserMother.ID,
@@ -519,7 +519,7 @@ class UserUseCaseTest {
         @Test
         void conLaActualEquivocadaNoCambiaNada() {
             when(usuarios.findActiveCredentials(UserMother.ID)).thenReturn(Mono.just(UserMother.credenciales()));
-            when(hasher.matches("noEsLaClave", UserMother.HASH)).thenReturn(false);
+            when(hasher.matches("noEsLaClave", UserMother.HASH)).thenReturn(Mono.just(false));
 
             StepVerifier.create(useCase().changePassword(UserMother.ID, new ChangePasswordCommand("noEsLaClave", NUEVA)))
                     .verifyErrorSatisfies(error -> esperaError(error, ErrorCategory.INVALID_INPUT, ErrorCodes.INVALID_CREDENTIALS, "currentPassword"));
@@ -567,7 +567,7 @@ class UserUseCaseTest {
         void defineLaPrimeraConElHashYLaCuentaDeGoogle() {
             sinContrasena();
             when(google.verificar(GoogleMother.ID_TOKEN)).thenReturn(Mono.just(GoogleMother.unaIdentidad()));
-            when(hasher.hash(NUEVA)).thenReturn(HASH_NUEVO);
+            when(hasher.hash(NUEVA)).thenReturn(Mono.just(HASH_NUEVO));
             when(usuarios.setFirstPassword(UserMother.ID, GoogleMother.SUB, HASH_NUEVO)).thenReturn(Mono.just(true));
 
             StepVerifier.create(useCase().setFirstPassword(UserMother.ID, DEFINICION))
@@ -629,7 +629,7 @@ class UserUseCaseTest {
             sinContrasena();
             when(google.verificar(GoogleMother.ID_TOKEN))
                     .thenReturn(Mono.just(GoogleMother.emitidaEn(RelojFijo.AHORA.plusSeconds(segundos))));
-            when(hasher.hash(NUEVA)).thenReturn(HASH_NUEVO);
+            when(hasher.hash(NUEVA)).thenReturn(Mono.just(HASH_NUEVO));
             when(usuarios.setFirstPassword(UserMother.ID, GoogleMother.SUB, HASH_NUEVO)).thenReturn(Mono.just(true));
 
             StepVerifier.create(useCase().setFirstPassword(UserMother.ID, DEFINICION))
@@ -682,7 +682,7 @@ class UserUseCaseTest {
         void siLaEscrituraNoGuardaEsUn409() {
             sinContrasena();
             when(google.verificar(GoogleMother.ID_TOKEN)).thenReturn(Mono.just(GoogleMother.unaIdentidad()));
-            when(hasher.hash(NUEVA)).thenReturn(HASH_NUEVO);
+            when(hasher.hash(NUEVA)).thenReturn(Mono.just(HASH_NUEVO));
             when(usuarios.setFirstPassword(UserMother.ID, GoogleMother.SUB, HASH_NUEVO)).thenReturn(Mono.just(false));
 
             StepVerifier.create(useCase().setFirstPassword(UserMother.ID, DEFINICION))

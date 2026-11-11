@@ -326,7 +326,7 @@ class AuthUseCaseTest {
             lenient().when(admitidos.isAllowed(anyString())).thenReturn(Mono.just(true));
             lenient().when(usuarios.existsByEmail(anyString())).thenReturn(Mono.just(false));
             lenient().when(monedas.exists(anyString())).thenReturn(Mono.just(true));
-            lenient().when(hasher.hash(anyString())).thenReturn(UserMother.HASH);
+            lenient().when(hasher.hash(anyString())).thenReturn(Mono.just(UserMother.HASH));
             lenient().when(usuarios.createWithDefaultCategories(any())).thenReturn(Mono.just(22L));
         }
 
@@ -381,6 +381,7 @@ class AuthUseCaseTest {
             when(usuarios.findActiveByEmail(anyString()))
                     .thenReturn(Mono.just(new UserCredentials(ID, null, VERSION, "sub-de-google")));
             when(hasher.decoyHash()).thenReturn(SENUELO);
+            when(hasher.matches(UserMother.PASSWORD, SENUELO)).thenReturn(Mono.just(false));
 
             StepVerifier.create(useCaseConAperturaReal().login(new LoginCommand(UserMother.EMAIL, UserMother.PASSWORD)))
                     .verifyErrorSatisfies(error -> assertThat(unaCredencialInvalida(error)).isTrue());
@@ -394,7 +395,7 @@ class AuthUseCaseTest {
         void elSenueloNoAbreSesion() {
             when(usuarios.findActiveByEmail(anyString())).thenReturn(Mono.empty());
             when(hasher.decoyHash()).thenReturn(SENUELO);
-            when(hasher.matches(anyString(), eq(SENUELO))).thenReturn(true);
+            when(hasher.matches(anyString(), eq(SENUELO))).thenReturn(Mono.just(true));
 
             StepVerifier.create(useCaseConAperturaReal().login(new LoginCommand(UserMother.EMAIL, UserMother.PASSWORD)))
                     .verifyErrorSatisfies(error -> assertThat(unaCredencialInvalida(error)).isTrue());
@@ -442,7 +443,7 @@ class AuthUseCaseTest {
         @Test
         void devuelve401CuandoLaClaveNoCoincide() {
             when(usuarios.findActiveByEmail(anyString())).thenReturn(Mono.just(credenciales()));
-            when(hasher.matches(anyString(), anyString())).thenReturn(false);
+            when(hasher.matches(anyString(), anyString())).thenReturn(Mono.just(false));
 
             StepVerifier.create(useCaseConAperturaReal().login(new LoginCommand(UserMother.EMAIL, "otraClave")))
                     .verifyErrorSatisfies(error -> assertThat(unaCredencialInvalida(error)).isTrue());
@@ -461,6 +462,7 @@ class AuthUseCaseTest {
         void devuelve401CuandoNoHayUsuarioQuePuedaAutenticarse() {
             when(usuarios.findActiveByEmail(anyString())).thenReturn(Mono.empty());
             when(hasher.decoyHash()).thenReturn(SENUELO);
+            when(hasher.matches(UserMother.PASSWORD, SENUELO)).thenReturn(Mono.just(false));
 
             StepVerifier.create(useCaseConAperturaReal().login(new LoginCommand(UserMother.EMAIL, UserMother.PASSWORD)))
                     .verifyErrorSatisfies(error -> assertThat(unaCredencialInvalida(error)).isTrue());
@@ -473,11 +475,12 @@ class AuthUseCaseTest {
         @Test
         void noDistingueElCorreoDesconocidoDeLaClaveIncorrecta() {
             when(usuarios.findActiveByEmail(anyString())).thenReturn(Mono.empty());
+            when(hasher.matches(anyString(), any())).thenReturn(Mono.just(false));
             DomainException sinUsuario = capturarError(
                     useCaseConAperturaReal().login(new LoginCommand(UserMother.EMAIL, UserMother.PASSWORD)));
 
             when(usuarios.findActiveByEmail(anyString())).thenReturn(Mono.just(credenciales()));
-            when(hasher.matches(anyString(), anyString())).thenReturn(false);
+            when(hasher.matches(anyString(), anyString())).thenReturn(Mono.just(false));
             DomainException claveMala = capturarError(
                     useCaseConAperturaReal().login(new LoginCommand(UserMother.EMAIL, "otraClave")));
 
@@ -502,7 +505,7 @@ class AuthUseCaseTest {
 
         private void loginPosible() {
             lenient().when(usuarios.findActiveByEmail(anyString())).thenReturn(Mono.just(credenciales()));
-            lenient().when(hasher.matches(anyString(), anyString())).thenReturn(true);
+            lenient().when(hasher.matches(anyString(), anyString())).thenReturn(Mono.just(true));
             lenient().when(emisor.issueFor(any(), anyLong())).thenReturn(TOKEN);
             lenient().when(generador.generar()).thenReturn(REFRESH);
             lenient().when(generador.hash(REFRESH)).thenReturn(HASH_DEL_REFRESH);
