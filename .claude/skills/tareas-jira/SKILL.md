@@ -1,6 +1,6 @@
 ---
 name: tareas-jira
-description: "Trigger: «siguiente tarea», «qué sigue», «toma FIN-n», «aplica/retoma FIN-n», «corrige FIN-n», «valida FIN-n», «cierra la tarea», o un encargo o pendiente de financeapp-bk. Lleva el issue de Jira por OpenSpec hasta la entrega y el cierre."
+description: "Trigger: «siguiente tarea», «qué sigue», «toma FIN-n», «aplica/retoma FIN-n», «implementa en continuo FIN-a, FIN-b…», «corrige FIN-n», «valida FIN-n», «cierra la tarea», o un encargo o pendiente de financeapp-bk. Lleva el issue de Jira por OpenSpec hasta la entrega y el cierre."
 ---
 
 # Tareas en Jira — financeapp-bk
@@ -13,13 +13,16 @@ trabajo*); este skill es su versión operativa para Claude Code.
 Este archivo es el núcleo: el tablero, los estados, `jira.ps1` y por dónde entrar. Cada etapa del
 ciclo está en su referencia y se lee al llegar a ella, no antes: proponer no carga la entrega. Una
 tarea se lleva en dos sesiones: la que propone corta con el aprobado del paso 4, y la que coordina
-la implementación entra con «aplica fin-<n>-<slug>» y no carga la propuesta.
+la implementación entra con «aplica fin-<n>-<slug>» y no carga la propuesta. Un encargo con varias
+tareas se lleva igual, una por una: la sesión no pregunta el ritmo ni ofrece seguirlas sin parar.
+El modo continuo (`references/continuo.md`) entra solo cuando el usuario lo pide con sus palabras.
 
 ## Por dónde entrar
 
 | Entrada | Leer | Pasos |
 |---|---|---|
 | «siguiente tarea», «qué sigue», «toma la FIN-n», un encargo suelto | `references/proponer.md` | 1 Consumir · 2 Tomar · 3 Proponer · 4 Aprobar |
+| «implementa en continuo FIN-a, FIN-b…», «todas seguidas», «una tras otra», «sin parar», dicho por el usuario | `references/continuo.md` | Varias tareas en una sesión, sin esperar el aprobado de cada una |
 | «aplica fin-<n>-<slug>», «aplica FIN-n», «retoma FIN-n» | `references/aplicar.md` | Retomar · 5 Implementar · 6 Verificar · 7 Archivar · 10 Descubrimientos |
 | «corrige FIN-n: <lo que vio>», un issue en `Por revisar` | `references/aplicar.md` | Corregir una tarea ya entregada |
 | «valida FIN-n» | `references/aplicar.md` | Validar una tarea |

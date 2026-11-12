@@ -98,6 +98,23 @@ pregunta**: este repo no crea epics, así que un tema nuevo se abre desde la ra�
 Lo que no se pueda deducir también se pregunta antes de seguir. Sus dependencias se resuelven con
 *Dependencias y orden* (`crear-issue.md`) antes de crearlo. Después se toma como cualquier otro.
 
+Todo issue de un encargo del usuario lleva lo de *Un lote que sale de un pedido* de
+`crear-issue.md`: la etiqueta del lote, `## Riesgo` y `## Validación del usuario`, y al terminar de
+crear, el bloque **Para la raíz**.
+
+**Si del pedido salen varios issues** —una revisión con «ejecuta todos», una lista de arreglos—, el
+texto tal como llegó va una sola vez, en el primero. Si son más de tres, antes de `crear-lote` se
+muestra en chat la tabla del lote (alias, `summary`, tipo, estado y de cuál depende) y, de los que
+lo traen, su `## Contrato` y su `## Modelo de datos`, y se espera el visto bueno. Con tres o menos
+se crean sin esa espera. Los lotes de FIN-285 a FIN-306 se crearon 3 y 6 minutos después de la
+respuesta del usuario, sin mostrarlos.
+
+Creado el lote, se dice el orden y se toma el primero con el flujo normal: proponer, aprobado, corte
+y «aplica fin-<n>-<slug>» en sesión nueva. «Ejecuta todos» y «aplica todo» piden el trabajo, no
+eligen cómo llevarlo: **la sesión no pregunta el ritmo ni propone seguir sin parar**, ni como
+opción ni como recomendación. El modo continuo (`continuo.md`) entra solo si el usuario lo pide con
+sus palabras; un «sí» a una opción que la sesión propuso no cuenta como ese pedido.
+
 ## 2. Tomar
 
 `jira.ps1 transicion FIN-n 31` → `En curso`. Solo un issue de backend en curso a la vez: si
@@ -210,7 +227,15 @@ resumen confirma en una línea aparte que el change los aplica sin cambios. Los 
 `openspec-update-change`) y se vuelve a mostrar lo que cambió.
 
 Única excepción: que el usuario haya aprobado de antemano en el mismo pedido ("propón e implementa
-sin parar"). Aun así el resumen se muestra.
+sin parar"). Aun así el resumen se muestra. Vale para una tarea; para varias seguidas, `continuo.md`.
+La sesión no ofrece ninguna de las dos ni pregunta el ritmo: un «sí» a una opción que ella propuso
+no cuenta como pedido del usuario.
+
+**El aprobado es una respuesta al resumen**: «aprobado», «sí» o una opción elegida. Un «continúa» o
+un «sigue» después de una pregunta cerrada sin responder, de una interrupción o de un corte no
+aprueba: retoma hasta la espera pendiente y la vuelve a mostrar en una línea, con las preguntas que
+quedaron abiertas. En FIN-291 un «continua» tras un corte por límite se tomó como aprobado y dio
+por respondida una pregunta sobre el contrato.
 
 Esta es la única espera del ciclo. La entrega del paso 8 sigue sin esperar revisión.
 

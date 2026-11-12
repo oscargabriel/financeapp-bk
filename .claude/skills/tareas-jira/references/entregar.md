@@ -184,14 +184,18 @@ necesario para crear el issue.
 
 ### Validación del lote
 
-El lote son los issues que `crear-tareas` creó desde la raíz, en los dos repos: los que llevan
-`## Validación del usuario` en la descripción. Los que abren los agentes no la llevan. Al cerrar un
-issue que la tiene:
+El lote son los issues que salieron de un mismo pedido del usuario, los haya creado `crear-tareas`
+desde la raíz o un repo (*Un lote que sale de un pedido* de `crear-issue.md`): comparten la
+etiqueta `lote-AAAA-MM-DD-<raiz|bk|fr>`, y los que el usuario puede probar llevan
+`## Validación del usuario` en la descripción. Los que abren los agentes no llevan ninguna de las
+dos. El lote se busca por la etiqueta y no por el epic, porque cruza epics y repos: el de FIN-285
+a FIN-295 tocó cinco. Al cerrar un issue que tiene la sección, se lee su etiqueta
+(`jira.ps1 buscar 'key = FIN-<n>' -Campos labels`):
 
-1. `jira.ps1 buscar 'parent = FIN-<epic> AND status in ("pendiente", "Por hacer", "En curso") AND text ~ "\"Validación del usuario\""' -Campos summary,components`.
-   Si devuelve alguno, el lote no terminó y no se hace nada más. Entra `pendiente` porque
-   `crear-tareas` también deja ahí issues del lote que esperan una decisión.
-2. Si no, `parent = FIN-<epic> AND status = "Por revisar" AND text ~ "\"Validación del usuario\""`, y
+1. `jira.ps1 buscar 'labels = "<etiqueta>" AND status in ("pendiente", "Por hacer", "En curso") AND text ~ "\"Validación del usuario\""' -Campos summary,components`.
+   Si devuelve alguno, el lote no terminó y no se hace nada más. Entra `pendiente` porque un lote
+   también deja ahí issues que esperan una decisión.
+2. Si no, `labels = "<etiqueta>" AND status = "Por revisar" AND text ~ "\"Validación del usuario\""`, y
    de cada uno `getJiraIssue` en markdown con `fields: ["description"]`, para leer su
    `## Validación del usuario`. La frase va entre comillas escapadas para que Jira la busque
    exacta: con palabras sueltas entraría un issue de agente que las mencione.
@@ -199,6 +203,9 @@ issue que la tiene:
    al usuario que las pruebe en local antes de tomar los issues en `pendiente` que dejaron los
    agentes. Otra junta las listas `Después del pase`, para el cuerpo del PR hacia `main`, que abre
    el usuario.
+
+Un issue con la sección y sin etiqueta `lote-…` es anterior al 11-11-2026: sus dos consultas usan
+`parent = FIN-<epic>` en lugar de `labels = "<etiqueta>"`.
 
 En el lote de FIN-266 el usuario usó Telegram por primera vez al final, y los nueve issues que abrieron
 los agentes se hicieron antes de que usara la función.
