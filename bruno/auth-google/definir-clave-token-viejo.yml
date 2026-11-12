@@ -1,7 +1,7 @@
 info:
   name: Definir la primera contrasena con un token de hace 10 minutos
   type: http
-  seq: 43
+  seq: 45
 
 http:
   method: POST

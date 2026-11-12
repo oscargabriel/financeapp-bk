@@ -1,7 +1,7 @@
 info:
   name: Refresh de antes de definir la contrasena
   type: http
-  seq: 50
+  seq: 52
 
 http:
   method: POST

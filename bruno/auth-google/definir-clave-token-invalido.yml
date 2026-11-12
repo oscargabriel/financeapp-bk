@@ -1,7 +1,7 @@
 info:
   name: Definir la primera contrasena con un token invalido
   type: http
-  seq: 42
+  seq: 44
 
 http:
   method: POST

@@ -45,7 +45,7 @@ public class JwtTokenIssuerAdapter implements TokenIssuerPort {
     }
 
     @Override
-    public AccessToken issueFor(UUID userId, long tokenVersion) {
+    public AccessToken issueFor(UUID userId, long tokenVersion, UUID sesion) {
         Instant ahora = clock.instant();
 
         JwtClaimsSet claims = JwtClaimsSet.builder()
@@ -55,6 +55,7 @@ public class JwtTokenIssuerAdapter implements TokenIssuerPort {
                 .expiresAt(ahora.plus(vigencia))
                 .id(UUID.randomUUID().toString())
                 .claim(JwtConfig.CLAIM_VERSION_DE_SESION, tokenVersion)
+                .claim(JwtConfig.CLAIM_SESION, sesion.toString())
                 .build();
 
         String token = encoder

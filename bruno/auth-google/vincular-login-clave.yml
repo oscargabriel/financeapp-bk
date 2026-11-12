@@ -1,7 +1,7 @@
 info:
   name: Login con contrasena tras vincular
   type: http
-  seq: 32
+  seq: 34
 
 http:
   method: POST

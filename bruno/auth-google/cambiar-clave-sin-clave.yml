@@ -1,7 +1,7 @@
 info:
   name: Cambiar la contrasena sin tener una
   type: http
-  seq: 26
+  seq: 28
 
 http:
   method: PUT

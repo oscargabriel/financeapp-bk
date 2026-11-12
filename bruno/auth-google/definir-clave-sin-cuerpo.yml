@@ -1,7 +1,7 @@
 info:
   name: Definir la primera contrasena sin cuerpo
   type: http
-  seq: 40
+  seq: 42
 
 http:
   method: POST

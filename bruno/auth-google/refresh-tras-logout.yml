@@ -35,4 +35,5 @@ settings:
 docs: |
   # El logout cierra la sesion de Google
 
-  Como en `auth/`. El access no se revoca: los requests siguientes siguen usando `accessGoogle`.
+  Como en `auth/`. El access de esa sesion tambien deja de servir (siguiente request) y los que
+  vienen despues usan la sesion nueva de `login-tras-logout`.

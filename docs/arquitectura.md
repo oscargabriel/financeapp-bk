@@ -96,13 +96,16 @@ compartida no puede ni registrarse, y un frontend de navegador la expone a quien
 `JwtTokenIssuerAdapter` recibe ese mismo bean: leer el secreto dos veces por separado dejaría emitir
 tokens que el propio API no acepta. El decoder valida además expiración y emisor.
 
-**El decoder consulta la base en cada request Bearer** (FIN-47): exige el claim `sv` y pregunta a
+**El decoder consulta la base en cada request Bearer** (FIN-47, FIN-286): exige los claims `sv` y
+`sid` (la sesión, el `family_id` del refresh con que se emitió el access) y pregunta a
 `SesionDelTokenPort` si el usuario sigue activo con esa versión de sesión, que sube con cada cambio
-de contraseña. El puerto vive en `compartido` porque el decoder es de todos los módulos, y lo
-implementa `core` (`SesionDelTokenR2dbcAdapter`), dueño de `users`: `core` puede importar
-`compartido`, al revés no. Por eso los slices que importan `JwtConfig` y los `*IT` que firman con
-`TokenMother` importan `SesionSiempreAbierta`; sin ella, el contexto no tiene el puerto o el IT
-intentaría consultar la base.
+de contraseña, y si a la sesión del token le queda alguna fila de refresh sin revocar, que es lo que
+dejan el logout y el reuso de un refresh. Es una sola sentencia. El puerto vive en `compartido`
+porque el decoder es de todos los módulos, y lo implementa `core`
+(`SesionDelTokenR2dbcAdapter`), dueño de `users`: `core` puede importar `compartido`, al revés no.
+Por eso los slices que importan `JwtConfig` y los `*IT` que firman con `TokenMother` importan
+`SesionSiempreAbierta`; sin ella, el contexto no tiene el puerto o el IT intentaría consultar la
+base.
 
 ## Idioma
 

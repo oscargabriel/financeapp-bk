@@ -89,9 +89,12 @@ Authorization: Bearer <accessToken>
   cliente tiene que hacerlos de uno en uno.
 - **El access deja de servir en cuanto se cierra su sesión de usuario**: si el usuario cambia la
   contraseña o lo desactivan, cualquier access emitido antes responde 401 desde ese momento, no al
-  vencer. El API lo comprueba en cada request.
-- Un access emitido antes de FIN-47 no trae la marca de sesión y responde 401: al desplegar
-  FIN-47, cada usuario vuelve a hacer login una vez.
+  vencer. Lo mismo pasa con el access de una sesión que se cierra con
+  [`POST /auth/logout`](auth.md#post-apiauthlogout) o que queda revocada por el reuso de un refresh,
+  también el que entregó un refresco; las otras sesiones del usuario siguen sirviendo. El API lo
+  comprueba en cada request.
+- Un access emitido antes de FIN-286 no dice a qué sesión pertenece y responde 401; se renueva con
+  su refresh, que sigue sirviendo, y el access que entrega ya lo trae.
 - El usuario sale del token (`sub`). Ninguna ruta lleva el id del usuario en la URL, y nadie puede
   pedir datos de otro.
 
@@ -233,7 +236,6 @@ Para que el frontend no lo busque:
 - Consultar un movimiento por su id. Para listarlos está `GET /api/reports/transactions`.
 - Crear metas de gasto.
 - Listar las sesiones abiertas, o cerrarlas todas sin cambiar la contraseña.
-- Revocar el access en el logout: sigue sirviendo hasta vencer, como mucho una hora.
 - Recuperar la contraseña olvidada (FA-90).
 - Transferencias recurrentes, y cambiar el fin (`endDate`, `occurrences`) o el tipo de una serie.
 - Listar las ocurrencias de una serie: se filtran por `recurrenceId` en `reports/transactions`.

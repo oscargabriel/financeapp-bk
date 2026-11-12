@@ -3,6 +3,8 @@ package com.oscargabriel.financeapp.compartido.infrastructure.adapter.in.web;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.web.reactive.function.server.RequestPredicates.GET;
 import static org.springframework.web.reactive.function.server.RouterFunctions.route;
@@ -84,7 +86,7 @@ class JwtSecurityIT {
                 .baseUrl("http://localhost:" + port)
                 .responseTimeout(Duration.ofSeconds(10))
                 .build();
-        when(sesiones.idiomaDeLaSesion(any(), anyLong())).thenReturn(Mono.just("es"));
+        when(sesiones.idiomaDeLaSesion(any(), anyLong(), any())).thenReturn(Mono.just("es"));
     }
 
     @Test
@@ -182,7 +184,7 @@ class JwtSecurityIT {
      */
     @Test
     void devuelve401ConUnTokenDeUnaSesionCerrada() {
-        when(sesiones.idiomaDeLaSesion(TokenMother.USUARIO, TokenMother.VERSION_DE_SESION))
+        when(sesiones.idiomaDeLaSesion(TokenMother.USUARIO, TokenMother.VERSION_DE_SESION, TokenMother.SESION))
                 .thenReturn(Mono.empty());
 
         esperaUn401Identico(TokenMother.valido());
@@ -193,6 +195,17 @@ class JwtSecurityIT {
     @Test
     void devuelve401ConUnTokenSinVersionDeSesion() {
         esperaUn401Identico(TokenMother.sinVersionDeSesion());
+    }
+
+    /**
+     * FIN-286: un access de antes del cambio trae la version de sesion pero no la sesion. Mismo 401,
+     * con su reto, y sin llegar al puerto.
+     */
+    @Test
+    void devuelve401ConUnTokenSinSesion() {
+        esperaUn401Identico(TokenMother.sinSesion());
+        assertThat(retoCon(TokenMother.sinSesion())).isEqualTo("Bearer");
+        verify(sesiones, never()).idiomaDeLaSesion(any(), anyLong(), any());
     }
 
     /**
