@@ -10,6 +10,9 @@ import com.oscargabriel.financeapp.core.domain.model.AccessToken;
  */
 public interface TokenIssuerPort {
 
-    /** {@code tokenVersion} es la version de sesion del usuario al emitir: el token deja de servir si cambia. */
-    AccessToken issueFor(UUID userId, long tokenVersion);
+    /**
+     * {@code tokenVersion} es la version de sesion del usuario al emitir: el token deja de servir si
+     * cambia. {@code sesion} es la familia de refresh con la que se emite: deja de servir si se cierra.
+     */
+    AccessToken issueFor(UUID userId, long tokenVersion, UUID sesion);
 }

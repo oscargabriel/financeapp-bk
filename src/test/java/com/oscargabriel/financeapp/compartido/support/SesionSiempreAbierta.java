@@ -20,6 +20,6 @@ public class SesionSiempreAbierta {
     @Bean
     @Primary
     SesionDelTokenPort sesionDelTokenPort() {
-        return (usuario, version) -> Mono.just("es");
+        return (usuario, version, sesion) -> Mono.just("es");
     }
 }

@@ -53,7 +53,7 @@ public class SesionR2dbcAdapter implements SesionRepositoryPort {
                    (id, user_id, family_id, token_hash, token_version, expires_at, created_at)
             SELECT :idNuevo, user_id, family_id, :hashNuevo, token_version, expires_at, :ahora
               FROM usado
-            RETURNING user_id, token_version, expires_at
+            RETURNING user_id, family_id, token_version, expires_at
             """;
 
     private static final String REVOCAR_SESION = """
@@ -93,6 +93,7 @@ public class SesionR2dbcAdapter implements SesionRepositoryPort {
                 .bind("ahora", enUtc(ahora))
                 .map((row, metadata) -> new RotatedSession(
                         row.get("user_id", UUID.class),
+                        row.get("family_id", UUID.class),
                         row.get("token_version", Integer.class),
                         row.get("expires_at", OffsetDateTime.class).toInstant()))
                 .one();

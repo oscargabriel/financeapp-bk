@@ -1,7 +1,7 @@
 info:
   name: Categorias del registrado con Google en ingles
   type: http
-  seq: 39
+  seq: 41
 
 http:
   method: GET

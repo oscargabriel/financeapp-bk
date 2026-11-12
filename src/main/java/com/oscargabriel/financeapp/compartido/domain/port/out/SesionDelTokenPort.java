@@ -13,9 +13,11 @@ import reactor.core.publisher.Mono;
 public interface SesionDelTokenPort {
 
     /**
-     * El {@code language} del usuario si existe, esta activo, no esta borrado y su version de sesion
-     * sigue siendo {@code version} (la sube cada cambio de contrasena); vacio si la sesion no esta
-     * abierta. Es la misma lectura que antes decia solo si estaba abierta: el idioma viaja con ella.
+     * El {@code language} del usuario si existe, esta activo, no esta borrado, su version de sesion
+     * sigue siendo {@code version} (la sube cada cambio de contrasena) y a la sesion {@code sesion}
+     * (el {@code family_id} de su refresh) le queda alguna fila sin revocar, que es lo que dejan el
+     * logout y el reuso de un refresh; vacio si la sesion no esta abierta. Es una sola lectura: el
+     * idioma viaja con ella.
      */
-    Mono<String> idiomaDeLaSesion(UUID userId, long version);
+    Mono<String> idiomaDeLaSesion(UUID userId, long version, UUID sesion);
 }

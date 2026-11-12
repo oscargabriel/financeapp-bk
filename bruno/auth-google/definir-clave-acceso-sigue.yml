@@ -1,7 +1,7 @@
 info:
   name: Perfil tras los rechazos de la definicion
   type: http
-  seq: 47
+  seq: 49
 
 http:
   method: GET

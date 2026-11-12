@@ -1,7 +1,7 @@
 info:
   name: El vinculado cambia su correo
   type: http
-  seq: 34
+  seq: 36
 
 http:
   method: PATCH

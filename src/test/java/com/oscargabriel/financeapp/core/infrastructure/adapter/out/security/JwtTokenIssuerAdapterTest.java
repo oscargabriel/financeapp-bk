@@ -35,6 +35,8 @@ class JwtTokenIssuerAdapterTest {
 
     private static final long VERSION = 3L;
 
+    private static final UUID SESION = UUID.fromString("01994f00-0000-7000-8000-0000000000aa");
+
     @Test
     void firmaElTokenConElSecretoConfigurado() throws ParseException, JOSEException {
         SignedJWT jwt = SignedJWT.parse(emitir().value());
@@ -85,6 +87,19 @@ class JwtTokenIssuerAdapterTest {
         assertThat(claims.getLongClaim(JwtConfig.CLAIM_VERSION_DE_SESION)).isEqualTo(VERSION);
     }
 
+    /** El decoder pregunta por esta sesion en cada request: si se cerro, el access deja de servir (FIN-286). */
+    @Test
+    void llevaLaSesionALaQuePerteneceComoTextoUuid() throws ParseException {
+        var claims = SignedJWT.parse(emitir().value()).getJWTClaimsSet();
+
+        assertThat(JwtConfig.CLAIM_SESION).isEqualTo("sid");
+        assertThat(claims.getStringClaim(JwtConfig.CLAIM_SESION)).isEqualTo(SESION.toString());
+        assertThat(claims.getSubject()).isEqualTo(ID.toString());
+        assertThat(claims.getLongClaim(JwtConfig.CLAIM_VERSION_DE_SESION)).isEqualTo(VERSION);
+        assertThat(claims.getIssuer()).isEqualTo("financeapp-bk-test");
+        assertThat(claims.getExpirationTime().toInstant()).isEqualTo(AHORA.plus(VIGENCIA));
+    }
+
     /** El plan se consulta en cada peticion: un cambio aplica sin renovar el token (FIN-31). */
     @Test
     void elTokenNoTraeElPlan() throws ParseException {
@@ -110,6 +125,6 @@ class JwtTokenIssuerAdapterTest {
         return new JwtTokenIssuerAdapter(
                 new SecretKeySpec(SECRETO.getBytes(), JWSAlgorithm.HS256.getName()),
                 VIGENCIA, "financeapp-bk-test", RELOJ)
-                .issueFor(ID, VERSION);
+                .issueFor(ID, VERSION, SESION);
     }
 }

@@ -1,7 +1,7 @@
 info:
   name: Perfil tras definir la contrasena
   type: http
-  seq: 52
+  seq: 54
 
 http:
   method: GET

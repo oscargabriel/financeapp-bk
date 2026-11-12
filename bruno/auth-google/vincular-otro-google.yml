@@ -1,7 +1,7 @@
 info:
   name: Login con otra cuenta Google del mismo correo
   type: http
-  seq: 33
+  seq: 35
 
 http:
   method: POST

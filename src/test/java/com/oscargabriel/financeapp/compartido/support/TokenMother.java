@@ -30,6 +30,9 @@ public final class TokenMother {
     /** La version de sesion con la que se firman los tokens validos (FIN-47). */
     public static final long VERSION_DE_SESION = 0L;
 
+    /** La sesion (el family_id del refresh) con la que se firman los tokens validos (FIN-286). */
+    public static final UUID SESION = UUID.fromString("20000000-0000-7000-8000-000000000001");
+
     private TokenMother() {
     }
 
@@ -56,6 +59,24 @@ public final class TokenMother {
     public static String sinVersionDeSesion() {
         return firmado(base(EMISOR, USUARIO.toString())
                 .expirationTime(Date.from(Instant.now().plus(1, ChronoUnit.HOURS)))
+                .claim("sid", SESION.toString())
+                .build(), SECRETO);
+    }
+
+    /** Con la version de sesion y sin la sesion: el access que se emitio antes de FIN-286. */
+    public static String sinSesion() {
+        return firmado(base(EMISOR, USUARIO.toString())
+                .expirationTime(Date.from(Instant.now().plus(1, ChronoUnit.HOURS)))
+                .claim("sv", VERSION_DE_SESION)
+                .build(), SECRETO);
+    }
+
+    /** Valido en todo menos la sesion, que no tiene forma de UUID. */
+    public static String conSesionQueNoEsUuid() {
+        return firmado(base(EMISOR, USUARIO.toString())
+                .expirationTime(Date.from(Instant.now().plus(1, ChronoUnit.HOURS)))
+                .claim("sv", VERSION_DE_SESION)
+                .claim("sid", "no-es-un-uuid")
                 .build(), SECRETO);
     }
 
@@ -64,6 +85,7 @@ public final class TokenMother {
         return firmado(base(EMISOR, USUARIO.toString())
                 .expirationTime(Date.from(Instant.now().plus(1, ChronoUnit.HOURS)))
                 .claim("sv", VERSION_DE_SESION)
+                .claim("sid", SESION.toString())
                 .claim("idioma", idioma)
                 .build(), SECRETO);
     }
@@ -73,6 +95,7 @@ public final class TokenMother {
         return firmado(base(EMISOR, "no-es-un-uuid")
                 .expirationTime(Date.from(Instant.now().plus(1, ChronoUnit.HOURS)))
                 .claim("sv", VERSION_DE_SESION)
+                .claim("sid", SESION.toString())
                 .build(), SECRETO);
     }
 
@@ -80,6 +103,7 @@ public final class TokenMother {
         return firmado(base(emisor, USUARIO.toString())
                 .expirationTime(Date.from(expiracion))
                 .claim("sv", VERSION_DE_SESION)
+                .claim("sid", SESION.toString())
                 .build(), secreto);
     }
 

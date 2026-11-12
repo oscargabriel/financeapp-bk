@@ -1,0 +1,32 @@
+info:
+  name: Logout de la sesion refrescada
+  type: http
+  seq: 39
+
+http:
+  method: POST
+  url: "{{baseUrl}}/auth/logout"
+  body:
+    type: json
+    data: |-
+      {
+        "refreshToken": "{{refreshDeCierre}}"
+      }
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "204"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Cierra la cuarta sesion con su refresh vigente (FIN-286)
+
+  Desde aqui ni el access del login ni el del refresco sirven; los dos requests siguientes lo comprueban.

@@ -315,8 +315,9 @@ El refresh enviado queda usado: el siguiente refresco va con el nuevo.
 | 401 | `UNAUTHENTICATED` | `refreshToken` | El refresh no existe, venció, ya se usó, fue revocado, es de antes del último cambio de contraseña o su usuario está desactivado. La respuesta no dice cuál: el cliente vuelve al login |
 
 **Reuso.** Si el refresh ya se había usado, además del 401 se cierra la sesión entera: el refresh
-que lo reemplazó también deja de servir. Es la señal de que alguien más lo tiene, y así el legítimo
-y el que lo copió vuelven los dos al login. Por lo mismo, **el cliente no debe mandar dos refrescos
+que lo reemplazó también deja de servir, y el access de esa sesión responde 401 desde ese momento.
+Es la señal de que alguien más lo tiene, y así el legítimo y el que lo copió vuelven los dos al
+login. Por lo mismo, **el cliente no debe mandar dos refrescos
 a la vez** con el mismo refresh: el segundo cuenta como reuso.
 
 ### `POST /api/auth/logout`
@@ -331,8 +332,9 @@ Cierra la sesión del refresh (FIN-47). **Basic.**
 
 **204 No Content** — sin cuerpo. El refresh y la sesión a la que pertenece quedan revocados. Responde
 204 también si el refresh no existe, ya venció o ya estaba revocado: no hay nada que el cliente
-pueda corregir. El access de esa sesión **no** se revoca y sigue sirviendo hasta vencer, como mucho
-una hora; el cliente lo descarta. Las sesiones de otros dispositivos siguen abiertas.
+pueda corregir. Desde ese momento todo access de esa sesión responde 401 en cualquier ruta Bearer,
+también el que entregó un refresco; el cliente lo descarta. Las sesiones de otros dispositivos
+siguen abiertas, con su access y su refresh.
 
 **Errores**
 

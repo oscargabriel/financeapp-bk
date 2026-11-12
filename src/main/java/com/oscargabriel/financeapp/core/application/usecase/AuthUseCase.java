@@ -164,7 +164,7 @@ public class AuthUseCase implements AuthPort {
 
             return sesiones.rotar(hashUsado, UuidV7.from(ahora), generador.hash(nuevo), ahora)
                     .map(sesion -> new SessionTokens(
-                            emisor.issueFor(sesion.userId(), sesion.tokenVersion()),
+                            emisor.issueFor(sesion.userId(), sesion.tokenVersion(), sesion.familyId()),
                             new RefreshToken(nuevo, Duration.between(ahora, sesion.expiresAt()))))
                     .switchIfEmpty(Mono.defer(() -> sesiones.revocarSesionDe(hashUsado, ahora))
                             .then(Mono.error(AuthUseCase::refreshInvalido)));
@@ -173,7 +173,8 @@ public class AuthUseCase implements AuthPort {
 
     /**
      * Revoca la sesion entera, no solo ese refresh: es la misma cosa, porque en una sesion solo hay
-     * un refresh vivo. El access sigue sirviendo hasta vencer; el cliente lo descarta.
+     * un refresh vivo. El access de esa sesion deja de servir en la peticion siguiente: lo comprueba el
+     * decoder con el claim de la sesion (FIN-286).
      */
     @Override
     public Mono<Void> logout(String refreshToken) {

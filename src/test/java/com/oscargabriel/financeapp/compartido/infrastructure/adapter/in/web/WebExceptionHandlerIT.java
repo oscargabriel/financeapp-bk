@@ -43,7 +43,7 @@ class WebExceptionHandlerIT {
                 .baseUrl("http://localhost:" + port)
                 .responseTimeout(Duration.ofSeconds(10))
                 .build();
-        when(sesiones.idiomaDeLaSesion(any(), anyLong())).thenReturn(Mono.just("es"));
+        when(sesiones.idiomaDeLaSesion(any(), anyLong(), any())).thenReturn(Mono.just("es"));
     }
 
     @Test
@@ -99,7 +99,7 @@ class WebExceptionHandlerIT {
 
     @Test
     void conUnUsuarioEnInglesLaDescriptionSaleEnIngles() {
-        when(sesiones.idiomaDeLaSesion(any(), anyLong())).thenReturn(Mono.just("en"));
+        when(sesiones.idiomaDeLaSesion(any(), anyLong(), any())).thenReturn(Mono.just("en"));
 
         webTestClient.get().uri("/api/no-existe")
                 .headers(headers -> headers.setBearerAuth(TokenMother.valido()))
@@ -113,7 +113,7 @@ class WebExceptionHandlerIT {
 
     @Test
     void elIdiomaGuardadoGanaAAcceptLanguage() {
-        when(sesiones.idiomaDeLaSesion(any(), anyLong())).thenReturn(Mono.just("en"));
+        when(sesiones.idiomaDeLaSesion(any(), anyLong(), any())).thenReturn(Mono.just("en"));
 
         webTestClient.get().uri("/api/no-existe")
                 .headers(headers -> {
@@ -141,7 +141,7 @@ class WebExceptionHandlerIT {
 
     @Test
     void elCambioDeIdiomaRigeDesdeLaPeticionSiguienteConElMismoToken() {
-        when(sesiones.idiomaDeLaSesion(any(), anyLong())).thenReturn(Mono.just("en"), Mono.just("es"));
+        when(sesiones.idiomaDeLaSesion(any(), anyLong(), any())).thenReturn(Mono.just("en"), Mono.just("es"));
         String token = TokenMother.valido();
 
         webTestClient.get().uri("/api/no-existe")
@@ -172,7 +172,7 @@ class WebExceptionHandlerIT {
 
     @Test
     void unCuerpoQueNoEsJsonSaleEnInglesParaUnUsuarioEnIngles() {
-        when(sesiones.idiomaDeLaSesion(any(), anyLong())).thenReturn(Mono.just("en"));
+        when(sesiones.idiomaDeLaSesion(any(), anyLong(), any())).thenReturn(Mono.just("en"));
 
         webTestClient.post().uri("/api/accounts")
                 .headers(headers -> headers.setBearerAuth(TokenMother.valido()))
@@ -187,7 +187,7 @@ class WebExceptionHandlerIT {
 
     @Test
     void unCuerpoSinCamposAcumulaLosErroresEnInglesParaUnUsuarioEnIngles() {
-        when(sesiones.idiomaDeLaSesion(any(), anyLong())).thenReturn(Mono.just("en"));
+        when(sesiones.idiomaDeLaSesion(any(), anyLong(), any())).thenReturn(Mono.just("en"));
 
         webTestClient.post().uri("/api/accounts")
                 .headers(headers -> headers.setBearerAuth(TokenMother.valido()))
@@ -206,7 +206,7 @@ class WebExceptionHandlerIT {
 
     @Test
     void enElCuerpoSinCamposAcceptLanguageEsNoGanaAlIdiomaGuardado() {
-        when(sesiones.idiomaDeLaSesion(any(), anyLong())).thenReturn(Mono.just("en"));
+        when(sesiones.idiomaDeLaSesion(any(), anyLong(), any())).thenReturn(Mono.just("en"));
 
         webTestClient.post().uri("/api/accounts")
                 .headers(headers -> {
@@ -223,7 +223,7 @@ class WebExceptionHandlerIT {
 
     @Test
     void lasReglasDeCamposDeCreditoSalenEnInglesParaUnUsuarioEnIngles() {
-        when(sesiones.idiomaDeLaSesion(any(), anyLong())).thenReturn(Mono.just("en"));
+        when(sesiones.idiomaDeLaSesion(any(), anyLong(), any())).thenReturn(Mono.just("en"));
 
         webTestClient.post().uri("/api/accounts")
                 .headers(headers -> headers.setBearerAuth(TokenMother.valido()))
@@ -241,7 +241,7 @@ class WebExceptionHandlerIT {
 
     @Test
     void lasReglasDeTransferenciaSalenEnInglesParaUnUsuarioEnIngles() {
-        when(sesiones.idiomaDeLaSesion(any(), anyLong())).thenReturn(Mono.just("en"));
+        when(sesiones.idiomaDeLaSesion(any(), anyLong(), any())).thenReturn(Mono.just("en"));
 
         webTestClient.post().uri("/api/transactions")
                 .headers(headers -> headers.setBearerAuth(TokenMother.valido()))

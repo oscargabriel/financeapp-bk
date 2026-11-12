@@ -1,0 +1,39 @@
+info:
+  name: Login con Google tras el logout
+  type: http
+  seq: 26
+
+http:
+  method: POST
+  url: "{{baseUrl}}/auth/google/login"
+  body:
+    type: json
+    data: |-
+      {
+        "idToken": "{{tokenGoogle}}"
+      }
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        test("guarda la sesion nueva para los requests siguientes", function() {
+          bru.setVar("accessGoogle", res.getBody().accessToken);
+          bru.setVar("refreshGoogle", res.getBody().refreshToken);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Una sesion nueva despues del logout
+
+  Vuelve a guardar `accessGoogle` y `refreshGoogle`: los requests que siguen usan esta sesion.

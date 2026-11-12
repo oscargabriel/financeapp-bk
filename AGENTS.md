@@ -224,8 +224,8 @@ Detalle y porqué: [docs/arquitectura.md](docs/arquitectura.md#configuración).
   credencial Basic y el secreto de Telegram se comparan en tiempo constante
   (`AutenticacionBasic`, `AutenticacionDelWebhook`), sin `UserDetailsService`.
 - **La clave de firma vive solo en `JwtConfig`**; `JwtTokenIssuerAdapter` recibe ese mismo bean. El
-  decoder consulta la base en cada request Bearer (claim `sv` y `SesionDelTokenPort`), así que los
-  slices que importan `JwtConfig` y los `*IT` que firman con `TokenMother` importan
+  decoder consulta la base en cada request Bearer (claims `sv` y `sid`, y `SesionDelTokenPort`),
+  así que los slices que importan `JwtConfig` y los `*IT` que firman con `TokenMother` importan
   `SesionSiempreAbierta`.
 - `application-local.yaml` no se versiona ni tiene archivo de ejemplo: sus claves están en
   [Configuración local](docs/arquitectura.md#configuración-local), y **esa lista se actualiza** al

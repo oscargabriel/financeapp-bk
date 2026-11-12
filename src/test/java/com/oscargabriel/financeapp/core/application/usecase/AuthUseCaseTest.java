@@ -596,7 +596,7 @@ class AuthUseCaseTest {
                     .expectNext(SESION)
                     .verifyComplete();
 
-            verify(emisor).issueFor(ID, VERSION);
+            verify(emisor).issueFor(eq(ID), eq(VERSION), any(UUID.class));
         }
 
         /** El indice unico de la tabla es sobre lower(email), y el alta guarda el correo normalizado. */
@@ -677,7 +677,7 @@ class AuthUseCaseTest {
         private void loginPosible() {
             lenient().when(usuarios.findActiveByEmail(anyString())).thenReturn(Mono.just(credenciales()));
             lenient().when(hasher.matches(anyString(), anyString())).thenReturn(Mono.just(true));
-            lenient().when(emisor.issueFor(any(), anyLong())).thenReturn(TOKEN);
+            lenient().when(emisor.issueFor(any(), anyLong(), any())).thenReturn(TOKEN);
             lenient().when(generador.generar()).thenReturn(REFRESH);
             lenient().when(generador.hash(REFRESH)).thenReturn(HASH_DEL_REFRESH);
             lenient().when(sesiones.borrarVencidas(any())).thenReturn(Mono.empty());
@@ -984,6 +984,8 @@ class AuthUseCaseTest {
         /** La sesion se abrio hace 4 horas: le quedan 20. */
         private static final Instant FIN_DE_LA_SESION = AHORA.plus(Duration.ofHours(20));
 
+        private static final UUID FAMILIA = UUID.fromString("01994f00-0000-7000-8000-0000000000bb");
+
         private static final AccessToken TOKEN = new AccessToken("un.jwt.nuevo", Duration.ofHours(1));
 
         @BeforeEach
@@ -991,25 +993,38 @@ class AuthUseCaseTest {
             lenient().when(generador.hash("refresh-viejo")).thenReturn("hash-viejo");
             lenient().when(generador.generar()).thenReturn("refresh-nuevo");
             lenient().when(generador.hash("refresh-nuevo")).thenReturn("hash-nuevo");
-            lenient().when(emisor.issueFor(ID, VERSION)).thenReturn(TOKEN);
+            lenient().when(emisor.issueFor(ID, VERSION, FAMILIA)).thenReturn(TOKEN);
             lenient().when(sesiones.revocarSesionDe(anyString(), any())).thenReturn(Mono.empty());
         }
 
         @Test
         void cambiaUnRefreshVigentePorUnAccessYUnRefreshNuevos() {
             when(sesiones.rotar(eq("hash-viejo"), any(), eq("hash-nuevo"), eq(AHORA)))
-                    .thenReturn(Mono.just(new RotatedSession(ID, VERSION, FIN_DE_LA_SESION)));
+                    .thenReturn(Mono.just(new RotatedSession(ID, FAMILIA, VERSION, FIN_DE_LA_SESION)));
 
             StepVerifier.create(useCase().refresh("refresh-viejo"))
                     .expectNext(new SessionTokens(TOKEN, new RefreshToken("refresh-nuevo", Duration.ofHours(20))))
                     .verifyComplete();
         }
 
+        /** FIN-286: el access nuevo pertenece a la misma sesion que el refresh que se rota. */
+        @Test
+        void emiteElAccessConLaFamiliaQueDevolvioLaRotacion() {
+            when(sesiones.rotar(any(), any(), any(), any()))
+                    .thenReturn(Mono.just(new RotatedSession(ID, FAMILIA, VERSION, FIN_DE_LA_SESION)));
+
+            StepVerifier.create(useCase().refresh("refresh-viejo"))
+                    .expectNextCount(1)
+                    .verifyComplete();
+
+            verify(emisor).issueFor(ID, VERSION, FAMILIA);
+        }
+
         /** El reemplazo vence con la sesion, no 24 horas despues del refresco. */
         @Test
         void elRefreshNuevoConservaElVencimientoDeLaSesion() {
             when(sesiones.rotar(any(), any(), any(), any()))
-                    .thenReturn(Mono.just(new RotatedSession(ID, VERSION, FIN_DE_LA_SESION)));
+                    .thenReturn(Mono.just(new RotatedSession(ID, FAMILIA, VERSION, FIN_DE_LA_SESION)));
 
             StepVerifier.create(useCase().refresh("refresh-viejo"))
                     .assertNext(tokens -> assertThat(tokens.refresh().expiresIn())

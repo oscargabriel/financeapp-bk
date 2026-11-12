@@ -1,7 +1,7 @@
 info:
   name: Registro con Google en ingles
   type: http
-  seq: 37
+  seq: 39
 
 http:
   method: POST
