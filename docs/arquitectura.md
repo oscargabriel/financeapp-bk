@@ -284,4 +284,13 @@ google:
 telegram:
   bot-token: ...         # sin default (FIN-89); con el stub de verificar-bruno.ps1 vale cualquier texto
   webhook-secret: ...    # sin default; 32 a 256 de A-Za-z0-9_-, el mismo TELEGRAM_WEBHOOK_SECRET de bruno/.env
+login:
+  intentos:              # las tres tienen default en application.yaml: el local solo las pone para cambiarlas
+    max-fallos: 5        # fallos del par correo e IP que bloquean el login
+    ventana: 15m         # en cuánto tiempo se cuentan, y cuánto dura el bloqueo desde el último fallo
+    max-entradas: 10000  # pares que el conteo recuerda en memoria
 ```
+
+`login.intentos.max-fallos`, `login.intentos.ventana` y `login.intentos.max-entradas` fijan el límite
+de intentos del login (`IntentosDeLogin`). Un valor menor que 1, o una ventana de cero o negativa,
+impide que la app arranque. El conteo vive en la memoria de la instancia.

@@ -197,7 +197,8 @@ Detalle y porqué: [docs/arquitectura.md](docs/arquitectura.md#configuración).
   `application-prod.yaml` no se versiona, **Cloud Run nunca lo lee** y es una copia del local con la
   conexión R2DBC a Neon; una clave nueva del local se copia también ahí.
 - El pool está dimensionado para Neon: si sube el máximo de instancias, se rehace la cuenta de
-  [Escalado](docs/despliegue.md#escalado).
+  [Escalado](docs/despliegue.md#escalado), y se revisa el límite de intentos del login, que cuenta
+  por instancia y en memoria.
 - Los secretos y `CORS_ALLOWED_ORIGINS` se leen **sin default** y la app no arranca sin ellos. Un
   placeholder nuevo sin default se agrega también como `-D` al `RUN` de entrenamiento de
   `deployment/Dockerfile`, o el `docker build` falla. `R2dbcCredentialsCheck` hace fallar en el acto a

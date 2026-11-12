@@ -7,5 +7,6 @@ public enum ErrorCategory {
     FORBIDDEN,
     NOT_FOUND,
     CONFLICT,
+    TOO_MANY_REQUESTS,
     UPSTREAM_FAILURE
 }

@@ -594,6 +594,13 @@ existe con el perfil `prod` aunque se pida (FIN-89).
 restringido a la lista de *Correos admitidos* (FA-103). Para abrirlo a cualquiera, se define en
 `false` en el servicio, sin desplegar.
 
+`LOGIN_INTENTOS_MAX_FALLOS`, `LOGIN_INTENTOS_VENTANA` y `LOGIN_INTENTOS_MAX_ENTRADAS` tampoco se
+definen: valen `5`, `15m` y `10000` por defecto, y fijan el límite de intentos del login: cuántos
+fallos del mismo correo e IP bloquean, en cuánto tiempo se cuentan (y cuánto dura el bloqueo desde el
+último) y cuántos pares recuerda el conteo en memoria. Se ajustan en el servicio, sin desplegar; la
+ventana lleva el formato de `Duration` de Spring (`15m`, `900s`). Un valor menor que 1 en los dos
+números, o una ventana de cero o negativa, impide que la revisión arranque.
+
 `ASISTENTE_MAX_IMAGENES` tampoco se define: vale `3` por defecto, y es cuántas imágenes admite un
 mensaje del chat web, además de un audio (FIN-113). Se ajusta en el servicio tras probar con el
 usuario, sin desplegar. Un valor menor que 1 impide que la revisión arranque.
@@ -742,6 +749,13 @@ De 0 a 1 instancia, fijado tanto en el servicio como en la revisión. Cloud Run 
 los dos, así que si alguna vez difieren, manda el más bajo. El pool R2DBC abre hasta 10 conexiones
 por instancia: 1 × 10 frente a las 901 de `max_connections` de Neon. Si sube el máximo de
 instancias, rehacer esa cuenta aquí y en `application.yaml`.
+
+El límite de intentos del login cuenta **por instancia** y en memoria: con más de una instancia el
+tope se multiplica, y un reinicio, un despliegue o un arranque en frío borra el conteo. Si sube el
+máximo de instancias, hay que decidir si ese límite sigue valiendo o necesita un almacén compartido.
+La IP con que cuenta es el **último** valor de `X-Forwarded-For`, el que agrega Cloud Run; eso vale
+mientras el servicio se alcance directo por su URL. Con un balanceador delante, el último valor sería
+el del balanceador, todos los clientes compartirían IP y el límite quedaría solo por correo.
 
 Con mínimo 0, el primer request tras unos minutos sin uso paga el arranque en frío de la JVM y,
 si Neon también se suspendió, el de la base. El caché AOT de la imagen acorta el de la JVM: ver

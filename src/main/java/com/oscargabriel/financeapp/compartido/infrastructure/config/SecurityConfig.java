@@ -157,6 +157,8 @@ public class SecurityConfig {
                 .forEach(configuration::addAllowedOrigin);
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE"));
         configuration.setAllowedHeaders(List.of("*"));
+        // Sin esto un cliente de navegador recibe el 429 pero no puede leer la espera de Retry-After.
+        configuration.setExposedHeaders(List.of("Retry-After"));
         // El API autentica por cabecera Authorization y no usa cookies: no hay credenciales que permitir.
         configuration.setAllowCredentials(false);
 

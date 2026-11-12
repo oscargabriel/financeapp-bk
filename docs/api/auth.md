@@ -142,6 +142,39 @@ Cada login abre una sesión nueva e independiente: las de otros dispositivos sig
   si el correo no existe, si la contraseña está mal o si el usuario está desactivado: así el login
   no sirve para averiguar qué correos están registrados. El cliente debe mostrar un único mensaje
   genérico.
+- 429 `TOO_MANY_REQUESTS`, `field: "credentials"`, con la cabecera `Retry-After` en segundos: el
+  correo y la IP desde la que se pide ya acumulan cinco contraseñas fallidas en quince minutos. Ver
+  [El límite de intentos](#el-límite-de-intentos-del-login).
+
+#### El límite de intentos del login
+
+Cinco intentos fallidos del mismo correo desde la misma IP en quince minutos bloquean ese par. Mientras
+dura el bloqueo, el login responde 429 **sin verificar la contraseña**, aunque sea la correcta, y no
+abre ninguna sesión:
+
+```
+HTTP/1.1 429 Too Many Requests
+Retry-After: 840
+```
+
+```json
+{ "errors": [ { "code": "TOO_MANY_REQUESTS", "description": "Demasiados intentos. Intenta de nuevo mas tarde", "field": "credentials" } ] }
+```
+
+- El quinto intento todavía se verifica y, si falla, sale 401. El bloqueo empieza en el sexto.
+- Dura quince minutos desde el último fallo contado. Un intento rechazado con 429 no cuenta ni lo
+  alarga, así que insistir no sirve. `Retry-After` dice cuántos segundos faltan, entre 1 y 900: el
+  cliente puede mostrarlos o deshabilitar el botón hasta que pasen.
+- El conteo es del **par** correo e IP, con el correo sin espacios alrededor y en minúsculas. El mismo
+  correo desde otra IP, y otro correo desde la misma, no quedan bloqueados.
+- Un correo sin cuenta cuenta igual que uno registrado: ni el 401 ni el 429 dicen si existe.
+- Un login correcto borra los fallos del par, y un fallo de más de quince minutos deja de contar.
+- Solo cuenta un `POST /auth/login` que termina en 401 `INVALID_CREDENTIALS`. Un cuerpo inválido (400)
+  y un error del servidor no cuentan. El login con Google, el registro, el refresco y el logout ni
+  cuentan ni se bloquean.
+- La IP es la que ve el servicio: el último valor de `X-Forwarded-For`, o la de la conexión si la
+  cabecera no viene. Lo que el cliente escriba en la cabecera no cambia el par.
+- El conteo vive en la memoria del servicio: un reinicio lo borra.
 
 El login **no consulta la lista de admitidos** del registro. Si un correo sale de la lista, el usuario
 que ya se registró con él sigue entrando; para cortarle el acceso se desactiva el usuario.

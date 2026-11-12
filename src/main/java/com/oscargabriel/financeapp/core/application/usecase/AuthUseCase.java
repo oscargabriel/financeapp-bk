@@ -5,8 +5,10 @@ import java.time.Duration;
 import java.time.Instant;
 
 import lombok.AllArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DemasiadasPeticionesException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
@@ -34,6 +36,7 @@ import com.oscargabriel.financeapp.core.domain.port.out.UserRepositoryPort;
 
 import reactor.core.publisher.Mono;
 
+@Slf4j
 @Service
 @AllArgsConstructor
 public class AuthUseCase implements AuthPort {
@@ -50,6 +53,7 @@ public class AuthUseCase implements AuthPort {
     private final TokenIssuerPort emisor;
     private final ReglasDelAlta reglas;
     private final AperturaDeSesion aperturaDeSesion;
+    private final IntentosDeLogin intentos;
     private final Clock clock;
 
     /** El formato ya viene validado por RegisterUserRequest; aqui queda lo que necesita la base. */
@@ -81,14 +85,38 @@ public class AuthUseCase implements AuthPort {
      */
     @Override
     public Mono<SessionTokens> login(LoginCommand command) {
-        return Mono.defer(() -> usuarios.findActiveByEmail(normalizarEmail(command.email()))
+        return Mono.defer(() -> {
+            String email = normalizarEmail(command.email());
+            String ip = command.clientIp();
+            IntentosDeLogin.Reserva reserva = intentos.reservar(email, ip);
+            if (!reserva.espera().isZero()) {
+                log.warn("Login bloqueado por demasiados intentos fallidos");
+                return Mono.error(new DemasiadasPeticionesException(
+                        "error.auth.demasiados-intentos", "credentials", reserva.espera()));
+            }
+            return verificarCredenciales(email, command.password())
+                    .doOnNext(sesion -> intentos.acierto(email, ip))
+                    .doOnError(error -> !esCredencialesInvalidas(error),
+                            error -> intentos.devolver(email, ip, reserva.intento()))
+                    .doOnCancel(() -> intentos.devolver(email, ip, reserva.intento()));
+        });
+    }
+
+    private Mono<SessionTokens> verificarCredenciales(String email, String password) {
+        return usuarios.findActiveByEmail(email)
                 .filter(credenciales -> credenciales.passwordHash() != null)
-                .flatMap(credenciales -> hasher.matches(command.password(), credenciales.passwordHash())
+                .flatMap(credenciales -> hasher.matches(password, credenciales.passwordHash())
                         .flatMap(coincide -> coincide
                                 ? aperturaDeSesion.abrir(credenciales.id(), credenciales.tokenVersion())
                                 : Mono.<SessionTokens>error(credencialesInvalidas())))
-                .switchIfEmpty(Mono.defer(() -> hasher.matches(command.password(), hasher.decoyHash())
-                        .then(Mono.<SessionTokens>error(credencialesInvalidas())))));
+                .switchIfEmpty(Mono.defer(() -> hasher.matches(password, hasher.decoyHash())
+                        .then(Mono.<SessionTokens>error(credencialesInvalidas()))));
+    }
+
+    private static boolean esCredencialesInvalidas(Throwable error) {
+        return error instanceof DomainException dominio
+                && dominio.getErrors().stream()
+                        .anyMatch(detalle -> ErrorCodes.INVALID_CREDENTIALS.getCode().equals(detalle.code()));
     }
 
     /**

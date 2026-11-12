@@ -165,6 +165,7 @@ Todos los errores salen con la misma forma:
 | 409 | `INVALID_STATE` | El recurso no está en el estado que la acción exige: aprobar o rechazar un movimiento o un grupo ya confirmado (`field`: `status`), o aprobar un pendiente con una cuenta desactivada o una categoría borrada (`field`: `accountId`, `destinationAccountId` o `categoryId`, con `[i].` delante si es un grupo), o una acción sobre una afiliación que no corresponde a su estado o al papel del usuario (`field`: `status`), o cambiar la contraseña o el correo sin tener contraseña (`field`: `currentPassword`), o definir la primera contraseña teniendo una (`field`: `newPassword`), o cambiar el nombre o el tipo, o borrar, una categoría de respaldo (`field`: `name`, `appliesTo` o `id`). En la aprobación en lote no es la respuesta: sale dentro de `failed`, en el 200 |
 | 409 | `INSUFFICIENT_FUNDS` | La petición dejaría por debajo de cero el saldo de una cuenta que no es de crédito. Ver [Saldo no negativo](#saldo-no-negativo). En la aprobación en lote sale dentro de `failed`, en el 200 |
 | 413 | `PAYLOAD_TOO_LARGE` | El cuerpo pasa de 1 MB. No aplica al archivo del asistente, que tiene su propio tope de 5 MB y responde 400 (ver [`POST /api/assistant/messages`](asistente.md#post-apiassistantmessages)) |
+| 429 | `TOO_MANY_REQUESTS` | Se superó un límite de uso. Trae la cabecera `Retry-After` con los segundos que faltan para reintentar. Hoy, el login con contraseña tras cinco fallos del mismo correo e IP en quince minutos (`field`: `credentials`; ver [`POST /auth/login`](auth.md#el-límite-de-intentos-del-login)) |
 | 500 | `INTERNAL_SERVER_ERROR` | Error inesperado. Nunca trae detalle técnico |
 | 502 | `EXTERNAL_SERVICE_ERROR` | El modelo del asistente falló o no respondió a tiempo (`field`: `server`). Ver [`POST /api/assistant/messages`](asistente.md#post-apiassistantmessages). También al registrar o modificar un movimiento, o al cambiar la moneda base en `PATCH /api/users/me/preferences`, cuando la moneda no tiene ninguna tasa de cambio guardada y el proveedor no respondió: no se guardó nada y se puede reintentar. Y en el registro y el login con Google cuando no se pudieron obtener las llaves de Google (`field`: `idToken`) |
 | 503 | — | Solo en `/status`, cuando la base no responde (ver su sección) |
@@ -219,7 +220,8 @@ edición de una serie (ver [Series recurrentes](recurrentes.md#series-recurrente
 El servicio acepta los orígenes que declare su configuración (`CORS_ALLOWED_ORIGINS`). Mientras no
 exista frontend está en `*`, una decisión provisional. Cuando haya frontend, se cambia por su URL.
 Permite los métodos `GET`, `POST`, `PUT`, `PATCH` y `DELETE`, cualquier cabecera, y no permite
-credenciales: el API autentica con la cabecera `Authorization` y no usa cookies. Para desplegar un
+credenciales: el API autentica con la cabecera `Authorization` y no usa cookies. Expone la cabecera
+`Retry-After`, para que un cliente de navegador lea la espera de un 429; ninguna otra. Para desplegar un
 frontend en un dominio nuevo, hay que pedir que se agregue a la lista.
 
 ## Lo que el API todavía no tiene

@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
 import lombok.AllArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -39,8 +40,8 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public Mono<TokenResponse> login(@Valid @RequestBody LoginRequest request) {
-        return autenticacion.login(request.toCommand())
+    public Mono<TokenResponse> login(@Valid @RequestBody LoginRequest request, ServerHttpRequest peticion) {
+        return autenticacion.login(request.toCommand(IpDelCliente.de(peticion)))
                 .map(TokenResponse::from);
     }
 

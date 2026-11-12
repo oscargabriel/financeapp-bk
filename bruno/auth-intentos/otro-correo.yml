@@ -1,0 +1,40 @@
+info:
+  name: Otro correo desde la misma maquina
+  type: http
+  seq: 7
+
+http:
+  method: POST
+  url: "{{baseUrl}}/auth/login"
+  body:
+    type: json
+    data: |-
+      {
+        "email": "otro-{{correoBloqueo}}",
+        "password": "estaNoEsLaClave"
+      }
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "401"
+    - expression: res.body.errors[0].code
+      operator: eq
+      value: INVALID_CREDENTIALS
+    - expression: res.body.errors[0].field
+      operator: eq
+      value: credentials
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # El bloqueo es del par
+
+  El correo anterior esta bloqueado desde esta IP; otro correo desde la misma IP falla con su 401
+  normal.

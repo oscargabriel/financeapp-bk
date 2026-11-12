@@ -1,0 +1,27 @@
+info:
+  name: Auth intentos
+  type: folder
+  seq: 27
+
+# Como bruno/auth/: el login vive en la cadena del Basic, no en la del JWT.
+request:
+  auth:
+    type: basic
+    username: "{{basicUser}}"
+    password: "{{basicPass}}"
+
+docs: |
+  # Limite de intentos del login (FIN-291)
+
+  Cinco contrasenas fallidas del mismo correo normalizado desde la misma IP en quince minutos bloquean
+  el par: el sexto intento recibe 429 `TOO_MANY_REQUESTS` en `credentials` con `Retry-After`, sin
+  verificar la contrasena.
+
+  **El correo cambia en cada corrida.** `fallo-1` lo arma (`bloqueo-<ms>@bruno.local`) y lo guarda en
+  `correoBloqueo`. Si fuera fijo, repetir la coleccion contra una app que sigue levantada
+  encontraria el par ya bloqueado y `fallo-1` recibiria 429 en vez de 401. El conteo vive en la
+  memoria de la app: no hace falta recargar `test-data.sql`. Ningun correo necesita existir, porque
+  un correo sin cuenta cuenta igual que uno registrado.
+
+  `otro-correo` demuestra que el bloqueo es del par: otro correo desde la misma maquina sigue
+  recibiendo 401.

@@ -45,6 +45,12 @@ cors:
 status:
   check-timeout: 2s
 
+login:
+  intentos:
+    max-fallos: 5
+    ventana: 15m
+    max-entradas: 10000
+
 # Encendida, como en Cloud Run. La lista vive detras de un puerto que los tests mockean.
 registro:
   admitidos:
