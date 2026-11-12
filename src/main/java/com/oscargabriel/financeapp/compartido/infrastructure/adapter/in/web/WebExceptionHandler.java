@@ -1,6 +1,7 @@
 // Depende de tipos de WebFlux (RouterFunction, ServerResponse): vive en infrastructure, no en domain.
 package com.oscargabriel.financeapp.compartido.infrastructure.adapter.in.web;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -15,6 +16,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.core.MethodParameter;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
@@ -36,6 +38,7 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.server.ServerWebInputException;
 
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ArgumentoInvalidoException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DemasiadasPeticionesException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
@@ -97,6 +100,10 @@ public class WebExceptionHandler extends AbstractErrorWebExceptionHandler {
         Locale idioma = request.exchange().getLocaleContext().getLocale();
 
         return switch (ex) {
+            // Debe ir antes de DomainException, que es su supertipo.
+            case DemasiadasPeticionesException dpe -> respond(cuerpoDe(dpe, idioma),
+                    statusDe(dpe.getCategory()), idioma, segundosDe(dpe.getEspera()));
+
             case DomainException de -> respond(cuerpoDe(de, idioma), statusDe(de.getCategory()), idioma);
 
             case WebExchangeBindException bindEx -> {
@@ -181,6 +188,7 @@ public class WebExceptionHandler extends AbstractErrorWebExceptionHandler {
             case FORBIDDEN -> HttpStatus.FORBIDDEN;
             case NOT_FOUND -> HttpStatus.NOT_FOUND;
             case CONFLICT -> HttpStatus.CONFLICT;
+            case TOO_MANY_REQUESTS -> HttpStatus.TOO_MANY_REQUESTS;
             case UPSTREAM_FAILURE -> HttpStatus.BAD_GATEWAY;
         };
     }
@@ -237,12 +245,28 @@ public class WebExceptionHandler extends AbstractErrorWebExceptionHandler {
                 ErrorDetail.of(code.getCode(), textos.texto(clave, List.of(), idioma), field)));
     }
 
+    /** Retry-After va en segundos enteros: lo que falta redondeado hacia arriba, y 1 como minimo. */
+    private static long segundosDe(Duration espera) {
+        long segundos = espera.toSeconds() + (espera.toNanosPart() > 0 ? 1 : 0);
+        return Math.max(1, segundos);
+    }
+
     private Mono<ServerResponse> respond(ErrorResponse errorResponse, HttpStatus status, Locale idioma) {
+        return respond(errorResponse, status, idioma, null);
+    }
+
+    private Mono<ServerResponse> respond(ErrorResponse errorResponse, HttpStatus status, Locale idioma,
+            Long retryAfter) {
         return Mono.fromCallable(() -> objectMapper.writeValueAsString(errorResponse))
                 .subscribeOn(Schedulers.boundedElastic())
-                .flatMap(body -> ServerResponse.status(status)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .body(BodyInserters.fromValue(body)))
+                .flatMap(body -> {
+                    ServerResponse.BodyBuilder respuesta = ServerResponse.status(status)
+                            .contentType(MediaType.APPLICATION_JSON);
+                    if (retryAfter != null) {
+                        respuesta.header(HttpHeaders.RETRY_AFTER, String.valueOf(retryAfter));
+                    }
+                    return respuesta.body(BodyInserters.fromValue(body));
+                })
                 .onErrorResume(e -> {
                     log.error("Error serializando la respuesta de error", e);
                     return ServerResponse.status(HttpStatus.INTERNAL_SERVER_ERROR)

@@ -184,6 +184,30 @@ class CloudRunConfigTest {
         assertThat(entorno.getRequiredProperty("status.check-timeout")).isEqualTo("2s");
     }
 
+    /** El limite de intentos de login arranca con 5 fallos, 15 minutos y 10 000 entradas (FIN-291). */
+    @Test
+    void elLimiteDeIntentosDeLoginTraeSusDefaultsSinVariable() throws IOException {
+        StandardEnvironment entorno = configuracion(variablesDelServicio());
+
+        assertThat(entorno.getRequiredProperty("login.intentos.max-fallos", Integer.class)).isEqualTo(5);
+        assertThat(entorno.getRequiredProperty("login.intentos.ventana")).isEqualTo("15m");
+        assertThat(entorno.getRequiredProperty("login.intentos.max-entradas", Integer.class)).isEqualTo(10_000);
+    }
+
+    @Test
+    void elLimiteDeIntentosDeLoginSeCambiaPorVariable() throws IOException {
+        Map<String, Object> variables = variablesDelServicio();
+        variables.put("LOGIN_INTENTOS_MAX_FALLOS", "3");
+        variables.put("LOGIN_INTENTOS_VENTANA", "5m");
+        variables.put("LOGIN_INTENTOS_MAX_ENTRADAS", "500");
+
+        StandardEnvironment entorno = configuracion(variables);
+
+        assertThat(entorno.getRequiredProperty("login.intentos.max-fallos", Integer.class)).isEqualTo(3);
+        assertThat(entorno.getRequiredProperty("login.intentos.ventana")).isEqualTo("5m");
+        assertThat(entorno.getRequiredProperty("login.intentos.max-entradas", Integer.class)).isEqualTo(500);
+    }
+
     /** La sesion dura 24 horas desde el login sin tocar el servicio (FIN-47). */
     @Test
     void laSesionDura24HorasSinVariable() throws IOException {

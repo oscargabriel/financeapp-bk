@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Method;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 
@@ -38,6 +39,7 @@ import org.springframework.web.server.ServerWebInputException;
 
 import com.oscargabriel.financeapp.compartido.support.TextosReales;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ArgumentoInvalidoException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DemasiadasPeticionesException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
@@ -165,6 +167,60 @@ class WebExceptionHandlerTest {
                 .assertNext(respuesta -> unico(respuesta, HttpStatus.NOT_FOUND,
                         ErrorDetail.of("NOT_FOUND", "Resource not found", "id")))
                 .verifyComplete();
+    }
+
+    @Test
+    void unaDomainExceptionDeOtraCategoriaSaleSinRetryAfter() {
+        var ex = new DomainException(ErrorCategory.CONFLICT, ErrorCodes.DUPLICATE_RESOURCE, "Ya existe", "id");
+
+        StepVerifier.create(manejar(ex))
+                .assertNext(respuesta -> assertThat(respuesta.retryAfter()).isNull())
+                .verifyComplete();
+    }
+
+    @Nested
+    class DemasiadasPeticiones {
+
+        private static final String CLAVE = "error.auth.demasiados-intentos";
+
+        @Test
+        void sale429ConElCuerpoComunYRetryAfterEnSegundos() {
+            var ex = new DemasiadasPeticionesException(CLAVE, "email", Duration.ofSeconds(90));
+
+            StepVerifier.create(manejar(ex))
+                    .assertNext(respuesta -> {
+                        unico(respuesta, HttpStatus.TOO_MANY_REQUESTS, ErrorDetail.of("TOO_MANY_REQUESTS",
+                                "Demasiados intentos. Intenta de nuevo mas tarde", "email"));
+                        assertThat(respuesta.retryAfter()).isEqualTo("90");
+                    })
+                    .verifyComplete();
+        }
+
+        @ParameterizedTest
+        @CsvSource({
+                "200, 1",
+                "0, 1",
+                "1000, 1",
+                "1001, 2",
+                "61200, 62"
+        })
+        void redondeaLosSegundosHaciaArribaConMinimoUno(long milisegundos, String esperado) {
+            var ex = new DemasiadasPeticionesException(CLAVE, "email", Duration.ofMillis(milisegundos));
+
+            StepVerifier.create(manejar(ex))
+                    .assertNext(respuesta -> assertThat(respuesta.retryAfter()).isEqualTo(esperado))
+                    .verifyComplete();
+        }
+
+        @Test
+        void laDescripcionSaleEnIngles() {
+            var ex = new DemasiadasPeticionesException(CLAVE, "email", Duration.ofSeconds(90));
+
+            StepVerifier.create(manejarEn(ex, "en"))
+                    .assertNext(respuesta -> unico(respuesta, HttpStatus.TOO_MANY_REQUESTS,
+                            ErrorDetail.of("TOO_MANY_REQUESTS", "Too many attempts. Try again later", "email")))
+                    .verifyComplete();
+        }
     }
 
     @Test
@@ -434,7 +490,8 @@ class WebExceptionHandlerTest {
         var exchange = MockServerWebExchange.from(peticion.build());
         return handler.handle(exchange, ex)
                 .then(Mono.defer(() -> exchange.getResponse().getBodyAsString()))
-                .map(cuerpo -> new Respuesta(exchange.getResponse().getStatusCode(), errores(cuerpo), cuerpo));
+                .map(cuerpo -> new Respuesta(exchange.getResponse().getStatusCode(), errores(cuerpo), cuerpo,
+                        exchange.getResponse().getHeaders().getFirst("Retry-After")));
     }
 
     private static WebExceptionHandler handler(ObjectMapper objectMapper) throws Exception {
@@ -454,6 +511,6 @@ class WebExceptionHandlerTest {
                 .toList();
     }
 
-    private record Respuesta(HttpStatusCode status, List<ErrorDetail> errors, String cuerpo) {
+    private record Respuesta(HttpStatusCode status, List<ErrorDetail> errors, String cuerpo, String retryAfter) {
     }
 }

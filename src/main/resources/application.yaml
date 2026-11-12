@@ -87,6 +87,15 @@ cors:
 status:
   check-timeout: ${STATUS_CHECK_TIMEOUT:2s}
 
+# Limite de intentos fallidos de login por par correo e IP (FIN-291): a los max-fallos dentro de la
+# ventana el login responde 429. Se cuenta en memoria de cada instancia; max-entradas acota los pares
+# que se recuerdan.
+login:
+  intentos:
+    max-fallos: ${LOGIN_INTENTOS_MAX_FALLOS:5}
+    ventana: ${LOGIN_INTENTOS_VENTANA:15m}
+    max-entradas: ${LOGIN_INTENTOS_MAX_ENTRADAS:10000}
+
 # Registro restringido a finance.registration_allowlist (FA-103). A diferencia de los secretos lleva
 # default, y es true: un servicio que no declara la variable queda cerrado, no abierto ni caido.
 registro:

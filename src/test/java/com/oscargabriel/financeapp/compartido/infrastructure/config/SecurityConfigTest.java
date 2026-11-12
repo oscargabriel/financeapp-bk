@@ -17,6 +17,7 @@ class SecurityConfigTest {
 
         assertThat(politica.getAllowedOrigins()).containsExactly("*");
         assertThat(politica.getAllowCredentials()).isNotEqualTo(Boolean.TRUE);
+        assertThat(politica.getExposedHeaders()).containsExactly("Retry-After");
     }
 
     @Test
@@ -26,6 +27,7 @@ class SecurityConfigTest {
         assertThat(politica.getAllowedOrigins())
                 .isEqualTo(List.of("https://uno.example.com", "https://dos.example.com"));
         assertThat(politica.getAllowCredentials()).isNotEqualTo(Boolean.TRUE);
+        assertThat(politica.getExposedHeaders()).containsExactly("Retry-After");
     }
 
     private CorsConfiguration politicaCon(String origenes) {

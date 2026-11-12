@@ -22,6 +22,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DemasiadasPeticionesException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
@@ -353,18 +354,53 @@ class AuthControllerTest {
     }
 
     @Test
-    void trasladaLasCredencialesTalCualAlCasoDeUso() {
+    void trasladaLasCredencialesYLaIpDelUltimoValorDeXForwardedForAlCasoDeUso() {
         when(autenticacion.login(any()))
                 .thenReturn(Mono.just(SESION));
+
+        webTestClient.post().uri(URI_LOGIN)
+                .headers(BasicMother.cabecera())
+                .header("X-Forwarded-For", "6.6.6.6, 203.0.113.7")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(unasCredenciales())
+                .exchange()
+                .expectStatus().isOk();
+
+        verify(autenticacion).login(new LoginCommand(UserMother.EMAIL, UserMother.PASSWORD, "203.0.113.7"));
+    }
+
+    @Test
+    void devuelve429ConRetryAfterCuandoElParEstaBloqueado() {
+        when(autenticacion.login(any())).thenReturn(Mono.error(new DemasiadasPeticionesException(
+                "error.auth.demasiados-intentos", "credentials", Duration.ofSeconds(120))));
 
         webTestClient.post().uri(URI_LOGIN)
                 .headers(BasicMother.cabecera())
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(unasCredenciales())
                 .exchange()
-                .expectStatus().isOk();
+                .expectStatus().isEqualTo(HttpStatus.TOO_MANY_REQUESTS)
+                .expectHeader().valueEquals(HttpHeaders.RETRY_AFTER, "120")
+                .expectBody()
+                .jsonPath("$.errors[0].code").isEqualTo("TOO_MANY_REQUESTS")
+                .jsonPath("$.errors[0].field").isEqualTo("credentials");
+    }
 
-        verify(autenticacion).login(new LoginCommand(UserMother.EMAIL, UserMother.PASSWORD));
+    @Test
+    void elNavegadorPuedeLeerRetryAfterDelLogin429() {
+        when(autenticacion.login(any())).thenReturn(Mono.error(new DemasiadasPeticionesException(
+                "error.auth.demasiados-intentos", "credentials", Duration.ofSeconds(120))));
+
+        // Con una ruta relativa el request del slice no trae host y el CORS lo rechaza como mal formado.
+        webTestClient.post().uri("http://api.example.com" + URI_LOGIN)
+                .headers(BasicMother.cabecera())
+                .header(HttpHeaders.ORIGIN, "https://app.example.com")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(unasCredenciales())
+                .exchange()
+                .expectStatus().isEqualTo(HttpStatus.TOO_MANY_REQUESTS)
+                .expectHeader().valueEquals(HttpHeaders.RETRY_AFTER, "120")
+                .expectHeader().valueEquals(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS, "Retry-After");
     }
 
     @Test
