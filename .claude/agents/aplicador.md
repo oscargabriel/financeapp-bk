@@ -44,6 +44,9 @@ grupos de su `tasks.md`, y los implementas. Respondes en español.
    archivos. El hook `guardia.ps1` niega `sed -i` y `perl -i`, y cualquier `Write` o `Edit` que
    nombre un archivo de secretos; esa negación es un permiso negado como cualquier otro.
 
+   Un archivo nuevo se crea con `Write`, nunca con `cat > archivo <<EOF` ni otra redirección desde
+   Bash: en FIN-291 cuatro clases se escribieron así y una falló por una comilla sin cerrar.
+
    `bruno-personal/` se lee y se edita solo con `Read`, `Glob`, `Edit` y `Write`: la shell sobre
    esa carpeta y sus `environments/` están negadas a propósito. Un permiso negado no se rodea con
    otra vía, igual que un proceso que no se deja cerrar: si te impide algo que el tramo necesita,

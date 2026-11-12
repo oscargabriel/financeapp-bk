@@ -178,9 +178,11 @@ En este orden, y nada después de la última línea: lo que va debajo, el usuari
 La hora sale de medir: una pausa de 60 min o más reescribe el 87 % del contexto, que al cierre ronda
 los 138k, y una menor, el 2 %. Pasada la hora, tampoco conviene `/resume`.
 
-Un hallazgo de revisión no corregido sale con *Descubrimientos* (paso 10 de `aplicar.md`), y su viñeta
-lleva la clave. Si ningún epic encaja, su viñeta lo deja para `crear-tareas` de la raíz, con lo
-necesario para crear el issue.
+Un hallazgo de revisión no corregido sale con clave: un issue en `pendiente` por *Descubrimientos*
+(paso 10 de `aplicar.md`), uno por mecanismo, y su viñeta la lleva. La otra salida es un riesgo
+aceptado, con su motivo en `## Riesgo` del PR. Una viñeta «sin corregir y sin issue» no es una
+salida: así cerró el front cinco observaciones de `code-review` en FIN-297 y FIN-298. Si ningún
+epic encaja, su viñeta lo deja para `crear-tareas` de la raíz, con lo necesario para crear el issue.
 
 ### Validación del lote
 

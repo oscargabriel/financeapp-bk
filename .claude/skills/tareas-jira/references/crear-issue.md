@@ -80,7 +80,8 @@ Jira escapa `- [ ]` y los criterios quedan como texto), crea, enlaza y verifica 
      claves separadas por comas, también hacia issues existentes; `## Depende de` repite las de
      `bloqueada-por`. El `summary` va sin prefijo: el script antepone `[BK] ` o `[FR] ` según el
      `componente`.
-   - Varios issues van en el mismo lote, cada uno con su alias en minúsculas (`nuevo-1`, `fr-1`). El
+   - Varios issues van en el mismo lote, cada uno con su alias en minúsculas y terminado en
+     `-<número>` (`bk-1`, `fr-2`): sin el número, `crear-lote` no lo toma como alias. El
      texto que cita a otro del lote lo nombra por su alias: el script pone la clave real y crea antes
      al citado.
 2. `pwsh -NoProfile -File ../.claude/scripts/jira.ps1 crear-lote <ruta> -Simular` valida (campos,

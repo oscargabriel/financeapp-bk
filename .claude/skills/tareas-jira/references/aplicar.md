@@ -194,7 +194,10 @@ sin commit. Si nombra un ítem, `code-review high` sobre la rama:
    spec, antes `/opsx:update` (skill `openspec-update-change`) corrige la delta, `design.md` y
    `tasks.md`. Lo que comparte causa raíz con la tarea o lo introdujo este cambio entra en la tanda.
 2. Se vuelve a `verificar` una vez, y la revisión no se repite.
-3. Lo que quede abierto se decide con el paso 10. Lo corregido y lo abierto van a `## Riesgo` del PR.
+3. Lo que quede abierto tiene dos salidas y ninguna más: el paso 10, que deja un issue en
+   `pendiente` con sus cuatro líneas, o un riesgo aceptado, escrito en `## Riesgo` del PR con su
+   motivo. «Sin issue» no es una salida. Las observaciones de una misma revisión que comparten
+   mecanismo van en un solo issue. Lo corregido y lo abierto van a `## Riesgo` del PR.
 
 Con `Riesgo: ninguno` no hay revisión; el *Ciclo reducido* de `proponer.md` es `Riesgo: ninguno`.
 Se revisa antes de archivar porque después cada corrección obliga a editar a mano la spec

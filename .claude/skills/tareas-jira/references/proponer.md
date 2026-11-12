@@ -125,7 +125,16 @@ Crear la rama desde `dev` en este paso, no al entregar: el change vive en la ram
 archivo.
 
 ```powershell
-git checkout dev; git pull --ff-only; git checkout -b feature/fin-<n>-<slug>
+git checkout dev; git pull --ff-only; git rev-list --count origin/dev..dev
+```
+
+Si no da 0, `dev` tiene commits locales sin subir y la rama los llevaría al PR de la tarea: se
+listan (`git log --oneline origin/dev..dev`) y se pregunta si van en ese PR o si el usuario sube
+`dev` antes. La respuesta se anota para la entrega. En FIN-38 se detectó al entregar, con el trabajo
+hecho; en el front, el PR de FIN-296 subió tres commits ajenos junto con el de la tarea. Después:
+
+```powershell
+git checkout -b feature/fin-<n>-<slug>
 ```
 
 ## 3. Proponer

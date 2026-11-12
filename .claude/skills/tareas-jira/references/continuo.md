@@ -32,7 +32,9 @@ revisión; el flujo normal arranca la implementación con 60-80k.
 
 ## Antes de la primera tarea
 
-Se dice en chat la lista y el orden, con lo que quedó fuera y por qué.
+Se dice en chat la lista y el orden, con lo que quedó fuera y por qué, y se hace la comprobación de
+`dev` de *2. Tomar* (`git rev-list --count origin/dev..dev`). Es la única pregunta previsible: se
+hace aquí y no a mitad del lote.
 
 ## Por tarea
 
