@@ -32,6 +32,8 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.web.reactive.function.server.RouterFunction;
 import org.springframework.web.reactive.function.server.ServerResponse;
 
+import com.oscargabriel.financeapp.compartido.domain.model.PreferenciasDeLaPeticion;
+import com.oscargabriel.financeapp.compartido.domain.model.SesionAbierta;
 import com.oscargabriel.financeapp.compartido.domain.port.out.SesionDelTokenPort;
 import com.oscargabriel.financeapp.compartido.support.BasicMother;
 import com.oscargabriel.financeapp.compartido.support.TokenMother;
@@ -74,6 +76,14 @@ class JwtSecurityIT {
                     .map(contexto -> (Jwt) contexto.getAuthentication().getPrincipal())
                     .flatMap(jwt -> ServerResponse.ok().bodyValue(jwt.getSubject())));
         }
+
+        /** Lo que un caso de uso veria de la peticion: zona y moneda leidas del contexto de Reactor. */
+        @Bean
+        RouterFunction<ServerResponse> ecoDePreferencias() {
+            return route(GET("/eco-de-preferencias"), request -> PreferenciasDeLaPeticion.de(TokenMother.USUARIO)
+                    .flatMap(preferencias -> ServerResponse.ok()
+                            .bodyValue(preferencias.zona() + "|" + preferencias.monedaBase())));
+        }
     }
 
     /** Reemplaza al adapter R2DBC: la suite no tiene base, y aqui hay que poder cerrar la sesion. */
@@ -86,7 +96,8 @@ class JwtSecurityIT {
                 .baseUrl("http://localhost:" + port)
                 .responseTimeout(Duration.ofSeconds(10))
                 .build();
-        when(sesiones.idiomaDeLaSesion(any(), anyLong(), any())).thenReturn(Mono.just("es"));
+        when(sesiones.sesionAbierta(any(), anyLong(), any()))
+                .thenReturn(Mono.just(new SesionAbierta("es", "America/Bogota", "COP")));
     }
 
     @Test
@@ -96,6 +107,19 @@ class JwtSecurityIT {
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody(String.class).isEqualTo(TokenMother.USUARIO.toString());
+    }
+
+    /** FIN-292: la zona y la moneda que respondio el puerto llegan a los casos de uso por el contexto. */
+    @Test
+    void laPeticionBearerLlevaLaZonaYLaMonedaQueRespondioElPuerto() {
+        when(sesiones.sesionAbierta(any(), anyLong(), any()))
+                .thenReturn(Mono.just(new SesionAbierta("es", "Europe/Madrid", "EUR")));
+
+        webTestClient.get().uri("/api/eco-de-preferencias")
+                .headers(headers -> headers.setBearerAuth(TokenMother.valido()))
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody(String.class).isEqualTo("Europe/Madrid|EUR");
     }
 
     @Test
@@ -184,7 +208,7 @@ class JwtSecurityIT {
      */
     @Test
     void devuelve401ConUnTokenDeUnaSesionCerrada() {
-        when(sesiones.idiomaDeLaSesion(TokenMother.USUARIO, TokenMother.VERSION_DE_SESION, TokenMother.SESION))
+        when(sesiones.sesionAbierta(TokenMother.USUARIO, TokenMother.VERSION_DE_SESION, TokenMother.SESION))
                 .thenReturn(Mono.empty());
 
         esperaUn401Identico(TokenMother.valido());
@@ -205,7 +229,7 @@ class JwtSecurityIT {
     void devuelve401ConUnTokenSinSesion() {
         esperaUn401Identico(TokenMother.sinSesion());
         assertThat(retoCon(TokenMother.sinSesion())).isEqualTo("Bearer");
-        verify(sesiones, never()).idiomaDeLaSesion(any(), anyLong(), any());
+        verify(sesiones, never()).sesionAbierta(any(), anyLong(), any());
     }
 
     /**

@@ -1,7 +1,7 @@
 info:
   name: Resumen PDF de un rango vacio
   type: http
-  seq: 65
+  seq: 67
 
 http:
   method: GET

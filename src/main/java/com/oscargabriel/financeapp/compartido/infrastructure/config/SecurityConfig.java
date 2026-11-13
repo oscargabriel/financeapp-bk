@@ -118,6 +118,7 @@ public class SecurityConfig {
                         .authenticationEntryPoint(entryPoint)
                         .jwt(jwt -> {}))
                 .addFilterAfter(new IdiomaDelToken(), SecurityWebFiltersOrder.AUTHENTICATION)
+                .addFilterAfter(new PreferenciasDelToken(), SecurityWebFiltersOrder.AUTHENTICATION)
                 // Tambien para el 401 que nace fuera del resource server, como una ruta
                 // desconocida que no lleva token.
                 .exceptionHandling(handling -> handling.authenticationEntryPoint(entryPoint))

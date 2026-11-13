@@ -1,7 +1,7 @@
 info:
   name: Resumen PDF con rango invertido
   type: http
-  seq: 70
+  seq: 72
 
 http:
   method: GET

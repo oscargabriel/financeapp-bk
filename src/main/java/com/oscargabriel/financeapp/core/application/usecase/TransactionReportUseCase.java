@@ -46,7 +46,7 @@ public class TransactionReportUseCase implements TransactionReportPort {
         return Mono.defer(() -> {
             TransactionReportFilter filtro = filtro(from, to, categoryIds, accountIds, types);
             return alDia.ponerAlDia(userId)
-                    .then(Mono.defer(() -> Mono.zip(reportes.findBaseCurrency(userId),
+                    .then(Mono.defer(() -> Mono.zip(MonedaBaseDelUsuario.de(reportes, userId),
                             reportes.findByUser(userId, filtro).collectList())))
                     .map(t -> TransactionReport.of(t.getT1(), filtro, t.getT2(), clock.instant()));
         });

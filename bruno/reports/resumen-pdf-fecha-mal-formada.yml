@@ -1,7 +1,7 @@
 info:
   name: Resumen PDF con fecha mal formada
   type: http
-  seq: 68
+  seq: 70
 
 http:
   method: GET

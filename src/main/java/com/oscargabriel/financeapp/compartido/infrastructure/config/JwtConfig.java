@@ -19,6 +19,7 @@ import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusReactiveJwtDecoder;
 import org.springframework.security.oauth2.jwt.ReactiveJwtDecoder;
 
+import com.oscargabriel.financeapp.compartido.domain.model.SesionAbierta;
 import com.oscargabriel.financeapp.compartido.domain.port.out.SesionDelTokenPort;
 
 import reactor.core.publisher.Mono;
@@ -47,6 +48,12 @@ public class JwtConfig {
      * viene del token firmado: lo pone el decoder con lo que leyo de la base.
      */
     public static final String CLAIM_IDIOMA = "idioma";
+
+    /** La zona horaria guardada del usuario, que el decoder agrega igual que el idioma (FIN-292). */
+    public static final String CLAIM_ZONA = "zona";
+
+    /** El codigo de la moneda base guardada del usuario, que el decoder agrega igual que el idioma (FIN-292). */
+    public static final String CLAIM_MONEDA_BASE = "moneda";
 
     /**
      * Fallar al construir el bean deja el contexto abajo en el arranque. Sin esta comprobacion, un
@@ -107,21 +114,23 @@ public class JwtConfig {
         } catch (IllegalArgumentException | NullPointerException e) {
             return Mono.error(new BadJwtException("El token no dice a que sesion pertenece", e));
         }
-        return sesiones.idiomaDeLaSesion(usuario, version.longValue(), sesion)
-                .map(idioma -> conIdioma(jwt, idioma))
+        return sesiones.sesionAbierta(usuario, version.longValue(), sesion)
+                .map(abierta -> conPreferencias(jwt, abierta))
                 .switchIfEmpty(Mono.error(() -> new BadJwtException("La sesion del token ya no esta abierta")));
     }
 
     /**
-     * El idioma sale de la base y pisa el claim homonimo que traiga el token: un cliente no elige su
-     * idioma metiendolo en un token.
+     * El idioma, la zona y la moneda base salen de la base y pisan los claims homonimos que traiga el
+     * token: un cliente no elige sus preferencias metiendolas en un token.
      */
-    private static Jwt conIdioma(Jwt jwt, String idioma) {
+    private static Jwt conPreferencias(Jwt jwt, SesionAbierta abierta) {
         return Jwt.withTokenValue(jwt.getTokenValue())
                 .headers(cabeceras -> cabeceras.putAll(jwt.getHeaders()))
                 .claims(claims -> {
                     claims.putAll(jwt.getClaims());
-                    claims.put(CLAIM_IDIOMA, idioma);
+                    claims.put(CLAIM_IDIOMA, abierta.idioma());
+                    claims.put(CLAIM_ZONA, abierta.zona());
+                    claims.put(CLAIM_MONEDA_BASE, abierta.monedaBase());
                 })
                 .build();
     }

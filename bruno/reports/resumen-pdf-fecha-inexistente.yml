@@ -1,7 +1,7 @@
 info:
   name: Resumen PDF con fecha inexistente
   type: http
-  seq: 69
+  seq: 71
 
 http:
   method: GET
