@@ -184,6 +184,13 @@ El change se llama igual que la rama sin el prefijo: `fin-<n>-<slug>`.
    Sin salida, ninguno pasa. Cuenta bytes, así que con tildes sobreestima un poco. El resto de la
    spec archivada no se toca.
 
+**Sin deltas (`skip_specs: true` en `.openspec.yaml`) solo en tres casos**: el *Ciclo reducido*,
+una corrección cuya spec ya decía el comportamiento (*Corregir una tarea ya entregada* de
+`aplicar.md`), y una `Tarea` con etiqueta `deuda-tecnica` que no cambia ningún comportamiento
+observable ni el contrato. Esta última lleva `design.md`, y el resumen del paso 4 lo dice con el
+motivo. Si al implementar aparece un cambio observable, se completa la delta antes de archivar.
+FIN-292 salió así sin que estuviera escrito: lo decidió la sesión.
+
 Las reglas de cada artefacto están en `openspec/config.yaml`; no se repiten aquí.
 
 **Se lee por sección.** `AGENTS.md` ya está cargada en la sesión: no se relee. Las specs

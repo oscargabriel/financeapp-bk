@@ -34,15 +34,28 @@ revisión; el flujo normal arranca la implementación con 60-80k.
 
 Se dice en chat la lista y el orden, con lo que quedó fuera y por qué, y se hace la comprobación de
 `dev` de *2. Tomar* (`git rev-list --count origin/dev..dev`). Es la única pregunta previsible: se
-hace aquí y no a mitad del lote.
+hace aquí y no a mitad del lote. Si la sesión retoma tras un corte (un límite de uso, una
+interrupción) sin haber dicho la lista, la dice al retomar, antes de seguir: las dos primeras
+corridas arrancaron cortadas, retomaron con «continua» y ninguna la dijo.
 
 ## Por tarea
 
 1. Pasos 1 a 3 de `proponer.md`: leer el issue y su epic, revisar dependencias y componente, tomar,
    crear la rama y proponer. Un issue que el paso 1 manda no tomar se deja como dice ese paso, se
    anota para el **Pendiente para ti** y la sesión sigue con el siguiente que no dependa de él.
-2. El resumen del paso 4 se muestra y **no se espera el aprobado**. Lo aclarado queda escrito en
-   los artefactos (paso 3.3), y no hay corte entre proponer e implementar.
+2. El resumen del paso 4 va en chat con forma fija, justo antes de lanzar el primer tramo, y **no
+   se espera el aprobado**:
+
+   > **FIN-n**: qué hace, en una línea.
+   > Decisiones de diseño: las que tomó el change, o «ninguna».
+   > Fuera de alcance: lo que deja fuera, o «nada».
+   > `openspec/changes/fin-<n>-<slug>/`
+
+   Lo que el paso 4 pide decir en línea aparte (el modelo o el contrato aplicados sin cambios,
+   `skip_specs` con su motivo) va en la de decisiones. Lo aclarado queda escrito en los artefactos
+   (paso 3.3), y no hay corte entre proponer e implementar. En la primera corrida (FIN-286,
+   FIN-292, FIN-299 y FIN-301) las cuatro tareas pasaron de escribir los artefactos a lanzar el
+   aplicador sin resumen.
 3. Pasos 5 a 7 de `aplicar.md`, con *Revisar antes de archivar* sin cambios, y la entrega de
    `entregar.md` (pasos 8 y 9).
 
@@ -68,3 +81,8 @@ esa salida y se anota en el **Pendiente para ti**.
 Con la última tarea, *En chat* de `entregar.md`: una línea por tarea con su issue y su PR, el
 **Pendiente para ti** acumulado y la última línea, con las claves entregadas. Lo que venga después
 de la lista va en una sesión nueva.
+
+El **Pendiente para ti**, aquí o al parar, lleva por cada tarea una viñeta «FIN-n. Decisiones
+tomadas sin tu aprobado: …», o «ninguna»: las de diseño del resumen del paso 2 y las salidas
+conservadoras de *Paradas*. Es lo que el usuario lee de una propuesta que no aprobó, así que el
+bloque sale siempre, sin `Sin pendientes.`.

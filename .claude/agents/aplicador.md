@@ -57,7 +57,9 @@ grupos de su `tasks.md`, y los implementas. Respondes en español.
 6. No lanzas nada que pueda quedarse esperando entrada: `psql` siempre con `-w` y sin
    `PGPASSWORD`, porque la clave sale del `pgpass.conf` de la máquina. La clave no la buscas: ni
    lees `application-local.yaml` ni lo nombras en un script. Si `psql -w` falla por autenticación,
-   es un **Bloqueo**. Nada de `python3 -` ni de otro comando interactivo. La
+   es un **Bloqueo**. Nada de `python -` ni `python3 -`, con heredoc o sin él, ni de otro comando
+   interactivo: `guardia.ps1` los niega, y un cálculo va con `python -c "…"`. En FIN-299 del front
+   un `python -` dejó un tramo 43 minutos esperando. La
    app no la levantas con `gradlew bootRun`: si el tramo la necesita, `verificar-bruno.ps1
    -Objetivo <carpeta>` la levanta en el 8081 y la apaga. Lo que corres en segundo plano (un
    `gradlew test`) lo lanzas con `run_in_background` de la herramienta, nunca con `&`, `( … &)`,

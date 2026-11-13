@@ -1,6 +1,7 @@
 #requires -Version 7
 # Hook PreToolUse de Bash, PowerShell, Write y Edit:
 # - niega `sed -i` y `perl -i`: los archivos se editan con Edit, o con Write si son nuevos;
+# - niega `python -` y `python3 -`: leen de la entrada estándar y dejan el comando esperando;
 # - niega el comando de shell que nombra un archivo de secretos; los scripts que los leen por
 #   dentro (verificar-bruno.ps1, token-dev.ps1) no los nombran en la orden y pasan;
 # - niega el Write o Edit cuyo archivo o contenido nombra un archivo de secretos. Los .md quedan
@@ -30,6 +31,10 @@ switch ($entrada.tool_name) {
         if ($e.command -cmatch '\b(sed|perl)\b[^|;&\r\n]*?\s(-(?![MI])[A-Za-z0-9]*i|--in-place)') {
             Negar ('`sed -i` y `perl -i` están negados en este repo: edita con Edit, o con Write si ' +
                 'el archivo es nuevo o lo reescribes casi entero. Las casillas de tasks.md se marcan con Edit.')
+        }
+        if ($e.command -cmatch '\bpython(3(\.\d+)?)?(\.exe)?\s+-(?=[\s;&|<>)]|$)') {
+            Negar ('`python -` y `python3 -` están negados en este repo: leen de la entrada estándar y ' +
+                'dejan el comando esperando. Si hace falta un cálculo, `python -c "…"`.')
         }
         if ($e.command -match $secretos) {
             Negar ('Este comando nombra un archivo de secretos (application-local/prod.yaml, bruno/.env, ' +
