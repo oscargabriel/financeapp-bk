@@ -1,7 +1,7 @@
 info:
   name: Resumen PDF con Basic
   type: http
-  seq: 72
+  seq: 74
 
 http:
   method: GET

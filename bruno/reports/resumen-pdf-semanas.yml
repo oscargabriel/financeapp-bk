@@ -1,7 +1,7 @@
 info:
   name: Resumen PDF de 90 dias
   type: http
-  seq: 74
+  seq: 76
 
 http:
   method: GET

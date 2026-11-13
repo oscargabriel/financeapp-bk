@@ -90,6 +90,17 @@ public final class TokenMother {
                 .build(), SECRETO);
     }
 
+    /** Valido, pero con claims zona y moneda que un cliente se puso solo: el decoder tiene que pisarlos (FIN-292). */
+    public static String conPreferenciasPropias(String zona, String moneda) {
+        return firmado(base(EMISOR, USUARIO.toString())
+                .expirationTime(Date.from(Instant.now().plus(1, ChronoUnit.HOURS)))
+                .claim("sv", VERSION_DE_SESION)
+                .claim("sid", SESION.toString())
+                .claim("zona", zona)
+                .claim("moneda", moneda)
+                .build(), SECRETO);
+    }
+
     /** Valido en todo menos el subject, que no es un UUID y no identifica a nadie. */
     public static String conSujetoQueNoEsUuid() {
         return firmado(base(EMISOR, "no-es-un-uuid")

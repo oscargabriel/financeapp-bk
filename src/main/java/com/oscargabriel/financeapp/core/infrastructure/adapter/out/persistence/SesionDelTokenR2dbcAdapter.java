@@ -6,6 +6,7 @@ import lombok.AllArgsConstructor;
 import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.stereotype.Component;
 
+import com.oscargabriel.financeapp.compartido.domain.model.SesionAbierta;
 import com.oscargabriel.financeapp.compartido.domain.port.out.SesionDelTokenPort;
 
 import reactor.core.publisher.Mono;
@@ -20,8 +21,8 @@ import reactor.core.publisher.Mono;
 @AllArgsConstructor
 public class SesionDelTokenR2dbcAdapter implements SesionDelTokenPort {
 
-    private static final String IDIOMA_DE_LA_SESION = """
-            SELECT u.language
+    private static final String SESION_ABIERTA = """
+            SELECT u.language, u.timezone, u.base_currency_code
               FROM finance.users u
              WHERE u.id = :id
                AND u.deleted_at IS NULL
@@ -37,12 +38,15 @@ public class SesionDelTokenR2dbcAdapter implements SesionDelTokenPort {
     private final DatabaseClient databaseClient;
 
     @Override
-    public Mono<String> idiomaDeLaSesion(UUID userId, long version, UUID sesion) {
-        return databaseClient.sql(IDIOMA_DE_LA_SESION)
+    public Mono<SesionAbierta> sesionAbierta(UUID userId, long version, UUID sesion) {
+        return databaseClient.sql(SESION_ABIERTA)
                 .bind("id", userId)
                 .bind("version", version)
                 .bind("sesion", sesion)
-                .map((row, metadata) -> row.get(0, String.class))
+                .map((row, metadata) -> new SesionAbierta(
+                        row.get("language", String.class),
+                        row.get("timezone", String.class),
+                        row.get("base_currency_code", String.class)))
                 .one();
     }
 }

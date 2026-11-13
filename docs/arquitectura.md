@@ -100,12 +100,20 @@ tokens que el propio API no acepta. El decoder valida además expiración y emis
 `sid` (la sesión, el `family_id` del refresh con que se emitió el access) y pregunta a
 `SesionDelTokenPort` si el usuario sigue activo con esa versión de sesión, que sube con cada cambio
 de contraseña, y si a la sesión del token le queda alguna fila de refresh sin revocar, que es lo que
-dejan el logout y el reuso de un refresh. Es una sola sentencia. El puerto vive en `compartido`
-porque el decoder es de todos los módulos, y lo implementa `core`
-(`SesionDelTokenR2dbcAdapter`), dueño de `users`: `core` puede importar `compartido`, al revés no.
-Por eso los slices que importan `JwtConfig` y los `*IT` que firman con `TokenMother` importan
-`SesionSiempreAbierta`; sin ella, el contexto no tiene el puerto o el IT intentaría consultar la
-base.
+dejan el logout y el reuso de un refresh. Es una sola sentencia, y la misma trae el idioma, la zona
+y la moneda base del usuario (`SesionAbierta`), que el decoder escribe como claims `idioma`, `zona`
+y `moneda` del `Jwt` y que pisan los que traiga el token. La zona y la moneda llegan a los casos de
+uso por el contexto de Reactor: `PreferenciasDelToken`, tras la autenticación de la cadena JWT, deja
+un `PreferenciasDeLaPeticion` que se lee solo con `ZonaDelUsuario` y `MonedaBaseDelUsuario`. Esas
+dos leen la base, como antes, cuando no hay petición Bearer (Telegram, el asistente) o el caso de
+uso trabaja para otro usuario; un caso de uso nuevo que necesite la zona o la moneda base pasa por
+ellas, no por `findActiveProfile` ni `findBaseCurrency`. Dentro de la misma petición que cambia la
+zona o la moneda base, quien las pida después ve las anteriores: el contexto manda sobre la base. El
+puerto vive en `compartido` porque el
+decoder es de todos los módulos, y lo implementa `core` (`SesionDelTokenR2dbcAdapter`), dueño de
+`users`: `core` puede importar `compartido`, al revés no. Por eso los slices que importan
+`JwtConfig` y los `*IT` que firman con `TokenMother` importan `SesionSiempreAbierta`; sin ella, el
+contexto no tiene el puerto o el IT intentaría consultar la base.
 
 ## Idioma
 
