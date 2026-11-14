@@ -742,6 +742,9 @@ misma sentencia, con el mismo `expires_at`. El porqué está en el `design.md` d
 change `fin-47-refresh-token`. Cada vez que se abre una sesión se borran las filas
 de todos los usuarios vencidas hace más de 7 días; las de una sesión vigente no se
 tocan, aunque estén usadas o revocadas (`design.md` de `fin-51-limpiar-refresh-tokens`).
+`ix_refresh_tokens_expires` sirve ese borrado de vencidas e `ix_refresh_tokens_user`
+el `ON DELETE CASCADE` al borrar físicamente un usuario, que solo hacen los scripts de
+datos locales: la app lo borra con `deleted_at` (FIN-287).
 
 ### Cuenta Google
 

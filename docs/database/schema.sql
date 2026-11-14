@@ -332,6 +332,8 @@ COMMENT ON COLUMN finance.refresh_tokens.token_version IS 'users.token_version a
 COMMENT ON COLUMN finance.refresh_tokens.expires_at IS 'Fin de la sesión: el login más la duración del refresh. Los refrescos lo copian, no lo extienden.';
 
 CREATE INDEX ix_refresh_tokens_family ON finance.refresh_tokens (family_id);
+CREATE INDEX ix_refresh_tokens_expires ON finance.refresh_tokens (expires_at);
+CREATE INDEX ix_refresh_tokens_user ON finance.refresh_tokens (user_id);
 
 
 -- =============================================================================
