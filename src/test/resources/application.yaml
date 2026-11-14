@@ -21,6 +21,8 @@ spring:
       enabled: true
       initial-size: 0
       max-size: 5
+      max-acquire-time: 5s
+      acquire-retry: 0
   security:
     jwt:
       # Valor fijo y visible: no protege nada porque esta suite no emite tokens que salgan de
@@ -35,6 +37,9 @@ spring:
     basic:
       username: monitor-de-pruebas
       password: clave-basic-de-pruebas
+
+db:
+  statement-timeout: 30s
 
 app:
   timezone: America/Bogota

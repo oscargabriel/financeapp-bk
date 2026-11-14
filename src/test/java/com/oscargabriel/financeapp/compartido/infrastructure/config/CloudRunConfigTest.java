@@ -123,6 +123,28 @@ class CloudRunConfigTest {
         assertThat(cambiado.getRequiredProperty("asistente.gemini.timeout-intento")).isEqualTo("20s");
     }
 
+    /** Cada tope se cambia en el servicio sin redesplegar y sin tocar el otro (FIN-290). */
+    @Test
+    void losTopesDeLaBaseSon5Y30SegundosSinVariable() throws IOException {
+        StandardEnvironment entorno = configuracion(variablesDelServicio());
+
+        assertThat(entorno.getRequiredProperty("spring.r2dbc.pool.max-acquire-time")).isEqualTo("5s");
+        assertThat(entorno.getRequiredProperty("spring.r2dbc.pool.acquire-retry")).isEqualTo("0");
+        assertThat(entorno.getRequiredProperty("db.statement-timeout")).isEqualTo("30s");
+    }
+
+    @Test
+    void lasVariablesCambianLosTopesDeLaBase() throws IOException {
+        Map<String, Object> variables = variablesDelServicio();
+        variables.put("DB_POOL_MAX_ACQUIRE_TIME", "2s");
+        variables.put("DB_STATEMENT_TIMEOUT", "10s");
+
+        StandardEnvironment entorno = configuracion(variables);
+
+        assertThat(entorno.getRequiredProperty("spring.r2dbc.pool.max-acquire-time")).isEqualTo("2s");
+        assertThat(entorno.getRequiredProperty("db.statement-timeout")).isEqualTo("10s");
+    }
+
     /** N se ajusta en el servicio tras probar con el usuario, sin recompilar (FIN-113). */
     @Test
     void elMaximoDeImagenesEsTresYLoCambiaLaVariable() throws IOException {
