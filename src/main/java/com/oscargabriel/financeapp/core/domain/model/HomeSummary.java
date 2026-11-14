@@ -11,8 +11,8 @@ import java.util.stream.IntStream;
 
 /**
  * Lo que muestra la pantalla de Inicio, ya calculado (FIN-107). Los montos de months, spent y debitBalance van
- * en currencyCode, la moneda base; los porcentajes, a 2 decimales con mitad hacia arriba, como percentUsed de
- * v_monthly_spending.
+ * en currencyCode, la moneda base; los porcentajes, a 2 decimales con mitad hacia arriba, como percentUsed del
+ * gasto mensual.
  */
 public record HomeSummary(
         String currencyCode,
@@ -46,7 +46,7 @@ public record HomeSummary(
     }
 
     /**
-     * mesesConDatos son las filas de v_monthly_spending, que no trae los meses vacios; masCostosos llega ya
+     * mesesConDatos son las filas del gasto mensual, que no trae los meses vacios; masCostosos llega ya
      * ordenado de mayor a menor amountBase.
      */
     public static HomeSummary of(YearMonth mes, Balance.Sums sumas, List<MonthlySpending> mesesConDatos,
