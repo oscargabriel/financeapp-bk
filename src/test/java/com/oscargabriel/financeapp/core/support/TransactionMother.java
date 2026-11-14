@@ -38,6 +38,10 @@ public final class TransactionMother {
     public static final UUID SALARIO_ID = UUID.fromString("40000000-0000-7000-8000-000000000002");
     public static final UUID AMBAS_ID = UUID.fromString("40000000-0000-7000-8000-000000000003");
 
+    public static final UUID GRUPO_COMPARTIDO_ID = UUID.fromString("70000000-0000-7000-8000-000000000001");
+    public static final UUID PARTE_ID = UUID.fromString("70000000-0000-7000-8000-000000000002");
+    public static final UUID PENDIENTE_COMPARTIDO_ID = UUID.fromString("70000000-0000-7000-8000-000000000003");
+
     public static final String FECHA = "2026-09-20T10:15:00-05:00";
 
     private TransactionMother() {
@@ -212,6 +216,14 @@ public final class TransactionMother {
         return new Transaction(t.id(), t.userId(), t.type(), t.accountId(), t.destinationAccountId(),
                 t.categoryId(), t.amount(), t.currencyCode(), t.description(), t.notes(), t.occurredAt(), t.status(),
                 t.origin(), t.recurrenceId(), t.installment(), t.destinationAmount(), t.original(), grupo, t.sharedByUserId(), t.shareId(), t.plannedInstallmentCount());
+    }
+
+    /** Un gasto que otra persona compartio: pendiente, sin cuenta ni categoria, con su grupo y su parte (FIN-66). */
+    public static Transaction unPendienteCompartido() {
+        return new Transaction(PENDIENTE_COMPARTIDO_ID, USUARIO_B, TransactionType.EXPENSE, null,
+                null, null, new BigDecimal("15000.0000"), "COP", "Almuerzo", null, INSTANTE,
+                TransactionStatus.PENDING, TransactionOrigin.WEB, null, null, null, null, GRUPO_COMPARTIDO_ID, USER_ID,
+                PARTE_ID, null);
     }
 
     public static Transaction unaTransferenciaGuardada() {

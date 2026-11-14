@@ -12,7 +12,6 @@ import org.springframework.transaction.ReactiveTransactionManager;
 import org.springframework.transaction.reactive.TransactionalOperator;
 
 import com.oscargabriel.financeapp.core.domain.model.ExpenseShare;
-import com.oscargabriel.financeapp.core.domain.model.InstallmentRef;
 import com.oscargabriel.financeapp.core.domain.model.OriginalAmount;
 import com.oscargabriel.financeapp.core.domain.model.PendingInstallmentPurchase;
 import com.oscargabriel.financeapp.core.domain.model.Transaction;
@@ -32,28 +31,52 @@ public class TransactionR2dbcAdapter implements TransactionRepositoryPort {
      * exchange_rate y amount_base los fija trg_transactions_usd_equivalent con el equivalente en USD (FA-122);
      * amount_base va con amount solo porque la columna es NOT NULL y la app nueva puede llegar antes que el
      * update que crea el trigger. current_balance lo mueve trg_transactions_sync_balance fila a fila, dentro de
-     * la misma transaccion, y solo si el movimiento entra CONFIRMED.
+     * la misma transaccion, y solo si el movimiento entra CONFIRMED. Es una sola sentencia para todo el lote
+     * (FIN-288): un arreglo por columna, con los mismos 24 parametros para 1 fila que para 500.
      */
-    private static final String INSERTAR = """
+    private static final String INSERTAR_VARIOS = """
             INSERT INTO finance.transactions
                    (id, user_id, account_id, destination_account_id, category_id, type,
                     amount, currency_code, amount_base, description, notes, occurred_at, status, origin, recurrence_id,
                     installment_purchase_id, installment_number, installment_principal,
                     destination_amount, original_amount, original_currency_code, group_id, shared_by_user_id, share_id,
                     planned_installment_count)
-            VALUES (:id, :userId, :accountId, :destinationAccountId, :categoryId, :type,
-                    :amount, :currencyCode, :amount, :description, :notes, :occurredAt, :status, :origin, :recurrenceId,
-                    :installmentPurchaseId, :installmentNumber, :installmentPrincipal,
-                    :destinationAmount, :originalAmount, :originalCurrencyCode, :groupId, :sharedByUserId, :shareId,
-                    :plannedInstallmentCount)
+            SELECT f.id, f.user_id, f.account_id, f.destination_account_id, f.category_id, f.type,
+                   f.amount, f.currency_code, f.amount, f.description, f.notes, f.occurred_at, f.status, f.origin,
+                   f.recurrence_id, f.installment_purchase_id, f.installment_number, f.installment_principal,
+                   f.destination_amount, f.original_amount, f.original_currency_code, f.group_id,
+                   f.shared_by_user_id, f.share_id, f.planned_installment_count
+              FROM unnest(CAST(:id AS uuid[]), CAST(:userId AS uuid[]), CAST(:accountId AS uuid[]),
+                          CAST(:destinationAccountId AS uuid[]), CAST(:categoryId AS uuid[]),
+                          CAST(:type AS text[]), CAST(:currencyCode AS text[]), CAST(:description AS text[]),
+                          CAST(:notes AS text[]), CAST(:status AS text[]), CAST(:origin AS text[]),
+                          CAST(:originalCurrencyCode AS text[]), CAST(:amount AS numeric[]),
+                          CAST(:installmentPrincipal AS numeric[]), CAST(:destinationAmount AS numeric[]),
+                          CAST(:originalAmount AS numeric[]), CAST(:occurredAt AS timestamptz[]),
+                          CAST(:recurrenceId AS uuid[]), CAST(:installmentPurchaseId AS uuid[]),
+                          CAST(:groupId AS uuid[]), CAST(:sharedByUserId AS uuid[]), CAST(:shareId AS uuid[]),
+                          CAST(:installmentNumber AS smallint[]), CAST(:plannedInstallmentCount AS smallint[]))
+                   WITH ORDINALITY AS f(id, user_id, account_id, destination_account_id, category_id, type,
+                                        currency_code, description, notes, status, origin, original_currency_code,
+                                        amount, installment_principal, destination_amount, original_amount,
+                                        occurred_at, recurrence_id, installment_purchase_id, group_id,
+                                        shared_by_user_id, share_id, installment_number,
+                                        planned_installment_count, n)
+             ORDER BY f.n
             """;
 
-    private static final String INSERTAR_PARTE = """
+    private static final String INSERTAR_PARTES = """
             INSERT INTO finance.expense_shares
                    (id, source_transaction_id, payer_id, debtor_id, amount, currency_code, description,
                     occurred_at, status)
-            VALUES (:id, :sourceTransactionId, :payerId, :debtorId, :amount, :currencyCode, :description,
-                    :occurredAt, :status)
+            SELECT f.id, f.source_transaction_id, f.payer_id, f.debtor_id, f.amount, f.currency_code, f.description,
+                   f.occurred_at, f.status
+              FROM unnest(CAST(:id AS uuid[]), CAST(:sourceTransactionId AS uuid[]), CAST(:payerId AS uuid[]),
+                          CAST(:debtorId AS uuid[]), CAST(:amount AS numeric[]), CAST(:currencyCode AS text[]),
+                          CAST(:description AS text[]), CAST(:status AS text[]), CAST(:occurredAt AS timestamptz[]))
+                   WITH ORDINALITY AS f(id, source_transaction_id, payer_id, debtor_id, amount, currency_code,
+                                        description, status, occurred_at, n)
+             ORDER BY f.n
             """;
 
     /** La compra de una cuota da su total de cuotas (FA-108). */
@@ -296,33 +319,36 @@ public class TransactionR2dbcAdapter implements TransactionRepositoryPort {
     }
 
     /**
-     * concatMap y no flatMap: los INSERT salen en el orden del lote, y el lote vuelve en ese orden.
-     * La lista se junta dentro de la transaccion y se emite despues del commit: aguas abajo nadie
-     * ve un movimiento que un INSERT posterior pueda deshacer.
+     * Una sola sentencia para todo el lote (FIN-288). Devuelve la lista que recibio, en su orden: los ids los genera
+     * la app antes de insertar. La lista se emite despues del commit: aguas abajo nadie ve un movimiento que una
+     * sentencia posterior pueda deshacer. Con la lista vacia no abre la transaccion.
      */
     @Override
     public Flux<Transaction> saveAll(List<Transaction> transacciones) {
-        return Flux.fromIterable(transacciones)
-                .concatMap(t -> insertar(t).thenReturn(t))
-                .collectList()
+        if (transacciones.isEmpty()) {
+            return Flux.empty();
+        }
+        return insertarVarios(transacciones)
+                .thenReturn(transacciones)
                 .as(transaccion::transactional)
                 .onErrorMap(SinTasaDeCambio::traducir)
                 .flatMapIterable(guardadas -> guardadas);
     }
 
     /**
-     * En el orden en que se referencian: el movimiento, su parte y el pendiente de la parte (FIN-66). Lo de otras
-     * personas no se devuelve: es de ellas.
+     * Una sentencia por tabla, en el orden en que se referencian (las FK son inmediatas): los movimientos, sus
+     * partes y el pendiente de cada parte (FIN-66). Lo de otras personas no se devuelve: es de ellas.
      */
     @Override
     public Flux<Transaction> saveAll(List<Transaction> transacciones, List<ExpenseShare> partes,
             List<Transaction> deOtros) {
-        return Flux.fromIterable(transacciones)
-                .concatMap(t -> insertar(t).thenReturn(t))
-                .collectList()
-                .flatMap(guardadas -> Flux.fromIterable(partes).concatMap(this::insertarParte)
-                        .thenMany(Flux.fromIterable(deOtros).concatMap(this::insertar))
-                        .then(Mono.just(guardadas)))
+        if (transacciones.isEmpty() && partes.isEmpty() && deOtros.isEmpty()) {
+            return Flux.empty();
+        }
+        return insertarVarios(transacciones)
+                .then(insertarPartes(partes))
+                .then(insertarVarios(deOtros))
+                .thenReturn(transacciones)
                 .as(transaccion::transactional)
                 .onErrorMap(SinTasaDeCambio::traducir)
                 .flatMapIterable(guardadas -> guardadas);
@@ -401,7 +427,7 @@ public class TransactionR2dbcAdapter implements TransactionRepositoryPort {
                         .bind("userId", confirmado.userId())
                         .fetch().rowsUpdated())
                 .flatMap(this::exigirUna)
-                .then(insertar(ingresoDeQuienPago))
+                .then(insertarVarios(List.of(ingresoDeQuienPago)))
                 .thenReturn(true)
                 .as(transaccion::transactional)
                 .onErrorMap(SinTasaDeCambio::traducir)
@@ -583,49 +609,25 @@ public class TransactionR2dbcAdapter implements TransactionRepositoryPort {
                 .map(filas -> filas > 0);
     }
 
-    private Mono<Long> insertarParte(ExpenseShare parte) {
-        return databaseClient.sql(INSERTAR_PARTE)
-                .bind("id", parte.id())
-                .bind("sourceTransactionId", parte.sourceTransactionId())
-                .bind("payerId", parte.payerId())
-                .bind("debtorId", parte.debtorId())
-                .bind("amount", parte.amount())
-                .bind("currencyCode", parte.currencyCode())
-                .bind("description", parte.description())
-                .bind("occurredAt", OffsetDateTime.ofInstant(parte.occurredAt(), ZoneOffset.UTC))
-                .bind("status", parte.status().name())
-                .fetch().rowsUpdated();
+    /** Con la lista vacia no ejecuta nada: ni un viaje a la base por una sentencia sin filas. */
+    private Mono<Void> insertarPartes(List<ExpenseShare> partes) {
+        if (partes.isEmpty()) {
+            return Mono.empty();
+        }
+        return Mono.defer(() -> ColumnasDePartes.bindear(databaseClient.sql(INSERTAR_PARTES), partes)
+                .fetch().rowsUpdated().then());
     }
 
-    private Mono<Long> insertar(Transaction t) {
-        DatabaseClient.GenericExecuteSpec sentencia = conCamposComunes(databaseClient.sql(INSERTAR), t)
-                .bind("currencyCode", t.currencyCode())
-                .bind("status", t.status().name())
-                .bind("origin", t.origin().name());
-        OriginalAmount original = t.original();
-        sentencia = original == null
-                ? sentencia.bindNull("originalAmount", BigDecimal.class)
-                        .bindNull("originalCurrencyCode", String.class)
-                : sentencia.bind("originalAmount", original.amount())
-                        .bind("originalCurrencyCode", original.currencyCode());
-        sentencia = t.notes() == null
-                ? sentencia.bindNull("notes", String.class)
-                : sentencia.bind("notes", t.notes());
-        sentencia = t.recurrenceId() == null
-                ? sentencia.bindNull("recurrenceId", UUID.class)
-                : sentencia.bind("recurrenceId", t.recurrenceId());
-        InstallmentRef cuota = t.installment();
-        sentencia = cuota == null
-                ? sentencia.bindNull("installmentPurchaseId", UUID.class)
-                        .bindNull("installmentNumber", Short.class)
-                        .bindNull("installmentPrincipal", BigDecimal.class)
-                : sentencia.bind("installmentPurchaseId", cuota.purchaseId())
-                        .bind("installmentNumber", (short) cuota.number())
-                        .bind("installmentPrincipal", cuota.principal());
-        sentencia = opcional(sentencia, "groupId", t.groupId());
-        sentencia = opcional(sentencia, "sharedByUserId", t.sharedByUserId());
-        sentencia = opcional(sentencia, "shareId", t.shareId());
-        return sentencia.fetch().rowsUpdated();
+    /**
+     * Con la lista vacia no ejecuta nada. Una fila que falla (FX001, una FK) aborta la sentencia entera. El armado de
+     * los arreglos va en un defer: un fallo ahi es una senal de error, no una excepcion al ensamblar la cadena.
+     */
+    private Mono<Void> insertarVarios(List<Transaction> transacciones) {
+        if (transacciones.isEmpty()) {
+            return Mono.empty();
+        }
+        return Mono.defer(() -> ColumnasDeMovimientos.bindear(databaseClient.sql(INSERTAR_VARIOS), transacciones)
+                .fetch().rowsUpdated().then());
     }
 
     private static DatabaseClient.GenericExecuteSpec opcional(DatabaseClient.GenericExecuteSpec sentencia,
@@ -633,7 +635,7 @@ public class TransactionR2dbcAdapter implements TransactionRepositoryPort {
         return valor == null ? sentencia.bindNull(nombre, UUID.class) : sentencia.bind(nombre, valor);
     }
 
-    /** Los parametros que el INSERT y el UPDATE comparten, con sus nulos tipados. */
+    /** Los parametros del UPDATE, con sus nulos tipados. */
     private static DatabaseClient.GenericExecuteSpec conCamposComunes(DatabaseClient.GenericExecuteSpec sentencia,
             Transaction t) {
         sentencia = sentencia
