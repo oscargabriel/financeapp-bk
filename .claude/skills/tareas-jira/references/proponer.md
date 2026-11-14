@@ -243,15 +243,15 @@ resumen confirma en una línea aparte que el change los aplica sin cambios. Los 
 `openspec-update-change`) y se vuelve a mostrar lo que cambió.
 
 **Cada cosa que queda fuera de alcance sale en el resumen con su destino**, y el usuario aprueba la
-exclusión con él:
+exclusión con él. Cada una va como «<lo que queda fuera>. <destino>», y el destino es uno de tres:
 
 - la clave del issue que la recibe; si no existe, se crea con el paso 10 de `aplicar.md` cuando el
   usuario lo aprueba;
 - «fuera de alcance del epic FIN-<e>», si lo dice el `## Fuera de alcance` del epic;
-- «descartado: <motivo>», cuando no deja trabajo pendiente.
+- «Descartado al proponer: <motivo>», cuando no deja trabajo pendiente. La frase va literal.
 
-El destino queda escrito junto a cada exclusión en `proposal.md`: la sesión que entrega lo copia a
-`## Fuera de alcance` del PR, y `entregar.ps1` rechaza la viñeta que no lo trae. En FIN-287 y
+La viñeta queda escrita con esa misma forma en `proposal.md`: la sesión que entrega la copia tal
+cual a `## Fuera de alcance` del PR, y `entregar.ps1` rechaza la que no trae una clave ni esa frase. En FIN-287 y
 FIN-288 se aprobaron exclusiones sin destino, y al entregar se borraron o se cambiaron por «Nada.»
 para pasar el script.
 

@@ -42,7 +42,8 @@ llamada a `entregar.ps1`; antes se preparan tres archivos.
      - `gradlew build`: <n> tests, 0 fallidos; cobertura de línea <x> %, de rama <y> %
      - `verificar-bruno.ps1`: <n> requests, <m> assertions, 0 fallidos; saldos cuadrados
      ## Fuera de alcance
-     - <lo que quedó fuera, con su destino: la clave del issue que lo recibe, «fuera de alcance del epic FIN-<e>» o «Descartado al proponer: <motivo>»; o «Nada.»>
+     - <lo que quedó fuera>. <su destino: la clave del issue que lo recibe, «fuera de alcance del epic FIN-<e>» o «Descartado al proponer: <motivo>»>
+     - <o, si no quedó nada fuera, una sola viñeta: «Nada.»>
      ## Skills cargadas
      - <las del paso 5, o «Ninguna de dominio.»>
      ```
@@ -52,7 +53,9 @@ llamada a `entregar.ps1`; antes se preparan tres archivos.
      ejerza se dice, no se da por cubierto.
 
      Cada viñeta de `## Fuera de alcance` lleva el destino que se aprobó con el resumen del paso 4
-     y quedó en `proposal.md`. «Descartado al proponer» vale solo para lo que se aprobó así. Una
+     y quedó en `proposal.md`, copiado tal cual: la exclusión delante y el destino después. El
+     script busca la frase literal «Descartado al proponer: <motivo>» («descartado: <motivo>» no
+     pasa), y esa frase vale solo para lo que se aprobó así. Una
      exclusión sin destino, porque apareció después o porque el change no lo trae, se decide con el
      paso 10 de `aplicar.md` antes del script, que la rechaza. **Una viñeta rechazada no se borra,
      no se mueve a otra sección ni se cambia por «Nada.» para pasar**: en FIN-287, FIN-288 y

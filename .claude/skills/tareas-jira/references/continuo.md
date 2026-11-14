@@ -48,7 +48,7 @@ corridas arrancaron cortadas, retomaron con «continua» y ninguna la dijo.
 
    > **FIN-n**: qué hace, en una línea.
    > Decisiones de diseño: las que tomó el change, o «ninguna».
-   > Fuera de alcance: lo que deja fuera, cada cosa con su destino (paso 4 de `proponer.md`), o «nada».
+   > Fuera de alcance: «<lo que deja fuera>. <destino>» por cada cosa, con la clave del issue, el epic o «Descartado al proponer: <motivo>» (paso 4 de `proponer.md`); o «nada».
    > `openspec/changes/fin-<n>-<slug>/`
 
    Lo que el paso 4 pide decir en línea aparte (el modelo o el contrato aplicados sin cambios,
@@ -84,5 +84,5 @@ con las claves entregadas. Lo que venga después de la lista va en una sesión n
 
 El **Pendiente para ti**, aquí o al parar, lleva por cada tarea una viñeta «FIN-n. Decisiones
 tomadas sin tu aprobado: …», o «ninguna»: las de diseño del resumen del paso 2, lo que ese resumen
-dejó fuera como «descartado» y las salidas conservadoras de *Paradas*. Es lo que el usuario lee de una propuesta que no aprobó, así que el
+dejó fuera como «Descartado al proponer» y las salidas conservadoras de *Paradas*. Es lo que el usuario lee de una propuesta que no aprobó, así que el
 bloque sale siempre, sin `Sin pendientes.`.
