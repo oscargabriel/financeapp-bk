@@ -1,5 +1,5 @@
 info:
-  name: Registro con el celular de un usuario desactivado
+  name: Registro con el celular de un usuario desactivado (se acepta)
   type: http
   seq: 34
 
@@ -21,18 +21,16 @@ runtime:
   assertions:
     - expression: res.status
       operator: eq
-      value: "409"
+      value: "201"
   scripts:
     - type: before-request
       code: |-
         bru.setVar("emailCelularInactivo", "registro-inactivo-" + Date.now() + "@bruno.local");
     - type: tests
       code: |-
-        test("un unico error DUPLICATE_RESOURCE en phone", function() {
-          const errores = res.getBody().errors;
-          expect(errores).to.have.lengthOf(1);
-          expect(errores[0].code).to.equal("DUPLICATE_RESOURCE");
-          expect(errores[0].field).to.equal("phone");
+        test("crea el usuario con ese celular", function() {
+          expect(res.getBody().email).to.equal(bru.getVar("emailCelularInactivo"));
+          expect(res.getBody().phone).to.equal("+573009990005");
         });
 
 settings:
@@ -42,6 +40,7 @@ settings:
   maxRedirects: 5
 
 docs: |
-  # Un usuario desactivado conserva su celular (FIN-147)
+  # El celular de un usuario desactivado también se acepta (FIN-206)
 
-  `+573009990005` es el `phone` de `inactivo@`, que no está borrado: el índice lo cuenta.
+  `+573009990005` es el `phone` de `inactivo@`, que no está borrado. Desde FIN-206 el alta no choca con
+  ningún celular, ni con el de un usuario desactivado (antes, FIN-147, daba 409).

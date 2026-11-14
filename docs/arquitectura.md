@@ -295,6 +295,10 @@ google:
 telegram:
   bot-token: ...         # sin default (FIN-89); con el stub de verificar-bruno.ps1 vale cualquier texto
   webhook-secret: ...    # sin default; 32 a 256 de A-Za-z0-9_-, el mismo TELEGRAM_WEBHOOK_SECRET de bruno/.env
+  enlace:
+    bot-username: ...    # sin default (FIN-206); 5 a 32 de A-Za-z0-9_, sin @. Con el stub de verificar-bruno.ps1
+                         # vale financeapp_prueba_bot. Va en la url del enlace: https://t.me/<bot>?start=<token>
+    vigencia: 10m        # tiene default: solo se pone para cambiarla
 login:
   intentos:              # las tres tienen default en application.yaml: el local solo las pone para cambiarlas
     max-fallos: 5        # fallos del par correo e IP que bloquean el login

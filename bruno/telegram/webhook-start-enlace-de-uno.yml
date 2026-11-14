@@ -1,0 +1,41 @@
+info:
+  name: Webhook con /start del enlace de Uno
+  type: http
+  seq: 133
+
+http:
+  method: POST
+  url: "{{baseUrl}}/telegram/webhook"
+  headers:
+    - name: X-Telegram-Bot-Api-Secret-Token
+      value: "{{telegramSecret}}"
+  body:
+    type: json
+    data: |-
+      {
+        "update_id": 10522,
+        "message": {
+          "message_id": 522,
+          "date": 1791590401,
+          "from": {"id": 777041, "is_bot": false, "first_name": "Uno"},
+          "chat": {"id": 777041, "type": "private", "first_name": "Uno"},
+          "text": "/start {{tokenEnlaceUno}}"
+        }
+      }
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # El mismo chat abre después el enlace de Uno (FIN-206)
+
+  El chat suelta el pedido de Dos y queda con el de Uno, aunque el de Dos venza más tarde.

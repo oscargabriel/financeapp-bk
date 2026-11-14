@@ -1,7 +1,7 @@
 info:
   name: Webhook con el contacto tras desvincular desde el bot
   type: http
-  seq: 77
+  seq: 97
 
 http:
   method: POST
@@ -37,3 +37,5 @@ settings:
 
 docs: |
   # El contacto vuelve a vincular tras desvincular desde el bot (FIN-149)
+
+  Con el segundo de los dos enlaces que Ana pidió y abrió justo antes (FIN-206).

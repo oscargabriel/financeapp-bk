@@ -1,0 +1,36 @@
+info:
+  name: Dos pide el enlace con el celular de Uno
+  type: http
+  seq: 139
+
+http:
+  method: POST
+  url: "{{baseUrl}}/users/me/telegram/link"
+  auth:
+    type: bearer
+    token: "{{tokenTelegramDos}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.url
+      operator: contains
+      value: "?start="
+  scripts:
+    - type: tests
+      code: |-
+        bru.setVar("tokenEnlaceDos", res.getBody().url.split("?start=")[1]);
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Dos pide un enlace nuevo (FIN-206)
+
+  Reemplaza el pedido que Dos dejó libre al abrir el de Uno. El `phone` es `+573009990008`, admitido,
+  aunque Uno lo tenga vinculado.

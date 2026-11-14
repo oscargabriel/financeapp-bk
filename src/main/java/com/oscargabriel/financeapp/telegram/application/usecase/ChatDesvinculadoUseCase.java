@@ -15,9 +15,9 @@ import lombok.extern.slf4j.Slf4j;
 import reactor.core.publisher.Mono;
 
 /**
- * Lo que pasa cuando un chat se desvincula, desde la cuenta (FIN-148) o con el boton Desvincular del bot (FIN-149); la
- * liberacion del chat al vincularlo a otro usuario no pasa por aqui. El boton de compartir el contacto no va en el
- * aviso: sin celular no vincularia, y el mensaje siguiente ya lo ofrece (SIN_VINCULAR).
+ * Lo que pasa cuando un chat se desvincula, desde la cuenta (FIN-148), con el boton Desvincular del bot (FIN-149) o
+ * porque su numero o su chat se vinculo en otra cuenta (FIN-206): olvida la conversacion y avisa en el chat. El aviso
+ * no lleva boton: el contacto solo vincula con un enlace, que se pide en la web.
  */
 @Service
 @AllArgsConstructor

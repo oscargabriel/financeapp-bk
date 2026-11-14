@@ -579,6 +579,7 @@ producción.
 | `CORS_ALLOWED_ORIGINS` | `*` | Provisional mientras no haya frontend (26-09-2026). Se reemplaza en FA-65 |
 | `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Elegido en FA-100 (10-10-2026): el de la prueba contra Gemini real de FA-101. Desde FIN-164 (24-10-2026) el local usa el mismo: 3.1 daba 503 y colas de hasta 39 s. El asistente solo elige una de tres funciones y extrae sus argumentos; `gemini-3.5-flash` quedó descartado por costo. Cambiarlo no requiere desplegar |
 | `GOOGLE_CLIENT_ID` | El ID del OAuth Client *Aplicación web* de Google Cloud Console, con `https://financeapp-fr.vercel.app` como origen autorizado | El mismo que usa el front (FIN-52). Es público, pero va sin default: con uno ajeno la app aceptaría tokens de otro cliente. El *Client secret* de ese cliente no se usa y no se guarda. Definido el 17-10-2026 (FIN-134) |
+| `TELEGRAM_BOT_USERNAME` | El usuario del bot sin `@` (el que entregó @BotFather; 5 a 32 caracteres de `A-Za-z0-9_`) | `telegram.enlace.bot-username`, sin default: la app no arranca sin él (FIN-206). Con él se arma la `url` de `POST /api/users/me/telegram/link` (`https://t.me/<bot>?start=<token>`). Es público, pero va en el servicio y no en el repo. Se agrega **antes** del merge que trae la propiedad, como toda propiedad sin default |
 | `GEMINI_TIMEOUT` | `30s` | Tope de toda la llamada a Gemini, con el reintento incluido (FIN-164); el default de `application.yaml` también es 30 s desde entonces. FIN-113: con varios archivos en un mensaje, el default de 20 s que tenía antes se quedaba corto. Definido el 17-10-2026 (FIN-134). Medido el 17-10-2026 con `gemini-3.1-flash-lite`: casi todos responden entre 2 y 16 s, pero dos recibos con una nota de voz llegaron una vez a los 20 s (502), y una nota WebM sola tardó 25 s en el peor de tres intentos (`docs/verificaciones-manuales.md`). Cambiarlo no requiere desplegar |
 
 `GOOGLE_PROVEEDOR` no se define: vale `google` por defecto, y el stub de `bruno/auth-google/` no
@@ -615,6 +616,14 @@ servicio sin desplegar, con el formato de `Duration` de Spring (`30m`, `90s`). U
 negativo impide que la revisión arranque. La tabla que la guarda,
 `finance.assistant_conversations`, la crea `update/20261018_01_conversaciones_del_asistente.sql`,
 que se aplica en Neon **antes** de desplegar: sin ella, cada mensaje al asistente falla.
+
+`TELEGRAM_ENLACE_VIGENCIA` tampoco se define: vale `10m` por defecto, y es cuánto sirve el enlace
+que pide `POST /api/users/me/telegram/link` (FIN-206). Se ajusta en el servicio sin desplegar, con
+el formato de `Duration` de Spring (`15m`, `90s`). Un valor de cero o negativo impide que la
+revisión arranque. La tabla que guarda los pedidos, `finance.telegram_link_requests`, y el índice
+parcial de `users.phone` los crea `update/20261113_01_enlace_de_telegram.sql`, que se aplica en
+Neon **antes** de desplegar: la app vieja no lee la tabla y el índice nuevo es más laxo que el
+viejo, así que no la rompe; sin ella, la nueva falla en cada pedido del enlace.
 
 El resto de propiedades (`DB_SSL_MODE`, `JWT_EXPIRATION`, `APP_TIMEZONE`, `STARTUP_DB_CHECK_*`,
 `GEMINI_BASE_URL`, `GOOGLE_JWKS_URI`, `GOOGLE_TIMEOUT`, `TELEGRAM_BASE_URL`,

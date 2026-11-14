@@ -1,7 +1,7 @@
 info:
   name: Perfil tras contacto en grupo
   type: http
-  seq: 20
+  seq: 24
 
 http:
   method: GET

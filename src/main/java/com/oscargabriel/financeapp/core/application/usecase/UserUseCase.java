@@ -12,12 +12,15 @@ import org.springframework.stereotype.Service;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
+import com.oscargabriel.financeapp.compartido.domain.model.Sha256;
 import com.oscargabriel.financeapp.core.domain.model.ChangePasswordCommand;
 import com.oscargabriel.financeapp.core.domain.model.FirstPasswordCommand;
+import com.oscargabriel.financeapp.core.application.config.EnlaceDeTelegramProperties;
 import com.oscargabriel.financeapp.core.domain.model.GoogleIdentity;
 import com.oscargabriel.financeapp.core.domain.model.ProfileChanges;
 import com.oscargabriel.financeapp.core.domain.model.ProfileWithPlan;
 import com.oscargabriel.financeapp.core.domain.model.SavedProfile;
+import com.oscargabriel.financeapp.core.domain.model.TelegramLink;
 import com.oscargabriel.financeapp.core.domain.model.UpdateUserProfileCommand;
 import com.oscargabriel.financeapp.core.domain.model.UserCredentials;
 import com.oscargabriel.financeapp.core.domain.model.UserProfile;
@@ -25,10 +28,14 @@ import com.oscargabriel.financeapp.core.domain.port.in.ResolvePlanPort;
 import com.oscargabriel.financeapp.core.domain.port.in.UserPort;
 import com.oscargabriel.financeapp.core.domain.port.out.GoogleIdTokenVerifierPort;
 import com.oscargabriel.financeapp.core.domain.port.out.PasswordHasherPort;
+import com.oscargabriel.financeapp.core.domain.port.out.RefreshTokenGeneratorPort;
+import com.oscargabriel.financeapp.core.domain.port.out.RegistrationAllowlistPort;
+import com.oscargabriel.financeapp.core.domain.port.out.TelegramLinkRequestPort;
 import com.oscargabriel.financeapp.core.domain.port.out.TelegramUnlinkPort;
 import com.oscargabriel.financeapp.core.domain.port.out.UserRepositoryPort;
 
 import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
 @Slf4j
 @Service
@@ -44,6 +51,10 @@ public class UserUseCase implements UserPort {
     private final TelegramUnlinkPort telegram;
     private final ResolvePlanPort planes;
     private final Clock clock;
+    private final RefreshTokenGeneratorPort generador;
+    private final TelegramLinkRequestPort pedidos;
+    private final RegistrationAllowlistPort admitidos;
+    private final EnlaceDeTelegramProperties enlace;
 
     @Override
     public Mono<ProfileWithPlan> get(UUID userId) {
@@ -77,6 +88,35 @@ public class UserUseCase implements UserPort {
                 .switchIfEmpty(Mono.error(UserUseCase::usuarioNoActivo))
                 .flatMap(guardado -> avisar(userId, guardado))
                 .flatMap(perfil -> conPlan(userId, perfil));
+    }
+
+    /**
+     * El plan va antes que el celular: a un usuario gratis no le sirve agregarlo (design.md de FIN-206,
+     * decision 3). El token sale de SecureRandom, que en Linux lee /dev/urandom: va en boundedElastic para
+     * que BlockHound no lo corte (decision 2).
+     */
+    @Override
+    public Mono<TelegramLink> requestTelegramLink(UUID userId) {
+        return Mono.defer(() -> AccesoTotal.exigir(planes, userId))
+                .then(Mono.defer(() -> usuarios.findActiveProfile(userId)))
+                .switchIfEmpty(Mono.error(UserUseCase::usuarioNoActivo))
+                .flatMap(perfil -> perfil.phone() == null
+                        ? Mono.just(false)
+                        : admitidos.isPhoneAllowed(perfil.phone()))
+                .filter(Boolean::booleanValue)
+                .switchIfEmpty(Mono.error(UserUseCase::sinCelularAdmitido))
+                .then(Mono.defer(() -> abrirPedido(userId)));
+    }
+
+    private Mono<TelegramLink> abrirPedido(UUID userId) {
+        return Mono.fromSupplier(generador::generar)
+                .subscribeOn(Schedulers.boundedElastic())
+                .flatMap(token -> {
+                    Instant vence = clock.instant().plus(enlace.vigencia());
+                    return pedidos.save(userId, Sha256.hex(token), vence)
+                            .thenReturn(new TelegramLink(
+                                    "https://t.me/" + enlace.botUsername() + "?start=" + token, vence));
+                });
     }
 
     /** El plan se resuelve con el puerto del core despues de leer o guardar el perfil (FIN-31, decision 5). */
@@ -231,6 +271,12 @@ public class UserUseCase implements UserPort {
         return credenciales.passwordHash() == null
                 ? Mono.error(sinContrasena())
                 : Mono.just(credenciales.passwordHash());
+    }
+
+    /** Sin celular o con uno fuera de la lista no hay contacto que el bot pueda comparar (FIN-206). */
+    private static DomainException sinCelularAdmitido() {
+        return new DomainException(ErrorCategory.CONFLICT, ErrorCodes.INVALID_STATE,
+                "error.usuario.telegram-sin-celular-admitido", "phone");
     }
 
     /** La primera contrasena se define una vez; despues se cambia con la actual (FIN-53). */

@@ -1,0 +1,41 @@
+info:
+  name: Login del usuario con acceso total y sin celular
+  type: http
+  seq: 123
+
+http:
+  method: POST
+  url: "{{baseUrl}}/auth/login"
+  body:
+    type: json
+    data: |-
+      {
+        "email": "series@financeapp.local",
+        "password": "{{testUserPassword}}"
+      }
+  auth:
+    type: basic
+    username: "{{basicUser}}"
+    password: "{{basicPass}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        bru.setVar("tokenTelegramSinCelular", res.getBody().accessToken);
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Login de series@financeapp.local (FIN-206)
+
+  `series@` es `COURTESY` y no tiene `phone` en `test-data.sql`: es el usuario que pide el enlace sin
+  celular. El token va a `tokenTelegramSinCelular`.

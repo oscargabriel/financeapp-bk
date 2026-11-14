@@ -22,6 +22,7 @@ de su recurso en el mismo PR; aquí, solo su fila de la tabla.
 | `GET` | `/api/users/me` | Bearer | Perfil, idioma, formatos de fecha y números (`dateFormat`, `numberFormat`) y plan del usuario del token | [usuarios.md](usuarios.md) |
 | `PATCH` | `/api/users/me` | Bearer | Modificar el perfil (nombre, apellido, correo, celular y zona horaria) | [usuarios.md](usuarios.md) |
 | `PATCH` | `/api/users/me/preferences` | Bearer | Modificar las preferencias: idioma (`language`), formatos (`dateFormat`, `numberFormat`) y moneda base (`baseCurrencyCode`) | [usuarios.md](usuarios.md) |
+| `POST` | `/api/users/me/telegram/link` | Bearer | Pedir el enlace del bot que vincula el chat de Telegram (`url` y `expiresAt`) | [usuarios.md](usuarios.md) |
 | `DELETE` | `/api/users/me/telegram` | Bearer | Desvincular el chat de Telegram, y opcionalmente borrar el celular | [usuarios.md](usuarios.md) |
 | `PUT` | `/api/users/me/password` | Bearer | Cambiar la contraseña | [usuarios.md](usuarios.md) |
 | `POST` | `/api/users/me/password` | Bearer | Definir la primera contraseña, confirmando con Google | [usuarios.md](usuarios.md) |
@@ -72,7 +73,7 @@ de su recurso en el mismo PR; aquí, solo su fila de la tabla.
 | `POST` | `/api/affiliations/{id}/unlink` | Bearer | Con acceso total: desvincular una afiliación aceptada | [afiliaciones.md](afiliaciones.md) |
 | `GET` | `/api/affiliations/balances` | Bearer | Con acceso total: lo que el usuario y cada persona se deben, por moneda | [afiliaciones.md](afiliaciones.md) |
 | `GET` | `/api/affiliations/{id}/shares` | Bearer | Con acceso total: las partes compartidas entre el usuario y esa persona | [afiliaciones.md](afiliaciones.md) |
-| `POST` | `/api/telegram/webhook` | Secreto del webhook | Recibir los updates del bot de Telegram, vincular el chat con el contacto propio, hablar con el asistente y confirmar o descartar con los botones (lo llama Telegram) | [telegram.md](telegram.md) |
+| `POST` | `/api/telegram/webhook` | Secreto del webhook | Recibir los updates del bot de Telegram, vincular el chat con el enlace del perfil y el contacto propio, hablar con el asistente y confirmar o descartar con los botones (lo llama Telegram) | [telegram.md](telegram.md) |
 
 ## Archivos
 

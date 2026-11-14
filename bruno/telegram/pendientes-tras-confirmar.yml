@@ -1,7 +1,7 @@
 info:
   name: Pendientes tras confirmar
   type: http
-  seq: 31
+  seq: 36
 
 http:
   method: GET

@@ -10,7 +10,7 @@ http:
     type: json
     data: |-
       {
-        "phone": "{{celularPerfilNuevo}}"
+        "phone": "+573001234567"
       }
   auth:
     type: bearer
@@ -25,7 +25,7 @@ runtime:
     - type: tests
       code: |-
         test("conserva el celular", function() {
-          expect(res.getBody().phone).to.equal(bru.getVar("celularPerfilNuevo"));
+          expect(res.getBody().phone).to.equal("+573001234567");
         });
 
 settings:
@@ -35,4 +35,7 @@ settings:
   maxRedirects: 5
 
 docs: |
-  # El propio celular no choca consigo mismo (FIN-147)
+  # Repetir el celular que ya se tiene es un 200 (FIN-147, FIN-206)
+
+  Desde FIN-206 el celular de `Modificar perfil con el celular de otro usuario` es el que tiene el
+  perfil en este punto: el parche lo repite y no cambia nada.

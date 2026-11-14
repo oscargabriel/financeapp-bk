@@ -1,0 +1,43 @@
+info:
+  name: Webhook con el contacto propio sin enlace
+  type: http
+  seq: 17
+
+http:
+  method: POST
+  url: "{{baseUrl}}/telegram/webhook"
+  headers:
+    - name: X-Telegram-Bot-Api-Secret-Token
+      value: "{{telegramSecret}}"
+  body:
+    type: json
+    data: |-
+      {
+        "update_id": 10502,
+        "message": {
+          "message_id": 502,
+          "date": 1791590401,
+          "from": {"id": 777001, "is_bot": false, "first_name": "Ana"},
+          "chat": {"id": 777001, "type": "private", "first_name": "Ana"},
+          "contact": {"phone_number": "573009990001", "first_name": "Ana", "user_id": 777001}
+        }
+      }
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Sin enlace, el contacto propio no vincula (FIN-206)
+
+  Ana comparte su contacto propio, con el `phone` admitido, desde un chat privado que no abrió ningún
+  enlace: el bot responde el texto fijo de chat sin vincular. `Perfil tras contacto sin enlace`
+  comprueba que sigue sin chat.

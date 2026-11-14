@@ -1,7 +1,7 @@
 info:
   name: Desvincular con la credencial Basic
   type: http
-  seq: 58
+  seq: 64
 
 http:
   method: DELETE

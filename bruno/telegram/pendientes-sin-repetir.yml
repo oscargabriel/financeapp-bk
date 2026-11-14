@@ -1,7 +1,7 @@
 info:
   name: Pendientes sin repetir
   type: http
-  seq: 28
+  seq: 33
 
 http:
   method: GET

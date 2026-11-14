@@ -27,6 +27,19 @@ class MensajeDeTelegramTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"/start abc123", " /start   abc123  ", "/start abc_-123"})
+    void elParametroDeStartEsElTextoDespuesDelComando(String texto) {
+        assertThat(TelegramMother.texto(texto).parametroDeStart()).contains(texto.strip().substring(6).strip());
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"/start", " /start ", "/startx abc", "hola /start abc", "/desvincular abc"})
+    void sinParametroOSinStartNoHayParametro(String texto) {
+        assertThat(TelegramMother.texto(texto).parametroDeStart()).isEmpty();
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"/desvincular", " /desvincular ", "/desvincular ya"})
     void esDesvincularConOSinParametro(String texto) {
         assertThat(TelegramMother.texto(texto).esDesvincular()).isTrue();

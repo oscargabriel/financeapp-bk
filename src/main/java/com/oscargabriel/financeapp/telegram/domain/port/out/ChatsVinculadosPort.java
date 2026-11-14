@@ -1,14 +1,17 @@
 package com.oscargabriel.financeapp.telegram.domain.port.out;
 
+import java.time.Instant;
 import java.util.UUID;
 
+import com.oscargabriel.financeapp.telegram.domain.model.PedidoDeVinculacion;
 import com.oscargabriel.financeapp.telegram.domain.model.UsuarioDelBot;
+import com.oscargabriel.financeapp.telegram.domain.model.Vinculacion;
 
 import reactor.core.publisher.Mono;
 
 /**
- * Que usuario tiene cada chat (FIN-60). Un chat cuenta como vinculado solo si su usuario sigue activo y
- * su phone sigue en la lista de admitidos.
+ * Que usuario tiene cada chat (FIN-60) y el pedido de vinculacion que cada chat abre con el enlace del perfil
+ * (FIN-206). Un chat cuenta como vinculado solo si su usuario sigue activo y su phone sigue en la lista de admitidos.
  */
 public interface ChatsVinculadosPort {
 
@@ -16,21 +19,26 @@ public interface ChatsVinculadosPort {
     Mono<UsuarioDelBot> usuarioDelChat(long chatId);
 
     /**
-     * El mismo usuario que vincularia {@link #vincular}, sin escribir nada (FIN-171). Vacio si el telefono no esta
-     * admitido o no es de exactamente un usuario activo.
+     * Asocia al chat el pedido de ese token si existe, esta vigente a {@code ahora}, ningun otro chat lo abrio y su
+     * usuario sigue activo. Abrirlo otra vez desde el mismo chat da el mismo usuario. Vacio, sin cambiar nada, si el
+     * enlace no sirve.
      */
-    Mono<UsuarioDelBot> usuarioConElTelefono(String telefono);
+    Mono<UsuarioDelBot> abrirEnlace(String token, long chatId, Instant ahora);
 
     /**
-     * Vincula el chat al unico usuario activo cuyo phone es {@code telefono}, admitido, y lo quita de
-     * cualquier otro. Vacio, sin tocar nada, si el telefono no esta admitido o no es de exactamente un
-     * usuario activo.
+     * El pedido vigente que el chat abrio, con el phone actual de su usuario y si esta admitido. Vacio sin pedido, o si
+     * su usuario se desactivo o se borro.
      */
-    Mono<UsuarioDelBot> vincular(long chatId, String telefono);
+    Mono<PedidoDeVinculacion> pedidoAbierto(long chatId, Instant ahora);
 
     /**
-     * Quita el chat al usuario si todavia es el suyo (FIN-149). No toca su phone ni la lista de admitidos, asi que
-     * compartir el contacto lo vuelve a vincular.
+     * Consume el pedido del chat y lo vincula al usuario, y quita el chat y el {@code telefono} a cualquier otro, todo
+     * en una transaccion. Vacio, sin tocar nada, si el pedido ya no esta vigente.
+     */
+    Mono<Vinculacion> vincular(UUID usuario, long chatId, String telefono, Instant ahora);
+
+    /**
+     * Quita el chat al usuario si todavia es el suyo (FIN-149). No toca su phone ni la lista de admitidos.
      */
     Mono<Void> desvincular(UUID usuario, long chatId);
 }

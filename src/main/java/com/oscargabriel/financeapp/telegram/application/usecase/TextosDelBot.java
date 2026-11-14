@@ -106,8 +106,23 @@ final class TextosDelBot {
         return respuesta("telegram.solo-privados", TecladoDelBot.NINGUNO);
     }
 
+    /** Sin boton: el contacto solo vincula con un enlace abierto, y el enlace se pide en la web (FIN-206). */
     RespuestaDelBot sinVincular() {
-        return respuesta("telegram.sin-vincular", pedirContacto());
+        return respuesta("telegram.sin-vincular", TecladoDelBot.QUITAR);
+    }
+
+    /** El enlace del perfil se abrio: falta compartir el contacto propio. */
+    RespuestaDelBot enlaceAceptado() {
+        return respuesta("telegram.enlace-aceptado", pedirContacto());
+    }
+
+    RespuestaDelBot enlaceInvalido() {
+        return respuesta("telegram.enlace-invalido", TecladoDelBot.QUITAR);
+    }
+
+    /** El contacto propio no es el phone de la cuenta que pidio el enlace: se puede volver a compartir. */
+    RespuestaDelBot numeroDistinto() {
+        return respuesta("telegram.numero-distinto", pedirContacto());
     }
 
     RespuestaDelBot contactoAjeno() {

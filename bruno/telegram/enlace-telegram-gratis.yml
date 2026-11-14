@@ -1,0 +1,36 @@
+info:
+  name: Pedir el enlace siendo gratis
+  type: http
+  seq: 106
+
+http:
+  method: POST
+  url: "{{baseUrl}}/users/me/telegram/link"
+  auth:
+    type: bearer
+    token: "{{tokenTelegramGratis}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "403"
+    - expression: res.body.errors[0].code
+      operator: eq
+      value: FULL_ACCESS_REQUIRED
+    - expression: res.body.errors[0].field
+      operator: eq
+      value: plan
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # El enlace exige acceso total (FIN-206)
+
+  Bea (`telegram-gratis@`, `FREE`) tiene un `phone` admitido y aun así recibe 403 en `plan`: el plan
+  se comprueba antes que el celular. Va antes del contacto de Bea (`Webhook con el contacto propio de un
+  usuario gratis`): sin un pedido que abrir, el contacto no la vincula.

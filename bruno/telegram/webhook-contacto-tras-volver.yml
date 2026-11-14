@@ -1,7 +1,7 @@
 info:
   name: Webhook con el contacto tras volver al celular
   type: http
-  seq: 67
+  seq: 81
 
 http:
   method: POST
@@ -37,3 +37,5 @@ settings:
 
 docs: |
   # Con el celular de vuelta, el contacto vincula (FIN-148)
+
+  Con el enlace que Ana pidió y abrió justo antes (FIN-206).

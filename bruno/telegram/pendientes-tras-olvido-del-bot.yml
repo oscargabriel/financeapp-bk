@@ -1,7 +1,7 @@
 info:
   name: Pendientes tras el olvido desde el bot
   type: http
-  seq: 80
+  seq: 100
 
 http:
   method: GET

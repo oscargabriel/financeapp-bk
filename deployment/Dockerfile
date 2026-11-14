@@ -75,6 +75,7 @@ RUN ["java", "-XX:AOTCacheOutput=app.aot", \
      "-DGEMINI_API_KEY=entrenamiento", "-DGEMINI_MODEL=entrenamiento", \
      "-DGOOGLE_CLIENT_ID=entrenamiento", \
      "-DTELEGRAM_BOT_TOKEN=entrenamiento", \
+     "-DTELEGRAM_BOT_USERNAME=entrenamiento_bot", \
      "-DTELEGRAM_WEBHOOK_SECRET=entrenamiento-entrenamiento-entrenamiento", \
      "-jar", "app.jar"]
 

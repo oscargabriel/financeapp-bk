@@ -1,0 +1,46 @@
+info:
+  name: Pedir el enlace para vincular Telegram
+  type: http
+  seq: 122
+
+http:
+  method: POST
+  url: "{{baseUrl}}/users/me/telegram/link"
+  auth:
+    type: bearer
+    token: "{{tokenTelegram}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.url
+      operator: startsWith
+      value: "https://t.me/"
+    - expression: res.body.url
+      operator: contains
+      value: "?start="
+    - expression: res.body.expiresAt
+      operator: isString
+  scripts:
+    - type: tests
+      code: |-
+        bru.setVar("tokenEnlaceTelegram", res.getBody().url.split("?start=")[1]);
+
+        test("el token cabe en el parametro start de Telegram", function() {
+          expect(bru.getVar("tokenEnlaceTelegram")).to.match(/^[A-Za-z0-9_-]{1,64}$/);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Pedir el enlace de vinculación (FIN-206)
+
+  Ana (`telegram@`, `COURTESY`, `phone` `+573009990003` admitido) pide el enlace aunque su chat ya
+  esté vinculado: el pedido no toca el vínculo. La respuesta trae la URL del bot con el token en
+  `?start=` y su vencimiento; el token va a `tokenEnlaceTelegram` para que el bot lo abra.

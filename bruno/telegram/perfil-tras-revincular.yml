@@ -1,7 +1,7 @@
 info:
   name: Perfil tras revincular
   type: http
-  seq: 60
+  seq: 71
 
 http:
   method: GET

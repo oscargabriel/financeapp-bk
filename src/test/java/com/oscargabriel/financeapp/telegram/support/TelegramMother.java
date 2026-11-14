@@ -3,6 +3,7 @@ package com.oscargabriel.financeapp.telegram.support;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -14,8 +15,10 @@ import com.oscargabriel.financeapp.compartido.domain.model.NumberFormat;
 import com.oscargabriel.financeapp.telegram.domain.model.ArchivoDeTelegram;
 import com.oscargabriel.financeapp.telegram.domain.model.BotonDeTelegram;
 import com.oscargabriel.financeapp.telegram.domain.model.MensajeDeTelegram;
+import com.oscargabriel.financeapp.telegram.domain.model.PedidoDeVinculacion;
 import com.oscargabriel.financeapp.telegram.domain.model.RespuestaDelAsistente;
 import com.oscargabriel.financeapp.telegram.domain.model.UsuarioDelBot;
+import com.oscargabriel.financeapp.telegram.domain.model.Vinculacion;
 
 /**
  * El secreto del webhook y los updates de Telegram para los tests. El secreto tiene que ser el mismo
@@ -57,6 +60,39 @@ public final class TelegramMother {
     public static UsuarioDelBot ana(String idioma, DateFormat fechas, NumberFormat numeros) {
         return new UsuarioDelBot(UUID.fromString("10000000-0000-7000-8000-000000000006"), "Ana",
                 ZoneId.of("America/Bogota"), Locale.of(idioma), fechas, numeros);
+    }
+
+    /** El token del enlace del perfil tal como llega en /start. */
+    public static final String TOKEN_DE_ENLACE = "tokenDeEnlaceDeAna_0123456789abcdefghijklmnopq";
+
+    /** El pedido de enlace de Ana, con su celular admitido. */
+    public static PedidoDeVinculacion pedidoDeAna() {
+        return new PedidoDeVinculacion(ana(), TELEFONO, true);
+    }
+
+    /** El pedido de enlace de Ana con idioma ingles. */
+    public static PedidoDeVinculacion pedidoDeAnaEn() {
+        return new PedidoDeVinculacion(anaEn(), TELEFONO, true);
+    }
+
+    /** El pedido de enlace de Ana, con el phone y la marca de admitido que el test necesite. */
+    public static PedidoDeVinculacion pedidoDeAna(String phone, boolean admitido) {
+        return new PedidoDeVinculacion(ana(), phone, admitido);
+    }
+
+    /** Un chat vinculado a {@code vinculado} sin desvincular a nadie. */
+    public static Vinculacion vinculacion(UsuarioDelBot vinculado) {
+        return new Vinculacion(vinculado, List.of());
+    }
+
+    /** Un chat vinculado a {@code vinculado} que dejo sin su chat a los usuarios dados. */
+    public static Vinculacion vinculacion(UsuarioDelBot vinculado, Vinculacion.Desvinculado... desvinculados) {
+        return new Vinculacion(vinculado, List.of(desvinculados));
+    }
+
+    /** Otro usuario que perdio su chat, con el idioma dado. */
+    public static Vinculacion.Desvinculado desvinculado(UUID usuario, long chatId, String idioma) {
+        return new Vinculacion.Desvinculado(usuario, chatId, Locale.of(idioma));
     }
 
     /** Un mensaje del chat privado CHAT, cuyo remitente es el mismo CHAT, con o sin contacto. */

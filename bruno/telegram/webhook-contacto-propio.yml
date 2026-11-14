@@ -1,7 +1,7 @@
 info:
   name: Webhook con el contacto propio
   type: http
-  seq: 21
+  seq: 27
 
 http:
   method: POST
@@ -40,4 +40,5 @@ docs: |
 
   Telegram manda `phone_number` a veces sin `+`, como aquí: el bot se lo agrega antes de buscarlo
   en la lista. El `user_id` es el `from.id` y el chat es privado, así que el chat 777001 queda
-  vinculado a Ana. `Perfil vinculado` lo comprueba.
+  vinculado a Ana, que antes pidió el enlace y lo abrió con `/start` (FIN-206): sin él no vincula.
+  `Perfil vinculado` lo comprueba.

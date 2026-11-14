@@ -11,6 +11,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.ZoneOffset;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -28,21 +30,27 @@ import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.compartido.support.RelojFijo;
+import com.oscargabriel.financeapp.core.application.config.EnlaceDeTelegramProperties;
 import com.oscargabriel.financeapp.core.domain.model.ChangePasswordCommand;
 import com.oscargabriel.financeapp.core.domain.model.FirstPasswordCommand;
 import com.oscargabriel.financeapp.core.domain.model.GoogleIdentity;
 import com.oscargabriel.financeapp.compartido.domain.model.DateFormat;
 import com.oscargabriel.financeapp.core.domain.model.Language;
 import com.oscargabriel.financeapp.compartido.domain.model.NumberFormat;
+import com.oscargabriel.financeapp.compartido.domain.model.Sha256;
 import com.oscargabriel.financeapp.core.domain.model.Plan;
 import com.oscargabriel.financeapp.core.domain.model.ProfileChanges;
 import com.oscargabriel.financeapp.core.domain.model.ProfileWithPlan;
 import com.oscargabriel.financeapp.core.domain.model.SavedProfile;
+import com.oscargabriel.financeapp.core.domain.model.TelegramLink;
 import com.oscargabriel.financeapp.core.domain.model.UpdateUserProfileCommand;
 import com.oscargabriel.financeapp.core.domain.model.UserProfile;
 import com.oscargabriel.financeapp.core.domain.port.in.ResolvePlanPort;
 import com.oscargabriel.financeapp.core.domain.port.out.GoogleIdTokenVerifierPort;
 import com.oscargabriel.financeapp.core.domain.port.out.PasswordHasherPort;
+import com.oscargabriel.financeapp.core.domain.port.out.RefreshTokenGeneratorPort;
+import com.oscargabriel.financeapp.core.domain.port.out.RegistrationAllowlistPort;
+import com.oscargabriel.financeapp.core.domain.port.out.TelegramLinkRequestPort;
 import com.oscargabriel.financeapp.core.domain.port.out.TelegramUnlinkPort;
 import com.oscargabriel.financeapp.core.domain.port.out.UserRepositoryPort;
 import com.oscargabriel.financeapp.core.support.GoogleMother;
@@ -72,6 +80,15 @@ class UserUseCaseTest {
 
     @Mock
     private ResolvePlanPort planes;
+
+    @Mock
+    private RefreshTokenGeneratorPort generador;
+
+    @Mock
+    private TelegramLinkRequestPort pedidos;
+
+    @Mock
+    private RegistrationAllowlistPort admitidos;
 
     @Captor
     private ArgumentCaptor<ProfileChanges> perfilGuardado;
@@ -494,6 +511,85 @@ class UserUseCaseTest {
     }
 
     @Nested
+    class PedirElEnlaceDeTelegram {
+
+        private static final String TOKEN = "tokenDelEnlace_0123456789-abcdefghijklmnopqrst";
+        private static final String HASH_DEL_TOKEN = Sha256.hex(TOKEN);
+
+        @Test
+        void guardaElPedidoConElSha256DelTokenQueCalculaElBotYDevuelveElEnlaceConElToken() {
+            when(planes.effective(UserMother.ID)).thenReturn(Mono.just(Plan.COURTESY));
+            when(usuarios.findActiveProfile(UserMother.ID)).thenReturn(Mono.just(UserMother.unPerfil()));
+            when(admitidos.isPhoneAllowed("+573001234567")).thenReturn(Mono.just(true));
+            when(generador.generar()).thenReturn(TOKEN);
+            Instant vence = RelojFijo.AHORA.plus(Duration.ofMinutes(10));
+            when(pedidos.save(UserMother.ID, HASH_DEL_TOKEN, vence)).thenReturn(Mono.empty());
+
+            StepVerifier.create(useCase().requestTelegramLink(UserMother.ID))
+                    .expectNext(new TelegramLink("https://t.me/financeapp_bot?start=" + TOKEN, vence))
+                    .verifyComplete();
+
+            verify(pedidos).save(UserMother.ID, HASH_DEL_TOKEN, vence);
+        }
+
+        @Test
+        void unUsuarioGratisRecibeElPermisoDelPlanSinConsultarElPerfil() {
+            when(planes.effective(UserMother.ID)).thenReturn(Mono.just(Plan.FREE));
+
+            StepVerifier.create(useCase().requestTelegramLink(UserMother.ID))
+                    .expectErrorSatisfies(error -> esperaError(error, ErrorCategory.FORBIDDEN,
+                            ErrorCodes.FULL_ACCESS_REQUIRED, "plan"))
+                    .verify();
+
+            verifyNoInteractions(admitidos, generador, pedidos);
+            verify(usuarios, never()).findActiveProfile(any());
+        }
+
+        @Test
+        void sinCelularEsUn409ENphoneYNoGuardaNada() {
+            when(planes.effective(UserMother.ID)).thenReturn(Mono.just(Plan.COURTESY));
+            when(usuarios.findActiveProfile(UserMother.ID)).thenReturn(Mono.just(UserMother.unPerfilSinCelular()));
+
+            StepVerifier.create(useCase().requestTelegramLink(UserMother.ID))
+                    .expectErrorSatisfies(error -> esperaError(error, ErrorCategory.CONFLICT,
+                            ErrorCodes.INVALID_STATE, "phone"))
+                    .verify();
+
+            verifyNoInteractions(admitidos, generador, pedidos);
+        }
+
+        @Test
+        void unCelularSinAdmitirEsUn409ENphoneYNoGuardaNada() {
+            when(planes.effective(UserMother.ID)).thenReturn(Mono.just(Plan.COURTESY));
+            when(usuarios.findActiveProfile(UserMother.ID)).thenReturn(Mono.just(UserMother.unPerfil()));
+            when(admitidos.isPhoneAllowed("+573001234567")).thenReturn(Mono.just(false));
+
+            StepVerifier.create(useCase().requestTelegramLink(UserMother.ID))
+                    .expectErrorSatisfies(error -> {
+                        esperaError(error, ErrorCategory.CONFLICT, ErrorCodes.INVALID_STATE, "phone");
+                        assertThat(((DomainException) error).getErrors().getFirst().clave())
+                                .isEqualTo("error.usuario.telegram-sin-celular-admitido");
+                    })
+                    .verify();
+
+            verifyNoInteractions(generador, pedidos);
+        }
+
+        @Test
+        void unUsuarioQueYaNoEstaActivoEsUn401() {
+            when(planes.effective(UserMother.ID)).thenReturn(Mono.just(Plan.COURTESY));
+            when(usuarios.findActiveProfile(UserMother.ID)).thenReturn(Mono.empty());
+
+            StepVerifier.create(useCase().requestTelegramLink(UserMother.ID))
+                    .expectErrorSatisfies(error -> esperaError(error, ErrorCategory.UNAUTHENTICATED,
+                            ErrorCodes.UNAUTHENTICATED, "authorization"))
+                    .verify();
+
+            verifyNoInteractions(admitidos, generador, pedidos);
+        }
+    }
+
+    @Nested
     class CambiarContrasena {
 
         private static final String NUEVA = "otraClaveLarga";
@@ -705,7 +801,8 @@ class UserUseCaseTest {
     }
 
     private UserUseCase useCase() {
-        return new UserUseCase(usuarios, hasher, google, telegram, planes, RELOJ);
+        return new UserUseCase(usuarios, hasher, google, telegram, planes, RELOJ, generador, pedidos, admitidos,
+                new EnlaceDeTelegramProperties("financeapp_bot", Duration.ofMinutes(10)));
     }
 
     private static void esperaError(Throwable error, ErrorCategory categoria, ErrorCodes codigo, String campo) {

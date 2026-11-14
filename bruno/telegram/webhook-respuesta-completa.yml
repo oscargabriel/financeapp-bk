@@ -1,7 +1,7 @@
 info:
   name: Webhook con la respuesta a la aclaracion
   type: http
-  seq: 46
+  seq: 51
 
 http:
   method: POST

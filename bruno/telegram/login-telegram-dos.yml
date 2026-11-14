@@ -1,0 +1,41 @@
+info:
+  name: Login del segundo usuario de los dos enlaces
+  type: http
+  seq: 129
+
+http:
+  method: POST
+  url: "{{baseUrl}}/auth/login"
+  body:
+    type: json
+    data: |-
+      {
+        "email": "telegram-dos@financeapp.local",
+        "password": "{{testUserPassword}}"
+      }
+  auth:
+    type: basic
+    username: "{{basicUser}}"
+    password: "{{basicPass}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        bru.setVar("tokenTelegramDos", res.getBody().accessToken);
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Login de telegram-dos@financeapp.local (FIN-206)
+
+  Dos tiene acceso total, el `phone` `+573009990009` admitido y ningún chat. El token va a
+  `tokenTelegramDos`.

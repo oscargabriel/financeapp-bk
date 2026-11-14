@@ -156,6 +156,9 @@ $log = Join-Path $carpeta 'back.log'
 Remove-Item $log -ErrorAction SilentlyContinue
 $env:SPRING_PROFILES_ACTIVE = 'local'
 $env:SERVER_PORT = $puerto
+# La app exige el usuario del bot para armar el enlace de Telegram (FIN-206): un valor de prueba si la
+# terminal no lo trae, para que la app levante sin configuracion local extra.
+if (-not $env:TELEGRAM_BOT_USERNAME) { $env:TELEGRAM_BOT_USERNAME = 'financeapp_prueba_bot' }
 $corrida = [guid]::NewGuid().ToString('N')
 $lanzador = Lanzar $directorio "`"$(Join-Path $directorio 'gradlew.bat')`" bootRun --console=plain `"--args=--servidores.corrida=$corrida`"" $log
 

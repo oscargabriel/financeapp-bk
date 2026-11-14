@@ -147,6 +147,11 @@ telegram:
   webhook-secret: ${TELEGRAM_WEBHOOK_SECRET}
   base-url: ${TELEGRAM_BASE_URL:https://api.telegram.org}
   timeout: ${TELEGRAM_TIMEOUT:5s}
+  # El enlace con que el usuario abre el bot para vincular su chat (FIN-206). El usuario del bot va sin
+  # default, como los secretos: sin el, el enlace apuntaria a un bot que no es el del servicio.
+  enlace:
+    bot-username: ${TELEGRAM_BOT_USERNAME}
+    vigencia: ${TELEGRAM_ENLACE_VIGENCIA:10m}
 
 # Verificacion de conectividad con la base al arrancar: si no responde tras agotar los intentos,
 # el contexto no termina de levantar y la aplicacion no queda escuchando. Se apaga solo donde no
