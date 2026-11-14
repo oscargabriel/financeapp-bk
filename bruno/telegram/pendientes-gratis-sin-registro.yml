@@ -1,7 +1,7 @@
 info:
   name: Pendientes de un usuario gratis
   type: http
-  seq: 83
+  seq: 103
 
 http:
   method: GET

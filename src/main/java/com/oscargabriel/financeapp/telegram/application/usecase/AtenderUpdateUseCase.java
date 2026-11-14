@@ -1,5 +1,6 @@
 package com.oscargabriel.financeapp.telegram.application.usecase;
 
+import java.time.Clock;
 import java.time.ZoneId;
 import java.util.Locale;
 import java.util.Optional;
@@ -16,10 +17,12 @@ import com.oscargabriel.financeapp.telegram.domain.model.ArchivoDeTelegram;
 import com.oscargabriel.financeapp.telegram.domain.model.BotonDeTelegram;
 import com.oscargabriel.financeapp.telegram.domain.model.EventoDeTelegram;
 import com.oscargabriel.financeapp.telegram.domain.model.MensajeDeTelegram;
+import com.oscargabriel.financeapp.telegram.domain.model.PedidoDeVinculacion;
 import com.oscargabriel.financeapp.telegram.domain.model.RespuestaDelAsistente;
 import com.oscargabriel.financeapp.telegram.domain.model.RespuestaDelBot;
 import com.oscargabriel.financeapp.telegram.domain.model.TecladoDelBot;
 import com.oscargabriel.financeapp.telegram.domain.model.UsuarioDelBot;
+import com.oscargabriel.financeapp.telegram.domain.model.Vinculacion;
 import com.oscargabriel.financeapp.telegram.domain.port.in.AtenderUpdatePort;
 import com.oscargabriel.financeapp.telegram.domain.port.in.ChatDesvinculadoPort;
 import com.oscargabriel.financeapp.telegram.domain.port.out.AsistenteDelBotPort;
@@ -31,10 +34,13 @@ import com.oscargabriel.financeapp.telegram.domain.port.out.UpdatesAtendidosPort
 
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 /**
- * Decide que contesta el bot. Solo atiende chats privados y vincula el que comparte el contacto propio (FIN-60). El
+ * Decide que contesta el bot. Solo atiende chats privados. Vincula el chat que abrio el enlace del perfil con
+ * /start y comparte despues el contacto propio, que tiene que ser el phone de quien pidio el enlace (FIN-60,
+ * FIN-206); el contacto sin enlace no vincula. El
  * chat vinculado habla con el asistente, y sus botones confirman o descartan lo que registro (FIN-61). /desvincular
  * pide confirmacion con botones (FIN-149). Un update se atiende como mucho una vez. Ni los telefonos ni el texto del
  * usuario van al log. Un chat vinculado a un usuario sin acceso total no recibe respuesta a nada (FIN-171): el plan
@@ -61,6 +67,7 @@ public class AtenderUpdateUseCase implements AtenderUpdatePort {
     private final ChatDesvinculadoPort desvinculado;
     private final PlanDelBotPort planes;
     private final TextoTraducidoPort textos;
+    private final Clock reloj;
 
     /**
      * Termina vacio aun si algo falla, para que el webhook de 200 y Telegram no reintente: el fallo se responde en el
@@ -86,6 +93,60 @@ public class AtenderUpdateUseCase implements AtenderUpdatePort {
         if (!mensaje.privado()) {
             return Mono.just(textosDe(mensaje).soloPrivados());
         }
+        Optional<String> token = mensaje.parametroDeStart();
+        if (token.isPresent()) {
+            return abrirEnlace(token.get(), mensaje);
+        }
+        if (mensaje.contactoCompartido().isEmpty()) {
+            return segunElChat(updateId, mensaje);
+        }
+        return chats.pedidoAbierto(mensaje.chatId(), reloj.instant())
+                .flatMap(pedido -> contactoConPedido(updateId, mensaje, pedido))
+                .switchIfEmpty(Mono.defer(() -> segunElChat(updateId, mensaje)));
+    }
+
+    /**
+     * El enlace se abre antes de mirar si el chat esta vinculado: el dueno de un numero cuyo chat quedo en la cuenta de
+     * otro tiene que poder moverlo (design.md de FIN-206, decision 5). Un enlace que no sirve se responde en el idioma
+     * de Telegram: aun no hay usuario.
+     */
+    private Mono<RespuestaDelBot> abrirEnlace(String token, MensajeDeTelegram mensaje) {
+        return chats.abrirEnlace(token, mensaje.chatId(), reloj.instant())
+                .map(usuario -> textosDe(usuario).enlaceAceptado())
+                .switchIfEmpty(Mono.fromSupplier(() -> {
+                    log.info("Enlace que no sirve en el chat {}", mensaje.chatId());
+                    return textosDe(mensaje).enlaceInvalido();
+                }));
+    }
+
+    /**
+     * El contacto de un chat con el enlace abierto. Lo que responde sale en el idioma del usuario del pedido y su
+     * fallo tambien (design.md de FIN-206, decision 9). Vacio solo si el pedido ya no estaba al vincular: el mensaje
+     * se atiende entonces como el de un chat sin enlace.
+     */
+    private Mono<RespuestaDelBot> contactoConPedido(long updateId, MensajeDeTelegram mensaje,
+            PedidoDeVinculacion pedido) {
+        UsuarioDelBot usuario = pedido.usuario();
+        TextosDelBot deUsuario = textosDe(usuario);
+        if (!mensaje.esContactoPropio()) {
+            return Mono.just(deUsuario.contactoAjeno());
+        }
+        Optional<String> telefono = telefonoE164(mensaje.contacto().telefono())
+                .filter(propio -> propio.equals(pedido.phone()));
+        if (telefono.isEmpty()) {
+            return Mono.just(deUsuario.numeroDistinto());
+        }
+        if (!pedido.admitido()) {
+            log.info("No se pudo vincular el chat {}", mensaje.chatId());
+            return Mono.just(deUsuario.noVinculado());
+        }
+        return planes.accesoTotal(usuario.id())
+                .flatMap(acceso -> acceso ? vincular(mensaje.chatId(), usuario, telefono.get())
+                        : sinAccesoTotal(mensaje.chatId(), usuario))
+                .onErrorResume(error -> fallo(updateId, error, deUsuario.reintentar()));
+    }
+
+    private Mono<RespuestaDelBot> segunElChat(long updateId, MensajeDeTelegram mensaje) {
         return chats.usuarioDelChat(mensaje.chatId())
                 .map(usuario -> soloConAccesoTotal(usuario, mensaje.chatId(),
                         () -> vinculado(updateId, usuario, mensaje)))
@@ -159,31 +220,38 @@ public class AtenderUpdateUseCase implements AtenderUpdatePort {
         };
     }
 
+    /**
+     * Con un enlace abierto, otra vez el texto de enlace aceptado con el boton; sin el, el texto de chat sin vincular
+     * en el idioma de Telegram, quitando el boton (design.md de FIN-206, decision 8).
+     */
     private Mono<RespuestaDelBot> sinVincular(MensajeDeTelegram mensaje) {
-        TextosDelBot deTelegram = textosDe(mensaje);
-        if (mensaje.contactoCompartido().isEmpty()) {
-            return Mono.just(deTelegram.sinVincular());
-        }
-        if (!mensaje.esContactoPropio()) {
-            return Mono.just(deTelegram.contactoAjeno());
-        }
-        return telefonoE164(mensaje.contacto().telefono())
-                .map(telefono -> chats.usuarioConElTelefono(telefono)
-                        .flatMap(candidato -> planes.accesoTotal(candidato.id())
-                                .flatMap(acceso -> acceso ? vincular(mensaje.chatId(), telefono)
-                                        : sinAccesoTotal(mensaje.chatId(), candidato))))
-                .orElseGet(Mono::empty)
-                .switchIfEmpty(Mono.fromSupplier(() -> {
-                    log.info("No se pudo vincular el chat {}", mensaje.chatId());
-                    return deTelegram.noVinculado();
-                }));
+        return chats.pedidoAbierto(mensaje.chatId(), reloj.instant())
+                .map(pedido -> textosDe(pedido.usuario()).enlaceAceptado())
+                .switchIfEmpty(Mono.fromSupplier(() -> textosDe(mensaje).sinVincular()));
     }
 
-    /** El saludo de un chat recien vinculado sale en el idioma del usuario del telefono, no en el de Telegram. */
-    private Mono<RespuestaDelBot> vincular(long chatId, String telefono) {
-        return chats.vincular(chatId, telefono)
-                .doOnNext(usuario -> log.info("Chat {} vinculado al usuario {}", chatId, usuario.id()))
-                .map(usuario -> textosDe(usuario).recienVinculado(usuario.nombre()));
+    /**
+     * El saludo sale en el idioma del usuario del enlace, no en el de Telegram. Los avisos a los desvinculados van despues
+     * del commit y antes del saludo: un aviso que falla no deshace nada ni cambia el saludo (design.md de FIN-206,
+     * decision 6).
+     */
+    private Mono<RespuestaDelBot> vincular(long chatId, UsuarioDelBot usuario, String telefono) {
+        return chats.vincular(usuario.id(), chatId, telefono, reloj.instant())
+                .doOnNext(vinculacion -> log.info("Chat {} vinculado al usuario {}", chatId,
+                        vinculacion.vinculado().id()))
+                .flatMap(vinculacion -> Flux.fromIterable(vinculacion.desvinculados())
+                        .concatMap(this::avisar)
+                        .then(Mono.fromSupplier(() -> textosDe(vinculacion.vinculado())
+                                .recienVinculado(vinculacion.vinculado().nombre()))));
+    }
+
+    private Mono<Void> avisar(Vinculacion.Desvinculado otro) {
+        return Mono.defer(() -> desvinculado.atender(otro.usuario(), otro.chatId(), otro.idioma()))
+                .onErrorResume(error -> {
+                    log.warn("No se pudo avisar al chat {} de su desvinculacion: {}", otro.chatId(),
+                            error.getClass().getSimpleName());
+                    return Mono.empty();
+                });
     }
 
     private Mono<RespuestaDelBot> sinAccesoTotal(long chatId, UsuarioDelBot usuario) {

@@ -1,0 +1,45 @@
+info:
+  name: Dos toma por el perfil el celular de Uno, vinculado
+  type: http
+  seq: 138
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/users/me"
+  body:
+    type: json
+    data: |-
+      {
+        "phone": "+573009990008"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenTelegramDos}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.telegramLinked
+      operator: eq
+      value: "false"
+  scripts:
+    - type: tests
+      code: |-
+        // El celular va en un test y no en una assertion: Bruno convierte "+573009990008" en numero.
+        test("guarda el celular de Uno", function() {
+          expect(res.getBody().phone).to.equal("+573009990008");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # El celular declarado no es único (FIN-206)
+
+  Uno tiene el chat 777041 vinculado con `+573009990008`. Dos lo guarda como su `phone` y recibe 200:
+  el celular del perfil se declara, y solo la vinculación lo ata a un chat.

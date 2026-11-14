@@ -1,5 +1,5 @@
 info:
-  name: Login con el correo del alta rechazada por celular
+  name: Login con el correo del alta con celular repetido
   type: http
   seq: 33
 
@@ -19,7 +19,7 @@ runtime:
   assertions:
     - expression: res.status
       operator: eq
-      value: "401"
+      value: "200"
 
 settings:
   encodeUrl: true
@@ -28,7 +28,7 @@ settings:
   maxRedirects: 5
 
 docs: |
-  # El alta con celular repetido no creó el usuario (FIN-147)
+  # El alta con celular repetido sí creó el usuario (FIN-206)
 
-  Usa el correo de `Registro con el celular de otro usuario`: si el 409 hubiera llegado después de
-  crear la fila, este login entraría.
+  Usa el correo de `Registro con el celular de otro usuario (se acepta)`: el alta dio 201, así que
+  este login entra.

@@ -21,11 +21,21 @@ docs: |
   autenticacion y los status, no el texto que responde el bot: eso lo fija
   `AtenderUpdateUseCaseTest` en la suite.
 
-  **La vinculacion del chat (FIN-60) se observa por el perfil.** Cada `webhook-contacto-*` va
+  **La vinculacion del chat (FIN-60, FIN-206) se observa por el perfil.** Cada `webhook-contacto-*` va
   seguido de un `GET` o `PATCH /users/me` que mira `telegramLinked`: es lo unico que Bruno ve de lo
-  que hizo el bot. Usa los usuarios `telegram*@financeapp.local` de `test-data.sql`; como
-  `webhook-contacto-propio` vincula el chat de `telegram@` y `parche-celular-desvincula` le cambia el
-  celular, **solo pasa con `test-data.sql` recien cargado**.
+  que hizo el bot. Desde FIN-206 el bot solo vincula con un enlace abierto: cada contacto que vincula
+  va precedido de `enlace-para-*` (`POST /users/me/telegram/link` con el Bearer del usuario, que deja
+  el token en `tokenEnlaceTelegram`) y de `webhook-start-para-*` (`/start <token>` desde el chat). Usa
+  los usuarios `telegram*@financeapp.local` de `test-data.sql`; como `webhook-contacto-propio` vincula
+  el chat de `telegram@` y `parche-celular-desvincula` le cambia el celular, **solo pasa con
+  `test-data.sql` recien cargado**.
+
+  **Enlaces que no sirven (FIN-206).** Con Ana sin vincular, un `/start` con un token que no existe y su
+  contacto propio sin enlace no la vinculan (`seq` 16 a 18). Tras desvincularla desde el perfil, el token
+  que ya vinculo antes (`tokenEnlaceUsado`) tampoco abre nada (`seq` 65 a 67). Tras desvincularla desde el
+  bot, pide dos enlaces seguidos: abrir el primero, que el segundo reemplazo, no sirve y el perfil sigue en
+  `false`; abrir el segundo y compartir el contacto la vincula (`seq` 91 a 98). Sin celular, Ana ni
+  siquiera pide el enlace (409, `seq` 75).
 
   **La conversación con el asistente (FIN-61) se observa por los pendientes y las cuentas.** Desde
   `Webhook con /start de un chat vinculado`, el chat 777001 de Ana manda texto, una foto, una nota de
@@ -37,34 +47,50 @@ docs: |
   cualquier otro `file_id` falla como si Telegram no lo diera. `test-data.sql` vacía
   `finance.telegram_updates`, así que esta parte **también pide los datos recién cargados**.
 
-  **La aclaración se recuerda por canal (FIN-136).** Del `seq` 44 al 47, Ana manda un gasto sin
+  **La aclaración se recuerda por canal (FIN-136).** Del `seq` 49 al 52, Ana manda un gasto sin
   cuenta por el bot, escribe `completar` por el chat web (que no ve la conversación del bot) y lo
   responde por el bot: el gasto queda pendiente en la Billetera con origen `TELEGRAM`.
 
-  **Desvincular desde el perfil (FIN-148).** Del `seq` 51 al 68, Ana vuelve a vincular el chat con
+  **Desvincular desde el perfil (FIN-148).** Del `seq` 55 al 82, Ana vuelve a vincular el chat con
   `+573009990003`, deja una aclaración pendiente y lo desvincula con `DELETE /users/me/telegram`:
   conserva el celular, la respuesta a la aclaración ya no registra nada y el contacto vuelve a
   vincular. Con `removePhone=true` el contacto no vincula hasta que el `PATCH` devuelve el celular,
   lo que prueba que la lista de admitidos no cambió. El aviso al chat no se ve desde Bruno: lo fija
   `ChatDesvinculadoUseCaseTest`.
 
-  **Desvincular desde el bot (FIN-149).** Del `seq` 69 al 80, Ana deja otra aclaración pendiente y
+  **Desvincular desde el bot (FIN-149).** Del `seq` 83 al 100, Ana deja otra aclaración pendiente y
   manda `/desvincular`: el comando y Cancelar no cambian la vinculación, y el botón Desvincular quita
   el chat y conserva el celular. El comando sin vincular solo recibe el texto fijo, el contacto
   vuelve a vincular y la respuesta a la aclaración ya no registra nada. La confirmación, los botones
   y el aviso no se ven desde Bruno: los fija `AtenderUpdateUseCaseTest`.
 
-  **Telegram es del acceso total (FIN-171).** Del `seq` 81 al 87, Bea (`telegram-gratis@`, sin
+  **Telegram es del acceso total (FIN-171).** Del `seq` 101 al 108, Bea (`telegram-gratis@`, sin
   cortesía y con el chat 777020 ya vinculado) manda un texto que el asistente stub registraría, y
   sus pendientes siguen vacíos: el bot calla con un usuario gratis y el vínculo se conserva
   (`telegramLinked` `true`, `plan` `FREE`). Después desvincula desde el perfil, comparte su contacto
-  propio desde el mismo chat y el perfil sigue en `false`. Lo observable es el efecto; el silencio y
+  propio desde el mismo chat y el perfil sigue en `false`: no puede pedir el enlace (403 en `plan`, `seq`
+  106), así que el contacto no tiene enlace que abrir. Lo observable es el efecto; el silencio y
   el texto «Telegram requiere acceso total.» los fija `AtenderUpdateUseCaseTest`. Esta parte
   también **pide los datos recién cargados**.
 
-  **Corregir un grupo por el chat (FIN-269).** Del `seq` 88 al 93, Ana registra dos gastos en la Billetera, corrige
+  **Corregir un grupo por el chat (FIN-269).** Del `seq` 109 al 114, Ana registra dos gastos en la Billetera, corrige
   el monto del 1 con `corregir_movimiento` y el botón Confirmar del registro confirma lo que sigue pendiente, con el
   4.000 aplicado. El mensaje de la corrección y sus botones no se ven desde Bruno: los fija `AtenderUpdateUseCaseTest`.
+
+  **El celular de un vinculado (FIN-206).** `seq` 120 y 121: Bea, desvinculada, toma por el perfil el celular
+  de Ana, que sigue vinculada, y recibe 200 con `telegramLinked` `false`; el perfil de Ana sigue en `true`.
+
+  **Pedir el enlace (FIN-206).** `seq` 122 a 127: Ana pide `POST /users/me/telegram/link` y el token del
+  `?start=` queda en `tokenEnlaceTelegram`; `series@` (acceso total, sin celular, con su login en el
+  `seq` 123) y `prueba@` (celular sin admitir) reciben 409 en `phone`; sin credenciales y con el Basic,
+  401. Bea (gratis) recibe 403 en `plan` en el `seq` 106. Ninguno de los rechazos guarda un pedido.
+
+  **Un chat, un pedido abierto, y el celular de otro vinculado (FIN-206).** `seq` 128 a 143, con
+  `telegram-uno@` y `telegram-dos@` (acceso total, `phone` admitido, sin chat). Uno pide su enlace y
+  después Dos el suyo, que vence más tarde; el chat 777041 abre el de Dos y luego el de Uno, y comparte el
+  contacto de Uno: Uno queda vinculado y Dos no, porque el chat suelta el pedido que abrió antes. Después
+  Dos toma por el perfil el celular de Uno, pide un enlace nuevo y lo vincula desde el chat 777042: el
+  perfil de Dos pasa a `true` y el de Uno, que tenía ese celular, a `false`.
 
   Necesita `auth/login` antes, por el `accessToken` de `Webhook con Bearer` y de
   `Perfil con un chat guardado sin telefono admitido`.

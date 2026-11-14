@@ -1,7 +1,7 @@
 info:
   name: Cuenta sin doble confirmación
   type: http
-  seq: 33
+  seq: 38
 
 http:
   method: GET

@@ -5,6 +5,7 @@ import java.util.UUID;
 import com.oscargabriel.financeapp.core.domain.model.ChangePasswordCommand;
 import com.oscargabriel.financeapp.core.domain.model.FirstPasswordCommand;
 import com.oscargabriel.financeapp.core.domain.model.ProfileWithPlan;
+import com.oscargabriel.financeapp.core.domain.model.TelegramLink;
 import com.oscargabriel.financeapp.core.domain.model.UpdateUserProfileCommand;
 
 import reactor.core.publisher.Mono;
@@ -25,6 +26,12 @@ public interface UserPort {
      * perfil igual, sin aviso (FIN-148).
      */
     Mono<ProfileWithPlan> unlinkTelegram(UUID userId, boolean removePhone);
+
+    /**
+     * Abre un pedido de vinculacion y devuelve el enlace del bot que lo lleva. Exige acceso total y un
+     * celular admitido; un pedido nuevo invalida el anterior (FIN-206).
+     */
+    Mono<TelegramLink> requestTelegramLink(UUID userId);
 
     Mono<Void> changePassword(UUID userId, ChangePasswordCommand command);
 

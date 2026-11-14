@@ -9,12 +9,16 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -28,7 +32,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -37,11 +40,13 @@ import org.slf4j.LoggerFactory;
 import com.oscargabriel.financeapp.compartido.domain.model.DateFormat;
 import com.oscargabriel.financeapp.compartido.domain.model.NumberFormat;
 import com.oscargabriel.financeapp.compartido.domain.port.out.TextoTraducidoPort;
+import com.oscargabriel.financeapp.compartido.support.RelojFijo;
 import com.oscargabriel.financeapp.compartido.support.TextosReales;
 import com.oscargabriel.financeapp.telegram.domain.exceptions.GrupoYaNoPendienteException;
 import com.oscargabriel.financeapp.telegram.domain.model.ArchivoDeTelegram;
 import com.oscargabriel.financeapp.telegram.domain.model.EventoDeTelegram;
 import com.oscargabriel.financeapp.telegram.domain.model.MensajeDeTelegram;
+import com.oscargabriel.financeapp.telegram.domain.model.PedidoDeVinculacion;
 import com.oscargabriel.financeapp.telegram.domain.model.RespuestaDelAsistente;
 import com.oscargabriel.financeapp.telegram.domain.model.RespuestaDelBot;
 import com.oscargabriel.financeapp.telegram.domain.model.TecladoDelBot;
@@ -65,8 +70,20 @@ import reactor.test.publisher.PublisherProbe;
 class AtenderUpdateUseCaseTest {
 
     private static final RespuestaDelBot SIN_VINCULAR = new RespuestaDelBot(
-            "Este chat todavía no está vinculado a una cuenta de FinanceApp. Comparte tu número con el botón de"
-                    + " abajo para vincularlo.",
+            "Este chat todavía no está vinculado a una cuenta de FinanceApp. Para vincularlo, pide el enlace desde"
+                    + " tu perfil en la web.",
+            TecladoDelBot.QUITAR);
+
+    private static final RespuestaDelBot ENLACE_ACEPTADO = new RespuestaDelBot(
+            "Comparte tu número con el botón de abajo para terminar de vincular este chat.",
+            new TecladoDelBot.PedirContacto("Compartir mi número"));
+
+    private static final RespuestaDelBot ENLACE_INVALIDO = new RespuestaDelBot(
+            "Este enlace ya no sirve. Pide uno nuevo desde tu perfil en la web.", TecladoDelBot.QUITAR);
+
+    private static final RespuestaDelBot NUMERO_DISTINTO = new RespuestaDelBot(
+            "Ese número no es el celular de la cuenta que pidió el enlace. Revisa el celular de tu perfil y vuelve"
+                    + " a compartirlo.",
             new TecladoDelBot.PedirContacto("Compartir mi número"));
 
     private static final RespuestaDelBot SOLO_PRIVADOS = new RespuestaDelBot(
@@ -109,7 +126,7 @@ class AtenderUpdateUseCaseTest {
 
     private static final RespuestaDelBot CONFIRMAR_DESVINCULAR = new RespuestaDelBot(
             "¿Quieres desvincular este chat de tu cuenta de FinanceApp? Para volver a vincularlo tendrás que"
-                    + " compartir tu número otra vez.",
+                    + " pedir el enlace desde tu perfil.",
             new TecladoDelBot.ConfirmarDesvinculacion("Desvincular", "Cancelar"));
 
     private static final RespuestaDelBot SIGUE_VINCULADO = new RespuestaDelBot(
@@ -117,8 +134,11 @@ class AtenderUpdateUseCaseTest {
 
     private static final TextosDelBot ES = new TextosDelBot(TextosReales.puerto(), Locale.of("es"));
 
+    private static final Instant AHORA = RelojFijo.AHORA;
     private static final long UPDATE = 10001L;
     private static final UUID ANA = TelegramMother.ana().id();
+    private static final UUID CARLOS = UUID.fromString("10000000-0000-7000-8000-000000000007");
+    private static final long CHAT_DE_CARLOS = 777030L;
     private static final UUID GRUPO = UUID.fromString("71000000-0000-7000-8000-000000000001");
     private static final byte[] BYTES = {1, 2, 3};
 
@@ -146,13 +166,15 @@ class AtenderUpdateUseCaseTest {
     @Spy
     private TextoTraducidoPort textos = TextosReales.puerto();
 
-    @InjectMocks
     private AtenderUpdateUseCase useCase;
 
     private ListAppender<ILoggingEvent> logs;
 
     @BeforeEach
     void escenario() {
+        useCase = new AtenderUpdateUseCase(bot, chats, updates, asistente, grupos, desvinculado, planes, textos,
+                Clock.fixed(AHORA, ZoneOffset.UTC));
+        lenient().when(chats.pedidoAbierto(anyLong(), any())).thenReturn(Mono.empty());
         logs = new ListAppender<>();
         logs.start();
         raiz().addAppender(logs);
@@ -181,6 +203,10 @@ class AtenderUpdateUseCaseTest {
 
     private void vinculado() {
         when(chats.usuarioDelChat(TelegramMother.CHAT)).thenReturn(Mono.just(TelegramMother.ana()));
+    }
+
+    private void conPedido(PedidoDeVinculacion pedido) {
+        when(chats.pedidoAbierto(TelegramMother.CHAT, AHORA)).thenReturn(Mono.just(pedido));
     }
 
     private void gratis() {
@@ -217,31 +243,32 @@ class AtenderUpdateUseCaseTest {
         }
 
         @ParameterizedTest
-        @ValueSource(strings = {"/start", " /start ", "/start vincular"})
-        void unStartDeUnChatVinculadoRecibeElSaludoSinLlegarAlAsistente(String texto) {
+        @ValueSource(strings = {"/start", " /start "})
+        void unStartSinParametroDeUnChatVinculadoRecibeElSaludoSinLlegarAlAsistente(String texto) {
             envioPosible();
             vinculado();
 
             atiende(TelegramMother.texto(texto));
 
             verify(bot).enviar(TelegramMother.CHAT, YA_VINCULADO);
+            verify(chats, never()).abrirEnlace(anyString(), anyLong(), any());
             verifyNoInteractions(asistente);
         }
 
         @Test
-        void unContactoEnUnChatVinculadoNoCambiaLaVinculacion() {
+        void unContactoEnUnChatVinculadoSinEnlaceNoCambiaLaVinculacion() {
             envioPosible();
             vinculado();
 
             atiende(TelegramMother.privado(TelegramMother.contactoPropio("+573009990002")));
 
             verify(bot).enviar(TelegramMother.CHAT, YA_VINCULADO);
-            verify(chats, never()).vincular(anyLong(), anyString());
+            verify(chats, never()).vincular(any(), anyLong(), anyString(), any());
             verifyNoInteractions(asistente);
         }
 
         @Test
-        void unTextoDeUnChatSinVincularRecibeElTextoFijoConElBotonSinLlegarAlAsistente() {
+        void unTextoDeUnChatSinVincularSinEnlaceRecibeElTextoFijoSinBotonSinLlegarAlAsistente() {
             envioPosible();
             sinVincular();
 
@@ -264,70 +291,270 @@ class AtenderUpdateUseCaseTest {
         }
 
         @Test
-        void unContactoDeOtraPersonaNoVincula() {
+        void unTextoTrasAbrirElEnlaceRecibeOtraVezElTextoDeEnlaceAceptadoSinLlegarAlAsistente() {
+            envioPosible();
+            sinVincular();
+            conPedido(TelegramMother.pedidoDeAna());
+
+            atiende(TelegramMother.texto("hola"));
+
+            verify(bot).enviar(TelegramMother.CHAT, ENLACE_ACEPTADO);
+            verifyNoInteractions(asistente);
+        }
+
+        @Test
+        void elContactoPropioSinEnlaceNoVinculaYRecibeElTextoDeChatSinVincular() {
+            envioPosible();
+            sinVincular();
+
+            atiende(TelegramMother.privado(TelegramMother.contactoPropio(TelegramMother.TELEFONO)));
+
+            verify(bot).enviar(TelegramMother.CHAT, SIN_VINCULAR);
+            verify(chats, never()).vincular(any(), anyLong(), anyString(), any());
+            verifyNoInteractions(planes);
+        }
+
+        @Test
+        void unContactoDeOtraPersonaSinEnlaceRecibeElTextoDeChatSinVincular() {
             envioPosible();
             sinVincular();
 
             atiende(TelegramMother.privado(new MensajeDeTelegram.Contacto(888002L, TelegramMother.TELEFONO)));
 
-            verify(bot).enviar(TelegramMother.CHAT, CONTACTO_AJENO);
-            verify(chats, never()).vincular(anyLong(), anyString());
+            verify(bot).enviar(TelegramMother.CHAT, SIN_VINCULAR);
+            verify(chats, never()).vincular(any(), anyLong(), anyString(), any());
         }
 
         @Test
-        void unContactoSinUserIdNoVincula() {
+        void unContactoReenviadoConElEnlaceAbiertoNoVincula() {
             envioPosible();
-            sinVincular();
+            conPedido(TelegramMother.pedidoDeAna());
+
+            atiende(TelegramMother.privado(new MensajeDeTelegram.Contacto(888002L, TelegramMother.TELEFONO)));
+
+            verify(bot).enviar(TelegramMother.CHAT, CONTACTO_AJENO);
+            verify(chats, never()).vincular(any(), anyLong(), anyString(), any());
+            verifyNoInteractions(planes);
+        }
+
+        @Test
+        void unContactoSinUserIdConElEnlaceAbiertoNoVincula() {
+            envioPosible();
+            conPedido(TelegramMother.pedidoDeAna());
 
             atiende(TelegramMother.privado(new MensajeDeTelegram.Contacto(null, TelegramMother.TELEFONO)));
 
             verify(bot).enviar(TelegramMother.CHAT, CONTACTO_AJENO);
-            verify(chats, never()).vincular(anyLong(), anyString());
+            verify(chats, never()).vincular(any(), anyLong(), anyString(), any());
         }
 
         @ParameterizedTest
         @NullSource
-        @ValueSource(strings = {"", "abc", "+0573009990001", "57300", "+5730099900011234567"})
-        void unTelefonoQueNoEsE164RecibeElGenericoSinTocarLaBase(String telefono) {
+        @ValueSource(strings = {"", "abc", "+0573009990001", "57300", "+5730099900011234567", "+573009990002"})
+        void unTelefonoQueNoEsElDelPedidoRecibeNumeroDistintoSinVincular(String telefono) {
             envioPosible();
-            sinVincular();
+            conPedido(TelegramMother.pedidoDeAna());
 
             atiende(TelegramMother.privado(TelegramMother.contactoPropio(telefono)));
 
-            verify(bot).enviar(TelegramMother.CHAT, NO_VINCULADO);
-            verify(chats, never()).vincular(anyLong(), anyString());
+            verify(bot).enviar(TelegramMother.CHAT, NUMERO_DISTINTO);
+            verify(chats, never()).vincular(any(), anyLong(), anyString(), any());
+            verifyNoInteractions(planes);
         }
 
-        /** Sin admitir, sin usuario o inactivo: el adapter termina vacio y el texto no dice cual. */
         @Test
-        void unaVinculacionRechazadaRecibeElGenerico() {
+        void unPedidoSinPhoneRecibeNumeroDistinto() {
             envioPosible();
-            sinVincular();
-            when(chats.usuarioConElTelefono(TelegramMother.TELEFONO)).thenReturn(Mono.just(TelegramMother.ana()));
-            when(chats.vincular(TelegramMother.CHAT, TelegramMother.TELEFONO)).thenReturn(Mono.empty());
+            conPedido(TelegramMother.pedidoDeAna(null, false));
+
+            atiende(TelegramMother.privado(TelegramMother.contactoPropio(TelegramMother.TELEFONO)));
+
+            verify(bot).enviar(TelegramMother.CHAT, NUMERO_DISTINTO);
+            verify(chats, never()).vincular(any(), anyLong(), anyString(), any());
+        }
+
+        @Test
+        void unPhoneQueSalioDeLaListaRecibeElGenericoSinVincularNiConsultarElPlan() {
+            envioPosible();
+            conPedido(TelegramMother.pedidoDeAna(TelegramMother.TELEFONO, false));
 
             atiende(TelegramMother.privado(TelegramMother.contactoPropio(TelegramMother.TELEFONO)));
 
             verify(bot).enviar(TelegramMother.CHAT, NO_VINCULADO);
+            verify(chats, never()).vincular(any(), anyLong(), anyString(), any());
+            verifyNoInteractions(planes);
             assertThat(logs.list).allSatisfy(evento ->
                     assertThat(evento.getFormattedMessage()).doesNotContain("9990001"));
         }
 
-        /** Telegram manda phone_number a veces sin +: se agrega antes de buscarlo. */
+        /** Telegram manda phone_number a veces sin +: se agrega antes de compararlo con el phone del pedido. */
         @Test
-        void elContactoPropioConTelefonoAdmitidoVinculaSaludaYQuitaElBoton() {
+        void elContactoPropioConElPhoneDelPedidoVinculaSaludaYQuitaElBoton() {
             envioPosible();
-            sinVincular();
-            when(chats.usuarioConElTelefono(TelegramMother.TELEFONO)).thenReturn(Mono.just(TelegramMother.ana()));
-            when(chats.vincular(TelegramMother.CHAT, TelegramMother.TELEFONO))
-                    .thenReturn(Mono.just(TelegramMother.ana()));
+            conPedido(TelegramMother.pedidoDeAna());
+            when(chats.vincular(ANA, TelegramMother.CHAT, TelegramMother.TELEFONO, AHORA))
+                    .thenReturn(Mono.just(TelegramMother.vinculacion(TelegramMother.ana())));
 
             atiende(TelegramMother.privado(TelegramMother.contactoPropio(" 573009990001 ")));
 
-            verify(chats).vincular(TelegramMother.CHAT, TelegramMother.TELEFONO);
+            verify(chats).vincular(ANA, TelegramMother.CHAT, TelegramMother.TELEFONO, AHORA);
             verify(bot).enviar(TelegramMother.CHAT, RECIEN_VINCULADO);
+            verify(desvinculado, never()).atender(any(), anyLong(), any());
             assertThat(logs.list).isNotEmpty().allSatisfy(evento ->
                     assertThat(evento.getFormattedMessage()).doesNotContain("9990001"));
+        }
+
+        /** Se compara con el phone que el usuario tiene al compartir, no con el de cuando pidio el enlace. */
+        @Test
+        void conElPhoneCambiadoDespuesDePedirElEnlaceVinculaConElNuevo() {
+            envioPosible();
+            conPedido(TelegramMother.pedidoDeAna("+573009990002", true));
+            when(chats.vincular(ANA, TelegramMother.CHAT, "+573009990002", AHORA))
+                    .thenReturn(Mono.just(TelegramMother.vinculacion(TelegramMother.ana())));
+
+            atiende(TelegramMother.privado(TelegramMother.contactoPropio("573009990002")));
+
+            verify(bot).enviar(TelegramMother.CHAT, RECIEN_VINCULADO);
+        }
+
+        @Test
+        void unChatVinculadoAOtraCuentaQueVinculaConSuEnlaceDesvinculaALaOtraYLaAvisaAntesDelSaludo() {
+            envioPosible();
+            conPedido(TelegramMother.pedidoDeAna());
+            when(chats.vincular(ANA, TelegramMother.CHAT, TelegramMother.TELEFONO, AHORA))
+                    .thenReturn(Mono.just(TelegramMother.vinculacion(TelegramMother.ana(),
+                            TelegramMother.desvinculado(CARLOS, TelegramMother.CHAT, "es"),
+                            TelegramMother.desvinculado(CARLOS, CHAT_DE_CARLOS, "en"))));
+            when(desvinculado.atender(any(), anyLong(), any())).thenReturn(Mono.empty());
+
+            atiende(TelegramMother.privado(TelegramMother.contactoPropio(TelegramMother.TELEFONO)));
+
+            InOrder orden = inOrder(desvinculado, bot);
+            orden.verify(desvinculado).atender(CARLOS, TelegramMother.CHAT, Locale.of("es"));
+            orden.verify(desvinculado).atender(CARLOS, CHAT_DE_CARLOS, Locale.of("en"));
+            orden.verify(bot).enviar(TelegramMother.CHAT, RECIEN_VINCULADO);
+        }
+
+        @Test
+        void unAvisoQueFallaNoCambiaElSaludoNiDeshaceLaVinculacion() {
+            envioPosible();
+            conPedido(TelegramMother.pedidoDeAna());
+            when(chats.vincular(ANA, TelegramMother.CHAT, TelegramMother.TELEFONO, AHORA))
+                    .thenReturn(Mono.just(TelegramMother.vinculacion(TelegramMother.ana(),
+                            TelegramMother.desvinculado(CARLOS, CHAT_DE_CARLOS, "es"))));
+            when(desvinculado.atender(CARLOS, CHAT_DE_CARLOS, Locale.of("es")))
+                    .thenReturn(Mono.error(new IllegalStateException("Telegram caido")));
+
+            atiende(TelegramMother.privado(TelegramMother.contactoPropio(TelegramMother.TELEFONO)));
+
+            verify(bot).enviar(TelegramMother.CHAT, RECIEN_VINCULADO);
+            assertThat(logs.list).anySatisfy(evento ->
+                    assertThat(evento.getFormattedMessage()).contains("IllegalStateException")
+                            .doesNotContain("Telegram caido"));
+        }
+
+        /** Otro update consumio el pedido entre medias: el mensaje se atiende como el de un chat sin enlace. */
+        @Test
+        void siElPedidoYaNoEstabaAlVincularSeAtiendeComoChatSinEnlace() {
+            envioPosible();
+            sinVincular();
+            when(chats.pedidoAbierto(TelegramMother.CHAT, AHORA))
+                    .thenReturn(Mono.just(TelegramMother.pedidoDeAna()), Mono.empty());
+            when(chats.vincular(ANA, TelegramMother.CHAT, TelegramMother.TELEFONO, AHORA)).thenReturn(Mono.empty());
+
+            atiende(TelegramMother.privado(TelegramMother.contactoPropio(TelegramMother.TELEFONO)));
+
+            verify(bot).enviar(TelegramMother.CHAT, SIN_VINCULAR);
+            verify(desvinculado, never()).atender(any(), anyLong(), any());
+        }
+
+        @Test
+        void unStartConTokenAbreElEnlaceEnUnChatSinVincularSinTocarLaVinculacion() {
+            envioPosible();
+            when(chats.abrirEnlace(TelegramMother.TOKEN_DE_ENLACE, TelegramMother.CHAT, AHORA))
+                    .thenReturn(Mono.just(TelegramMother.ana()));
+
+            atiende(TelegramMother.texto("/start " + TelegramMother.TOKEN_DE_ENLACE));
+
+            verify(bot).enviar(TelegramMother.CHAT, ENLACE_ACEPTADO);
+            verify(chats, never()).usuarioDelChat(anyLong());
+            verify(chats, never()).vincular(any(), anyLong(), anyString(), any());
+            verifyNoInteractions(asistente);
+        }
+
+        @Test
+        void unStartConTokenSeAtiendeAntesDeMirarSiElChatEstaVinculadoAOtraCuenta() {
+            envioPosible();
+            when(chats.abrirEnlace(TelegramMother.TOKEN_DE_ENLACE, TelegramMother.CHAT, AHORA))
+                    .thenReturn(Mono.just(TelegramMother.ana()));
+
+            atiende(TelegramMother.texto(" /start   " + TelegramMother.TOKEN_DE_ENLACE + " "));
+
+            verify(bot).enviar(TelegramMother.CHAT, ENLACE_ACEPTADO);
+            verify(chats, never()).usuarioDelChat(anyLong());
+            verify(chats, never()).desvincular(any(), anyLong());
+        }
+
+        @Test
+        void elMismoEnlaceAbiertoDosVecesDesdeElMismoChatRespondeIgual() {
+            envioPosible();
+            when(chats.abrirEnlace(TelegramMother.TOKEN_DE_ENLACE, TelegramMother.CHAT, AHORA))
+                    .thenReturn(Mono.just(TelegramMother.ana()));
+
+            atiende(TelegramMother.texto("/start " + TelegramMother.TOKEN_DE_ENLACE));
+            atiende(TelegramMother.texto("/start " + TelegramMother.TOKEN_DE_ENLACE));
+
+            verify(bot, times(2)).enviar(TelegramMother.CHAT, ENLACE_ACEPTADO);
+        }
+
+        @Test
+        void unEnlaceQueNoSirveRecibeElTextoSinBotonSinLlegarAlAsistente() {
+            envioPosible();
+            when(chats.abrirEnlace("abc123", TelegramMother.CHAT, AHORA)).thenReturn(Mono.empty());
+
+            atiende(TelegramMother.texto("/start abc123"));
+
+            verify(bot).enviar(TelegramMother.CHAT, ENLACE_INVALIDO);
+            verifyNoInteractions(asistente);
+            assertThat(logs.list).allSatisfy(evento ->
+                    assertThat(evento.getFormattedMessage()).doesNotContain("abc123"));
+        }
+
+        @Test
+        void unFalloAlAbrirElEnlacePideReintentarSinElTokenEnElLog() {
+            envioPosible();
+            when(chats.abrirEnlace(anyString(), anyLong(), any()))
+                    .thenReturn(Mono.error(new IllegalStateException("base caida")));
+
+            atiende(TelegramMother.texto("/start abc123"));
+
+            verify(bot).enviar(TelegramMother.CHAT, REINTENTAR);
+            assertThat(logs.list).allSatisfy(evento ->
+                    assertThat(evento.getFormattedMessage()).doesNotContain("abc123"));
+        }
+
+        @Test
+        void unFalloAlLeerElPedidoDeUnContactoPideReintentar() {
+            envioPosible();
+            when(chats.pedidoAbierto(TelegramMother.CHAT, AHORA))
+                    .thenReturn(Mono.error(new IllegalStateException("base caida")));
+
+            atiende(TelegramMother.privado(TelegramMother.contactoPropio(TelegramMother.TELEFONO)));
+
+            verify(bot).enviar(TelegramMother.CHAT, REINTENTAR);
+            verify(chats, never()).vincular(any(), anyLong(), anyString(), any());
+        }
+
+        @Test
+        void unFalloAlLeerElPedidoDeUnTextoDeUnChatSinVincularPideReintentar() {
+            envioPosible();
+            sinVincular();
+            when(chats.pedidoAbierto(TelegramMother.CHAT, AHORA))
+                    .thenReturn(Mono.error(new IllegalStateException("base caida")));
+
+            atiende(TelegramMother.texto("hola"));
+
+            verify(bot).enviar(TelegramMother.CHAT, REINTENTAR);
         }
 
         @Test
@@ -341,74 +568,45 @@ class AtenderUpdateUseCaseTest {
             verify(bot).enviar(TelegramMother.CHAT, REINTENTAR);
         }
 
-        /** Telegram es del acceso total (FIN-171): un gratis no vincula, y el texto no quita nada al vinculo ajeno. */
+        /** Telegram es del acceso total (FIN-171): un gratis no vincula ni consume su pedido. */
         @Test
         void elContactoPropioDeUnUsuarioGratisNoVinculaYDiceQueRequiereAccesoTotal() {
             envioPosible();
-            sinVincular();
+            conPedido(TelegramMother.pedidoDeAna());
             gratis();
-            when(chats.usuarioConElTelefono(TelegramMother.TELEFONO)).thenReturn(Mono.just(TelegramMother.ana()));
 
             atiende(TelegramMother.privado(TelegramMother.contactoPropio(TelegramMother.TELEFONO)));
 
             verify(bot).enviar(TelegramMother.CHAT, SIN_ACCESO_TOTAL);
-            verify(chats, never()).vincular(anyLong(), anyString());
+            verify(chats, never()).vincular(any(), anyLong(), anyString(), any());
             assertThat(logs.list).allSatisfy(evento ->
                     assertThat(evento.getFormattedMessage()).doesNotContain("9990001"));
-        }
-
-        @Test
-        void unTelefonoSinUsuarioRecibeElGenericoSinConsultarElPlan() {
-            envioPosible();
-            sinVincular();
-            when(chats.usuarioConElTelefono(TelegramMother.TELEFONO)).thenReturn(Mono.empty());
-
-            atiende(TelegramMother.privado(TelegramMother.contactoPropio(TelegramMother.TELEFONO)));
-
-            verify(bot).enviar(TelegramMother.CHAT, NO_VINCULADO);
-            verify(chats, never()).vincular(anyLong(), anyString());
-            verifyNoInteractions(planes);
-        }
-
-        @Test
-        void unFalloAlLeerElUsuarioDelTelefonoPideReintentar() {
-            envioPosible();
-            sinVincular();
-            when(chats.usuarioConElTelefono(TelegramMother.TELEFONO))
-                    .thenReturn(Mono.error(new IllegalStateException("base caida")));
-
-            atiende(TelegramMother.privado(TelegramMother.contactoPropio(TelegramMother.TELEFONO)));
-
-            verify(bot).enviar(TelegramMother.CHAT, REINTENTAR);
-            verify(chats, never()).vincular(anyLong(), anyString());
         }
 
         /** Sin saber el plan no se vincula: el fallo cierra, no abre. */
         @Test
         void unFalloAlConsultarElPlanAlVincularPideReintentarYNoVincula() {
             envioPosible();
-            sinVincular();
-            when(chats.usuarioConElTelefono(TelegramMother.TELEFONO)).thenReturn(Mono.just(TelegramMother.ana()));
-            when(planes.accesoTotal(TelegramMother.ana().id()))
-                    .thenReturn(Mono.error(new IllegalStateException("base caida")));
+            conPedido(TelegramMother.pedidoDeAna());
+            when(planes.accesoTotal(ANA)).thenReturn(Mono.error(new IllegalStateException("base caida")));
 
             atiende(TelegramMother.privado(TelegramMother.contactoPropio(TelegramMother.TELEFONO)));
 
             verify(bot).enviar(TelegramMother.CHAT, REINTENTAR);
-            verify(chats, never()).vincular(anyLong(), anyString());
+            verify(chats, never()).vincular(any(), anyLong(), anyString(), any());
         }
 
         @Test
         void unFalloAlVincularPideReintentarSinElTelefonoEnElLog() {
             envioPosible();
-            sinVincular();
-            when(chats.usuarioConElTelefono(TelegramMother.TELEFONO)).thenReturn(Mono.just(TelegramMother.ana()));
-            when(chats.vincular(anyLong(), anyString()))
+            conPedido(TelegramMother.pedidoDeAna());
+            when(chats.vincular(any(), anyLong(), anyString(), any()))
                     .thenReturn(Mono.error(new IllegalStateException("base caida")));
 
             atiende(TelegramMother.privado(TelegramMother.contactoPropio(TelegramMother.TELEFONO)));
 
             verify(bot).enviar(TelegramMother.CHAT, REINTENTAR);
+            verify(desvinculado, never()).atender(any(), anyLong(), any());
             assertThat(logs.list).allSatisfy(evento ->
                     assertThat(evento.getFormattedMessage()).doesNotContain("9990001"));
         }
@@ -642,15 +840,28 @@ class AtenderUpdateUseCaseTest {
         void gratisYVinculado() {
             cerrar = PublisherProbe.empty();
             lenient().when(bot.cerrarEspera("cb-1")).thenReturn(cerrar.mono());
-            vinculado();
+            lenient().when(chats.usuarioDelChat(TelegramMother.CHAT)).thenReturn(Mono.just(TelegramMother.ana()));
             gratis();
         }
 
         private void nadaSeEnvia() {
             verify(bot, never()).enviar(anyLong(), any());
             verifyNoInteractions(asistente, grupos, desvinculado);
-            verify(chats, never()).vincular(anyLong(), anyString());
+            verify(chats, never()).vincular(any(), anyLong(), anyString(), any());
             verify(chats, never()).desvincular(any(), anyLong());
+        }
+
+        /** El enlace es la unica excepcion: con un usuario gratis tambien se abre, y el rechazo llega al compartir. */
+        @Test
+        void unStartConTokenSigueLaVinculacionYRecibeElTextoDeEnlaceAceptado() {
+            envioPosible();
+            when(chats.abrirEnlace(TelegramMother.TOKEN_DE_ENLACE, TelegramMother.CHAT, AHORA))
+                    .thenReturn(Mono.just(TelegramMother.ana()));
+
+            atiende(TelegramMother.texto("/start " + TelegramMother.TOKEN_DE_ENLACE));
+
+            verify(bot).enviar(TelegramMother.CHAT, ENLACE_ACEPTADO);
+            verifyNoInteractions(asistente, grupos);
         }
 
         @Test
@@ -731,7 +942,7 @@ class AtenderUpdateUseCaseTest {
             atiende(TelegramMother.texto("/start"));
 
             verify(bot).enviar(TelegramMother.CHAT, YA_VINCULADO);
-            verify(chats, never()).vincular(anyLong(), anyString());
+            verify(chats, never()).vincular(any(), anyLong(), anyString(), any());
         }
 
         @Test
@@ -1049,11 +1260,11 @@ class AtenderUpdateUseCaseTest {
     @Nested
     class Idioma {
 
-        private static final String SIN_VINCULAR_EN = "This chat is not linked to a FinanceApp account yet. Share"
-                + " your number with the button below to link it.";
+        private static final String SIN_VINCULAR_EN = "This chat is not linked to a FinanceApp account yet. To"
+                + " link it, request the link from your profile on the web.";
 
         private static final String SIN_VINCULAR_ES = "Este chat todavía no está vinculado a una cuenta de FinanceApp."
-                + " Comparte tu número con el botón de abajo para vincularlo.";
+                + " Para vincularlo, pide el enlace desde tu perfil en la web.";
 
         @BeforeEach
         void esperaCerrable() {
@@ -1065,10 +1276,6 @@ class AtenderUpdateUseCaseTest {
             when(chats.usuarioDelChat(TelegramMother.CHAT)).thenReturn(Mono.just(TelegramMother.anaEn()));
         }
 
-        private void contactoPropioDeAna() {
-            sinVincular();
-            when(chats.usuarioConElTelefono(TelegramMother.TELEFONO)).thenReturn(Mono.just(TelegramMother.anaEn()));
-        }
 
         @Test
         void elSaludoDeUnUsuarioEnInglesSaleEnIngles() {
@@ -1167,7 +1374,7 @@ class AtenderUpdateUseCaseTest {
             atiende(TelegramMother.texto("/desvincular"));
 
             verify(bot).enviar(TelegramMother.CHAT, new RespuestaDelBot("Do you want to unlink this chat from your"
-                    + " FinanceApp account? To link it again you will have to share your number again.",
+                    + " FinanceApp account? To link it again you will have to request the link from your profile.",
                     new TecladoDelBot.ConfirmarDesvinculacion("Unlink", "Cancel")));
         }
 
@@ -1224,8 +1431,7 @@ class AtenderUpdateUseCaseTest {
 
             atiende(TelegramMother.texto("hola", "en-US"));
 
-            verify(bot).enviar(TelegramMother.CHAT, new RespuestaDelBot(SIN_VINCULAR_EN,
-                    new TecladoDelBot.PedirContacto("Share my number")));
+            verify(bot).enviar(TelegramMother.CHAT, new RespuestaDelBot(SIN_VINCULAR_EN, TecladoDelBot.QUITAR));
         }
 
         @ParameterizedTest
@@ -1237,8 +1443,7 @@ class AtenderUpdateUseCaseTest {
 
             atiende(TelegramMother.texto("hola", codigo));
 
-            verify(bot).enviar(TelegramMother.CHAT, new RespuestaDelBot(SIN_VINCULAR_ES,
-                    new TecladoDelBot.PedirContacto("Compartir mi número")));
+            verify(bot).enviar(TelegramMother.CHAT, new RespuestaDelBot(SIN_VINCULAR_ES, TecladoDelBot.QUITAR));
         }
 
         @Test
@@ -1268,8 +1473,7 @@ class AtenderUpdateUseCaseTest {
 
             atiende(TelegramMother.pulsar("confirmar:" + GRUPO, "en"));
 
-            verify(bot).enviar(TelegramMother.CHAT, new RespuestaDelBot(SIN_VINCULAR_EN,
-                    new TecladoDelBot.PedirContacto("Share my number")));
+            verify(bot).enviar(TelegramMother.CHAT, new RespuestaDelBot(SIN_VINCULAR_EN, TecladoDelBot.QUITAR));
         }
 
         @Test
@@ -1287,7 +1491,7 @@ class AtenderUpdateUseCaseTest {
         @Test
         void unContactoAjenoConCodigoEnInglesRecibeElTextoEnIngles() {
             envioPosible();
-            sinVincular();
+            conPedido(TelegramMother.pedidoDeAnaEn());
 
             atiende(TelegramMother.privado(new MensajeDeTelegram.Contacto(888002L, TelegramMother.TELEFONO), "en"));
 
@@ -1297,23 +1501,72 @@ class AtenderUpdateUseCaseTest {
         }
 
         @Test
-        void unaVinculacionRechazadaConCodigoEnInglesRecibeElGenericoEnIngles() {
+        void unEnlaceQueNoSirveConCodigoEnInglesRecibeElTextoEnIngles() {
+            envioPosible();
+            when(chats.abrirEnlace("abc123", TelegramMother.CHAT, AHORA)).thenReturn(Mono.empty());
+
+            atiende(TelegramMother.texto("/start abc123", "en"));
+
+            verify(bot).enviar(TelegramMother.CHAT, new RespuestaDelBot(
+                    "This link no longer works. Request a new one from your profile on the web.",
+                    TecladoDelBot.QUITAR));
+        }
+
+        @Test
+        void unEnlaceDeUnUsuarioEnInglesDesdeUnTelegramEnEspanolSaleEnInglesConElBotonEnIngles() {
+            envioPosible();
+            when(chats.abrirEnlace(TelegramMother.TOKEN_DE_ENLACE, TelegramMother.CHAT, AHORA))
+                    .thenReturn(Mono.just(TelegramMother.anaEn()));
+
+            atiende(TelegramMother.texto("/start " + TelegramMother.TOKEN_DE_ENLACE, "es"));
+
+            verify(bot).enviar(TelegramMother.CHAT, new RespuestaDelBot(
+                    "Share your number with the button below to finish linking this chat.",
+                    new TecladoDelBot.PedirContacto("Share my number")));
+        }
+
+        @Test
+        void unTextoConElEnlaceAbiertoDeUnUsuarioEnInglesSaleEnInglesAunqueTelegramDigaEspanol() {
             envioPosible();
             sinVincular();
-            when(chats.usuarioConElTelefono(TelegramMother.TELEFONO)).thenReturn(Mono.empty());
+            conPedido(TelegramMother.pedidoDeAnaEn());
 
-            atiende(TelegramMother.privado(TelegramMother.contactoPropio(TelegramMother.TELEFONO), "en"));
+            atiende(TelegramMother.texto("hola", "es"));
+
+            verify(bot).enviar(TelegramMother.CHAT, new RespuestaDelBot(
+                    "Share your number with the button below to finish linking this chat.",
+                    new TecladoDelBot.PedirContacto("Share my number")));
+        }
+
+        @Test
+        void unNumeroDistintoConElEnlaceDeUnUsuarioEnInglesSaleEnIngles() {
+            envioPosible();
+            conPedido(TelegramMother.pedidoDeAnaEn());
+
+            atiende(TelegramMother.privado(TelegramMother.contactoPropio("+573009990002"), "es"));
+
+            verify(bot).enviar(TelegramMother.CHAT, new RespuestaDelBot("That number is not the phone of the account"
+                    + " that requested the link. Check the phone in your profile and share it again.",
+                    new TecladoDelBot.PedirContacto("Share my number")));
+        }
+
+        @Test
+        void unPhoneSinAdmitirConElEnlaceDeUnUsuarioEnInglesSaleEnIngles() {
+            envioPosible();
+            conPedido(new PedidoDeVinculacion(TelegramMother.anaEn(), TelegramMother.TELEFONO, false));
+
+            atiende(TelegramMother.privado(TelegramMother.contactoPropio(TelegramMother.TELEFONO), "es"));
 
             verify(bot).enviar(TelegramMother.CHAT, new RespuestaDelBot(
                     "I could not link this chat with that number.", TecladoDelBot.QUITAR));
         }
 
         @Test
-        void alVincularElSaludoSaleEnElIdiomaDelUsuarioDelTelefonoNoEnElDeTelegram() {
+        void alVincularElSaludoSaleEnElIdiomaDelUsuarioDelEnlaceNoEnElDeTelegram() {
             envioPosible();
-            contactoPropioDeAna();
-            when(chats.vincular(TelegramMother.CHAT, TelegramMother.TELEFONO))
-                    .thenReturn(Mono.just(TelegramMother.anaEn()));
+            conPedido(TelegramMother.pedidoDeAnaEn());
+            when(chats.vincular(ANA, TelegramMother.CHAT, TelegramMother.TELEFONO, AHORA))
+                    .thenReturn(Mono.just(TelegramMother.vinculacion(TelegramMother.anaEn())));
 
             atiende(TelegramMother.privado(TelegramMother.contactoPropio(TelegramMother.TELEFONO), "es"));
 
@@ -1324,10 +1577,9 @@ class AtenderUpdateUseCaseTest {
         @Test
         void alVincularUnUsuarioEnEspanolDesdeUnTelegramEnInglesElSaludoSaleEnEspanol() {
             envioPosible();
-            sinVincular();
-            when(chats.usuarioConElTelefono(TelegramMother.TELEFONO)).thenReturn(Mono.just(TelegramMother.ana()));
-            when(chats.vincular(TelegramMother.CHAT, TelegramMother.TELEFONO))
-                    .thenReturn(Mono.just(TelegramMother.ana()));
+            conPedido(TelegramMother.pedidoDeAna());
+            when(chats.vincular(ANA, TelegramMother.CHAT, TelegramMother.TELEFONO, AHORA))
+                    .thenReturn(Mono.just(TelegramMother.vinculacion(TelegramMother.ana())));
 
             atiende(TelegramMother.privado(TelegramMother.contactoPropio(TelegramMother.TELEFONO), "en"));
 
@@ -1337,14 +1589,27 @@ class AtenderUpdateUseCaseTest {
         @Test
         void unUsuarioGratisEnInglesRecibeElRechazoEnInglesAunqueTelegramDigaEspanol() {
             envioPosible();
-            contactoPropioDeAna();
+            conPedido(TelegramMother.pedidoDeAnaEn());
             when(planes.accesoTotal(ANA)).thenReturn(Mono.just(false));
 
             atiende(TelegramMother.privado(TelegramMother.contactoPropio(TelegramMother.TELEFONO), "es"));
 
             verify(bot).enviar(TelegramMother.CHAT, new RespuestaDelBot("Telegram requires full access.",
                     TecladoDelBot.QUITAR));
-            verify(chats, never()).vincular(anyLong(), anyString());
+            verify(chats, never()).vincular(any(), anyLong(), anyString(), any());
+        }
+
+        @Test
+        void unFalloAlVincularConElEnlaceDeUnUsuarioEnInglesPideReintentarEnIngles() {
+            envioPosible();
+            conPedido(TelegramMother.pedidoDeAnaEn());
+            when(chats.vincular(any(), anyLong(), anyString(), any()))
+                    .thenReturn(Mono.error(new IllegalStateException("base caida")));
+
+            atiende(TelegramMother.privado(TelegramMother.contactoPropio(TelegramMother.TELEFONO), "es"));
+
+            verify(bot).enviar(TelegramMother.CHAT, new RespuestaDelBot(
+                    "I could not process your message. Try again in a moment.", TecladoDelBot.NINGUNO));
         }
 
         @Test

@@ -1,0 +1,41 @@
+info:
+  name: Webhook con /start del enlace antes del contacto tras desvincular
+  type: http
+  seq: 69
+
+http:
+  method: POST
+  url: "{{baseUrl}}/telegram/webhook"
+  headers:
+    - name: X-Telegram-Bot-Api-Secret-Token
+      value: "{{telegramSecret}}"
+  body:
+    type: json
+    data: |-
+      {
+        "update_id": 10508,
+        "message": {
+          "message_id": 508,
+          "date": 1791590401,
+          "from": {"id": 777001, "is_bot": false, "first_name": "Ana"},
+          "chat": {"id": 777001, "type": "private", "first_name": "Ana"},
+          "text": "/start {{tokenEnlaceTelegram}}"
+        }
+      }
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # El chat 777001 abre el enlace tras desvincular (FIN-206)
+
+  El chat soltó su vínculo con `DELETE /users/me/telegram`; abre el enlace nuevo y pide el contacto.

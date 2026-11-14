@@ -21,12 +21,28 @@ public class RegistrationAllowlistR2dbcAdapter implements RegistrationAllowlistP
             )
             """;
 
+    /**
+     * El celular exacto. Lo copia TelegramChatR2dbcAdapter para el bot: si cambia la regla, cambian los
+     * dos (FIN-206, decision 3).
+     */
+    private static final String CELULAR_ADMITIDO = """
+            SELECT EXISTS (SELECT 1 FROM finance.registration_allowlist WHERE entry = :phone)
+            """;
+
     private final DatabaseClient databaseClient;
 
     @Override
     public Mono<Boolean> isAllowed(String email) {
         return databaseClient.sql(ADMITIDO)
                 .bind("email", email)
+                .map((row, metadata) -> row.get(0, Boolean.class))
+                .one();
+    }
+
+    @Override
+    public Mono<Boolean> isPhoneAllowed(String phone) {
+        return databaseClient.sql(CELULAR_ADMITIDO)
+                .bind("phone", phone)
                 .map((row, metadata) -> row.get(0, Boolean.class))
                 .one();
     }

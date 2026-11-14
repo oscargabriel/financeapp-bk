@@ -28,9 +28,11 @@ import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.core.domain.model.ChangePasswordCommand;
 import com.oscargabriel.financeapp.core.domain.model.FirstPasswordCommand;
+import com.oscargabriel.financeapp.core.domain.model.TelegramLink;
 import com.oscargabriel.financeapp.core.domain.model.UpdateUserProfileCommand;
 import com.oscargabriel.financeapp.core.domain.port.in.UserPort;
 import com.oscargabriel.financeapp.compartido.infrastructure.config.JwtConfig;
+import com.oscargabriel.financeapp.compartido.support.RelojFijo;
 import com.oscargabriel.financeapp.compartido.support.SesionSiempreAbierta;
 import com.oscargabriel.financeapp.compartido.infrastructure.config.SecurityConfig;
 import com.oscargabriel.financeapp.core.support.UserMother;
@@ -461,6 +463,56 @@ class UserControllerTest {
                 .jsonPath("$.errors.length()").isEqualTo(1)
                 .jsonPath("$.errors[0].code").isEqualTo("VALIDATION_ERROR")
                 .jsonPath("$.errors[0].field").isEqualTo("removePhone");
+
+        verifyNoInteractions(usuarios);
+    }
+
+    @Test
+    void pedirElEnlaceDeTelegramDevuelveLaUrlYElVencimiento() {
+        when(usuarios.requestTelegramLink(UserMother.ID)).thenReturn(Mono.just(
+                new TelegramLink("https://t.me/financeapp_bot?start=abc123", RelojFijo.AHORA)));
+
+        webTestClient.mutateWith(tokenDelUsuario()).post().uri(URI_TELEGRAM + "/link")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.url").isEqualTo("https://t.me/financeapp_bot?start=abc123")
+                .jsonPath("$.expiresAt").isEqualTo("2026-10-01T00:00:00Z");
+    }
+
+    @Test
+    void pedirElEnlaceSiendoGratisEsUn403EnPlan() {
+        when(usuarios.requestTelegramLink(UserMother.ID)).thenReturn(Mono.error(
+                new DomainException(ErrorCategory.FORBIDDEN, ErrorCodes.FULL_ACCESS_REQUIRED,
+                        "error.acceso.total-requerido", "plan")));
+
+        webTestClient.mutateWith(tokenDelUsuario()).post().uri(URI_TELEGRAM + "/link")
+                .exchange()
+                .expectStatus().isForbidden()
+                .expectBody()
+                .jsonPath("$.errors[0].code").isEqualTo("FULL_ACCESS_REQUIRED")
+                .jsonPath("$.errors[0].field").isEqualTo("plan");
+    }
+
+    @Test
+    void pedirElEnlaceSinCelularAdmitidoEsUn409EnPhone() {
+        when(usuarios.requestTelegramLink(UserMother.ID)).thenReturn(Mono.error(
+                new DomainException(ErrorCategory.CONFLICT, ErrorCodes.INVALID_STATE,
+                        "error.usuario.telegram-sin-celular-admitido", "phone")));
+
+        webTestClient.mutateWith(tokenDelUsuario()).post().uri(URI_TELEGRAM + "/link")
+                .exchange()
+                .expectStatus().isEqualTo(HttpStatus.CONFLICT)
+                .expectBody()
+                .jsonPath("$.errors[0].code").isEqualTo("INVALID_STATE")
+                .jsonPath("$.errors[0].field").isEqualTo("phone");
+    }
+
+    @Test
+    void pedirElEnlaceSinCredencialesEsUn401() {
+        webTestClient.post().uri(URI_TELEGRAM + "/link")
+                .exchange()
+                .expectStatus().isUnauthorized();
 
         verifyNoInteractions(usuarios);
     }

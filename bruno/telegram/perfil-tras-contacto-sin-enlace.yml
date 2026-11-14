@@ -1,0 +1,32 @@
+info:
+  name: Perfil tras el contacto sin enlace
+  type: http
+  seq: 18
+
+http:
+  method: GET
+  url: "{{baseUrl}}/users/me"
+  auth:
+    type: bearer
+    token: "{{tokenTelegram}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.telegramLinked
+      operator: eq
+      value: "false"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # El contacto sin enlace no vinculó a Ana (FIN-206)
+
+  Ana sigue con `telegramLinked` `false`: el `/start` con un token inexistente y el contacto propio
+  sin enlace no dejaron ningún chat guardado.

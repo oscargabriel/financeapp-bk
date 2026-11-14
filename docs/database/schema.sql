@@ -215,9 +215,10 @@ CREATE UNIQUE INDEX ux_users_google_sub
 CREATE UNIQUE INDEX ux_users_telegram_chat_id
     ON finance.users (telegram_chat_id) WHERE telegram_chat_id IS NOT NULL AND deleted_at IS NULL;
 
--- UserR2dbcAdapter reconoce el 409 de celular por este nombre (FIN-147): renombrarlo es tocar el adapter.
+-- El celular solo es único entre los usuarios con el chat guardado (FIN-206): el alta y el perfil lo
+-- aceptan repetido, y solo la vinculación de Telegram puede chocar con este índice.
 CREATE UNIQUE INDEX ux_users_phone
-    ON finance.users (phone) WHERE phone IS NOT NULL AND deleted_at IS NULL;
+    ON finance.users (phone) WHERE phone IS NOT NULL AND telegram_chat_id IS NOT NULL AND deleted_at IS NULL;
 
 CREATE TRIGGER trg_users_updated_at
     BEFORE UPDATE ON finance.users
@@ -251,6 +252,22 @@ CREATE TABLE finance.telegram_updates (
 COMMENT ON TABLE  finance.telegram_updates IS 'Updates del webhook de Telegram ya atendidos (FIN-61), para que un reenvío no registre ni conteste dos veces. La app inserta cada update al recibirlo y borra los de más de dos días: Telegram guarda los no entregados hasta 24 horas, y tras una semana sin updates elige el siguiente update_id al azar.';
 COMMENT ON COLUMN finance.telegram_updates.update_id IS 'El update_id que manda Telegram. Único por bot.';
 COMMENT ON COLUMN finance.telegram_updates.received_at IS 'Cuándo llegó el update por primera vez. Las filas de más de dos días se borran al atender el siguiente.';
+
+-- =============================================================================
+-- TELEGRAM_LINK_REQUESTS
+-- =============================================================================
+
+CREATE TABLE finance.telegram_link_requests (
+    user_id     UUID         PRIMARY KEY REFERENCES finance.users (id) ON DELETE CASCADE,
+    token_hash  VARCHAR(64)  NOT NULL UNIQUE,
+    chat_id     BIGINT,
+    expires_at  TIMESTAMPTZ  NOT NULL
+);
+
+COMMENT ON TABLE  finance.telegram_link_requests IS 'El pedido de enlace para vincular un chat de Telegram (FIN-206), uno por usuario. El core lo escribe al pedir el enlace (POST /users/me/telegram/link) y el bot lo abre al recibir el /start con el token, lo lee al recibir el contacto y lo consume al vincular. Un pedido nuevo reemplaza al anterior; las filas vencidas quedan hasta el siguiente pedido del usuario.';
+COMMENT ON COLUMN finance.telegram_link_requests.token_hash IS 'SHA-256 en hex minúsculas del token del enlace. El token nunca se guarda: va solo en la respuesta del endpoint.';
+COMMENT ON COLUMN finance.telegram_link_requests.chat_id IS 'El chat que abrió el enlace con /start; nulo mientras nadie lo abre. El pedido solo se consume desde ese chat.';
+COMMENT ON COLUMN finance.telegram_link_requests.expires_at IS 'Hasta cuándo sirve el pedido, según el reloj de la app (telegram.enlace.vigencia). Lo decide la app con su Clock, no el SQL.';
 
 -- =============================================================================
 -- ASSISTANT_CONVERSATIONS

@@ -1,7 +1,7 @@
 info:
   name: Perfil tras cancelar
   type: http
-  seq: 73
+  seq: 87
 
 http:
   method: GET

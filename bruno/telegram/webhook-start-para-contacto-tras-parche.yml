@@ -1,0 +1,41 @@
+info:
+  name: Webhook con /start del enlace antes del contacto tras el parche
+  type: http
+  seq: 56
+
+http:
+  method: POST
+  url: "{{baseUrl}}/telegram/webhook"
+  headers:
+    - name: X-Telegram-Bot-Api-Secret-Token
+      value: "{{telegramSecret}}"
+  body:
+    type: json
+    data: |-
+      {
+        "update_id": 10505,
+        "message": {
+          "message_id": 505,
+          "date": 1791590401,
+          "from": {"id": 777001, "is_bot": false, "first_name": "Ana"},
+          "chat": {"id": 777001, "type": "private", "first_name": "Ana"},
+          "text": "/start {{tokenEnlaceTelegram}}"
+        }
+      }
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # El chat 777001 abre el enlace tras el parche (FIN-206)
+
+  El chat quedó sin vincular al cambiar el celular; abre el enlace nuevo y pide el contacto.

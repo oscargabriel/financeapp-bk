@@ -31,10 +31,10 @@ class ChatDesvinculadoUseCaseTest {
     private static final Locale EN = Locale.of("en");
 
     private static final RespuestaDelBot AVISO_ES = new RespuestaDelBot(
-            "Este chat se desvinculó de tu cuenta de FinanceApp. Para volver a vincularlo, escríbeme y comparte tu número.",
+            "Este chat se desvinculó de tu cuenta de FinanceApp. Para volver a vincularlo, pide el enlace desde tu perfil en la web.",
             TecladoDelBot.NINGUNO);
     private static final RespuestaDelBot AVISO_EN = new RespuestaDelBot(
-            "This chat was unlinked from your FinanceApp account. To link it again, write to me and share your number.",
+            "This chat was unlinked from your FinanceApp account. To link it again, request the link from your profile on the web.",
             TecladoDelBot.NINGUNO);
 
     @Mock

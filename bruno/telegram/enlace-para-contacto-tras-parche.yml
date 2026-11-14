@@ -1,0 +1,36 @@
+info:
+  name: Pedir el enlace antes del contacto tras el parche
+  type: http
+  seq: 55
+
+http:
+  method: POST
+  url: "{{baseUrl}}/users/me/telegram/link"
+  auth:
+    type: bearer
+    token: "{{tokenTelegram}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.url
+      operator: contains
+      value: "?start="
+  scripts:
+    - type: tests
+      code: |-
+        bru.setVar("tokenEnlaceTelegram", res.getBody().url.split("?start=")[1]);
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Ana pide el enlace con el celular nuevo (FIN-206)
+
+  El parche le cambió el celular a `+573009990003`, admitido y libre, y el pedido sale con ese
+  `phone`. Sin enlace el contacto del request siguiente ya no vincularía.

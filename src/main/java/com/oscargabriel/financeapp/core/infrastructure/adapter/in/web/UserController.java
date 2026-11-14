@@ -24,6 +24,7 @@ import com.oscargabriel.financeapp.core.domain.model.ChangePasswordCommand;
 import com.oscargabriel.financeapp.core.domain.port.in.UserPort;
 import com.oscargabriel.financeapp.core.infrastructure.adapter.in.web.dto.ChangePasswordRequest;
 import com.oscargabriel.financeapp.core.infrastructure.adapter.in.web.dto.FirstPasswordRequest;
+import com.oscargabriel.financeapp.core.infrastructure.adapter.in.web.dto.TelegramLinkResponse;
 import com.oscargabriel.financeapp.core.infrastructure.adapter.in.web.dto.UpdateUserProfileRequest;
 import com.oscargabriel.financeapp.core.infrastructure.adapter.in.web.dto.UserProfileResponse;
 
@@ -64,6 +65,13 @@ public class UserController {
             @RequestParam(required = false) String removePhone) {
         return Mono.defer(() -> usuarios.unlinkTelegram(UsuarioDelToken.de(jwt), borrarCelular(removePhone)))
                 .map(UserProfileResponse::from);
+    }
+
+    /** Sin cuerpo: el usuario sale del token. El 200 trae el enlace que abre el bot (FIN-206). */
+    @PostMapping("/telegram/link")
+    public Mono<TelegramLinkResponse> requestTelegramLink(@AuthenticationPrincipal Jwt jwt) {
+        return Mono.defer(() -> usuarios.requestTelegramLink(UsuarioDelToken.de(jwt)))
+                .map(TelegramLinkResponse::from);
     }
 
     private static boolean borrarCelular(String removePhone) {

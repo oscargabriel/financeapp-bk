@@ -38,6 +38,7 @@ class CloudRunConfigTest {
         variables.put("GOOGLE_CLIENT_ID", "cliente.apps.googleusercontent.com");
         variables.put("TELEGRAM_BOT_TOKEN", "123456:token-del-bot");
         variables.put("TELEGRAM_WEBHOOK_SECRET", "secreto-del-webhook-de-32-caracteres");
+        variables.put("TELEGRAM_BOT_USERNAME", "financeapp_bot");
         return variables;
     }
 
@@ -169,6 +170,25 @@ class CloudRunConfigTest {
         assertThat(entorno.getRequiredProperty("telegram.timeout")).isEqualTo("5s");
     }
 
+    /** El enlace de vinculacion usa el bot de la variable y vence a los 10 minutos sin otra (FIN-206). */
+    @Test
+    void elEnlaceDeTelegramUsaElBotDeLaVariableYVenceA10MinutosSinVariable() throws IOException {
+        StandardEnvironment entorno = configuracion(variablesDelServicio());
+
+        assertThat(entorno.getRequiredProperty("telegram.enlace.bot-username")).isEqualTo("financeapp_bot");
+        assertThat(entorno.getRequiredProperty("telegram.enlace.vigencia")).isEqualTo("10m");
+    }
+
+    @Test
+    void laVigenciaDelEnlaceDeTelegramSeCambiaPorVariable() throws IOException {
+        Map<String, Object> variables = variablesDelServicio();
+        variables.put("TELEGRAM_ENLACE_VIGENCIA", "5m");
+
+        StandardEnvironment entorno = configuracion(variables);
+
+        assertThat(entorno.getRequiredProperty("telegram.enlace.vigencia")).isEqualTo("5m");
+    }
+
     /** Tras un fallo de ExchangeRate-API no se le vuelve a consultar en una hora (FA-121). */
     @Test
     void elReintentoDeLasTasasTrasUnFalloEsDeUnaHoraSinVariable() throws IOException {
@@ -261,7 +281,8 @@ class CloudRunConfigTest {
             "GEMINI_MODEL, asistente.gemini.model",
             "GOOGLE_CLIENT_ID, google.client-id",
             "TELEGRAM_BOT_TOKEN, telegram.bot-token",
-            "TELEGRAM_WEBHOOK_SECRET, telegram.webhook-secret"
+            "TELEGRAM_WEBHOOK_SECRET, telegram.webhook-secret",
+            "TELEGRAM_BOT_USERNAME, telegram.enlace.bot-username"
     })
     void noResuelveUnSecretoSinSuVariable(String variable, String propiedad) throws IOException {
         Map<String, Object> variables = variablesDelServicio();

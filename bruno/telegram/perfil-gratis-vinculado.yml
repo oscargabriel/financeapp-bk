@@ -1,7 +1,7 @@
 info:
   name: Perfil de un usuario gratis con el chat vinculado
   type: http
-  seq: 84
+  seq: 104
 
 http:
   method: GET

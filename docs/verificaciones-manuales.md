@@ -1059,6 +1059,7 @@ imagen contra Gemini*.** Todavía no se ha corrido: FIN-61 cerró con la verific
 
    ```powershell
    $env:TELEGRAM_BOT_TOKEN = '<token>'; $env:TELEGRAM_WEBHOOK_SECRET = '<secreto>'
+   $env:TELEGRAM_BOT_USERNAME = '<usuario del bot, sin @>'   # sin él, el script usa el de prueba y la url no abre tu bot
    pwsh -NoProfile -File .claude/scripts/servidores.ps1 -Levantar ASISTENTE_PROVEEDOR=gemini TELEGRAM_PROVEEDOR=telegram
    ```
 
@@ -1073,8 +1074,12 @@ imagen contra Gemini*.** Todavía no se ha corrido: FIN-61 cerró con la verific
 4. `dev@financeapp.local` con el celular propio en E.164 como `phone` (`PATCH /api/users/me`) y ese
    número en la lista de admitidos:
    `psql -U postgres -d financeapp -c "INSERT INTO finance.registration_allowlist (entry) VALUES ('+57…')"`.
-   Desde el celular, `/start` al bot y «Compartir mi número»: el bot responde que el chat quedó
-   vinculado.
+   En `dev@` (con acceso total), pedir el enlace desde el perfil con
+   `POST /api/users/me/telegram/link` (Bearer de `dev@`; con la app levantada con
+   `TELEGRAM_BOT_USERNAME=<el usuario del bot real>`) y abrir la `url` de la respuesta en el celular:
+   el bot responde «Comparte tu número con el botón de abajo para terminar de vincular este chat.».
+   Con «Compartir mi número» el bot responde que el chat quedó vinculado. Un `/start` suelto, o
+   compartir el contacto sin abrir antes el enlace, responde que pida el enlace desde el perfil.
 
 ### La corrida
 
@@ -1202,10 +1207,12 @@ Cada parche va por la ruta que dice la tabla: los de `dateFormat`, `numberFormat
 | Con `telegramLinked` `true`, los dos por el perfil: `{"phone":"+573109876599"}` (agregado a `finance.registration_allowlist`) y `{"firstName":"Otro"}` | Los dos 200; el `GET` trae los dos valores y `telegramLinked` `false`; `build/servidores/back.log` tiene un solo `Bot stub: al chat 990077` con el aviso de desvinculación |
 | Con idioma `es`: `{"language":"en"}` por preferencias y `{"firstName":"Otro"}` por el perfil | Los dos 200; el `GET` trae `en` y `Otro`, y `GET /api/categories` trae `Other expenses` |
 | Por el perfil, `{"phone":"+573109876599"}` (agregado a `finance.registration_allowlist`) y `{"phone":"<el que dev@ tenía antes>"}` | Los dos 200; el `GET` trae `+573109876599`: repetir el valor leído no lo revierte |
-| `{"dateFormat":"iso"}` por preferencias y `{"firstName":"Otro","phone":"<el celular de otro usuario>"}` por el perfil | El primero 200, el segundo 409 `DUPLICATE_RESOURCE` en `phone`; el `GET` trae `iso` y el `firstName` y el `phone` de antes |
+| `{"dateFormat":"iso"}` por preferencias y `{"firstName":"Otro","email":"<el correo de otro usuario>","currentPassword":"claveDePrueba123"}` por el perfil | El primero 200, el segundo 409 `DUPLICATE_RESOURCE` en `email`; el `GET` trae `iso` y el `firstName` y el `email` de antes |
 
-La última fila no usa la moneda inactiva en lugar del celular: la moneda se rechaza antes del `UPDATE` y
-la cuenta de bloqueos no daría 2.
+El celular de otro usuario ya no sirve para la última fila: desde FIN-206 no hay 409 en `phone` y el
+parche con un `phone` repetido responde 200. Un correo repetido se rechaza antes del `UPDATE`, igual
+que una moneda inactiva, así que en esa fila la cuenta de bloqueos da 1 y no 2: comprueba que el
+parche rechazado no pisa al aceptado, no el solapamiento.
 
 El caso de dos `dateFormat` distintos sobre el mismo campo no se corre: la spec no dice cuál gana.
 

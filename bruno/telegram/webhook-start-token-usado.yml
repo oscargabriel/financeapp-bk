@@ -1,0 +1,43 @@
+info:
+  name: Webhook con /start de un token ya usado
+  type: http
+  seq: 65
+
+http:
+  method: POST
+  url: "{{baseUrl}}/telegram/webhook"
+  headers:
+    - name: X-Telegram-Bot-Api-Secret-Token
+      value: "{{telegramSecret}}"
+  body:
+    type: json
+    data: |-
+      {
+        "update_id": 10506,
+        "message": {
+          "message_id": 506,
+          "date": 1791590401,
+          "from": {"id": 777001, "is_bot": false, "first_name": "Ana"},
+          "chat": {"id": 777001, "type": "private", "first_name": "Ana"},
+          "text": "/start {{tokenEnlaceUsado}}"
+        }
+      }
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Un enlace se usa una sola vez (FIN-206)
+
+  `tokenEnlaceUsado` es el del pedido que vinculó el chat en `Webhook con el contacto propio`: el
+  vínculo lo borró. Con el chat ya desvinculado, el bot responde «Este enlace ya no sirve…» y no abre
+  nada; el contacto del request siguiente no vincula.

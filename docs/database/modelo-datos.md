@@ -755,10 +755,25 @@ identidades aparte mientras haya un solo proveedor; el porqué está en el
 
 ### Celular
 
-`users.phone` es único entre los no borrados (`ux_users_phone`, FIN-147), como
-el correo y el chat de Telegram: es la llave con la que el bot vincula un chat.
-A diferencia del correo, no hay consulta previa: el 409 del alta y del perfil
-sale del índice, y el adapter lo reconoce por su nombre.
+`users.phone` es la llave con la que el bot vincula un chat, pero solo es único
+entre los usuarios no borrados que ya tienen el chat guardado (`ux_users_phone`,
+parcial desde FIN-206; antes lo era entre todos, FIN-147). El alta y el perfil
+aceptan un celular repetido, porque ahí es solo un dato declarado: solo la
+vinculación puede chocar con el índice, y el bot responde con un texto, no con un
+409.
+
+### Pedido de enlace de Telegram
+
+`telegram_link_requests` guarda el pedido de enlace de cada usuario (FIN-206), a
+lo sumo uno por la clave primaria `user_id`: `token_hash` (SHA-256 en hex del
+token, único; el token nunca se guarda), `chat_id` (el chat que abrió el enlace
+con `/start`, nulo mientras nadie lo abre) y `expires_at`. El core lo escribe al
+pedir el enlace con un upsert, que reemplaza al anterior; el bot lo abre, lo lee
+y lo borra al vincular, en la misma transacción que guarda el chat en `users`. El
+vencimiento lo decide la app con su `Clock`, no el SQL, y una fila vencida queda
+hasta el siguiente pedido del usuario. `ON DELETE CASCADE` hace que
+`test-data.sql` y `demo-data.sql` la limpien al recrear sus usuarios. El porqué
+está en el `design.md` del change `fin-206-vincular-telegram-con-enlace`.
 
 ### El mes se corta en la zona del usuario
 
@@ -1031,7 +1046,7 @@ recrea solo lo suyo:
 
 | Lado | Usuarios | Los recrea o limpia |
 |---|---|---|
-| Back (`bruno/`) | `prueba@`, `inactivo@`, `pendientes@`, `invitado@`, `borrado@`, `borrado-perfil@`, `gratis@`, `cortesia-vencida@`, `pausa@`, `pausa-par@`, `afiliados-{a,b,c}@`, `compartidos-{a,b,c}@`, `saldos-{a,b,c}@`, `lote-{a,b,c}@`, `aprobar-{a,b}@`, `pendientes-cuotas@` y `telegram*@financeapp.local`, `*@bruno.local` | `test-data.sql` |
+| Back (`bruno/`) | `prueba@`, `inactivo@`, `pendientes@`, `invitado@`, `borrado@`, `borrado-perfil@`, `gratis@`, `cortesia-vencida@`, `pausa@`, `pausa-par@`, `afiliados-{a,b,c}@`, `compartidos-{a,b,c}@`, `saldos-{a,b,c}@`, `lote-{a,b,c}@`, `aprobar-{a,b}@`, `pendientes-cuotas@`, `telegram@`, `telegram-gratis@`, `telegram-uno@` y `telegram-dos@` (`@financeapp.local`), `*@bruno.local` | `test-data.sql` |
 | Front | `demo@financeapp.local`, sus personas afiliadas `*@demo.financeapp.local`, `*@front.local` | `demo-data.sql` |
 | Desarrollador | `dev@financeapp.local`, sus personas afiliadas `*@dev.financeapp.local` | `demo-data.sql` con `email` y `u = 1` |
 
@@ -1045,7 +1060,10 @@ de cada corrida.
 - `pending/` (FA-76): `pendientes@financeapp.local` tiene los movimientos pendientes de aprobación, y
   la carpeta los aprueba y los rechaza. Una segunda corrida sin recargar falla.
 - `auth/`: registra a `invitado@`.
-- `telegram/` (FIN-60): vincula el chat de `telegram@` y después le cambia el celular.
+- `telegram/` (FIN-60, FIN-206): vincula el chat de `telegram@` pidiendo el enlace y abriéndolo, y
+  después le cambia el celular. `telegram-uno@` y `telegram-dos@` (FIN-206) tienen acceso total, un
+  celular admitido y ningún chat: la carpeta abre los dos enlaces desde un mismo chat y vincula uno
+  con el celular del otro. `telegram-gratis@` es gratis y llega con su chat guardado.
 - Compartir exige acceso total (FIN-170) y un usuario que se registra entra en gratis, así que las
   carpetas que afilian o comparten no registran a los suyos: `affiliations/`, `shares/`,
   `affiliate-balances/`, `pending-batch/` y `pending-approve-batch/` entran con los usuarios

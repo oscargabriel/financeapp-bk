@@ -60,6 +60,8 @@ SET search_path TO finance, public;
 \set billetera_telegram  '20000000-0000-7000-8000-000000000024'
 \set telegram_gratis     '10000000-0000-7000-8000-000000000016'
 \set billetera_gratis    '20000000-0000-7000-8000-000000000027'
+\set telegram_uno        '10000000-0000-7000-8000-000000000018'
+\set telegram_dos        '10000000-0000-7000-8000-000000000019'
 \set saldo               '10000000-0000-7000-8000-000000000009'
 \set gratis              '10000000-0000-7000-8000-000000000012'
 \set cortesia_vencida    '10000000-0000-7000-8000-000000000013'
@@ -119,7 +121,8 @@ DELETE FROM finance.users
  WHERE email IN ('prueba@financeapp.local', 'inactivo@financeapp.local', 'pendientes@financeapp.local',
                  'series@financeapp.local', 'cuotas@financeapp.local', 'telegram@financeapp.local',
                  'telegram-par1@financeapp.local', 'telegram-par2@financeapp.local',
-                 'telegram-gratis@financeapp.local',
+                 'telegram-gratis@financeapp.local', 'telegram-uno@financeapp.local',
+                 'telegram-dos@financeapp.local',
                  'saldo@financeapp.local', 'borrado@financeapp.local', 'borrado-perfil@financeapp.local',
                  'gratis@financeapp.local', 'cortesia-vencida@financeapp.local',
                  'afiliados-a@financeapp.local', 'afiliados-b@financeapp.local', 'afiliados-c@financeapp.local',
@@ -173,7 +176,8 @@ VALUES
 -- Misma contrasena que el usuario de arriba, y a proposito: lo unico que cambia entre los dos
 -- es is_active, asi que un login que lo dejara entrar solo podria haber fallado en ese filtro.
 -- Sin categorias ni movimientos: no existe para ningun otro request de la coleccion.
--- Su celular sigue ocupado aunque este desactivado: bruno/auth/ lo pide y recibe 409 (FIN-147).
+-- Su celular no lo ocupa: ux_users_phone solo cuenta a quien tiene el chat guardado, y bruno/auth/ lo
+-- pide y recibe 201 (FIN-206).
 INSERT INTO finance.users
     (id, email, password_hash, first_name, phone, base_currency_code, timezone, is_active)
 VALUES
@@ -777,9 +781,12 @@ SELECT gen_random_uuid(), :'pendientes_cuotas'::uuid, :'pc_visa'::uuid, c.id, 'E
 -- telegram-gratis@ (Bea, FIN-171) es gratis, sin cortesia, y llega con su chat 777020 ya guardado
 -- y su phone +573009990007 admitido: bruno/telegram/ comprueba que el bot no le responde, que su
 -- vinculo se conserva, que puede desvincularlo y que despues el contacto propio no la vincula.
+-- telegram-uno@ y telegram-dos@ (FIN-206) tienen acceso total, un phone admitido (+573009990008 y
+-- +573009990009) y ningun chat: bruno/telegram/ los usa para abrir dos enlaces desde un mismo chat y
+-- para que uno vincule con el celular del otro.
 -- -----------------------------------------------------------------------------
 INSERT INTO finance.registration_allowlist (entry)
-VALUES ('+573009990001'), ('+573009990003'), ('+573009990007')
+VALUES ('+573009990001'), ('+573009990003'), ('+573009990007'), ('+573009990008'), ('+573009990009')
 ON CONFLICT DO NOTHING;
 
 -- Era el telefono compartido de los telegram-par*, retirados en FIN-147.
@@ -818,6 +825,16 @@ SELECT gen_random_uuid(), :'telegram_gratis'::uuid, d.name, d.applies_to, d.icon
 
 INSERT INTO finance.accounts (id, user_id, name, type, currency_code, initial_balance)
 VALUES (:'billetera_gratis'::uuid, :'telegram_gratis'::uuid, 'Billetera', 'CASH', 'COP', 500000);
+
+INSERT INTO finance.users
+    (id, email, password_hash, first_name, phone, base_currency_code, timezone)
+VALUES
+    (:'telegram_uno'::uuid, 'telegram-uno@financeapp.local',
+     '$2a$10$a1kFiM14Uwu.ShxTcDB0seZDpwZFth4V8tIwytSj8jR46/UK1cAmy',
+     'Uno', '+573009990008', 'COP', 'America/Bogota'),
+    (:'telegram_dos'::uuid, 'telegram-dos@financeapp.local',
+     '$2a$10$a1kFiM14Uwu.ShxTcDB0seZDpwZFth4V8tIwytSj8jR46/UK1cAmy',
+     'Dos', '+573009990009', 'COP', 'America/Bogota');
 
 
 -- -----------------------------------------------------------------------------
@@ -1001,6 +1018,7 @@ UPDATE finance.users
    AND email IN ('prueba@financeapp.local', 'inactivo@financeapp.local', 'pendientes@financeapp.local',
                  'series@financeapp.local', 'cuotas@financeapp.local', 'telegram@financeapp.local',
                  'telegram-par1@financeapp.local', 'telegram-par2@financeapp.local',
+                 'telegram-uno@financeapp.local', 'telegram-dos@financeapp.local',
                  'saldo@financeapp.local', 'borrado@financeapp.local', 'borrado-perfil@financeapp.local',
                  'afiliados-a@financeapp.local', 'afiliados-b@financeapp.local', 'afiliados-c@financeapp.local',
                  'compartidos-a@financeapp.local', 'compartidos-b@financeapp.local', 'compartidos-c@financeapp.local',

@@ -229,9 +229,8 @@ admite su dominio completo. Un correo que no esté admitido MUST recibir 403
 ### Requirement: Orden de las validaciones del alta
 Con la restricción encendida, `POST /api/auth/register` SHALL resolver los errores en este orden:
 primero los 400 `VALIDATION_ERROR` (formato del cuerpo y moneda inexistente), después el 403
-`REGISTRATION_NOT_ALLOWED`, después el 409 `DUPLICATE_RESOURCE` de correo repetido y al final el 409
-`DUPLICATE_RESOURCE` de celular repetido. A un correo no admitido MUST NOT revelársele si ya existe
-una cuenta con él ni si el celular es de otro usuario.
+`REGISTRATION_NOT_ALLOWED` y al final el 409 `DUPLICATE_RESOURCE` de correo repetido. A un correo no
+admitido MUST NOT revelársele si ya existe una cuenta con él.
 
 #### Scenario: Cuerpo inválido con un correo no admitido
 - **WHEN** el alta trae un correo no admitido y `"password": "corta"`
@@ -256,28 +255,6 @@ una cuenta con él ni si el celular es de otro usuario.
 #### Scenario: Correo y celular repetidos
 - **WHEN** el alta trae un correo admitido que ya tiene cuenta y el `phone` de otro usuario
 - **THEN** la respuesta es 409 con un solo error `DUPLICATE_RESOURCE`, en el campo `email`
-
-### Requirement: El celular es de un solo usuario en el alta
-`POST /api/auth/register` con un `phone` que ya es el de otro usuario no borrado SHALL responder 409
-con un error `DUPLICATE_RESOURCE` en el campo `phone`, y el usuario no SHALL crearse. El `phone` se
-compara ya recortado. El de un usuario borrado lógicamente SHALL quedar libre.
-
-#### Scenario: Celular de otro usuario
-- **WHEN** el alta trae un correo admitido y libre con `"phone": " +573001234567 "`, que es el `phone` de un usuario activo
-- **THEN** la respuesta es 409 con un error `DUPLICATE_RESOURCE` en el campo `phone`
-- **AND** el login con ese correo responde 401, porque el usuario no se creó
-
-#### Scenario: Celular de un usuario desactivado
-- **WHEN** el alta trae el `phone` de un usuario desactivado y no borrado
-- **THEN** la respuesta es 409 con un error `DUPLICATE_RESOURCE` en el campo `phone`
-
-#### Scenario: Celular de un usuario borrado
-- **WHEN** el alta trae, con un correo admitido y libre, el `phone` de un usuario borrado lógicamente
-- **THEN** la respuesta es 201 con ese `phone`
-
-#### Scenario: Dos altas simultáneas con el mismo celular
-- **WHEN** llegan a la vez dos altas con correos distintos, admitidos y libres, y el mismo `phone` libre
-- **THEN** una responde 201 y la otra 409 con un error `DUPLICATE_RESOURCE` en el campo `phone`, nunca 500
 
 ### Requirement: La restricción del alta se apaga por configuración
 La restricción del alta SHALL estar encendida salvo que la configuración la apague de forma
@@ -353,8 +330,7 @@ aplicar nada del parche.
 
 ### Requirement: Orden de las validaciones del parche del perfil
 `PATCH /api/users/me` SHALL resolver los errores en este orden, y responder solo los del primer paso
-que falle: formato de todos los campos, parche vacío, contraseña actual y unicidad del correo, y unicidad
-del celular.
+que falle: formato de todos los campos, parche vacío, y contraseña actual y unicidad del correo.
 
 #### Scenario: Contraseña equivocada con el celular de otro usuario
 - **WHEN** el parche trae un `email` nuevo, un `currentPassword` equivocado y el `phone` de otro usuario
@@ -378,29 +354,7 @@ del celular.
 
 #### Scenario: Moneda inactiva con el celular de otro usuario
 - **WHEN** el parche trae `"baseCurrencyCode": "XTS"` y el `phone` de otro usuario
-- **THEN** la respuesta es 409 con un error `DUPLICATE_RESOURCE` en el campo `phone`: la moneda se ignora
-
-### Requirement: El celular es de un solo usuario en el perfil
-`PATCH /api/users/me` con un `phone` que ya es el de otro usuario no borrado SHALL responder 409 con
-un error `DUPLICATE_RESOURCE` en el campo `phone`, y no SHALL aplicar nada del parche. Mandar el
-`phone` propio, sin cambios, MUST NOT dar 409. El de un usuario borrado lógicamente SHALL quedar libre.
-
-#### Scenario: Celular de otro usuario
-- **WHEN** el parche trae `{"firstName": "Otro", "phone": "+573001234567"}` y ese es el `phone` de otro usuario activo
-- **THEN** la respuesta es 409 con un error `DUPLICATE_RESOURCE` en el campo `phone`
-- **AND** `GET /api/users/me` trae el `firstName` y el `phone` de antes
-
-#### Scenario: El propio celular
-- **WHEN** el parche trae el `phone` que el usuario ya tiene
-- **THEN** la respuesta es 200 con ese `phone`
-
-#### Scenario: Celular de un usuario borrado
-- **WHEN** el parche trae el `phone` de un usuario borrado lógicamente
-- **THEN** la respuesta es 200 con ese `phone`
-
-#### Scenario: Dos parches simultáneos con el mismo celular
-- **WHEN** dos usuarios mandan a la vez un parche con el mismo `phone` libre
-- **THEN** uno responde 200 y el otro 409 con un error `DUPLICATE_RESOURCE` en el campo `phone`, nunca 500
+- **THEN** la respuesta es 200 con ese `phone`: la moneda se ignora
 
 ### Requirement: Un usuario sin contraseña no puede probar la actual
 Para un usuario sin contraseña, `PUT /api/users/me/password` y un `PATCH /api/users/me` que cambie el
@@ -559,7 +513,7 @@ nulo. Sin chat vinculado SHALL responder igual, sin error. MUST NOT modificar la
 - **AND** el siguiente mensaje desde su chat recibe el texto de chat sin vincular
 
 #### Scenario: Volver a vincular tras solo desvincular
-- **WHEN** tras solo desvincular, el usuario comparte su contacto desde el mismo chat
+- **WHEN** tras solo desvincular, el usuario pide el enlace, lo abre desde el mismo chat y comparte su contacto
 - **THEN** el chat queda vinculado otra vez y `GET /api/users/me` trae `telegramLinked` `true`
 
 #### Scenario: Desvincular y borrar el celular
@@ -568,8 +522,9 @@ nulo. Sin chat vinculado SHALL responder igual, sin error. MUST NOT modificar la
 - **AND** `+573009990003` sigue en la lista de admitidos
 
 #### Scenario: El chat no se vuelve a vincular sin el celular
-- **WHEN** tras desvincular y borrar el celular, el usuario comparte su contacto con `+573009990003` desde el mismo chat
-- **THEN** el chat no se vincula y `GET /api/users/me` trae `telegramLinked` `false`
+- **WHEN** tras desvincular y borrar el celular, el usuario pide `POST /api/users/me/telegram/link`
+- **THEN** la respuesta es 409 con un error `INVALID_STATE` en el campo `phone`
+- **AND** `GET /api/users/me` trae `telegramLinked` `false`
 
 #### Scenario: Sin chat vinculado
 - **WHEN** un usuario con `telegramLinked` `false` pide `DELETE /api/users/me/telegram`
@@ -795,9 +750,9 @@ Sobre un mismo campo SHALL quedar el valor del último que se guarde.
 - **THEN** los dos responden 200, y `GET /api/users/me` trae el `dateFormat` del último que se guardó
 
 #### Scenario: Un parche rechazado no pisa al otro
-- **WHEN** se solapan un `PATCH /api/users/me/preferences` con `{"dateFormat": "iso"}` y un `PATCH /api/users/me` con `{"firstName": "Otro", "phone": "<el celular de otro usuario>"}`
-- **THEN** el primero responde 200, el segundo 409 con un error `DUPLICATE_RESOURCE` en el campo `phone`
-- **AND** `GET /api/users/me` trae `dateFormat` `iso` y el `firstName` y el `phone` de antes
+- **WHEN** se solapan un `PATCH /api/users/me/preferences` con `{"dateFormat": "iso"}` y un `PATCH /api/users/me` con `{"firstName": "Otro", "email": "<el correo de otro usuario>"}` y la contraseña actual correcta
+- **THEN** el primero responde 200, el segundo 409 con un error `DUPLICATE_RESOURCE` en el campo `email`
+- **AND** `GET /api/users/me` trae `dateFormat` `iso` y el `firstName` y el `email` de antes
 
 ### Requirement: Modificación parcial de las preferencias
 `PATCH /api/users/me/preferences` SHALL aceptar cualquier subconjunto de `language`, `dateFormat`,
@@ -928,3 +883,93 @@ Cada campo enviado a `PATCH /api/users/me` SHALL cumplir el formato del alta. `f
 #### Scenario: Celular sin indicativo en el parche
 - **WHEN** el parche trae `"phone": "3109876543"`
 - **THEN** la respuesta es 400 con un error `VALIDATION_ERROR` en el campo `phone` y el perfil no cambia
+
+### Requirement: Pedir el enlace para vincular Telegram
+`POST /api/users/me/telegram/link`, con Bearer y sin cuerpo, SHALL crear un pedido de vinculación
+del usuario del token y responder 200 con `url`, `https://t.me/<bot>?start=<token>`, y `expiresAt`,
+el vencimiento en ISO-8601, a los 10 minutos del pedido. El token SHALL ser de un solo uso. Un pedido
+nuevo del mismo usuario SHALL invalidar el anterior. No SHALL cambiar la vinculación actual.
+
+#### Scenario: Pedido con celular admitido y acceso total
+- **WHEN** Ana, en `COURTESY` y con `phone` `+573009990001` admitido, pide `POST /api/users/me/telegram/link`
+- **THEN** la respuesta es 200 con `url` que empieza por `https://t.me/` y lleva `?start=` seguido del token
+- **AND** `expiresAt` es 10 minutos después del pedido
+
+#### Scenario: Un pedido nuevo invalida el anterior
+- **WHEN** Ana pide dos veces el enlace y abre en el bot el token del primero
+- **THEN** el bot responde que el enlace no sirve
+- **AND** el token del segundo sigue sirviendo
+
+#### Scenario: Pedir el enlace con el chat ya vinculado
+- **WHEN** Ana, con `telegramLinked` `true`, pide el enlace
+- **THEN** la respuesta es 200 y `GET /api/users/me` sigue trayendo `telegramLinked` `true`
+
+### Requirement: El enlace exige acceso total y un celular admitido
+`POST /api/users/me/telegram/link` SHALL responder 403 con un error `FULL_ACCESS_REQUIRED` en el
+campo `plan` si el plan efectivo del usuario es `FREE`, y 409 con un error `INVALID_STATE` en el
+campo `phone` si el usuario no tiene `phone` o su `phone` no está en la lista de admitidos. El 403
+SHALL decidirse antes que el 409. En los dos casos no SHALL crearse ni reemplazarse ningún pedido.
+
+#### Scenario: Usuario gratis
+- **WHEN** Bea, gratis, con `phone` `+573009990007` admitido, pide el enlace
+- **THEN** la respuesta es 403 con un error `FULL_ACCESS_REQUIRED` en el campo `plan`
+
+#### Scenario: Sin celular
+- **WHEN** un usuario con acceso total y sin `phone` pide el enlace
+- **THEN** la respuesta es 409 con un error `INVALID_STATE` en el campo `phone`
+
+#### Scenario: Celular que no está en la lista de admitidos
+- **WHEN** un usuario con acceso total y un `phone` que no está en la lista de admitidos pide el enlace
+- **THEN** la respuesta es 409 con un error `INVALID_STATE` en el campo `phone`
+
+#### Scenario: Gratis y sin celular
+- **WHEN** un usuario gratis y sin `phone` pide el enlace
+- **THEN** la respuesta es 403 con un error `FULL_ACCESS_REQUIRED` en el campo `plan`, y ningún `INVALID_STATE`
+
+#### Scenario: Un rechazo no invalida el pedido anterior
+- **WHEN** Ana pide el enlace, después su `phone` sale de la lista de admitidos y lo pide otra vez
+- **THEN** el segundo pedido responde 409 con un error `INVALID_STATE` en el campo `phone`
+- **AND** el token del primero no cambia de estado
+
+### Requirement: El pedido del enlace exige el Bearer del usuario
+`POST /api/users/me/telegram/link` sin credencial, con el Basic de `/auth/*` o con el token de un
+usuario desactivado o borrado SHALL responder 401 con un error `UNAUTHENTICATED` en el campo
+`authorization`, sin crear ningún pedido.
+
+#### Scenario: Sin credenciales
+- **WHEN** se pide `POST /api/users/me/telegram/link` sin cabecera `Authorization`
+- **THEN** la respuesta es 401 con un error `UNAUTHENTICATED` en el campo `authorization`
+
+#### Scenario: Con el Basic compartido
+- **WHEN** se pide `POST /api/users/me/telegram/link` con el Basic de `/auth/*`
+- **THEN** la respuesta es 401 con un error `UNAUTHENTICATED` en el campo `authorization` y la cabecera `WWW-Authenticate: Bearer`
+
+#### Scenario: Token de un usuario desactivado
+- **WHEN** un usuario con `is_active` en falso, o con `deleted_at`, pide el enlace con un token aún vigente
+- **THEN** la respuesta es 401 con un error `UNAUTHENTICATED` en el campo `authorization`
+
+### Requirement: El celular declarado no es único
+`POST /api/auth/register` y `PATCH /api/users/me` SHALL aceptar un `phone` que ya es el de otro
+usuario, activo, desactivado o borrado, sin responder 409. Solo dos usuarios con el chat de Telegram
+vinculado MUST NOT compartir el `phone`, y eso lo resuelve la vinculación, no el alta ni el perfil.
+
+#### Scenario: Alta con el celular de otro usuario
+- **WHEN** el alta trae un correo admitido y libre con `"phone": " +573001234567 "`, que es el `phone` de un usuario activo
+- **THEN** la respuesta es 201 con `phone` `+573001234567`
+
+#### Scenario: Alta con el celular de un usuario desactivado
+- **WHEN** el alta trae, con un correo admitido y libre, el `phone` de un usuario desactivado y no borrado
+- **THEN** la respuesta es 201 con ese `phone`
+
+#### Scenario: Perfil con el celular de otro usuario
+- **WHEN** el parche trae `{"firstName": "Otro", "phone": "+573001234567"}` y ese es el `phone` de otro usuario activo
+- **THEN** la respuesta es 200 con ese `firstName` y ese `phone`
+
+#### Scenario: Perfil con el celular de un usuario con el chat vinculado
+- **WHEN** el parche trae el `phone` de otro usuario que tiene el chat de Telegram vinculado
+- **THEN** la respuesta es 200 con ese `phone` y `telegramLinked` `false`
+- **AND** el otro usuario sigue con `telegramLinked` `true`
+
+#### Scenario: El propio celular
+- **WHEN** el parche trae el `phone` que el usuario ya tiene
+- **THEN** la respuesta es 200 con ese `phone`

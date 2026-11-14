@@ -1,0 +1,36 @@
+info:
+  name: Pedir un primer enlace que el siguiente reemplaza
+  type: http
+  seq: 91
+
+http:
+  method: POST
+  url: "{{baseUrl}}/users/me/telegram/link"
+  auth:
+    type: bearer
+    token: "{{tokenTelegram}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.url
+      operator: contains
+      value: "?start="
+  scripts:
+    - type: tests
+      code: |-
+        bru.setVar("tokenEnlacePrimero", res.getBody().url.split("?start=")[1]);
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Ana pide un enlace y después otro (FIN-206)
+
+  Tras desvincular desde el bot, Ana pide dos enlaces seguidos. Este token va a `tokenEnlacePrimero`:
+  el pedido es uno por usuario, así que el segundo lo reemplaza y el bot ya no lo acepta.

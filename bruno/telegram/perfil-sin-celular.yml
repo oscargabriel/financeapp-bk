@@ -1,7 +1,7 @@
 info:
   name: Perfil sin celular
   type: http
-  seq: 65
+  seq: 77
 
 http:
   method: GET

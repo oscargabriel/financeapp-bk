@@ -1,0 +1,42 @@
+info:
+  name: Webhook con /start de un pedido reemplazado
+  type: http
+  seq: 93
+
+http:
+  method: POST
+  url: "{{baseUrl}}/telegram/webhook"
+  headers:
+    - name: X-Telegram-Bot-Api-Secret-Token
+      value: "{{telegramSecret}}"
+  body:
+    type: json
+    data: |-
+      {
+        "update_id": 10510,
+        "message": {
+          "message_id": 510,
+          "date": 1791590401,
+          "from": {"id": 777001, "is_bot": false, "first_name": "Ana"},
+          "chat": {"id": 777001, "type": "private", "first_name": "Ana"},
+          "text": "/start {{tokenEnlacePrimero}}"
+        }
+      }
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Un pedido reemplazado no se abre (FIN-206)
+
+  `tokenEnlacePrimero` dejó de existir cuando Ana pidió el segundo enlace: el bot responde «Este
+  enlace ya no sirve…» y el chat no abre nada.

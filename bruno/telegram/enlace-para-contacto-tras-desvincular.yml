@@ -1,0 +1,35 @@
+info:
+  name: Pedir el enlace antes del contacto tras desvincular
+  type: http
+  seq: 68
+
+http:
+  method: POST
+  url: "{{baseUrl}}/users/me/telegram/link"
+  auth:
+    type: bearer
+    token: "{{tokenTelegram}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.url
+      operator: contains
+      value: "?start="
+  scripts:
+    - type: tests
+      code: |-
+        bru.setVar("tokenEnlaceTelegram", res.getBody().url.split("?start=")[1]);
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Ana pide el enlace tras desvincular desde el perfil (FIN-206)
+
+  Desvincular conserva el celular, así que el pedido sale con el mismo `phone`.

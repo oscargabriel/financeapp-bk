@@ -1,7 +1,7 @@
 info:
   name: Webhook con el contacto tras desvincular
   type: http
-  seq: 59
+  seq: 70
 
 http:
   method: POST
@@ -38,4 +38,5 @@ settings:
 docs: |
   # Tras solo desvincular, el contacto vuelve a vincular (FIN-148)
 
-  El celular se conservó, así que compartirlo desde el mismo chat lo vincula otra vez.
+  El celular se conservó, así que compartirlo desde el mismo chat lo vincula otra vez, con un enlace
+  nuevo abierto antes (FIN-206).

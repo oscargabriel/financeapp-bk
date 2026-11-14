@@ -46,7 +46,7 @@ class UsersIT {
 
     @ParameterizedTest
     @ValueSource(strings = {"GET /api/users/me", "PATCH /api/users/me", "PUT /api/users/me/password",
-        "POST /api/users/me/password", "DELETE /api/users/me/telegram"})
+        "POST /api/users/me/password", "DELETE /api/users/me/telegram", "POST /api/users/me/telegram/link"})
     void sinCredencialesEsUn401ConElRetoDelJwt(String ruta) {
         pedir(ruta, cabeceras -> { })
                 .expectStatus().isUnauthorized()
@@ -59,13 +59,14 @@ class UsersIT {
     /** El Basic compartido abre /auth/* y /status, no el perfil. */
     @ParameterizedTest
     @ValueSource(strings = {"GET /api/users/me", "PATCH /api/users/me", "PUT /api/users/me/password",
-        "POST /api/users/me/password", "DELETE /api/users/me/telegram"})
+        "POST /api/users/me/password", "DELETE /api/users/me/telegram", "POST /api/users/me/telegram/link"})
     void conElBasicCompartidoEsUn401(String ruta) {
         pedir(ruta, BasicMother.cabecera())
                 .expectStatus().isUnauthorized()
                 .expectHeader().valueEquals("WWW-Authenticate", "Bearer")
                 .expectBody()
-                .jsonPath("$.errors[0].code").isEqualTo("UNAUTHENTICATED");
+                .jsonPath("$.errors[0].code").isEqualTo("UNAUTHENTICATED")
+                .jsonPath("$.errors[0].field").isEqualTo("authorization");
     }
 
     private WebTestClient.ResponseSpec pedir(String ruta, Consumer<HttpHeaders> cabeceras) {

@@ -1,0 +1,34 @@
+info:
+  name: Pedir el enlace sin celular
+  type: http
+  seq: 124
+
+http:
+  method: POST
+  url: "{{baseUrl}}/users/me/telegram/link"
+  auth:
+    type: bearer
+    token: "{{tokenTelegramSinCelular}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "409"
+    - expression: res.body.errors[0].code
+      operator: eq
+      value: INVALID_STATE
+    - expression: res.body.errors[0].field
+      operator: eq
+      value: phone
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # El enlace exige un celular (FIN-206)
+
+  Un usuario con acceso total y sin `phone` recibe 409 en `phone`: no hay contacto que comparar.
