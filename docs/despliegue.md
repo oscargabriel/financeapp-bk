@@ -625,7 +625,7 @@ parcial de `users.phone` los crea `update/20261113_01_enlace_de_telegram.sql`, q
 Neon **antes** de desplegar: la app vieja no lee la tabla y el índice nuevo es más laxo que el
 viejo, así que no la rompe; sin ella, la nueva falla en cada pedido del enlace.
 
-El resto de propiedades (`DB_SSL_MODE`, `JWT_EXPIRATION`, `APP_TIMEZONE`, `STARTUP_DB_CHECK_*`,
+El resto de propiedades (`DB_SSL_MODE`, `DB_POOL_MAX_ACQUIRE_TIME`, `DB_STATEMENT_TIMEOUT`, `JWT_EXPIRATION`, `APP_TIMEZONE`, `STARTUP_DB_CHECK_*`,
 `GEMINI_BASE_URL`, `GOOGLE_JWKS_URI`, `GOOGLE_TIMEOUT`, `TELEGRAM_BASE_URL`,
 `TELEGRAM_TIMEOUT`…)
 usa el default de `application.yaml`.
@@ -758,6 +758,17 @@ De 0 a 1 instancia, fijado tanto en el servicio como en la revisión. Cloud Run 
 los dos, así que si alguna vez difieren, manda el más bajo. El pool R2DBC abre hasta 10 conexiones
 por instancia: 1 × 10 frente a las 901 de `max_connections` de Neon. Si sube el máximo de
 instancias, rehacer esa cuenta aquí y en `application.yaml`.
+
+El pool espera una conexión libre como mucho 5 s (`DB_POOL_MAX_ACQUIRE_TIME`) y la base corta cada
+sentencia a los 30 s (`DB_STATEMENT_TIMEOUT`); los dos valores llevan unidad (`5s`, `30s`), porque
+un número solo se lee como milisegundos (`30` corta a los 30 ms). Las dos fallan con el 500 de siempre y el log nombra
+el motivo: `sin conexion libre del pool en max-acquire-time` o `sentencia cortada por
+statement_timeout`. Se cambian en el servicio sin redesplegar. `0` en `DB_STATEMENT_TIMEOUT` apaga el
+corte y un negativo impide arrancar (Postgres lo rechaza al abrir la conexión); un negativo en
+`DB_POOL_MAX_ACQUIRE_TIME` deja la espera sin tope. El pool no reintenta la adquisición
+(`acquire-retry: 0`), así que ese tope es la espera entera. Si un Neon que tarda más de 3 s en
+despertar empieza a dar 500 en la primera petición, `SPRING_R2DBC_POOL_ACQUIRE_RETRY=1` en el
+servicio devuelve el reintento sin redesplegar.
 
 El límite de intentos del login cuenta **por instancia** y en memoria: con más de una instancia el
 tope se multiplica, y un reinicio, un despliegue o un arranque en frío borra el conteo. Si sube el

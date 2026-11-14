@@ -239,7 +239,9 @@ El esquema `finance` lo fija `R2dbcSearchPathConfig`, no la URL. Neon ignora `?s
 parámetro de arranque `search_path`; solo respeta `options=-c search_path=...`. Como el driver no
 puede expresar `-c k=v` en la URL, un `ConnectionFactoryOptionsBuilderCustomizer` lo manda como
 opción. Ese bean **reemplaza el mapa de opciones completo**: cualquier otra opción de arranque de
-Postgres va ahí, no en la URL, o se pierde. El porqué está en
+Postgres va ahí, no en la URL, o se pierde. La misma opción `options` lleva también
+`statement_timeout` (`db.statement-timeout`, 30 s por defecto), por la misma razón: Neon descarta el
+parámetro de arranque del driver. El porqué está en
 [`modelo-datos.md`](database/modelo-datos.md#configuración-de-la-aplicación).
 
 `application-prod.yaml` tampoco se versiona y **Cloud Run nunca lo lee**: es una copia de
@@ -276,6 +278,9 @@ spring:
     url: r2dbc:postgresql://localhost:5432/financeapp   # sin TLS; el esquema lo pone R2dbcSearchPathConfig
     username: postgres
     password: ...
+    pool:
+      max-acquire-time: 5s   # tiene default: solo se pone para cambiarlo
+      acquire-retry: 0       # sin reintento: el tope es la espera entera; ya está en application.yaml
   security:
     jwt:
       secret: ...        # 32 bytes o más, o el contexto no arranca
@@ -283,6 +288,8 @@ spring:
     basic:
       username: ...      # credencial compartida de /auth/* y /status
       password: ...      # la misma que BASIC_USERNAME/BASIC_PASSWORD de bruno/.env
+db:
+  statement-timeout: 30s # tiene default: solo se pone para cambiarlo; 0 apaga el corte
 cors:
   allowed-origins: "*"   # el base no trae default: sin esta clave local no arranca
 asistente:

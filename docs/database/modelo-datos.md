@@ -1145,7 +1145,11 @@ reconstruye la base y se vuelve a correr `test-data.sql` y `test-checks.sql`.
 ## Configuración de la aplicación
 
 El esquema no es `public`, así que cada conexión del pool abre con `search_path = finance`. Lo fija
-`R2dbcSearchPathConfig`, que manda al driver la opción de arranque `options=-c search_path=finance`.
+`R2dbcSearchPathConfig`, que manda al driver la opción de arranque
+`options=-c search_path=finance -c statement_timeout=<ms>`. El segundo `-c` es el tope de duración de
+cada sentencia (`db.statement-timeout`, FIN-290): tampoco va como la opción `statementTimeout` del
+driver, que la manda como parámetro de arranque `statement_timeout` y Neon la descarta, igual que
+con `search_path`.
 
 Hasta FA-47 (26-09-2026) lo hacía el parámetro `?schema=finance` de la URL. Contra PostgreSQL local
 funcionaba, pero **Neon lo descarta**: el driver lo envía como parámetro de arranque `search_path`
