@@ -8,6 +8,7 @@
 # copiado encima; si hay que moverlo y tiene cambios, no se pisan. -Detener no lo borra.
 # La app hereda las variables de la terminal y cada NOMBRE=valor (ASISTENTE_PROVEEDOR=gemini y las
 # demas que pida la verificacion), salvo SPRING_PROFILES_ACTIVE y SERVER_PORT, que fija el script.
+# Las que la app exige sin default y nadie trae toman su valor de prueba de entorno-local.ps1.
 # Anota el PID que escucha en build\servidores\estado.json, y -Detener cierra solo ese, con su arbol:
 # los agentes no tienen permiso para taskkill ni Stop-Process y este script no cierra procesos ajenos.
 # Codigos: 0 bien, 2 validacion (puerto ocupado, ya levantada, nada anotado), 3 arranque o apagado.
@@ -156,9 +157,9 @@ $log = Join-Path $carpeta 'back.log'
 Remove-Item $log -ErrorAction SilentlyContinue
 $env:SPRING_PROFILES_ACTIVE = 'local'
 $env:SERVER_PORT = $puerto
-# La app exige el usuario del bot para armar el enlace de Telegram (FIN-206): un valor de prueba si la
-# terminal no lo trae, para que la app levante sin configuracion local extra.
-if (-not $env:TELEGRAM_BOT_USERNAME) { $env:TELEGRAM_BOT_USERNAME = 'financeapp_prueba_bot' }
+# Las variables que la app exige sin default y la terminal no trae. Con -Ref tambien las de esta
+# rama: a un commit anterior le sobran, no le estorban.
+& (Join-Path $PSScriptRoot 'entorno-local.ps1')
 $corrida = [guid]::NewGuid().ToString('N')
 $lanzador = Lanzar $directorio "`"$(Join-Path $directorio 'gradlew.bat')`" bootRun --console=plain `"--args=--servidores.corrida=$corrida`"" $log
 

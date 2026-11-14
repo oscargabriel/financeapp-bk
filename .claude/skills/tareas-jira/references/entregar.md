@@ -42,16 +42,25 @@ llamada a `entregar.ps1`; antes se preparan tres archivos.
      - `gradlew build`: <n> tests, 0 fallidos; cobertura de línea <x> %, de rama <y> %
      - `verificar-bruno.ps1`: <n> requests, <m> assertions, 0 fallidos; saldos cuadrados
      ## Fuera de alcance
-     - <lo que quedó fuera, con la clave del issue que lo recibe o «fuera de alcance del epic FIN-<e>»; o «Nada.»>
+     - <lo que quedó fuera, con su destino: la clave del issue que lo recibe, «fuera de alcance del epic FIN-<e>» o «Descartado al proponer: <motivo>»; o «Nada.»>
      ## Skills cargadas
      - <las del paso 5, o «Ninguna de dominio.»>
      ```
 
      Los números se copian de la salida del paso 6, nunca estimados. `## Contrato` va solo si aplicó
      el punto 2. `## Criterios` lleva todos los del issue, en su orden: un criterio sin test que lo
-     ejerza se dice, no se da por cubierto. Una viñeta de `## Fuera de alcance` sin clave de issue ni
-     cita del `## Fuera de alcance` del epic se decide con el paso 10 de `aplicar.md` antes del
-     script, que la rechaza.
+     ejerza se dice, no se da por cubierto.
+
+     Cada viñeta de `## Fuera de alcance` lleva el destino que se aprobó con el resumen del paso 4
+     y quedó en `proposal.md`. «Descartado al proponer» vale solo para lo que se aprobó así. Una
+     exclusión sin destino, porque apareció después o porque el change no lo trae, se decide con el
+     paso 10 de `aplicar.md` antes del script, que la rechaza. **Una viñeta rechazada no se borra,
+     no se mueve a otra sección ni se cambia por «Nada.» para pasar**: en FIN-287, FIN-288 y
+     FIN-207 el PR quedó diciendo «Nada» de algo que el change sí excluyó.
+
+     `pr.md` se corrige reescribiéndolo entero con `Write`, no con `Edit`: al borrar una viñeta,
+     `Edit` se lleva el salto de línea que sigue y deja el encabezado siguiente pegado
+     (`FIN-307.## Skills cargadas`). El script falla con «Encabezado pegado a la línea anterior».
    - `notas.md`: las notas de implementación, que es donde la raíz lee qué se hizo de verdad cuando
      refina el epic:
 
@@ -110,7 +119,8 @@ Sin `-Simular`, en este orden: `git add` de esas rutas, commit, push, `gh pr cre
 termina a tiempo; después, merge con merge commit, vuelta a `dev` con `pull --ff-only`, apartando y
 reponiendo los cambios locales, y borrado en el remoto y en local de las `feature/*` que ya llegaron
 a `main`: están entregadas y no se vuelve a ellas), comentario de notas, transición a `Por revisar` (51) y comentario de
-cierre con el commit, el PR y el cuerpo del PR. Imprime una línea por paso. No usar `gh pr merge`
+cierre con el commit, el PR y el cuerpo del PR. Imprime una línea por paso y, al final, `Enlaces:`
+con el del issue y el del PR. No usar `gh pr merge`
 directo: el permiso del proyecto autoriza los scripts, no el comando suelto. Los PRs contra `main`
 **no** se mergean nunca: `merge-pr-dev.ps1` los rechaza. El usuario revisa los PRs después en
 GitHub; esto reemplaza en este repo al skill global `entregar`, que nunca mergea.
@@ -158,11 +168,21 @@ pwsh -NoProfile -File ../.claude/scripts/jira.ps1 comentar FIN-<n> -Archivo <scr
 
 ## En chat
 
-En este orden, y nada después de la última línea: lo que va debajo, el usuario no lo lee.
+En este orden, sin nada antes del primer punto ni después de la última línea: lo que va debajo, el
+usuario no lo lee. La evidencia y el relato de lo hecho ya están en el issue y en el PR, y no se
+repiten en el chat: ni tabla de comandos y conteos, ni párrafos de apertura.
 
-1. El enlace del issue y el del PR, en una línea. La evidencia ya está en los dos y no se vuelve a
-   redactar.
-2. Lo que el usuario tiene que hacer o decidir, en un bloque `**Pendiente para ti (N)**` con una
+1. El enlace del issue y el del PR, en una línea, copiados de la línea `Enlaces:` con la que
+   termina `entregar.ps1`. Si la entrega se terminó a mano, el del issue sale de
+   `jira.ps1 url FIN-<n>` y el del PR de la salida de `gh pr create`. Un enlace no se escribe de
+   memoria: seis de nueve entregas enlazaron a un sitio de Jira que ninguna herramienta había
+   devuelto.
+2. Solo si algo se hizo distinto de lo aprobado o de lo que pide el ciclo, un bloque
+   `**Desvíos (N)**` con una viñeta de una línea por cosa: qué se aprobó o pedía el paso y qué se
+   hizo. Entran los desvíos del change, los que reportó el `aplicador` (*Por tramos* de
+   `aplicar.md`) y los pasos hechos de otra forma o sin hacer. Aquí va lo que solo informa; lo que
+   además pide una acción o una decisión del usuario va en el bloque siguiente, no en los dos.
+3. Lo que el usuario tiene que hacer o decidir, en un bloque `**Pendiente para ti (N)**` con una
    viñeta por punto: cambios que quedaron sin commit, hallazgos de revisión no corregidos,
    verificaciones que no se pudieron hacer, acciones en Cloud Run o GitHub, problemas fuera del
    alcance que no tienen issue, y cada issue que se creó con sus líneas `Origen:`,
@@ -170,7 +190,7 @@ En este orden, y nada después de la última línea: lo que va debajo, el usuari
    usuario decida si lo toma, espera o descarta. Si es el último issue del lote, además las pruebas
    del lote (*Validación del lote*, abajo). Si no hay ninguno, en su lugar va `Sin pendientes.`: sin
    esa línea no se distingue «nada pendiente» de un olvido.
-3. Última línea:
+4. Última línea:
 
    > Al probarla: `corrige FIN-<n>: <lo que viste>` o `valida FIN-<n>`. Antes de 1 h, en esta sesión;
    > después, en una nueva (`/clear`). La siguiente tarea, siempre en una nueva.

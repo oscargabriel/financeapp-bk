@@ -48,7 +48,7 @@ corridas arrancaron cortadas, retomaron con «continua» y ninguna la dijo.
 
    > **FIN-n**: qué hace, en una línea.
    > Decisiones de diseño: las que tomó el change, o «ninguna».
-   > Fuera de alcance: lo que deja fuera, o «nada».
+   > Fuera de alcance: lo que deja fuera, cada cosa con su destino (paso 4 de `proponer.md`), o «nada».
    > `openspec/changes/fin-<n>-<slug>/`
 
    Lo que el paso 4 pide decir en línea aparte (el modelo o el contrato aplicados sin cambios,
@@ -62,9 +62,9 @@ corridas arrancaron cortadas, retomaron con «continua» y ninguna la dijo.
 ## Entre tareas
 
 Cada tarea cierra con su entrega completa y, en chat, una línea con el issue y el PR; la sesión
-toma la siguiente. El bloque **Pendiente para ti** de *En chat* (`entregar.md`) no sale por tarea:
-se acumula y sale una sola vez, al final o al parar, con lo de todas. La *Validación del lote* se
-evalúa ahí.
+toma la siguiente. Los bloques **Desvíos** y **Pendiente para ti** de *En chat* (`entregar.md`) no
+salen por tarea: se acumulan y salen una sola vez, al final o al parar, con lo de todas. La
+*Validación del lote* se evalúa ahí.
 
 ## Paradas
 
@@ -78,11 +78,11 @@ esa salida y se anota en el **Pendiente para ti**.
 
 ## Cierre
 
-Con la última tarea, *En chat* de `entregar.md`: una línea por tarea con su issue y su PR, el
-**Pendiente para ti** acumulado y la última línea, con las claves entregadas. Lo que venga después
-de la lista va en una sesión nueva.
+Con la última tarea, *En chat* de `entregar.md`: una línea por tarea con su issue y su PR, los
+**Desvíos** y el **Pendiente para ti** acumulados, cada viñeta con su clave, y la última línea,
+con las claves entregadas. Lo que venga después de la lista va en una sesión nueva.
 
 El **Pendiente para ti**, aquí o al parar, lleva por cada tarea una viñeta «FIN-n. Decisiones
-tomadas sin tu aprobado: …», o «ninguna»: las de diseño del resumen del paso 2 y las salidas
-conservadoras de *Paradas*. Es lo que el usuario lee de una propuesta que no aprobó, así que el
+tomadas sin tu aprobado: …», o «ninguna»: las de diseño del resumen del paso 2, lo que ese resumen
+dejó fuera como «descartado» y las salidas conservadoras de *Paradas*. Es lo que el usuario lee de una propuesta que no aprobó, así que el
 bloque sale siempre, sin `Sin pendientes.`.

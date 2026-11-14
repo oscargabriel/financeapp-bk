@@ -242,6 +242,19 @@ lleva `por-refinar`, decirlo aquí. Si la tarea trae `## Modelo de datos` o `## 
 resumen confirma en una línea aparte que el change los aplica sin cambios. Los ajustes que pida se hacen con `/opsx:update` (skill
 `openspec-update-change`) y se vuelve a mostrar lo que cambió.
 
+**Cada cosa que queda fuera de alcance sale en el resumen con su destino**, y el usuario aprueba la
+exclusión con él:
+
+- la clave del issue que la recibe; si no existe, se crea con el paso 10 de `aplicar.md` cuando el
+  usuario lo aprueba;
+- «fuera de alcance del epic FIN-<e>», si lo dice el `## Fuera de alcance` del epic;
+- «descartado: <motivo>», cuando no deja trabajo pendiente.
+
+El destino queda escrito junto a cada exclusión en `proposal.md`: la sesión que entrega lo copia a
+`## Fuera de alcance` del PR, y `entregar.ps1` rechaza la viñeta que no lo trae. En FIN-287 y
+FIN-288 se aprobaron exclusiones sin destino, y al entregar se borraron o se cambiaron por «Nada.»
+para pasar el script.
+
 Única excepción: que el usuario haya aprobado de antemano en el mismo pedido ("propón e implementa
 sin parar"). Aun así el resumen se muestra. Vale para una tarea; para varias seguidas, `continuo.md`.
 La sesión no ofrece ninguna de las dos ni pregunta el ritmo: un «sí» a una opción que ella propuso

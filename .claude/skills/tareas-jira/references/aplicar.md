@@ -134,6 +134,12 @@ de `openspec/config.yaml`, que también dice cómo leer y editar sin gastar de m
 - Si el issue agrega o cambia endpoints, el request de `bruno/` con su bloque `runtime.assertions`
   se escribe **en el mismo ciclo RED**, fallando antes de que exista el endpoint, con la convención
   de la memoria `convencion-coleccion-bruno` que trae el prompt.
+- Si el tramo agrega a `application.yaml` una propiedad sin default (`${NOMBRE}`), su valor local
+  de prueba se agrega en el mismo change a `.claude/scripts/entorno-local.ps1`. De ahí lo toman
+  `servidores.ps1`, `verificar-bruno.ps1` y el `servidores.ps1` del front, que levanta el back de
+  `dev` para su probador. Un secreto no va en ese archivo: se reporta como bloqueo para el usuario.
+  FIN-206 puso `TELEGRAM_BOT_USERNAME` solo en los dos scripts de este repo, y la tarea siguiente
+  del front quedó parada porque su probador no pudo levantar el back.
 - Si apply revela que el diseño no alcanza, se para y se reporta: el change lo corrige la sesión
   que lanzó el tramo. No se implementa algo distinto de lo aprobado sin decirlo.
 

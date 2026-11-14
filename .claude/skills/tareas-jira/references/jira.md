@@ -12,6 +12,7 @@ bloquea …`, solo con los campos pedidos) y una línea `ok` por escritura. Se l
 | Para | Argumentos |
 |---|---|
 | Estado de pocas claves | `estado FIN-59 FIN-60` |
+| El enlace de un issue, para el chat | `url FIN-60`. No se escribe de memoria |
 | Buscar, o revisar dependencias | `buscar '<JQL>' -Campos summary,status -Max 5`, solo con los campos del propósito; sin `-Campos` trae `summary`, `status`, `components`, `parent` e `issuelinks` |
 | Transicionar | `transicion FIN-60 21` |
 | Agregar o quitar etiquetas, conservando las demás | `etiquetas FIN-60 -Agregar descartada` / `-Quitar descartada` |

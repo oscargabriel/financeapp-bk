@@ -133,9 +133,9 @@ $env:TASAS_PROVEEDOR = 'stub'
 $env:GOOGLE_PROVEEDOR = 'stub'
 # bruno/telegram/ responde con el bot stub, que solo escribe en el log, nunca con Telegram (FIN-89).
 $env:TELEGRAM_PROVEEDOR = 'stub'
-# El enlace de bruno/telegram/ lleva el usuario del bot, que la app exige sin default (FIN-206): un valor
-# de prueba si la terminal no lo trae, para que la app levante sin configuracion local extra.
-if (-not $env:TELEGRAM_BOT_USERNAME) { $env:TELEGRAM_BOT_USERNAME = 'financeapp_prueba_bot' }
+# Las variables que la app exige sin default y la terminal no trae (el usuario del bot del enlace de
+# bruno/telegram/, FIN-206): sus valores de prueba, los mismos que usa servidores.ps1.
+& (Join-Path $PSScriptRoot 'entorno-local.ps1')
 # El perfil local lee el puerto de SERVER_PORT (PORT solo lo usa Cloud Run): uno heredado de la
 # terminal sacaria a la app del puerto validado.
 $env:SERVER_PORT = $puerto
