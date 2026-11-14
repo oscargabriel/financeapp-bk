@@ -116,7 +116,7 @@ settings:
 docs: |
   # GET /api/monthly-spending
 
-  Resumen de `finance.v_monthly_spending` para el usuario del token, un elemento por mes. Desde
+  Resumen del gasto mensual para el usuario del token, un elemento por mes. Desde
   FA-15 la ruta no lleva a quien se consulta: sale del claim `sub`.
 
       [{ "periodMonth": "2026-09", "currencyCode": "COP", "totalSpent": 1905500,

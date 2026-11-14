@@ -821,6 +821,12 @@ meta definida — no cero, para poder distinguir «no configuró meta» de «su 
 cero». Un mes con meta o con ingresos y sin gastos aparece igual, con
 `total_spent = 0`.
 
+El API no lee esta vista: `MonthlySpendingR2dbcAdapter` copia sus reglas en una consulta que
+filtra por usuario y rango antes de agregar, porque un `WHERE` sobre la vista no baja a sus
+ramas por el `FULL OUTER JOIN` y agregaba todas las filas de todos los usuarios (FIN-289). Una
+regla que cambie en la vista se cambia también en el adapter. La vista queda para consultar a
+mano y para `test-checks.sql`.
+
 ### `v_monthly_spending_by_category`
 
 El desglose del mismo mes, una fila por categoría con gasto o con tope.

@@ -6,7 +6,7 @@ import java.util.UUID;
 
 import com.oscargabriel.financeapp.core.domain.model.MonthlySpending;
 
-/** Filas de v_monthly_spending para los tests. Cada metodo devuelve un mes valido y completo. */
+/** Filas del gasto mensual para los tests. Cada metodo devuelve un mes valido y completo. */
 public final class MonthlySpendingMother {
 
     public static final UUID USER_ID = UUID.fromString("10000000-0000-7000-8000-000000000001");
