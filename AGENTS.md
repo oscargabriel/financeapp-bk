@@ -406,3 +406,9 @@ Sale de FIN-293 y FIN-303, las primeras tareas hechas con Codex.
   raíces escribibles o necesita algo que el sandbox no da; una lectura no se escala nunca. Tras el
   primer fallo, las dos sesiones pidieron escalar hasta para leer, 31 y 43 veces, cada una con
   aprobación del usuario.
+- **PowerShell sin MSIX.** El sandbox de Codex en Windows no puede lanzar un `pwsh` instalado como
+  MSIX (Store o winget, que para 7.7 solo trae MSIX): `CreateProcessAsUserW` falla con «Acceso
+  denegado» en todos los comandos. PowerShell 7 va instalado desde el ZIP oficial en
+  `C:\Program Files\PowerShell\7`, primero en el PATH de máquina y sin el paquete Appx. Se
+  actualiza a mano: `winget upgrade Microsoft.PowerShell` reinstala el MSIX. Para comprobarlo,
+  `codex sandbox -P :workspace -- pwsh -NoProfile -Command "Get-Location"` debe mostrar la carpeta.
