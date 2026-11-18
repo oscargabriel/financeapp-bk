@@ -368,18 +368,41 @@ y los dos agentes los llaman por esa ruta.
 | Pieza | Claude Code | Codex |
 |---|---|---|
 | Skill | `.claude/skills/<s>/`, se carga con `Skill` | `.agents/skills/<s>/`, se carga leyendo su `SKILL.md` o con `$<s>` |
-| Subagente (`aplicador`, `probador`, `verificador`) | `Agent` con `subagent_type: <x>` y el prompt | Se le pide a la sesión que lance el agente `<x>` con el prompt |
+| Subagente (`aplicador`, `probador`, `verificador`) | `Agent` con `subagent_type: <x>` y el prompt | La sesión lanza el agente `<x>` con `fork_turns: "none"` y el prompt completo (*Subagentes y sandbox en Codex*, abajo) |
 | `verificar` | El frontmatter la corre sola en `verificador` | La sesión lanza `verificador` con el pedido de seguir la skill |
 | Comandos de OpenSpec | `/opsx:<x>` | Skill `openspec-<x>` (`$openspec-<x>`) |
 | Leer y editar | `Read`, `Glob`, `Edit`, `Write` | Lectura por la shell y edición con `apply_patch`, que vale donde una skill dice `Edit` o `Write` |
 | Segundo plano | `run_in_background` de la shell; se cierra con `TaskStop` | Un comando de la herramienta de comandos que sigue corriendo; se cierra desde esa misma herramienta |
 | Scratchpad | La carpeta scratchpad de la sesión | `$env:TEMP/fin-<n>/`, fuera del repo |
 | MCP `atlassian` sin autenticar | `/mcp` | `codex mcp login atlassian` |
-| Modelos | Opus en la sesión, Sonnet en `aplicador` y `probador`, Haiku en `verificador` | `gpt-6.2-astra` en la sesión, `gpt-6.2-sol` en `aplicador` y `probador`, `gpt-6.1-terra` en `verificador` |
+| Modelos | Opus en la sesión, Sonnet en `aplicador` y `probador`, Haiku en `verificador` | `gpt-6.2-sol` en la sesión, en `aplicador` y en `probador`; `gpt-6.1-terra` en `verificador`. La sesión lo toma de `~/.codex/config.toml`, y el hook `SessionStart` (`modelo-codex.ps1`) avisa si arranca con otro |
 
 `guardia.ps1` es el hook `PreToolUse` de los dos: en `.claude/settings.json` y en
 `.codex/config.toml`. En Codex la edición llega como un patch y la guardia revisa las rutas y el
 contenido que agrega. Los hooks de Codex no son un cierre completo, porque algunas herramientas no
 pasan por ellos: la guardia corta un error por accidente, no una evasión. La primera sesión de Codex
-en el repo pide confiar el proyecto (sin eso no carga `.codex/config.toml`, con sus MCP y su hook) y
-aprobar el hook en `/hooks`; se vuelve a aprobar cuando cambia su entrada en `.codex/config.toml`.
+en el repo pide confiar el proyecto (sin eso no carga `.codex/config.toml`, con sus MCP y sus hooks)
+y aprobar los hooks en `/hooks`; cada uno se vuelve a aprobar cuando cambia su entrada en
+`.codex/config.toml`.
+
+### Subagentes y sandbox en Codex
+
+Sale de FIN-293 y FIN-303, las primeras tareas hechas con Codex.
+
+- **Una tarea de Codex a la vez**, mientras dure la comparación con Claude. Dos en paralelo
+  agotaron la ventana de 5 horas del cupo, dejaron las sesiones paradas casi dos horas y se
+  repartieron las aprobaciones del usuario.
+- **Contexto.** `aplicador`, `verificador` y `probador` se lanzan con `fork_turns: "none"` y el
+  prompt completo que llevan en Claude: el change, el rango y la línea «Skills:». Con el valor por
+  defecto nacen con todo el historial de la sesión.
+- **Espera.** La sesión espera con `wait_agent` y el `timeout_ms` máximo que admita, sin
+  `list_agents` ni `send_message` mientras el subagente trabaja: unas 100 esperas de 55 s fueron
+  cerca del 40 % de las llamadas al modelo de la sesión.
+- **Si un subagente falla o no responde**, la sesión para y le dice al usuario qué pasó. No hace su
+  trabajo: en las dos tareas lo hizo, con todo su contexto encima.
+- **Sandbox.** Un `CreateProcessAsUserW failed: 5` es un fallo al arrancar el sandbox, no un
+  permiso negado: el mismo comando se reintenta una vez dentro del sandbox, y si vuelve a fallar es
+  un bloqueo que se reporta. Solo se pide escalar (`require_escalated`) lo que escribe fuera de las
+  raíces escribibles o necesita algo que el sandbox no da; una lectura no se escala nunca. Tras el
+  primer fallo, las dos sesiones pidieron escalar hasta para leer, 31 y 43 veces, cada una con
+  aprobación del usuario.

@@ -69,6 +69,10 @@ Codex, `.codex/agents/aplicador.toml`) un tramo a la vez y verifica con el paso 
 tests quedan en el subagente; aquí quedan el change y las decisiones sobre lo que reporte. La
 excepción es el *Ciclo reducido* de `proponer.md`, que edita desde esta sesión.
 
+Si un subagente falla o no responde, se para y se le dice al usuario qué pasó: esta sesión no hace
+su trabajo. En Codex, el lanzamiento (`fork_turns: "none"` y el prompt completo), la espera y el
+sandbox siguen *Subagentes y sandbox en Codex* de `AGENTS.md`.
+
 ### Por tramos
 
 1. Las casillas sin marcar de los grupos de implementación de `tasks.md` van en tramos (normalmente
@@ -152,7 +156,8 @@ hace **al final**, después del paso 6 en verde, con el subagente `probador`
 (`.claude/agents/probador.md`; en Codex, `.codex/agents/probador.toml`). El prompt lleva el change y
 qué comprobar (los criterios o el grupo de verificación de `tasks.md`); la base local que comparte
 con el front la describe `AGENTS.md` (*Base local compartida*), que el subagente carga. Esta sesión
-no corre esas comprobaciones: solo lee el reporte.
+no corre esas comprobaciones: solo lee el reporte, y si el `probador` falla o no responde, para y
+se lo dice al usuario.
 
 Si el reporte trae fallas, se relanza el `aplicador` con el hallazgo, después el paso 6, y el
 `probador` una sola vez más. Si sigue fallando, se para y se le dice al usuario qué falla. Lo que la
