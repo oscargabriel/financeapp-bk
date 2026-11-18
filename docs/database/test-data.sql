@@ -62,6 +62,7 @@ SET search_path TO finance, public;
 \set billetera_gratis    '20000000-0000-7000-8000-000000000027'
 \set telegram_uno        '10000000-0000-7000-8000-000000000018'
 \set telegram_dos        '10000000-0000-7000-8000-000000000019'
+\set telegram_cupo       '10000000-0000-7000-8000-0000000009f1'
 \set saldo               '10000000-0000-7000-8000-000000000009'
 \set gratis              '10000000-0000-7000-8000-000000000012'
 \set cortesia_vencida    '10000000-0000-7000-8000-000000000013'
@@ -122,7 +123,7 @@ DELETE FROM finance.users
                  'series@financeapp.local', 'cuotas@financeapp.local', 'telegram@financeapp.local',
                  'telegram-par1@financeapp.local', 'telegram-par2@financeapp.local',
                  'telegram-gratis@financeapp.local', 'telegram-uno@financeapp.local',
-                 'telegram-dos@financeapp.local',
+                 'telegram-dos@financeapp.local', 'asistente-cupo-telegram@financeapp.local',
                  'saldo@financeapp.local', 'borrado@financeapp.local', 'borrado-perfil@financeapp.local',
                  'gratis@financeapp.local', 'cortesia-vencida@financeapp.local',
                  'afiliados-a@financeapp.local', 'afiliados-b@financeapp.local', 'afiliados-c@financeapp.local',
@@ -786,7 +787,7 @@ SELECT gen_random_uuid(), :'pendientes_cuotas'::uuid, :'pc_visa'::uuid, c.id, 'E
 -- para que uno vincule con el celular del otro.
 -- -----------------------------------------------------------------------------
 INSERT INTO finance.registration_allowlist (entry)
-VALUES ('+573009990001'), ('+573009990003'), ('+573009990007'), ('+573009990008'), ('+573009990009')
+VALUES ('+573009990001'), ('+573009990003'), ('+573009990007'), ('+573009990008'), ('+573009990009'), ('+573009990013')
 ON CONFLICT DO NOTHING;
 
 -- Era el telefono compartido de los telegram-par*, retirados en FIN-147.
@@ -825,6 +826,14 @@ SELECT gen_random_uuid(), :'telegram_gratis'::uuid, d.name, d.applies_to, d.icon
 
 INSERT INTO finance.accounts (id, user_id, name, type, currency_code, initial_balance)
 VALUES (:'billetera_gratis'::uuid, :'telegram_gratis'::uuid, 'Billetera', 'CASH', 'COP', 500000);
+
+-- FIN-293: bruno/assistant-cupo/ usa un chat propio para probar el cupo compartido.
+INSERT INTO finance.users
+    (id, email, password_hash, first_name, phone, telegram_chat_id, base_currency_code, timezone)
+VALUES
+    (:'telegram_cupo'::uuid, 'asistente-cupo-telegram@financeapp.local',
+     '$2a$10$a1kFiM14Uwu.ShxTcDB0seZDpwZFth4V8tIwytSj8jR46/UK1cAmy',
+     'Cupo', '+573009990013', 777099, 'COP', 'America/Bogota');
 
 INSERT INTO finance.users
     (id, email, password_hash, first_name, phone, base_currency_code, timezone)
@@ -1019,6 +1028,7 @@ UPDATE finance.users
                  'series@financeapp.local', 'cuotas@financeapp.local', 'telegram@financeapp.local',
                  'telegram-par1@financeapp.local', 'telegram-par2@financeapp.local',
                  'telegram-uno@financeapp.local', 'telegram-dos@financeapp.local',
+                 'asistente-cupo-telegram@financeapp.local',
                  'saldo@financeapp.local', 'borrado@financeapp.local', 'borrado-perfil@financeapp.local',
                  'afiliados-a@financeapp.local', 'afiliados-b@financeapp.local', 'afiliados-c@financeapp.local',
                  'compartidos-a@financeapp.local', 'compartidos-b@financeapp.local', 'compartidos-c@financeapp.local',

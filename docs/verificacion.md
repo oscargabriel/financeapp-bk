@@ -48,6 +48,13 @@ corresponde falla.
 
 Ninguno de los cuatro stubs existe con el perfil `prod`.
 
+El verificador fija en 200 los topes de mensajes del asistente por minuto y por 24 horas. Así
+`assistant/` conserva sus ráfagas y `assistant-cupo/` prueba que el mensaje 201 se rechaza aunque
+transcurra más de un minuto durante la preparación. La misma carpeta usa un segundo usuario, con
+un chat vinculado que se carga con `-RecargarDatos`, para comprobar el cupo compartido entre web
+y Telegram. Un arranque local normal conserva los valores configurados para la app, que por
+defecto son 10 y 200.
+
 ## Códigos de salida
 
 El script sale con un código distinto de 0 cuando algo falla aunque Bruno haya pasado.

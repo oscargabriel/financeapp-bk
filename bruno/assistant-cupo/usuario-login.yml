@@ -1,0 +1,29 @@
+info:
+  name: Usuario para el cupo del asistente — login
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{baseUrl}}/auth/login"
+  body:
+    type: json
+    data: |-
+      {
+        "email": "{{emailAsistenteCupo}}",
+        "password": "{{claveAsistenteCupo}}"
+      }
+  auth:
+    type: basic
+    username: "{{basicUser}}"
+    password: "{{basicPass}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        bru.setVar("tokenAsistenteCupo", res.getBody().accessToken);

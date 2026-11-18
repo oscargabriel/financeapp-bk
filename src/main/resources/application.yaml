@@ -117,6 +117,8 @@ registro:
 # decidido y el despliegue lo elige a sabiendas. El stub solo existe fuera de prod (design.md de FA-77).
 asistente:
   proveedor: ${ASISTENTE_PROVEEDOR:gemini}
+  mensajes-por-minuto: ${ASISTENTE_MENSAJES_POR_MINUTO:10}
+  mensajes-por-24-horas: ${ASISTENTE_MENSAJES_POR_24_HORAS:200}
   # Imagenes por mensaje del chat web (FIN-113), ademas de un audio. Se ajusta en el servicio tras probar.
   max-imagenes: ${ASISTENTE_MAX_IMAGENES:3}
   # Cuanto se recuerda la aclaracion de un alta sin respuesta, por usuario y canal (FIN-136). Mayor que cero.

@@ -16,6 +16,7 @@ import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -29,6 +30,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
@@ -37,6 +39,7 @@ import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.slf4j.LoggerFactory;
 
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DemasiadasPeticionesException;
 import com.oscargabriel.financeapp.compartido.domain.model.DateFormat;
 import com.oscargabriel.financeapp.compartido.domain.model.NumberFormat;
 import com.oscargabriel.financeapp.compartido.domain.port.out.TextoTraducidoPort;
@@ -1398,6 +1401,25 @@ class AtenderUpdateUseCaseTest {
 
             verify(bot).enviar(TelegramMother.CHAT, new RespuestaDelBot(
                     "I only understand text, voice notes, audio and photos.", TecladoDelBot.NINGUNO));
+        }
+
+        @ParameterizedTest
+        @CsvSource({
+                "es, en, Alcanzaste el límite de mensajes del asistente. Intenta de nuevo en 13 segundos.",
+                "en, es, You reached the assistant message limit. Try again in 13 seconds."
+        })
+        void elCupoAgotadoAvisaLaEsperaRedondeadaEnElIdiomaDelPerfil(String perfil, String telegram,
+                String aviso) {
+            envioPosible();
+            var usuario = perfil.equals("en") ? TelegramMother.anaEn() : TelegramMother.ana();
+            when(chats.usuarioDelChat(TelegramMother.CHAT)).thenReturn(Mono.just(usuario));
+            var cupoAgotado = new DemasiadasPeticionesException("error.asistente.cupo-agotado", "data",
+                    Duration.ofMillis(12_300));
+            when(asistente.atender(ANA, "hola", null, null)).thenReturn(Mono.error(cupoAgotado));
+
+            atiende(TelegramMother.texto("hola", telegram));
+
+            verify(bot).enviar(TelegramMother.CHAT, new RespuestaDelBot(aviso, TecladoDelBot.NINGUNO));
         }
 
         @Test

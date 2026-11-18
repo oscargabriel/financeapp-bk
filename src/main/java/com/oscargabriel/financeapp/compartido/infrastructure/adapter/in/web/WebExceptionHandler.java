@@ -1,7 +1,6 @@
 // Depende de tipos de WebFlux (RouterFunction, ServerResponse): vive en infrastructure, no en domain.
 package com.oscargabriel.financeapp.compartido.infrastructure.adapter.in.web;
 
-import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -105,7 +104,7 @@ public class WebExceptionHandler extends AbstractErrorWebExceptionHandler {
         return switch (ex) {
             // Debe ir antes de DomainException, que es su supertipo.
             case DemasiadasPeticionesException dpe -> respond(cuerpoDe(dpe, idioma),
-                    statusDe(dpe.getCategory()), idioma, segundosDe(dpe.getEspera()));
+                    statusDe(dpe.getCategory()), idioma, dpe.segundosDeEspera());
 
             case DomainException de -> respond(cuerpoDe(de, idioma), statusDe(de.getCategory()), idioma);
 
@@ -268,12 +267,6 @@ public class WebExceptionHandler extends AbstractErrorWebExceptionHandler {
     private ErrorResponse single(ErrorCodes code, String clave, String field, Locale idioma) {
         return new ErrorResponse(List.of(
                 ErrorDetail.of(code.getCode(), textos.texto(clave, List.of(), idioma), field)));
-    }
-
-    /** Retry-After va en segundos enteros: lo que falta redondeado hacia arriba, y 1 como minimo. */
-    private static long segundosDe(Duration espera) {
-        long segundos = espera.toSeconds() + (espera.toNanosPart() > 0 ? 1 : 0);
-        return Math.max(1, segundos);
     }
 
     private Mono<ServerResponse> respond(ErrorResponse errorResponse, HttpStatus status, Locale idioma) {

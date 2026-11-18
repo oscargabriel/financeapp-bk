@@ -107,9 +107,17 @@ public class AssistantUseCase implements AssistantPort {
     private final Clock clock;
     private final ConversacionProperties conversacion;
     private final TextoTraducidoPort textos;
+    private final CupoDeMensajes cupo;
 
     @Override
     public Mono<AssistantReply> atender(UUID userId, AssistantChannel canal, AssistantMessage mensaje) {
+        return Mono.defer(() -> {
+            cupo.admitir(userId);
+            return procesar(userId, canal, mensaje);
+        });
+    }
+
+    private Mono<AssistantReply> procesar(UUID userId, AssistantChannel canal, AssistantMessage mensaje) {
         return Mono.zip(nombres.findActiveAccounts(userId).collectList(),
                         nombres.findLiveCategories(userId).collectList(),
                         vigente(userId, canal),

@@ -1,0 +1,51 @@
+info:
+  name: Telegram consume el último turno del cupo compartido
+  type: http
+  seq: 5
+
+http:
+  method: POST
+  url: "{{baseUrl}}/telegram/webhook"
+  headers:
+    - name: X-Telegram-Bot-Api-Secret-Token
+      value: "{{telegramSecret}}"
+  body:
+    type: json
+    data: |-
+      {
+        "update_id": 10993,
+        "message": {
+          "message_id": 993,
+          "date": 1791590407,
+          "from": {"id": 777099, "is_bot": false, "first_name": "Cupo"},
+          "chat": {"id": 777099, "type": "private", "first_name": "Cupo"},
+          "text": "consultar_saldo"
+        }
+      }
+  auth: none
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: before-request
+      code: |-
+        const tope = Number(bru.getEnvVar("asistenteCupo"));
+        if (!Number.isInteger(tope) || tope <= 0) {
+          throw new Error("Falta el cupo de mensajes de verificar-bruno.ps1");
+        }
+
+        const consulta = {
+          method: "POST",
+          url: bru.interpolate("{{baseUrl}}/assistant/messages"),
+          headers: { Authorization: "Bearer " + bru.getVar("tokenAsistenteCupoTelegram") },
+          data: { data: "consultar_saldo" }
+        };
+        for (let admitidos = 0; admitidos < tope - 1; admitidos++) {
+          const respuesta = await bru.sendRequest(consulta);
+          if (respuesta.status !== 200 || respuesta.data.intent !== "GET_BALANCE") {
+            throw new Error("Falló la admisión de la consulta " + (admitidos + 1));
+          }
+        }

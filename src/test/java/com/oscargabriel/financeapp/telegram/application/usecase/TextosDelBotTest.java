@@ -20,6 +20,7 @@ import com.oscargabriel.financeapp.compartido.domain.model.DateFormat;
 import com.oscargabriel.financeapp.compartido.domain.model.NumberFormat;
 import com.oscargabriel.financeapp.compartido.support.TextosReales;
 import com.oscargabriel.financeapp.telegram.domain.model.RespuestaDelAsistente;
+import com.oscargabriel.financeapp.telegram.domain.model.RespuestaDelBot;
 import com.oscargabriel.financeapp.telegram.domain.model.TecladoDelBot;
 
 class TextosDelBotTest {
@@ -31,6 +32,21 @@ class TextosDelBotTest {
 
     private final TextosDelBot es = new TextosDelBot(TextosReales.puerto(), Locale.of("es"));
     private final TextosDelBot en = new TextosDelBot(TextosReales.puerto(), Locale.of("en"));
+
+    @Test
+    void elAvisoDeCupoAgotadoIndicaLaEsperaEnAmbosIdiomas() {
+        assertThat(es.cupoAgotado(13)).isEqualTo(new RespuestaDelBot(
+                "Alcanzaste el límite de mensajes del asistente. Intenta de nuevo en 13 segundos.",
+                TecladoDelBot.NINGUNO));
+        assertThat(en.cupoAgotado(13)).isEqualTo(new RespuestaDelBot(
+                "You reached the assistant message limit. Try again in 13 seconds.", TecladoDelBot.NINGUNO));
+    }
+
+    @Test
+    void elAvisoUsaSingularParaUnSegundo() {
+        assertThat(es.cupoAgotado(1).texto()).endsWith("Intenta de nuevo en 1 segundo.");
+        assertThat(en.cupoAgotado(1).texto()).endsWith("Try again in 1 second.");
+    }
 
     private static RespuestaDelAsistente.Movimientos consulta(List<RespuestaDelAsistente.Movimiento> lista) {
         return new RespuestaDelAsistente.Movimientos(DESDE, HASTA, "COP", BigDecimal.ZERO, new BigDecimal("45000"),

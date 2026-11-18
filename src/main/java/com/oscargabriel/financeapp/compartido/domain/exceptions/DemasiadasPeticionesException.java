@@ -6,8 +6,7 @@ import java.time.Duration;
 import lombok.Getter;
 
 /**
- * Un limite de uso superado: sale como 429 con Retry-After. Lleva lo que falta para reintentar; el
- * handler lo redondea a segundos enteros hacia arriba, con minimo 1.
+ * Un limite de uso superado. Lleva el tiempo que falta para reintentar.
  */
 @Getter
 public class DemasiadasPeticionesException extends DomainException {
@@ -20,5 +19,10 @@ public class DemasiadasPeticionesException extends DomainException {
     public DemasiadasPeticionesException(String clave, String field, Duration espera) {
         super(ErrorCategory.TOO_MANY_REQUESTS, ErrorCodes.TOO_MANY_REQUESTS, clave, field);
         this.espera = espera;
+    }
+
+    public long segundosDeEspera() {
+        long segundos = espera.toSeconds() + (espera.toNanosPart() > 0 ? 1 : 0);
+        return Math.max(1, segundos);
     }
 }
