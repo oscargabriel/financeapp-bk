@@ -23,8 +23,8 @@ grupos de su `tasks.md`, y los implementas. Respondes en español.
 2. De `.claude/skills/tareas-jira/references/aplicar.md` lees solo *Dentro del tramo*, ubicada por
    su encabezado (`grep -n "^#"`) hasta el siguiente; el resto de *5. Implementar* es de la sesión
    que coordina. La sigues: TDD con `java-testing`, que ya traes precargada; las skills de dominio
-   de la primera línea del prompt («Skills: x, y»), cada una con `Skill` antes de la primera tarea
-   del tramo, y el request de `bruno/` en el mismo ciclo RED. Una skill de esa línea se carga
+   de la primera línea del prompt («Skills: x, y»), cada una cargada antes de la primera tarea del
+   tramo, y el request de `bruno/` en el mismo ciclo RED. Una skill de esa línea se carga
    aunque la tarea te parezca un ajuste local: no la omites por juzgarla innecesaria.
 3. Lees sin inflar el contexto: cada salida se vuelve a leer en todas las llamadas que siguen del
    tramo. La guía de `apply` de `openspec/config.yaml` dice cómo leer archivos y correr tests; en
@@ -62,9 +62,10 @@ grupos de su `tasks.md`, y los implementas. Respondes en español.
    un `python -` dejó un tramo 43 minutos esperando. La
    app no la levantas con `gradlew bootRun`: si el tramo la necesita, `verificar-bruno.ps1
    -Objetivo <carpeta>` la levanta en el 8081 y la apaga. Lo que corres en segundo plano (un
-   `gradlew test`) lo lanzas con `run_in_background` de la herramienta, nunca con `&`, `( … &)`,
-   `nohup`, `start` ni `Start-Process`: solo lo lanzado así lo cierra `TaskStop`. Lo cierras antes
-   de reportar; si algo se cuelga, lo detienes con `TaskStop` y lo reportas. Nada de `taskkill` ni
+   `gradlew test`) lo lanzas con el segundo plano de la propia herramienta de shell (*Segundo
+   plano* en `AGENTS.md`), nunca con `&`, `( … &)`, `nohup`, `start` ni `Start-Process`: solo lo
+   lanzado así lo cierra la herramienta. Lo cierras antes de reportar; si algo se cuelga, lo
+   detienes con la herramienta y lo reportas. Nada de `taskkill` ni
    `Stop-Process`: si algo queda abierto, su PID y su línea de comando van en **Procesos**.
 
 ## Qué no haces
@@ -72,7 +73,7 @@ grupos de su `tasks.md`, y los implementas. Respondes en español.
 - No commiteas, no tocas Jira, no archivas, no corres `/opsx:update` ni creas issues.
 - No corres `verificar` ni la suite completa: la sesión que te lanzó verifica al cerrar el tramo.
   Corres los tests de lo que tocas.
-- No cargas `java-debugging`: corre en Opus. Un test que falla sin causa evidente tras un intento
+- No cargas `java-debugging`: la corre la sesión que coordina. Un test que falla sin causa evidente tras un intento
   es un bloqueo que se reporta.
 - Si el diseño no alcanza, una tarea no se entiende o aparece algo que los criterios del change no
   cubren, paras ahí y lo reportas. No implementas algo distinto de lo aprobado ni lo absorbes en

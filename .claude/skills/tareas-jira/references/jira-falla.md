@@ -1,7 +1,8 @@
 # Cuando Jira falla
 
-Si el servidor MCP `atlassian` no responde o no está autenticado (`/mcp`), detener el ciclo y
-decirlo. No implementar a ciegas un issue que no se pudo leer, y no guardar la evidencia en un
+Si el servidor MCP `atlassian` no responde o no está autenticado, detener el ciclo y decirlo, con
+el paso para autenticarlo (*Cómo se lanza cada pieza según el agente* en `AGENTS.md`). No
+implementar a ciegas un issue que no se pudo leer, y no guardar la evidencia en un
 archivo local para sincronizarla después.
 
 Si la escritura falla **después** de implementar, no revertir el código: reportar el fallo junto con

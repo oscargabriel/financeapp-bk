@@ -22,8 +22,8 @@ llamada a `entregar.ps1`; antes se preparan tres archivos.
    corregido y lo abierto. Lo abierto se decidió además con el paso 10 de `aplicar.md`, un issue
    por mecanismo (ver *En chat*): en el PR solo, nadie lo retoma. El *Ciclo reducido* de
    `proponer.md` no evalúa la lista: es `Riesgo: ninguno`.
-4. Escribir en el scratchpad con la herramienta `Write`, no con here-strings ni `Set-Content` desde
-   la shell: el arnés bloquea esos comandos cuando llevan rutas.
+4. Escribir en el scratchpad (*Scratchpad* en `AGENTS.md`) con la herramienta de edición, no con
+   here-strings ni `Set-Content` desde la shell: el arnés bloquea esos comandos cuando llevan rutas.
    - `commit.txt`: el mensaje del commit. La primera línea es `FIN-<n> <qué entrega>` y es también
      el título del PR; al final, las líneas de atribución que pida la sesión.
    - `pr.md`: el cuerpo del PR, que es también el comentario de cierre en Jira. Se escribe una vez y

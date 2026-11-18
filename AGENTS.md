@@ -68,6 +68,10 @@ solo ese: los agentes no tienen permiso para `taskkill` ni `Stop-Process`. Los r
 tiene tests. **Todo cambio de un endpoint que toque `bruno/` se replica también ahí** (ruta, cuerpo,
 autenticación), y el endpoint nuevo recibe su request: el PR no lo muestra.
 
+La colección tiene una carpeta por recurso del API, con su `folder.yml`. Los archivos van en
+kebab-case y sin espacios, y el nombre legible en `info.name`. Solo se modelan endpoints que ya
+existen.
+
 Toda etapa cierra con Gradle **y** Bruno en verde. El request Bruno de un endpoint nuevo se escribe en
 el mismo ciclo TDD que los tests JUnit, antes del endpoint y fallando. El SQL de las vistas, el
 cálculo de las metas y el corte de mes por zona horaria solo los verifica Bruno: una etapa que cierre
@@ -352,3 +356,30 @@ comportamiento (refactor, herramientas, documentación) lleva `skip_specs: true`
 change o en `docs/`.
 
 Un change no agrega historia a `AGENTS.md`: la regla va ahí y el porqué en su `design.md`.
+
+## Cómo se lanza cada pieza según el agente
+
+Las tareas se implementan con Claude Code o con Codex, y **una tarea se completa entera con el mismo
+agente**, para poder comparar las mediciones. Las piezas de Claude viven en `.claude/`. Las de Codex
+se generan a partir de ellas y no se editan a mano: `.agents/skills/` copia `.claude/skills/`, y
+`.codex/agents/<x>.toml` sale de `.claude/agents/<x>.md`. Los scripts se quedan en `.claude/scripts/`
+y los dos agentes los llaman por esa ruta.
+
+| Pieza | Claude Code | Codex |
+|---|---|---|
+| Skill | `.claude/skills/<s>/`, se carga con `Skill` | `.agents/skills/<s>/`, se carga leyendo su `SKILL.md` o con `$<s>` |
+| Subagente (`aplicador`, `probador`, `verificador`) | `Agent` con `subagent_type: <x>` y el prompt | Se le pide a la sesión que lance el agente `<x>` con el prompt |
+| `verificar` | El frontmatter la corre sola en `verificador` | La sesión lanza `verificador` con el pedido de seguir la skill |
+| Comandos de OpenSpec | `/opsx:<x>` | Skill `openspec-<x>` (`$openspec-<x>`) |
+| Leer y editar | `Read`, `Glob`, `Edit`, `Write` | Lectura por la shell y edición con `apply_patch`, que vale donde una skill dice `Edit` o `Write` |
+| Segundo plano | `run_in_background` de la shell; se cierra con `TaskStop` | Un comando de la herramienta de comandos que sigue corriendo; se cierra desde esa misma herramienta |
+| Scratchpad | La carpeta scratchpad de la sesión | `$env:TEMP/fin-<n>/`, fuera del repo |
+| MCP `atlassian` sin autenticar | `/mcp` | `codex mcp login atlassian` |
+| Modelos | Opus en la sesión, Sonnet en `aplicador` y `probador`, Haiku en `verificador` | `gpt-6.2-astra` en la sesión, `gpt-6.2-sol` en `aplicador` y `probador`, `gpt-6.1-terra` en `verificador` |
+
+`guardia.ps1` es el hook `PreToolUse` de los dos: en `.claude/settings.json` y en
+`.codex/config.toml`. En Codex la edición llega como un patch y la guardia revisa las rutas y el
+contenido que agrega. Los hooks de Codex no son un cierre completo, porque algunas herramientas no
+pasan por ellos: la guardia corta un error por accidente, no una evasión. La primera sesión de Codex
+en el repo pide confiar el proyecto (sin eso no carga `.codex/config.toml`, con sus MCP y su hook) y
+aprobar el hook en `/hooks`; se vuelve a aprobar cuando cambia su entrada en `.codex/config.toml`.

@@ -1,11 +1,13 @@
 #requires -Version 7
-# Hook PreToolUse de Bash, PowerShell, Write y Edit:
-# - niega `sed -i` y `perl -i`: los archivos se editan con Edit, o con Write si son nuevos;
+# Hook PreToolUse de Claude Code (Bash, PowerShell, Write, Edit) y de Codex (Bash, apply_patch):
+# - niega `sed -i` y `perl -i`: los archivos se editan con la herramienta de edición;
 # - niega `python -` y `python3 -`: leen de la entrada estándar y dejan el comando esperando;
 # - niega el comando de shell que nombra un archivo de secretos; los scripts que los leen por
 #   dentro (verificar-bruno.ps1, token-dev.ps1) no los nombran en la orden y pasan;
-# - niega el Write o Edit cuyo archivo o contenido nombra un archivo de secretos. Los .md quedan
-#   fuera del chequeo de contenido: los artefactos de OpenSpec pueden nombrar el archivo sin leerlo.
+# - niega la edición cuyo archivo o contenido nombra un archivo de secretos. Los .md quedan fuera
+#   del chequeo de contenido: los artefactos de OpenSpec pueden nombrar el archivo sin leerlo.
+# En Codex la edición llega como un patch en `tool_input.command`: las rutas salen de sus líneas
+# `*** Add/Update/Delete File:` y `*** Move to:`, y el contenido de sus líneas `+`.
 # Ante cualquier error bloquea (exit 2): un error no bloqueante dejaría pasar la herramienta.
 trap { [Console]::Error.WriteLine("guardia: $_"); exit 2 }
 $ErrorActionPreference = 'Stop'
@@ -25,31 +27,45 @@ function Negar([string]$motivo) {
     exit 0
 }
 
+function Revisar-Edicion([string]$ruta, [string]$contenido) {
+    if ($ruta -match '\.md$') { $contenido = '' }
+    if ($ruta -match $secretos -or $contenido -match $secretos) {
+        Negar ('Esta edición nombra un archivo de secretos (application-local/prod.yaml, ' +
+            'bruno/.env, bruno/environments/local-*, bruno-personal/environments). No se leen ni ' +
+            'se escriben, tampoco desde un script: si la tarea lo necesita, es un bloqueo para el usuario.')
+    }
+}
+
 $e = $entrada.tool_input
+$comando = "$($e.command)"
+if ($entrada.tool_name -eq 'apply_patch' -or $comando -match '^\s*\*\*\* Begin Patch') {
+    $ruta = ''; $contenido = [Text.StringBuilder]::new()
+    foreach ($l in $comando -split '\r?\n') {
+        if ($l -match '^\*\*\* (Add|Update|Delete) File: (.+)$' -or $l -match '^\*\*\* (Move) to: (.+)$') {
+            if ($ruta) { Revisar-Edicion $ruta $contenido.ToString() }
+            $ruta = $Matches[2].Trim(); $contenido.Clear() | Out-Null
+        }
+        elseif ($l.StartsWith('+')) { $contenido.AppendLine($l.Substring(1)) | Out-Null }
+    }
+    if ($ruta) { Revisar-Edicion $ruta $contenido.ToString() }
+    exit 0
+}
 switch ($entrada.tool_name) {
     { $_ -in 'Bash', 'PowerShell' } {
-        if ($e.command -cmatch '\b(sed|perl)\b[^|;&\r\n]*?\s(-(?![MI])[A-Za-z0-9]*i|--in-place)') {
-            Negar ('`sed -i` y `perl -i` están negados en este repo: edita con Edit, o con Write si ' +
-                'el archivo es nuevo o lo reescribes casi entero. Las casillas de tasks.md se marcan con Edit.')
+        if ($comando -cmatch '\b(sed|perl)\b[^|;&\r\n]*?\s(-(?![MI])[A-Za-z0-9]*i|--in-place)') {
+            Negar ('`sed -i` y `perl -i` están negados en este repo: los archivos se editan con la ' +
+                'herramienta de edición. Las casillas de tasks.md también.')
         }
-        if ($e.command -cmatch '\bpython(3(\.\d+)?)?(\.exe)?\s+-(?=[\s;&|<>)]|$)') {
+        if ($comando -cmatch '\bpython(3(\.\d+)?)?(\.exe)?\s+-(?=[\s;&|<>)]|$)') {
             Negar ('`python -` y `python3 -` están negados en este repo: leen de la entrada estándar y ' +
                 'dejan el comando esperando. Si hace falta un cálculo, `python -c "…"`.')
         }
-        if ($e.command -match $secretos) {
+        if ($comando -match $secretos) {
             Negar ('Este comando nombra un archivo de secretos (application-local/prod.yaml, bruno/.env, ' +
                 'bruno/environments/local-*, bruno-personal/environments). No se leen ni se copian desde la ' +
                 'shell: si la tarea lo necesita, es un bloqueo para el usuario.')
         }
     }
-    { $_ -in 'Write', 'Edit' } {
-        $ruta = "$($e.file_path)"
-        $contenido = if ($ruta -match '\.md$') { '' } else { "$($e.content)$($e.new_string)" }
-        if ($ruta -match $secretos -or $contenido -match $secretos) {
-            Negar ('Este Write o Edit nombra un archivo de secretos (application-local/prod.yaml, ' +
-                'bruno/.env, bruno/environments/local-*, bruno-personal/environments). No se leen ni ' +
-                'se escriben, tampoco desde un script: si la tarea lo necesita, es un bloqueo para el usuario.')
-        }
-    }
+    { $_ -in 'Write', 'Edit' } { Revisar-Edicion "$($e.file_path)" "$($e.content)$($e.new_string)" }
 }
 exit 0

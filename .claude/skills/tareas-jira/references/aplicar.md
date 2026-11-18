@@ -64,8 +64,8 @@ distingue lo probado de lo pendiente. Solo con su palabra: un merge o un silenci
 
 ## 5. Implementar
 
-Esta sesión no implementa: lanza el subagente `aplicador` (`.claude/agents/aplicador.md`, Sonnet
-high) un tramo a la vez y verifica con el paso 6 al cerrar cada uno. Los turnos de edición y de
+Esta sesión no implementa: lanza el subagente `aplicador` (`.claude/agents/aplicador.md`; en
+Codex, `.codex/agents/aplicador.toml`) un tramo a la vez y verifica con el paso 6 al cerrar cada uno. Los turnos de edición y de
 tests quedan en el subagente; aquí quedan el change y las decisiones sobre lo que reporte. La
 excepción es el *Ciclo reducido* de `proponer.md`, que edita desde esta sesión.
 
@@ -87,16 +87,16 @@ excepción es el *Ciclo reducido* de `proponer.md`, que edita desde esta sesión
    - Más de unas 24 casillas es un change demasiado grande: se le dice al usuario antes de lanzar
      el primer tramo.
 
-   Cada tramo cuesta unos $0,40 fijos (arranque del aplicador, turnos de esta sesión, `verificar`) y
-   un turno con mucho contexto cuesta apenas un 50% más que uno al principio: partir de más cuesta
-   más de lo que ahorra. El corte sirve para verificar temprano y no pasar de ~60 turnos por tramo.
-2. Por cada tramo, `Agent` con `subagent_type: aplicador` y un prompt que abre con las skills de
+   Medido en Claude, cada tramo cuesta unos $0,40 fijos (arranque del aplicador, turnos de esta
+   sesión, `verificar`) y un turno con mucho contexto cuesta apenas un 50% más que uno al principio:
+   partir de más cuesta más de lo que ahorra. El corte sirve para verificar temprano y no pasar de ~60 turnos por tramo.
+2. Por cada tramo, se lanza el subagente `aplicador` con un prompt que abre con las skills de
    dominio que nombran los grupos del rango, sacadas de `tasks.md` por esta sesión («Skills:
    java-architect, bruno-cli», o «Skills: ninguna»), y sigue con el change y el rango
    («fin-<n>-<slug>, grupos 4 a 6»). Dejar que el aplicador las encuentre leyendo `tasks.md` no
-   alcanzó: cargó todas las nombradas en 6 de cada 10 tramos. Si el tramo toca `bruno/`, el prompt lleva también lo que dice
-   la memoria `convencion-coleccion-bruno`: el subagente no carga las memorias de la sesión. Desde
-   el segundo tramo, lleva además en 2 a 4 líneas, sacadas de los reportes anteriores, lo que
+   alcanzó: cargó todas las nombradas en 6 de cada 10 tramos. La convención de `bruno/` no va en
+   el prompt: está en `AGENTS.md` (*Colección Bruno*), que el subagente carga. Desde el segundo
+   tramo, lleva además en 2 a 4 líneas, sacadas de los reportes anteriores, lo que
    dejaron los tramos previos y este usa (clases o archivos creados, nombres de claves o códigos):
    así el aplicador no lo redescubre. Un tramo a la vez, nunca en paralelo: comparten el working
    tree y `tasks.md`.
@@ -125,15 +125,16 @@ del rango del tramo. La disciplina dentro de cada tarea no la da OpenSpec: la da
 de `openspec/config.yaml`, que también dice cómo leer y editar sin gastar de más, y estas skills:
 
 - `java-testing` para el ciclo RED-GREEN-REFACTOR y la ubicación de los tests por capa hexagonal.
-  El `aplicador` la trae precargada en su frontmatter (`skills:`).
-- **Las de dominio que nombran los grupos del tramo, y solo esas**, con `Skill` antes de la
-  primera tarea. Llegan en la primera línea del prompt («Skills: x, y»); con «Skills: ninguna» no
+  El `aplicador` la trae precargada en su frontmatter (`skills:`); en Codex, su definición le pide
+  leerla al empezar.
+- **Las de dominio que nombran los grupos del tramo, y solo esas**, cargadas antes de la primera
+  tarea. Llegan en la primera línea del prompt («Skills: x, y»); con «Skills: ninguna» no
   se carga ninguna. Si al implementar aparece algo de
   una skill que el grupo no nombró —un `ErrorCodes` nuevo que nadie previó—, se carga en ese
   momento. Las reglas de la skill ceden ante `AGENTS.md` y `.claude/rules/` cuando chocan.
 - Si el issue agrega o cambia endpoints, el request de `bruno/` con su bloque `runtime.assertions`
   se escribe **en el mismo ciclo RED**, fallando antes de que exista el endpoint, con la convención
-  de la memoria `convencion-coleccion-bruno` que trae el prompt.
+  de `AGENTS.md` (*Colección Bruno*).
 - Si el tramo agrega a `application.yaml` una propiedad sin default (`${NOMBRE}`), su valor local
   de prueba se agrega en el mismo change a `.claude/scripts/entorno-local.ps1`. De ahí lo toman
   `servidores.ps1`, `verificar-bruno.ps1` y el `servidores.ps1` del front, que levanta el back de
@@ -147,11 +148,11 @@ de `openspec/config.yaml`, que también dice cómo leer y editar sin gastar de m
 
 Si el change pide una verificación manual —el modelo real de `integracion-llm`, una sección de
 `docs/verificaciones-manuales.md`, la app levantada en otro puerto, consultas a la base local—, se
-hace **al final**, después del paso 6 en verde, con `Agent` `subagent_type: probador`
-(`.claude/agents/probador.md`, Sonnet high). El prompt lleva el change, qué comprobar (los criterios
-o el grupo de verificación de `tasks.md`) y lo que dice la memoria `front-usa-base-local`: el
-subagente no carga las memorias de la sesión. Esta sesión no corre esas comprobaciones: solo lee el
-reporte.
+hace **al final**, después del paso 6 en verde, con el subagente `probador`
+(`.claude/agents/probador.md`; en Codex, `.codex/agents/probador.toml`). El prompt lleva el change y
+qué comprobar (los criterios o el grupo de verificación de `tasks.md`); la base local que comparte
+con el front la describe `AGENTS.md` (*Base local compartida*), que el subagente carga. Esta sesión
+no corre esas comprobaciones: solo lee el reporte.
 
 Si el reporte trae fallas, se relanza el `aplicador` con el hallazgo, después el paso 6, y el
 `probador` una sola vez más. Si sigue fallando, se para y se le dice al usuario qué falla. Lo que la
@@ -163,8 +164,9 @@ trae procesos que quedaron abiertos, se le da al usuario el comando para cerrarl
 ## 6. Verificar
 
 Al cerrar cada tramo, con la skill `verificar`, que corre `.\gradlew.bat build` y
-`verificar-bruno.ps1 -RecargarDatos` en el subagente `verificador` (Haiku) y devuelve los conteos.
-La sesión no corre esos comandos por su cuenta: el subagente le ahorra a Opus leer sus salidas.
+`verificar-bruno.ps1 -RecargarDatos` en el subagente `verificador` y devuelve los conteos. La
+sesión no corre esos comandos por su cuenta: el subagente, con un modelo más barato, le ahorra leer
+sus salidas.
 Bruno va **siempre**, no solo cuando el issue toca endpoints. Es la única capa que ejerce el SQL de
 las vistas y la base real, así que un issue que cambie una consulta, el esquema o el escenario de
 datos sin pasar por aquí se cierra sin verificar.
@@ -173,8 +175,8 @@ Si vuelve en rojo, la corrección es acotada:
 
 1. Se relanza el `aplicador` sobre el mismo tramo, con el reporte de `verificar` en el prompt (qué
    falla, con su archivo y su aserción). Arregla todo lo reportado y se verifica una vez.
-2. Si lo mismo sigue rojo, la segunda ronda es de esta sesión, con `java-debugging` (sube el turno
-   a Opus high), y se verifica una vez.
+2. Si lo mismo sigue rojo, la segunda ronda es de esta sesión, con `java-debugging` (en Claude, sube
+   el turno a Opus high), y se verifica una vez.
 3. Si aun así sigue, se para y se le dice al usuario qué falla, qué se intentó y qué decisión hace
    falta.
 
@@ -220,7 +222,7 @@ La fusión la hace la skill de archivo. Si para hacerla se escribe un programa p
 se acepta, pero se dice en el resumen para el usuario y ese diff se revisa requisito por requisito.
 
 Revisar el diff de `openspec/specs/`: es lo que va a leer el siguiente. Si la delta toca una
-capacidad que describía una memoria de Claude (`contrato-alta-lote`, por ejemplo), esa memoria se
+capacidad que describía una memoria del agente (`contrato-alta-lote`, por ejemplo), esa memoria se
 borra en este paso y su índice se actualiza: la spec la reemplaza.
 
 `openspec validate --specs` arrastra warnings de longitud de specs viejas. Se cuentan antes y

@@ -8,7 +8,7 @@ description: "Trigger: «siguiente tarea», «qué sigue», «toma FIN-n», «ap
 El tablero vive en Jira y es la fuente de verdad de **qué falta**. Cada issue se resuelve a través
 de un change de OpenSpec: `openspec/specs/` dice qué hace el sistema y el change archivado guarda el
 porqué. El flujo completo, sin detalles de herramienta, está en `AGENTS.md` (sección *Flujo de
-trabajo*); este skill es su versión operativa para Claude Code.
+trabajo*); este skill es su versión operativa para los agentes de código.
 
 Este archivo es el núcleo: el tablero, los estados, `jira.ps1` y por dónde entrar. Cada etapa del
 ciclo está en su referencia y se lee al llegar a ella, no antes: proponer no carga la entrega. Una
