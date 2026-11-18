@@ -501,15 +501,24 @@ cuenta no vienen `id`, `type` ni `creditLimit`.
 | 400 | `VALIDATION_ERROR` | `file` | Un archivo vacío, por encima de 5 MB, de un tipo que no está en la tabla o con un contenido que no corresponde a su `Content-Type`; más de N imágenes, más de un audio, o más de 10 MB entre todos. Sale un error por vez, el primero que se encuentra. Con más de un archivo, la descripción dice cuál falló, contado desde 1 en el orden de las partes: `Archivo 2: el archivo tiene que ser…` |
 | 400 | `VALIDATION_ERROR` | el nombre de la parte | Una parte que no es `data` ni `file` |
 | 401 | `UNAUTHENTICATED` | `authorization` | Sin token, token inválido o la credencial Basic |
+| 413 | `PAYLOAD_TOO_LARGE` | `body` | El cuerpo JSON excede el límite de lectura |
 | 415 | `VALIDATION_ERROR` | `request` | El cuerpo no es `application/json` ni `multipart/form-data` |
+| 429 | `TOO_MANY_REQUESTS` | `data` | El usuario agotó su cupo de mensajes válidos en la instancia. `Retry-After` indica cuántos segundos debe esperar |
 | 502 | `EXTERNAL_SERVICE_ERROR` | `server` | El modelo falló o no respondió a tiempo aun después de un reintento que hace el back; la respuesta llega como mucho a los 30 s. No se registró nada: se puede reintentar |
+
+Cada usuario comparte el cupo del chat web y de Telegram en la instancia que recibe el mensaje. Los
+topes por defecto son 10 mensajes en el último minuto y 200 en las últimas 24 horas. Si se agota
+alguno, se rechaza el mensaje antes de consultar al modelo. `Retry-After` indica la espera hasta que
+ambas ventanas tengan cupo, redondeada hacia arriba a segundos enteros. Un mensaje inválido o
+rechazado queda fuera del conteo. Un mensaje admitido consume un turno aunque el modelo falle o
+necesite interpretar el mensaje varias veces.
 
 ### `GET /api/assistant/limits`
 
 Los límites que `POST /api/assistant/messages` aplica a un mensaje en multipart (FIN-114), para que el
-chat no ofrezca adjuntar lo que el API rechaza. **Bearer.** No llama al modelo. Los valores son los
-mismos con los que valida el mensaje: si el servicio cambia `ASISTENTE_MAX_IMAGENES`, cambian a la vez
-lo publicado y lo que se rechaza.
+chat no ofrezca adjuntar lo que el API rechaza. **Bearer.** No llama al modelo y se puede consultar con
+el cupo de mensajes agotado. Los valores son los mismos con los que valida el mensaje: si el servicio
+cambia `ASISTENTE_MAX_IMAGENES`, cambian a la vez lo publicado y lo que se rechaza.
 
 **Respuesta 200**
 

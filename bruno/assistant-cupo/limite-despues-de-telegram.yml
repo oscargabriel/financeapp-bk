@@ -1,0 +1,29 @@
+info:
+  name: La web encuentra el cupo agotado por el mensaje de Telegram
+  type: http
+  seq: 6
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "consultar_saldo"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistenteCupoTelegram}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "429"
+    - expression: res.body.errors[0].code
+      operator: eq
+      value: TOO_MANY_REQUESTS
+    - expression: res.body.errors[0].field
+      operator: eq
+      value: data

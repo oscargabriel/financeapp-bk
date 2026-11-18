@@ -1,5 +1,6 @@
 package com.oscargabriel.financeapp.ia.application.usecase;
 
+import static com.oscargabriel.financeapp.ia.domain.model.AssistantChannel.TELEGRAM;
 import static com.oscargabriel.financeapp.ia.domain.model.AssistantChannel.WEB_CHAT;
 import static com.oscargabriel.financeapp.ia.support.AsistenteMother.AHORROS_ID;
 import static com.oscargabriel.financeapp.ia.support.AsistenteMother.AHORROS_USD_ID;
@@ -16,6 +17,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atMost;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -63,6 +65,8 @@ import com.oscargabriel.financeapp.compartido.domain.model.NumberFormat;
 import com.oscargabriel.financeapp.compartido.support.TextosReales;
 import com.oscargabriel.financeapp.ia.application.config.ConversacionProperties;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DemasiadasPeticionesException;
+import com.oscargabriel.financeapp.ia.application.config.CupoDeMensajesProperties;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantBalance;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantChannel;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantContext;
@@ -197,8 +201,13 @@ class AssistantUseCaseTest {
     }
 
     private AssistantUseCase useCase(Clock reloj) {
+        return useCase(reloj, 10);
+    }
+
+    private AssistantUseCase useCase(Clock reloj, int mensajesPorMinuto) {
         return new AssistantUseCase(modelo, nombres, preferencias, pendientes, correcciones, series, reportes, saldos,
-                conversaciones, grupos, reloj, new ConversacionProperties(VENCE), TextosReales.puerto());
+                conversaciones, grupos, reloj, new ConversacionProperties(VENCE), TextosReales.puerto(),
+                new CupoDeMensajes(reloj, new CupoDeMensajesProperties(mensajesPorMinuto, 200)));
     }
 
     private void elModeloDecide(AssistantDecision decision) {
@@ -239,6 +248,44 @@ class AssistantUseCaseTest {
         assertThat(respuesta.group()).isNull();
         assertThat(respuesta.report()).isNull();
         assertThat(respuesta.balance()).isNull();
+    }
+
+    @Test
+    void esperaLaSuscripcionAntesDeConsumirCupoOLeerContexto() {
+        var caso = useCase(RELOJ, 1);
+        elModeloDecide(new AssistantDecision.SinFuncion());
+
+        caso.atender(USER_ID, WEB_CHAT, MENSAJE);
+
+        verifyNoInteractions(nombres, preferencias, conversaciones, grupos, modelo);
+        StepVerifier.create(caso.atender(USER_ID, TELEGRAM, MENSAJE)).expectNextCount(1).verifyComplete();
+    }
+
+    @Test
+    void webYTelegramCompartenElCupoYUnRechazoNoTocaContextoNiPendientes() {
+        var caso = useCase(RELOJ, 2);
+        elModeloDecide(new AssistantDecision.SinFuncion());
+
+        StepVerifier.create(caso.atender(USER_ID, WEB_CHAT, MENSAJE)).expectNextCount(1).verifyComplete();
+        StepVerifier.create(caso.atender(USER_ID, TELEGRAM, MENSAJE)).expectNextCount(1).verifyComplete();
+        clearInvocations(nombres, preferencias, conversaciones, grupos, modelo, pendientes);
+
+        StepVerifier.create(caso.atender(USER_ID, WEB_CHAT, MENSAJE))
+                .expectError(DemasiadasPeticionesException.class).verify();
+        verifyNoInteractions(nombres, preferencias, conversaciones, grupos, modelo, pendientes);
+    }
+
+    @Test
+    void laFallaDelModeloConservaElTurnoYaAdmitido() {
+        var caso = useCase(RELOJ, 1);
+        var falla = new DomainException(ErrorCategory.UPSTREAM_FAILURE, ErrorCodes.EXTERNAL_SERVICE_ERROR,
+                "error.asistente.no-disponible", "server");
+        when(modelo.interpretar(eq(MENSAJE), any())).thenReturn(Mono.error(falla));
+
+        StepVerifier.create(caso.atender(USER_ID, WEB_CHAT, MENSAJE))
+                .expectErrorSatisfies(error -> assertThat(error).isSameAs(falla)).verify();
+        StepVerifier.create(caso.atender(USER_ID, TELEGRAM, MENSAJE))
+                .expectError(DemasiadasPeticionesException.class).verify();
     }
 
     @Test
@@ -2143,6 +2190,19 @@ class AssistantUseCaseTest {
             assertThat(guardado.getValue().groupId()).isEqualTo(GRUPO_ID);
             assertThat(guardado.getValue().transactionIds()).hasSize(2).doesNotContain(primero, segundo);
             assertThat(guardado.getValue().actualizado()).isEqualTo(AHORA);
+        }
+
+        @Test
+        void dosInterpretacionesDeUnMensajeConsumenUnTurno() {
+            var caso = useCase(RELOJ, 1);
+            elModeloLee(corrigeConDatosIguales(), altaDeDos());
+
+            StepVerifier.create(caso.atender(USER_ID, WEB_CHAT, MENSAJE))
+                    .assertNext(r -> assertThat(r.intent()).isEqualTo(AssistantIntent.CREATE_TRANSACTION))
+                    .verifyComplete();
+            StepVerifier.create(caso.atender(USER_ID, WEB_CHAT, MENSAJE))
+                    .expectError(DemasiadasPeticionesException.class).verify();
+            verify(modelo, times(2)).interpretar(eq(MENSAJE), any());
         }
 
         @Test

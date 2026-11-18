@@ -143,6 +143,10 @@ final class TextosDelBot {
         return respuesta("telegram.reintentar", TecladoDelBot.NINGUNO);
     }
 
+    RespuestaDelBot cupoAgotado(long segundos) {
+        return respuesta("telegram.cupo-agotado", TecladoDelBot.NINGUNO, segundos);
+    }
+
     RespuestaDelBot noAdmitido() {
         return respuesta("telegram.no-admitido", TecladoDelBot.NINGUNO);
     }

@@ -127,6 +127,12 @@ Get-ChildItem env: | Where-Object { $_.Name -like 'DB_*' -or $_.Name -like 'SPRI
 $env:SPRING_PROFILES_ACTIVE = 'local'
 # bruno/assistant/ habla con el modelo stub, nunca con Gemini (FA-77).
 $env:ASISTENTE_PROVEEDOR = 'stub'
+if ($Variables -match '^asistenteCupo=') {
+    Detener 2 'el verificador fija asistenteCupo al mismo valor que usa la app.'
+}
+$topeAsistente = 200
+$env:ASISTENTE_MENSAJES_POR_MINUTO = $topeAsistente
+$env:ASISTENTE_MENSAJES_POR_24_HORAS = $topeAsistente
 # bruno/exchange-rates/ usa las tasas fijas del stub, nunca ExchangeRate-API (FA-120).
 $env:TASAS_PROVEEDOR = 'stub'
 # bruno/auth-google/ presenta tokens del stub, nunca ID tokens reales de Google (FIN-52).
@@ -271,7 +277,8 @@ try {
     Write-Host 'Corriendo bru; en consola solo salen los requests fallidos y el resumen.'
     Push-Location (Join-Path $repo 'bruno')
     try {
-        $extra = @(@($variablesPuerto) + @($Variables) | Where-Object { $_ } | ForEach-Object { '--env-var', $_ })
+        $extra = @(@($variablesPuerto) + @($Variables) + "asistenteCupo=$topeAsistente" |
+            Where-Object { $_ } | ForEach-Object { '--env-var', $_ })
         & $bru.Source run $Objetivo -r --env local --reporter-json $reporte --reporter-skip-all-headers `
             --reporter-skip-body @extra 2>&1 | ForEach-Object { "$_" } | Set-Content -LiteralPath $bruLog
         $codigo = $LASTEXITCODE

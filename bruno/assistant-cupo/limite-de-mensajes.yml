@@ -1,0 +1,56 @@
+info:
+  name: Rechazar el siguiente mensaje cuando se agota el cupo
+  type: http
+  seq: 3
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "consultar_saldo"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistenteCupo}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "429"
+    - expression: res.body.errors[0].code
+      operator: eq
+      value: TOO_MANY_REQUESTS
+    - expression: res.body.errors[0].field
+      operator: eq
+      value: data
+  scripts:
+    - type: before-request
+      code: |-
+        const tope = Number(bru.getEnvVar("asistenteCupo"));
+        if (!Number.isInteger(tope) || tope <= 0) {
+          throw new Error("Falta el cupo de mensajes de verificar-bruno.ps1");
+        }
+
+        const consulta = {
+          method: "POST",
+          url: bru.interpolate("{{baseUrl}}/assistant/messages"),
+          headers: { Authorization: "Bearer " + bru.getVar("tokenAsistenteCupo") },
+          data: { data: "consultar_saldo" }
+        };
+        for (let admitidos = 0; admitidos < tope; admitidos++) {
+          const respuesta = await bru.sendRequest(consulta);
+          if (respuesta.status !== 200 || respuesta.data.intent !== "GET_BALANCE") {
+            throw new Error("Falló la admisión de la consulta " + (admitidos + 1));
+          }
+        }
+    - type: tests
+      code: |-
+        test("Retry-After indica segundos enteros positivos", function() {
+          const segundos = Number(res.getHeader("retry-after"));
+          expect(Number.isInteger(segundos)).to.equal(true);
+          expect(segundos).to.be.greaterThan(0);
+        });

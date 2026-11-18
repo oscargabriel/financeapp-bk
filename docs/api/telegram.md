@@ -141,6 +141,12 @@ descarga.
 | Consulta movimientos | El rango, cuántos son, ingresos, gastos y neto, y una línea por movimiento (fecha · tipo · monto · descripción · cuenta · categoría), hasta 20. Si hay más: `y N más. La lista completa está en la web.` | — |
 | Consulta el saldo | El rango, ingresos, gastos, neto, neto desde siempre, y una línea por cuenta: `Billetera: 120.000 COP`. Una tarjeta con cupo disponible (aun en 0) muestra el cupo en lugar de su saldo: `Visa: 4.342.000 COP disponible`; sin cupo cargado, su saldo como cualquier cuenta | — |
 | Pide una aclaración o no hace lo pedido | Su `message`, tal cual | — |
+| Alcanza el cupo de mensajes | `Alcanzaste el límite de mensajes del asistente. Intenta de nuevo en N segundos.` | — |
+
+El chat vinculado comparte con la web el cupo del usuario en la instancia que recibe el mensaje.
+Si se agota, el webhook responde 200 y el bot envía el aviso en el idioma del perfil. La espera se
+redondea hacia arriba a segundos enteros, igual que `Retry-After` en la web. El mensaje rechazado
+queda fuera del conteo y no llega al modelo.
 
 Si una lista no cabe en 4096 caracteres, el mensaje muestra los primeros que quepan y dice cuántos
 faltan; los botones de un registro siguen actuando sobre todo el grupo.
@@ -222,6 +228,7 @@ En inglés el bot manda estos textos en lugar de los de las tablas de arriba.
 | Telegram requiere acceso total. | Telegram requires full access. |
 | Hola, <nombre>. Este chat ya está vinculado a tu cuenta de FinanceApp. | Hi, <nombre>. This chat is already linked to your FinanceApp account. |
 | Hola, <nombre>. Este chat quedó vinculado a tu cuenta de FinanceApp. | Hi, <nombre>. This chat is now linked to your FinanceApp account. |
+| Alcanzaste el límite de mensajes del asistente. Intenta de nuevo en N segundos. | You reached the assistant message limit. Try again in N seconds. |
 | No pude procesar tu mensaje. Intenta de nuevo en un momento. | I could not process your message. Try again in a moment. |
 | Solo entiendo texto, notas de voz, audios y fotos. | I only understand text, voice notes, audio and photos. |
 | No pude leer ese archivo. Manda una foto o una nota de voz de hasta 5 MB. | I could not read that file. Send a photo or a voice note of up to 5 MB. |

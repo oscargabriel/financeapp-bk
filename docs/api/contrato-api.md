@@ -63,7 +63,7 @@ de su recurso en el mismo PR; aquí, solo su fila de la tabla.
 | `GET` | `/api/reports/balance` | Bearer | Ingresos menos gastos de un rango y de siempre, el saldo débito total en la moneda base y las cuentas | [reportes.md](reportes.md) |
 | `GET` | `/api/reports/summary/pdf` | Bearer | El resumen general de un rango de días como PDF descargable: totales, categorías y detalle de ingresos y gastos | [reportes.md](reportes.md) |
 | `GET` | `/api/reports/home` | Bearer | Lo que muestra la pantalla de Inicio, ya calculado: serie de 6 meses, variación del gasto, últimos y más costosos, saldo débito y cupo usado | [reportes.md](reportes.md) |
-| `POST` | `/api/assistant/messages` | Bearer | Registrar o consultar con un mensaje en lenguaje natural (registra gastos de tarjeta a N cuotas y corrige, confirma o descarta por número lo que acaba de registrar); el `message` de la respuesta sale en el idioma del usuario; la consulta de saldo trae el cupo disponible de las tarjetas | [asistente.md](asistente.md) |
+| `POST` | `/api/assistant/messages` | Bearer | Registrar o consultar con un mensaje en lenguaje natural (registra gastos de tarjeta a N cuotas y corrige, confirma o descarta por número lo que acaba de registrar). El `message` de la respuesta sale en el idioma del usuario y la consulta de saldo trae el cupo disponible de las tarjetas. Si se agota el cupo de mensajes por usuario e instancia, responde 429 `TOO_MANY_REQUESTS` en `data` con la espera en `Retry-After` | [asistente.md](asistente.md) |
 | `GET` | `/api/assistant/limits` | Bearer | Cuántas imágenes y audios, de qué tipos y tamaño, y cuánto texto admite un mensaje al asistente | [asistente.md](asistente.md) |
 | `GET` | `/api/affiliations` | Bearer | Con acceso total: solicitudes de afiliación abiertas y afiliaciones aceptadas, con `person.fullAccess` | [afiliaciones.md](afiliaciones.md) |
 | `POST` | `/api/affiliations` | Bearer | Con acceso total: enviar una solicitud de afiliación a un correo | [afiliaciones.md](afiliaciones.md) |
@@ -73,7 +73,7 @@ de su recurso en el mismo PR; aquí, solo su fila de la tabla.
 | `POST` | `/api/affiliations/{id}/unlink` | Bearer | Con acceso total: desvincular una afiliación aceptada | [afiliaciones.md](afiliaciones.md) |
 | `GET` | `/api/affiliations/balances` | Bearer | Con acceso total: lo que el usuario y cada persona se deben, por moneda | [afiliaciones.md](afiliaciones.md) |
 | `GET` | `/api/affiliations/{id}/shares` | Bearer | Con acceso total: las partes compartidas entre el usuario y esa persona | [afiliaciones.md](afiliaciones.md) |
-| `POST` | `/api/telegram/webhook` | Secreto del webhook | Recibir los updates del bot de Telegram, vincular el chat con el enlace del perfil y el contacto propio, hablar con el asistente y confirmar o descartar con los botones (lo llama Telegram) | [telegram.md](telegram.md) |
+| `POST` | `/api/telegram/webhook` | Secreto del webhook | Recibir los updates del bot de Telegram, vincular el chat con el enlace del perfil y el contacto propio, hablar con el asistente y confirmar o descartar con los botones (lo llama Telegram). Con el cupo del asistente agotado, responde 200 y el bot comunica la espera al chat | [telegram.md](telegram.md) |
 
 ## Archivos
 

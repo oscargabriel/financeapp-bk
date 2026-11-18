@@ -293,6 +293,8 @@ db:
 cors:
   allowed-origins: "*"   # el base no trae default: sin esta clave local no arranca
 asistente:
+  mensajes-por-minuto: 10     # ASISTENTE_MENSAJES_POR_MINUTO, entero positivo
+  mensajes-por-24-horas: 200  # ASISTENTE_MENSAJES_POR_24_HORAS, entero positivo
   gemini:
     api-key: ...         # sin default; con el stub de verificar-bruno.ps1 vale cualquier texto
     model: ...           # sin default; local y el servicio usan gemini-3.5-flash-lite (FA-100, FIN-164)

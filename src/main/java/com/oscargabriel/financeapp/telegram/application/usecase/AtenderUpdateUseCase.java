@@ -11,6 +11,7 @@ import java.util.regex.Pattern;
 
 import org.springframework.stereotype.Service;
 
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DemasiadasPeticionesException;
 import com.oscargabriel.financeapp.compartido.domain.port.out.TextoTraducidoPort;
 import com.oscargabriel.financeapp.telegram.domain.exceptions.GrupoYaNoPendienteException;
 import com.oscargabriel.financeapp.telegram.domain.model.ArchivoDeTelegram;
@@ -175,6 +176,8 @@ public class AtenderUpdateUseCase implements AtenderUpdatePort {
     private Mono<RespuestaDelBot> vinculado(long updateId, UsuarioDelBot usuario, MensajeDeTelegram mensaje) {
         TextosDelBot textosDelUsuario = textosDe(usuario);
         return respuestaVinculada(usuario, mensaje, textosDelUsuario)
+                .onErrorResume(DemasiadasPeticionesException.class,
+                        error -> Mono.just(textosDelUsuario.cupoAgotado(error.segundosDeEspera())))
                 .onErrorResume(error -> fallo(updateId, error, textosDelUsuario.reintentar()));
     }
 
