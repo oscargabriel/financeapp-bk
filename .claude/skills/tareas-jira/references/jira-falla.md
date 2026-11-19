@@ -20,6 +20,13 @@ completa con `jira.ps1`. Con `crear-lote`, lo aplicado está en `<lote>.hecho`; 
 expiró y Jira lo tiene, se agrega a mano su línea (`crear nuevo-1 FIN-n`, `enlace FIN-a FIN-b`)
 antes de repetir el comando. Con `entregar.ps1`, la salida dice qué pasos se hicieron.
 
+## Un fallo de TLS en Codex no es la credencial
+
+En Codex, `jira.ps1` y `entregar.ps1` se piden escalados desde el primer intento (*Subagentes y
+sandbox en Codex* de `AGENTS.md`). Si uno corrió dentro del sandbox y falló con «Authentication
+failed, see inner exception» o `SEC_E_NO_CREDENTIALS`, el token está bien: el sandbox no deja usar
+el TLS de Windows. Se repite escalado, y el MCP queda para cuando falla escalado.
+
 ## Sin `jira.ps1`
 
 Si el script no puede correr (faltan `JIRA_EMAIL` o `JIRA_API_TOKEN`, o falla por algo que no es un

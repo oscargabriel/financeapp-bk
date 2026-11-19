@@ -395,9 +395,16 @@ Sale de FIN-293 y FIN-303, las primeras tareas hechas con Codex.
 - **Contexto.** `aplicador`, `verificador` y `probador` se lanzan con `fork_turns: "none"` y el
   prompt completo que llevan en Claude: el change, el rango y la línea «Skills:». Con el valor por
   defecto nacen con todo el historial de la sesión.
-- **Espera.** La sesión espera con `wait_agent` y el `timeout_ms` máximo que admita, sin
-  `list_agents` ni `send_message` mientras el subagente trabaja: unas 100 esperas de 55 s fueron
-  cerca del 40 % de las llamadas al modelo de la sesión.
+- **Espera.** La sesión espera con `wait_agent` y `timeout_ms: 3600000`, el máximo y también el
+  valor por defecto de `~/.codex/config.toml`: vuelve en cuanto el subagente termina o escribe. No
+  usa `list_agents` ni `send_message` mientras el subagente trabaja. En FIN-293, unas 100 esperas de
+  55 s fueron cerca del 40 % de las llamadas al modelo de la sesión; en FIN-302 hubo 34 de 60 s.
+- **Comandos largos.** `gradlew build`, Bruno (`verificar-bruno.ps1`), `entregar.ps1` y cualquier
+  comando de más de un minuto se lanzan con `yield_time_ms: 30000`, el máximo en Windows. Cada
+  `write_stdin` de seguimiento va sin caracteres y con `yield_time_ms: 300000`, el máximo de una
+  consulta vacía, que vuelve antes si el comando termina. Cada consulta relee todo el contexto: en
+  FIN-302 el verificador siguió el build y Bruno con unas 75 consultas de 1 s, casi todo su costo.
+  Los agentes de `.codex/agents/` llevan la misma regla al final de sus instrucciones.
 - **Si un subagente falla o no responde**, la sesión para y le dice al usuario qué pasó. No hace su
   trabajo: en las dos tareas lo hizo, con todo su contexto encima.
 - **Sandbox.** Un `CreateProcessAsUserW failed: 5` es un fallo al arrancar el sandbox, no un
@@ -406,9 +413,33 @@ Sale de FIN-293 y FIN-303, las primeras tareas hechas con Codex.
   raíces escribibles o necesita algo que el sandbox no da; una lectura no se escala nunca. Tras el
   primer fallo, las dos sesiones pidieron escalar hasta para leer, 31 y 43 veces, cada una con
   aprobación del usuario.
-- **PowerShell sin MSIX.** El sandbox de Codex en Windows no puede lanzar un `pwsh` instalado como
-  MSIX (Store o winget, que para 7.7 solo trae MSIX): `CreateProcessAsUserW` falla con «Acceso
-  denegado» en todos los comandos. PowerShell 7 va instalado desde el ZIP oficial en
-  `C:\Program Files\PowerShell\7`, primero en el PATH de máquina y sin el paquete Appx. Se
-  actualiza a mano: `winget upgrade Microsoft.PowerShell` reinstala el MSIX. Para comprobarlo,
-  `codex sandbox -P :workspace -- pwsh -NoProfile -Command "Get-Location"` debe mostrar la carpeta.
+- **Sandbox `elevated` y PowerShell sin MSIX.** Hacen falta las dos cosas:
+  - `~/.codex/config.toml` lleva `[windows] sandbox = "elevated"`. Los comandos corren con las
+    cuentas locales `CodexSandboxOffline` y `CodexSandboxOnline`, que se crean una vez con
+    `codex sandbox setup --elevated --current-user` desde una terminal de administrador y se quitan
+    con `codex sandbox uninstall`, también como administrador. Con `unelevated`, pwsh no podía
+    pasar a una tubería ni capturar la salida de un programa nativo
+    (`Access to the path '\\.\pipe\LOCAL\dotnet_…' is denied`): en FIN-302 fallaron así `git`,
+    `rg`, `gradlew.bat` y `psql`, y con ellos `verificar-bruno.ps1` y `entregar.ps1`.
+  - PowerShell 7 instalado desde el ZIP oficial en `C:\Program Files\PowerShell\7`, primero en el
+    PATH de máquina y sin el paquete Appx. El sandbox no puede lanzar un `pwsh` MSIX (Store o
+    winget, que para 7.7 solo trae MSIX): `CreateProcessAsUserW` falla con «Acceso denegado» en
+    todos los comandos. Se actualiza a mano: `winget upgrade Microsoft.PowerShell` reinstala el
+    MSIX.
+
+  Para comprobar las dos,
+  `codex sandbox -P :workspace -- pwsh -NoProfile -Command "git --version | Select-Object -First 1"`
+  debe mostrar la versión de git.
+- **HTTPS por SChannel.** Dentro del sandbox, en cualquiera de los dos modos, el TLS de Windows no
+  consigue credenciales (`SEC_E_NO_CREDENTIALS`). Le pasa a lo que usa SChannel: `Invoke-RestMethod`
+  falla con «Authentication failed, see inner exception», y `curl.exe` y `git` por HTTPS fallan en
+  `AcquireCredentialsHandle`. Por eso `jira.ps1` y `entregar.ps1`, que lo llama, se piden escalados
+  desde el primer intento, sin probarlos antes dentro. Es la excepción a «se reintenta una vez
+  dentro», porque el fallo es seguro. Ese error no es una credencial mala ni motivo para pasar al
+  MCP de Atlassian (`jira-falla.md` de `tareas-jira`).
+- **Puertos y procesos.** Dentro del sandbox, `Get-NetTCPConnection` y `Get-CimInstance` dan
+  «Access denied». En la prueba de humo con `elevated`, `verificar-bruno.ps1` no vio la app que había
+  arrancado, no corrió ningún request y dejó Java escuchando en el 8081. Ahora `verificar-bruno.ps1`
+  y `servidores.ps1` buscan quién escucha con `netstat`, que sí funciona dentro, así que
+  `verificar-bruno.ps1` corre dentro. `servidores.ps1` sigue necesitando CIM para reconocer sus
+  servidores por la línea de comando: se pide escalado desde el primer intento, como `jira.ps1`.

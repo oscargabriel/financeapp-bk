@@ -49,13 +49,14 @@ function Destino([string]$url) {
     [pscustomobject]@{ Host = $Matches[1].Trim('[', ']'); Puerto = $Matches[2]; Base = $Matches[3] }
 }
 
-# Sin -State Listen: hay builds de Windows que dan otro estado al socket que escucha (0 o 6 en la
-# 26300) y etiquetan Listen conexiones cerradas. Lo distinguen el extremo remoto vacio y un dueno real;
-# Bound tiene los dos, pero ese socket solo reservo el puerto.
+# Con netstat: Get-NetTCPConnection da "Access denied" dentro del sandbox de Codex, y el script no veia
+# la app que acababa de arrancar. Escucha quien tiene el extremo remoto vacio y un dueno real; el estado
+# no se mira, porque hay builds de Windows que no le dan Listen al socket que escucha. netstat no lista
+# los sockets Bound, que solo reservan el puerto.
 function QuienEscucha([int]$puerto) {
-    Get-NetTCPConnection -LocalPort $puerto -ErrorAction SilentlyContinue |
-        Where-Object { $_.RemotePort -eq 0 -and $_.RemoteAddress -in '0.0.0.0', '::' -and $_.OwningProcess -ne 0 -and $_.State -ne 'Bound' } |
-        Select-Object -First 1 -ExpandProperty OwningProcess
+    netstat -ano | ForEach-Object {
+        if ($_ -match "^\s*TCP\s+\S+:$puerto\s+(0\.0\.0\.0|\[::\]):0\s+\S+\s+(\d+)\s*$" -and $Matches[2] -ne '0') { [int]$Matches[2] }
+    } | Select-Object -First 1
 }
 
 function VariableBruno([string]$entorno, [string]$nombre) {
