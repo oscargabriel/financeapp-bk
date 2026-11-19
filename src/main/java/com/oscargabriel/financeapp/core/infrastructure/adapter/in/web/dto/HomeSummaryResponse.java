@@ -2,6 +2,7 @@ package com.oscargabriel.financeapp.core.infrastructure.adapter.in.web.dto;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Objects;
 
 import com.oscargabriel.financeapp.core.domain.model.Account;
 import com.oscargabriel.financeapp.core.domain.model.HomeSummary;
@@ -32,6 +33,7 @@ public record HomeSummaryResponse(
     public record ExpenseItem(
             String id,
             String description,
+            String categoryId,
             String categoryName,
             String occurredAt,
             BigDecimal amount,
@@ -39,14 +41,15 @@ public record HomeSummaryResponse(
             BigDecimal amountBase) {
 
         static ExpenseItem from(ReportedTransaction t) {
-            return new ExpenseItem(t.id().toString(), t.description(), t.categoryName(), t.occurredAt().toString(),
-                    t.amount(), t.currencyCode(), t.amountBase());
+            return new ExpenseItem(t.id().toString(), t.description(), Objects.toString(t.categoryId(), null),
+                    t.categoryName(), t.occurredAt().toString(), t.amount(), t.currencyCode(), t.amountBase());
         }
     }
 
     public record TopExpenseItem(
             String id,
             String description,
+            String categoryId,
             String categoryName,
             String occurredAt,
             BigDecimal amount,
@@ -56,8 +59,9 @@ public record HomeSummaryResponse(
 
         static TopExpenseItem from(HomeSummary.TopExpense gasto) {
             ReportedTransaction t = gasto.expense();
-            return new TopExpenseItem(t.id().toString(), t.description(), t.categoryName(),
-                    t.occurredAt().toString(), t.amount(), t.currencyCode(), t.amountBase(), gasto.shareOfTop());
+            return new TopExpenseItem(t.id().toString(), t.description(), Objects.toString(t.categoryId(), null),
+                    t.categoryName(), t.occurredAt().toString(), t.amount(), t.currencyCode(), t.amountBase(),
+                    gasto.shareOfTop());
         }
     }
 
