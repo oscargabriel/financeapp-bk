@@ -35,10 +35,26 @@ runtime:
           expect(r).to.have.all.keys("currencyCode", "month", "months", "spent", "spentChangePercent",
               "latestExpenses", "topExpenses", "debitBalance", "accounts");
           expect(r.month).to.equal(mesBogota(0));
-          expect(r.latestExpenses[0]).to.have.all.keys("id", "description", "categoryName", "occurredAt",
-              "amount", "currencyCode", "amountBase");
-          expect(r.topExpenses[0]).to.have.all.keys("id", "description", "categoryName", "occurredAt",
-              "amount", "currencyCode", "amountBase", "shareOfTop");
+          r.latestExpenses.forEach(function (gasto) {
+            expect(gasto).to.have.all.keys("id", "description", "categoryId", "categoryName",
+                "occurredAt", "amount", "currencyCode", "amountBase");
+          });
+          r.topExpenses.forEach(function (gasto) {
+            expect(gasto).to.have.all.keys("id", "description", "categoryId", "categoryName",
+                "occurredAt", "amount", "currencyCode", "amountBase", "shareOfTop");
+          });
+        });
+
+        test("los gastos de ambas listas traen el UUID de su categoría", function() {
+          const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+          const idGimnasio = bru.getVar("idGimnasioEscenario");
+          [r.latestExpenses, r.topExpenses].forEach(function (gastos) {
+            gastos.forEach(function (gasto) {
+              expect(gasto.categoryId).to.be.a("string").and.match(uuid);
+            });
+            const mensualidad = gastos.find(function (gasto) { return gasto.description === "Mensualidad"; });
+            expect(mensualidad).to.have.property("categoryId", idGimnasio);
+          });
         });
 
         test("la serie trae los seis meses que terminan en el mes en curso, los vacios en cero", function() {

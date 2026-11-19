@@ -323,6 +323,7 @@ Todo lo que muestra la pantalla de Inicio, ya calculado, para el usuario del tok
     {
       "id": "0192a3b4-...",
       "description": "Cena",
+      "categoryId": "6d622ee7-e8d6-4263-abe3-460b8094cd83",
       "categoryName": "Restaurantes",
       "occurredAt": "2026-10-29T02:30:00Z",
       "amount": 50000.0000,
@@ -334,6 +335,7 @@ Todo lo que muestra la pantalla de Inicio, ya calculado, para el usuario del tok
     {
       "id": "0192a3b4-...",
       "description": "Arriendo",
+      "categoryId": "9817897a-d96e-4f5d-bf2c-73af6de87d47",
       "categoryName": "Vivienda",
       "occurredAt": "2026-10-01T13:00:00Z",
       "amount": 1200000.0000,
@@ -344,6 +346,7 @@ Todo lo que muestra la pantalla de Inicio, ya calculado, para el usuario del tok
     {
       "id": "0192a3b4-...",
       "description": "Luz y agua",
+      "categoryId": "c865a48b-1116-4afc-87c6-8c789159db2b",
       "categoryName": "Servicios",
       "occurredAt": "2026-10-08T16:00:00Z",
       "amount": 180000.0000,
@@ -380,7 +383,8 @@ Todo lo que muestra la pantalla de Inicio, ya calculado, para el usuario del tok
 | `latestExpenses` | Los 5 gastos más recientes ya ocurridos, de cualquier fecha, del más reciente al más antiguo. Con menos, los que haya |
 | `topExpenses` | Hasta 5 gastos ya ocurridos del mes en curso, de mayor a menor `amountBase`; un empate, el más reciente primero |
 | `amount` / `currencyCode` del gasto | En la moneda de su cuenta |
-| `categoryName` | `null` si el gasto no tiene categoría |
+| `categoryId` | UUID de la categoría del gasto en ambas listas. La clave está presente con valor `null` si el gasto carece de categoría |
+| `categoryName` | Nombre de la categoría del gasto en ambas listas. La clave está presente con valor `null` si el gasto carece de categoría |
 | `shareOfTop` | `amountBase` del gasto sobre el del primero × 100. El primero trae `100` |
 | `debitBalance` | El mismo de `GET /api/reports/balance` |
 | `accounts` | Las mismas cuentas activas de `GET /api/reports/balance`, con sus mismos campos, más `creditUsedPercent` |

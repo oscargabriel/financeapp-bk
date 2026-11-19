@@ -50,11 +50,11 @@ class HomeSummaryControllerTest {
     }
 
     private static HomeSummary resumen() {
-        ReportedTransaction gasto = unGasto(MERCADO_ID, "Mercado", "1200000", "2026-10-01T13:00:00Z");
-        ReportedTransaction otro = unGasto(MERCADO_ID, "Mercado", "300000", "2026-10-02T13:00:00Z");
+        ReportedTransaction sinCategoria = unGasto(null, null, "1200000", "2026-10-01T13:00:00Z");
+        ReportedTransaction conCategoria = unGasto(MERCADO_ID, "Mercado", "300000", "2026-10-02T13:00:00Z");
         return HomeSummary.of(OCTUBRE, sumasDelEscenario(),
                 List.of(unMes(OCTUBRE, "1905500", "5300000"), unMes(YearMonth.of(2026, 9), "1820000", "4500000")),
-                List.of(otro), List.of(gasto, otro), List.of(efectivo(), visa()));
+                List.of(conCategoria, sinCategoria), List.of(sinCategoria, conCategoria), List.of(efectivo(), visa()));
     }
 
     @Test
@@ -76,13 +76,24 @@ class HomeSummaryControllerTest {
                 .jsonPath("$.spent").isEqualTo(1905500)
                 .jsonPath("$.spentChangePercent").isEqualTo(4.70)
                 .jsonPath("$.latestExpenses[0].description").isEqualTo("Gasto")
+                .jsonPath("$.latestExpenses[0].categoryId").isEqualTo(MERCADO_ID.toString())
                 .jsonPath("$.latestExpenses[0].categoryName").isEqualTo("Mercado")
                 .jsonPath("$.latestExpenses[0].occurredAt").isEqualTo("2026-10-02T13:00:00Z")
                 .jsonPath("$.latestExpenses[0].amount").isEqualTo(300000)
                 .jsonPath("$.latestExpenses[0].currencyCode").isEqualTo("COP")
                 .jsonPath("$.latestExpenses[0].amountBase").isEqualTo(300000)
                 .jsonPath("$.latestExpenses[0].shareOfTop").doesNotExist()
+                .jsonPath("$.latestExpenses[1].categoryId").hasJsonPath()
+                .jsonPath("$.latestExpenses[1].categoryId").doesNotExist()
+                .jsonPath("$.latestExpenses[1].categoryName").hasJsonPath()
+                .jsonPath("$.latestExpenses[1].categoryName").doesNotExist()
+                .jsonPath("$.topExpenses[0].categoryId").hasJsonPath()
+                .jsonPath("$.topExpenses[0].categoryId").doesNotExist()
+                .jsonPath("$.topExpenses[0].categoryName").hasJsonPath()
+                .jsonPath("$.topExpenses[0].categoryName").doesNotExist()
                 .jsonPath("$.topExpenses[0].shareOfTop").isEqualTo(100.00)
+                .jsonPath("$.topExpenses[1].categoryId").isEqualTo(MERCADO_ID.toString())
+                .jsonPath("$.topExpenses[1].categoryName").isEqualTo("Mercado")
                 .jsonPath("$.topExpenses[1].shareOfTop").isEqualTo(25.00)
                 .jsonPath("$.debitBalance").isEqualTo(12375000)
                 .jsonPath("$.accounts[0].name").isEqualTo("Efectivo")
