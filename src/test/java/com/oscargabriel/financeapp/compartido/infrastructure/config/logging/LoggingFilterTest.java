@@ -2,22 +2,42 @@ package com.oscargabriel.financeapp.compartido.infrastructure.config.logging;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Duration;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.mock.web.server.MockServerWebExchange;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.web.server.WebFilterChain;
 
 import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 import reactor.test.StepVerifier;
 
+@SpringJUnitConfig(ReactorMdcHook.class)
 class LoggingFilterTest {
 
     private static final String REQUEST_ID = "requestId";
 
     private final LoggingFilter filter = new LoggingFilter();
+
+    @Test
+    void generaElRequestIdEnUnHiloNoBloqueante() {
+        MockServerWebExchange exchange = exchange();
+
+        StepVerifier.create(Mono.defer(() -> filter.filter(exchange, ignored -> Mono.empty()))
+                        .subscribeOn(Schedulers.parallel()))
+                .expectComplete()
+                .verify(Duration.ofSeconds(5));
+
+        assertThat(exchange.<String>getAttribute(REQUEST_ID)).isNotBlank();
+    }
 
     @Test
     void dejaUnRequestIdUuidEnLosAtributosDelExchange() {
@@ -26,8 +46,10 @@ class LoggingFilterTest {
         StepVerifier.create(filter.filter(exchange, chainThatCaptures(new AtomicReference<>())))
                 .verifyComplete();
 
-        assertThat(exchange.getAttributes()).containsKey(REQUEST_ID);
-        assertThat(UUID.fromString((String) exchange.getAttributes().get(REQUEST_ID))).isNotNull();
+        assertThat(exchange.<String>getAttribute(REQUEST_ID)).isNotBlank();
+        UUID requestId = UUID.fromString(exchange.getAttribute(REQUEST_ID));
+        assertThat(requestId.version()).isEqualTo(4);
+        assertThat(requestId.variant()).isEqualTo(2);
     }
 
     @Test
@@ -55,6 +77,39 @@ class LoggingFilterTest {
 
         assertThat(primera.getAttributes().get(REQUEST_ID))
                 .isNotEqualTo(segunda.getAttributes().get(REQUEST_ID));
+    }
+
+    @Test
+    void incluyeElRequestIdEnUnLogDeBoundedElastic() {
+        MockServerWebExchange exchange = exchange();
+        Logger logger = (Logger) LoggerFactory.getLogger(LoggingFilterTest.class);
+        ListAppender<ILoggingEvent> logs = new ListAppender<>() {
+            @Override
+            protected void append(ILoggingEvent event) {
+                event.prepareForDeferredProcessing();
+                super.append(event);
+            }
+        };
+        logs.start();
+        logger.addAppender(logs);
+
+        try {
+            StepVerifier.create(filter.filter(exchange, ignored -> Mono.just("Procesando la petición")
+                            .publishOn(Schedulers.boundedElastic())
+                            .doOnNext(logger::info)
+                            .then()))
+                    .expectComplete()
+                    .verify(Duration.ofSeconds(5));
+
+            assertThat(logs.list).singleElement().satisfies(event -> {
+                assertThat(event.getThreadName()).startsWith("boundedElastic-");
+                assertThat(event.getMDCPropertyMap())
+                        .containsEntry(REQUEST_ID, exchange.getAttribute(REQUEST_ID));
+            });
+        } finally {
+            logger.detachAppender(logs);
+            logs.stop();
+        }
     }
 
     private static MockServerWebExchange exchange() {

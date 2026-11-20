@@ -11,10 +11,5 @@ public class BloqueosPermitidos implements BlockHoundIntegration {
 		// genera el boundary con SecureRandom: en Linux (NativePRNG) lee /dev/urandom con
 		// FileInputStream#readBytes; en Windows no bloquea. Es del cliente de prueba, no de main/.
 		builder.allowBlockingCallsInside("org.springframework.util.MimeTypeUtils", "generateMultipartBoundary");
-		// UUID.randomUUID del requestId en el hilo de Netty de cada request: en Linux (NativePRNG) lee
-		// /dev/urandom con FileInputStream#readBytes; en Windows no bloquea. Lo corrige FIN-199; al
-		// cerrarla se quita esta linea.
-		builder.allowBlockingCallsInside(
-				"com.oscargabriel.financeapp.compartido.infrastructure.config.logging.LoggingFilter", "filter");
 	}
 }
