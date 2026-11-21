@@ -21,9 +21,9 @@ evidencia que respalda dar una tarea por terminada. Las dos van juntas: Gradle n
 Bruno ejerce el SQL y la base real.
 
 Esta skill corre en el subagente `verificador`, que no ve la conversación que la invocó. En Claude,
-el frontmatter la lanza ahí sola. En Codex, la sesión que verifica lanza el subagente `verificador`
-con el pedido de seguir `.agents/skills/verificar/SKILL.md` y devolver su reporte, y no corre estos
-comandos por su cuenta. Tu trabajo es correr y reportar; no edites archivos ni intentes arreglar un
+el frontmatter la lanza ahí sola. En Antigravity, la sesión que verifica lanza el subagente
+`verificador` con el pedido de seguir `.claude/skills/verificar/SKILL.md` y devolver su reporte, y no
+corre estos comandos por su cuenta. Tu trabajo es correr y reportar; no edites archivos ni intentes arreglar un
 fallo.
 
 ## 1. Gradle

@@ -15,12 +15,12 @@ command = '''pwsh -NoProfile -Command "& (Join-Path (git rev-parse --show-toplev
 timeout = 30
 statusMessage = "Revisando con guardia.ps1"
 
-# Avisa si la sesión no corre con el modelo base de la tabla de modelos de AGENTS.md; cuando ese
+# Avisa si la sesión no corre con el modelo base de Codex (gpt-6.2-sol mientras se medía); cuando ese
 # modelo cambie, cambia también aquí.
 [[hooks.SessionStart]]
 
 [[hooks.SessionStart.hooks]]
 type = "command"
-command = '''pwsh -NoProfile -Command "& (Join-Path (git rev-parse --show-toplevel) '.claude/scripts/modelo-codex.ps1') -Esperado gpt-6.2-sol"'''
+command = '''pwsh -NoProfile -Command "& (Join-Path (git rev-parse --show-toplevel) '.claude/scripts/modelo.ps1') -Esperado gpt-6.2-sol"'''
 timeout = 30
 statusMessage = "Revisando el modelo de la sesión"

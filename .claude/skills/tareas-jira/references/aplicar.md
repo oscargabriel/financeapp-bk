@@ -65,13 +65,13 @@ distingue lo probado de lo pendiente. Solo con su palabra: un merge o un silenci
 ## 5. Implementar
 
 Esta sesión no implementa: lanza el subagente `aplicador` (`.claude/agents/aplicador.md`; en
-Codex, `.codex/agents/aplicador.toml`) un tramo a la vez y verifica con el paso 6 al cerrar cada uno. Los turnos de edición y de
+Antigravity, `.agents/agents/aplicador.md`) un tramo a la vez y verifica con el paso 6 al cerrar cada uno. Los turnos de edición y de
 tests quedan en el subagente; aquí quedan el change y las decisiones sobre lo que reporte. La
 excepción es el *Ciclo reducido* de `proponer.md`, que edita desde esta sesión.
 
 Si un subagente falla o no responde, se para y se le dice al usuario qué pasó: esta sesión no hace
-su trabajo. En Codex, el lanzamiento (`fork_turns: "none"` y el prompt completo), la espera y el
-sandbox siguen *Subagentes y sandbox en Codex* de `AGENTS.md`.
+su trabajo. En Antigravity, el lanzamiento, la espera y los comandos largos siguen
+`.agents/rules/antigravity.md`.
 
 ### Por tramos
 
@@ -129,8 +129,7 @@ del rango del tramo. La disciplina dentro de cada tarea no la da OpenSpec: la da
 de `openspec/config.yaml`, que también dice cómo leer y editar sin gastar de más, y estas skills:
 
 - `java-testing` para el ciclo RED-GREEN-REFACTOR y la ubicación de los tests por capa hexagonal.
-  El `aplicador` la trae precargada en su frontmatter (`skills:`); en Codex, su definición le pide
-  leerla al empezar.
+  El `aplicador` la trae precargada en su frontmatter (`skills:`), también en Antigravity.
 - **Las de dominio que nombran los grupos del tramo, y solo esas**, cargadas antes de la primera
   tarea. Llegan en la primera línea del prompt («Skills: x, y»); con «Skills: ninguna» no
   se carga ninguna. Si al implementar aparece algo de
@@ -153,9 +152,10 @@ de `openspec/config.yaml`, que también dice cómo leer y editar sin gastar de m
 Si el change pide una verificación manual —el modelo real de `integracion-llm`, una sección de
 `docs/verificaciones-manuales.md`, la app levantada en otro puerto, consultas a la base local—, se
 hace **al final**, después del paso 6 en verde, con el subagente `probador`
-(`.claude/agents/probador.md`; en Codex, `.codex/agents/probador.toml`). El prompt lleva el change y
+(`.claude/agents/probador.md`; en Antigravity, `.agents/agents/probador.md`). El prompt lleva el change y
 qué comprobar (los criterios o el grupo de verificación de `tasks.md`); la base local que comparte
-con el front la describe `AGENTS.md` (*Base local compartida*), que el subagente carga. Esta sesión
+con el front la describe `.claude/rules/base-de-datos.md`, que el subagente carga al leer `docs/database/` o
+`bruno/`. Esta sesión
 no corre esas comprobaciones: solo lee el reporte, y si el `probador` falla o no responde, para y
 se lo dice al usuario.
 

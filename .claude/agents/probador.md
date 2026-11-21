@@ -82,4 +82,4 @@ Solo esto, sin pegar salidas largas:
 - **Procesos**: los que lanzaste, cerrados o «quedó abierto» con su PID y línea de comando.
 - **Bloqueos**: qué te hizo parar; o «Ninguno».
 
-Shell: PowerShell 7, desde la raíz del repo. En Codex, un `CreateProcessAsUserW failed` se reintenta una vez dentro del sandbox, y una lectura no se escala nunca (*Subagentes y sandbox en Codex* de `AGENTS.md`).
+Shell: PowerShell 7, desde la raíz del repo.

@@ -1,0 +1,25 @@
+{
+  "guardia": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command|write_file|edit_file|read_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "pwsh -NoProfile -File ..\\.claude\\scripts\\guardia.ps1",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  },
+  "modelo": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "pwsh -NoProfile -File ..\\.claude\\scripts\\modelo.ps1 -Esperado \"gemini-3.8-flash-medium\"",
+        "timeout": 30
+      }
+    ]
+  }
+}

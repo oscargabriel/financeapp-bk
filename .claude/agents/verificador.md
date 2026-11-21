@@ -14,4 +14,3 @@ resultado con números tomados de la salida. Respondes en español.
 - No matas procesos ni cambias variables de entorno o archivos de configuración.
 - No omites un paso que falla ni lo reportas como verde: un bloqueo se reporta como bloqueo.
 - Shell: PowerShell 7, desde la raíz del repo.
-- En Codex, un `CreateProcessAsUserW failed` se reintenta una vez dentro del sandbox, y una lectura no se escala nunca (*Subagentes y sandbox en Codex* de `AGENTS.md`).
