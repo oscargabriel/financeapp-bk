@@ -1,7 +1,9 @@
 package com.oscargabriel.financeapp.core.application.usecase;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -41,6 +43,9 @@ final class ValidacionDelLote {
     /** El de los elementos que llegan sin fecha. */
     private final Instant ahora;
 
+    /** La del perfil: decide cual es «hoy» para la fecha de las cuotas (FIN-267). */
+    private final ZoneId zona;
+
     private final TransactionOrigin origen;
 
     /** El que pide quien registra; lo convertido queda pendiente igual (Borrador). */
@@ -54,7 +59,7 @@ final class ValidacionDelLote {
 
     ValidacionDelLote(UUID userId, Map<UUID, Account> cuentas, Map<UUID, Category> categorias,
             Map<String, Currency> monedas, Map<UUID, UUID> afiliadas, Set<UUID> sinAccesoTotal, Supplier<UUID> ids,
-            Instant ahora, TransactionOrigin origen, TransactionStatus estado) {
+            Instant ahora, ZoneId zona, TransactionOrigin origen, TransactionStatus estado) {
         this.userId = userId;
         this.referencias = new ReferenciasDelUsuario(cuentas, categorias);
         this.monedas = monedas;
@@ -62,6 +67,7 @@ final class ValidacionDelLote {
         this.sinAccesoTotal = sinAccesoTotal;
         this.ids = ids;
         this.ahora = ahora;
+        this.zona = zona;
         this.origen = origen;
         this.estado = estado;
     }
@@ -113,6 +119,13 @@ final class ValidacionDelLote {
                     "error.movimiento.monto-destino-solo-entre-monedas", indice + ".destinationAmount"));
         }
 
+        Integer cuotas = elemento.plannedInstallmentCount() != null && elemento.plannedInstallmentCount() >= 2
+                ? elemento.plannedInstallmentCount()
+                : null;
+        if (cuotas != null) {
+            validarCuotas(cuotas, tipo, cuenta, recibida, elemento, indice + ".plannedInstallmentCount", errores);
+        }
+
         if (errores.size() > erroresPrevios) {
             return null;
         }
@@ -120,11 +133,38 @@ final class ValidacionDelLote {
         Transaction movimiento = new Transaction(ids.get(), userId, tipo, cuenta, destino, categoria,
                 elemento.amount(), monedaDeLaCuenta, elemento.description().trim(), elemento.notes(),
                 instante(elemento.occurredAt()), estado, origen, null, null,
-                elemento.destinationAmount(), null, null, null, null);
+                elemento.destinationAmount(), null, null, null, null, cuotas);
         return new Borrador(movimiento,
                 recibida == null || recibida.equals(monedaDeLaCuenta) ? null : recibida,
                 entreMonedas && elemento.destinationAmount() == null ? referencias.moneda(destino) : null,
                 partes, transferenciaCompartida);
+    }
+
+    /**
+     * Las reglas de las cuotas de un gasto pendiente (FIN-267), las mismas del PATCH (FIN-266): gasto pendiente, en una
+     * tarjeta con corte y pago, sin fecha futura en la zona del perfil y con una unidad minima por cuota, medida en la
+     * moneda del monto recibido. Con la cuenta ya rechazada solo se juzga lo que no depende de ella.
+     */
+    private void validarCuotas(int cuotas, TransactionType tipo, UUID cuenta, String recibida,
+            CreateTransactionCommand elemento, String campo, List<DomainError> errores) {
+        if (estado != TransactionStatus.PENDING || tipo != TransactionType.EXPENSE) {
+            errores.add(ReferenciasDelUsuario.detalle("error.cuotas-planeadas.solo-gasto-pendiente", campo));
+            return;
+        }
+        if (cuenta != null) {
+            String sinCuotas = ReferenciasDelUsuario.claveSiNoAdmiteCuotas(referencias.cuenta(cuenta));
+            if (sinCuotas != null) {
+                errores.add(ReferenciasDelUsuario.detalle(sinCuotas, campo));
+            }
+            Currency moneda = monedas.get(recibida != null ? recibida : referencias.moneda(cuenta));
+            if (moneda != null && PlanDeCompra.bajoElMinimo(elemento.amount(), cuotas, moneda)) {
+                errores.add(ReferenciasDelUsuario.detalle("error.compra.monto-minimo", campo,
+                        PlanDeCompra.unidadMinima(moneda).toPlainString(), moneda.code()));
+            }
+        }
+        if (LocalDate.ofInstant(instante(elemento.occurredAt()), zona).isAfter(LocalDate.ofInstant(ahora, zona))) {
+            errores.add(ReferenciasDelUsuario.detalle("error.cuotas-planeadas.fecha-futura", campo));
+        }
     }
 
     /**

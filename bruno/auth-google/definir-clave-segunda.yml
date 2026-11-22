@@ -1,7 +1,7 @@
 info:
   name: Definir la primera contrasena por segunda vez
   type: http
-  seq: 54
+  seq: 56
 
 http:
   method: POST

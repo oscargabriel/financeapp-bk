@@ -215,9 +215,10 @@ CREATE UNIQUE INDEX ux_users_google_sub
 CREATE UNIQUE INDEX ux_users_telegram_chat_id
     ON finance.users (telegram_chat_id) WHERE telegram_chat_id IS NOT NULL AND deleted_at IS NULL;
 
--- UserR2dbcAdapter reconoce el 409 de celular por este nombre (FIN-147): renombrarlo es tocar el adapter.
+-- El celular solo es único entre los usuarios con el chat guardado (FIN-206): el alta y el perfil lo
+-- aceptan repetido, y solo la vinculación de Telegram puede chocar con este índice.
 CREATE UNIQUE INDEX ux_users_phone
-    ON finance.users (phone) WHERE phone IS NOT NULL AND deleted_at IS NULL;
+    ON finance.users (phone) WHERE phone IS NOT NULL AND telegram_chat_id IS NOT NULL AND deleted_at IS NULL;
 
 CREATE TRIGGER trg_users_updated_at
     BEFORE UPDATE ON finance.users
@@ -253,6 +254,22 @@ COMMENT ON COLUMN finance.telegram_updates.update_id IS 'El update_id que manda 
 COMMENT ON COLUMN finance.telegram_updates.received_at IS 'Cuándo llegó el update por primera vez. Las filas de más de dos días se borran al atender el siguiente.';
 
 -- =============================================================================
+-- TELEGRAM_LINK_REQUESTS
+-- =============================================================================
+
+CREATE TABLE finance.telegram_link_requests (
+    user_id     UUID         PRIMARY KEY REFERENCES finance.users (id) ON DELETE CASCADE,
+    token_hash  VARCHAR(64)  NOT NULL UNIQUE,
+    chat_id     BIGINT,
+    expires_at  TIMESTAMPTZ  NOT NULL
+);
+
+COMMENT ON TABLE  finance.telegram_link_requests IS 'El pedido de enlace para vincular un chat de Telegram (FIN-206), uno por usuario. El core lo escribe al pedir el enlace (POST /users/me/telegram/link) y el bot lo abre al recibir el /start con el token, lo lee al recibir el contacto y lo consume al vincular. Un pedido nuevo reemplaza al anterior; las filas vencidas quedan hasta el siguiente pedido del usuario.';
+COMMENT ON COLUMN finance.telegram_link_requests.token_hash IS 'SHA-256 en hex minúsculas del token del enlace. El token nunca se guarda: va solo en la respuesta del endpoint.';
+COMMENT ON COLUMN finance.telegram_link_requests.chat_id IS 'El chat que abrió el enlace con /start; nulo mientras nadie lo abre. El pedido solo se consume desde ese chat.';
+COMMENT ON COLUMN finance.telegram_link_requests.expires_at IS 'Hasta cuándo sirve el pedido, según el reloj de la app (telegram.enlace.vigencia). Lo decide la app con su Clock, no el SQL.';
+
+-- =============================================================================
 -- ASSISTANT_CONVERSATIONS
 -- =============================================================================
 
@@ -271,6 +288,26 @@ COMMENT ON COLUMN finance.assistant_conversations.channel IS 'Canal por el que s
 COMMENT ON COLUMN finance.assistant_conversations.movements IS 'Los argumentos de crear_movimiento tal como los escribió el modelo, sin resolver contra cuentas ni categorías: lo que falta es justamente lo que no se resolvió.';
 COMMENT ON COLUMN finance.assistant_conversations.clarification IS 'El message de la aclaración que recibió el usuario.';
 COMMENT ON COLUMN finance.assistant_conversations.updated_at IS 'Cuándo se pidió la aclaración, según el reloj de la app. El vencimiento lo decide la app con su Clock, no el SQL.';
+
+-- =============================================================================
+-- ASSISTANT_PENDING_GROUPS
+-- =============================================================================
+
+CREATE TABLE finance.assistant_pending_groups (
+    user_id          UUID         NOT NULL REFERENCES finance.users (id) ON DELETE CASCADE,
+    channel          VARCHAR(20)  NOT NULL,
+    group_id         UUID         NOT NULL,
+    transaction_ids  UUID[]       NOT NULL,
+    updated_at       TIMESTAMPTZ  NOT NULL,
+    PRIMARY KEY (user_id, channel),
+    CONSTRAINT ck_assistant_pending_groups_channel CHECK (channel IN ('WEB_CHAT', 'TELEGRAM'))
+);
+
+COMMENT ON TABLE  finance.assistant_pending_groups IS 'El último grupo de pendientes que el asistente registró para el usuario (FIN-269), uno por usuario y canal, para que pueda corregirlos por número. Guarda ids, nunca el texto, la foto ni el audio del usuario. Cada mensaje atendido que registra o corrige lo reescribe; la app ignora el que pasó el plazo de asistente.conversacion.vence.';
+COMMENT ON COLUMN finance.assistant_pending_groups.channel IS 'Canal por el que se registró el grupo: WEB_CHAT o TELEGRAM. El de un canal no llega al modelo con un mensaje del otro.';
+COMMENT ON COLUMN finance.assistant_pending_groups.group_id IS 'El pending_group_id que comparten los pendientes registrados en el mismo mensaje.';
+COMMENT ON COLUMN finance.assistant_pending_groups.transaction_ids IS 'Los ids de los pendientes en el orden del registro: la posición más uno es el número que ve el usuario. Sin FK a transactions: al leer, la app salta los que ya no están pendientes.';
+COMMENT ON COLUMN finance.assistant_pending_groups.updated_at IS 'Cuándo se registró o corrigió el grupo, según el reloj de la app. El vencimiento lo decide la app con su Clock, no el SQL.';
 
 -- =============================================================================
 -- REFRESH_TOKENS
@@ -295,6 +332,8 @@ COMMENT ON COLUMN finance.refresh_tokens.token_version IS 'users.token_version a
 COMMENT ON COLUMN finance.refresh_tokens.expires_at IS 'Fin de la sesión: el login más la duración del refresh. Los refrescos lo copian, no lo extienden.';
 
 CREATE INDEX ix_refresh_tokens_family ON finance.refresh_tokens (family_id);
+CREATE INDEX ix_refresh_tokens_expires ON finance.refresh_tokens (expires_at);
+CREATE INDEX ix_refresh_tokens_user ON finance.refresh_tokens (user_id);
 
 
 -- =============================================================================
@@ -588,6 +627,7 @@ CREATE TABLE finance.transactions (
     -- La FK se agrega después de crear expense_shares, que a su vez apunta aquí.
     share_id                UUID,
     group_id                UUID,
+    planned_installment_count SMALLINT,
     CONSTRAINT ck_transactions_type      CHECK (type IN ('EXPENSE', 'INCOME', 'TRANSFER')),
     CONSTRAINT ck_transactions_origin      CHECK (origin IN ('WEB', 'TELEGRAM', 'IMPORT', 'EMAIL', 'WEB_CHAT')),
     CONSTRAINT ck_transactions_status      CHECK (status IN ('PENDING', 'CONFIRMED')),
@@ -629,6 +669,11 @@ CREATE TABLE finance.transactions (
         (original_amount IS NULL AND original_currency_code IS NULL)
         OR
         (original_amount > 0 AND original_currency_code IS NOT NULL)
+    ),
+    -- Las cuotas de un pendiente de gasto que se convertirá en compra al aprobarlo (FIN-266).
+    CONSTRAINT ck_transactions_planned_installments CHECK (
+        planned_installment_count IS NULL
+        OR (status = 'PENDING' AND type = 'EXPENSE' AND planned_installment_count BETWEEN 2 AND 48)
     )
 );
 
@@ -647,6 +692,7 @@ COMMENT ON COLUMN finance.transactions.installment_principal IS 'Capital de la c
 COMMENT ON COLUMN finance.transactions.shared_by_user_id IS 'Quién compartió el movimiento con el usuario (FIN-16): quien pagó, en la parte de quien debe; quien debe, en el ingreso de quien pagó; quien transfirió, en una transferencia compartida.';
 COMMENT ON COLUMN finance.transactions.share_id IS 'Parte compartida de la que sale el movimiento: el gasto de quien debe y el ingreso de quien pagó al aprobarse.';
 COMMENT ON COLUMN finance.transactions.group_id IS 'Grupo de pendientes con que entró (FIN-58): los movimientos que una misma petición dejó sin confirmar, que se confirman o se descartan juntos. Se conserva al confirmar. NULL si entró confirmado.';
+COMMENT ON COLUMN finance.transactions.planned_installment_count IS 'Cuotas con que se convertirá el pendiente al aprobarlo (FIN-266): el gasto de una tarjeta que se pagará en cuotas, de 2 a 48. Solo un gasto PENDING lo lleva; la compra no existe hasta aprobar, así que el cupo no se mueve antes. Al aprobar, el pendiente pasa a ser la cuota 1 de la compra, con el mismo id, y la columna queda en NULL. NULL: una sola vez.';
 
 CREATE INDEX ix_transactions_user_date
     ON finance.transactions (user_id, occurred_at DESC);

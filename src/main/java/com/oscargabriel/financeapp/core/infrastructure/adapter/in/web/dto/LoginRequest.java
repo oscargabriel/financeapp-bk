@@ -16,7 +16,7 @@ public record LoginRequest(
         @NotBlank(message = "error.validacion.clave-obligatoria")
         String password) {
 
-    public LoginCommand toCommand() {
-        return new LoginCommand(email, password);
+    public LoginCommand toCommand(String clientIp) {
+        return new LoginCommand(email, password, clientIp);
     }
 }

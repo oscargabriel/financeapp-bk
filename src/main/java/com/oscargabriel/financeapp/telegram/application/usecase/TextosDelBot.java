@@ -49,13 +49,20 @@ final class TextosDelBot {
 
     String registro(RespuestaDelAsistente.Registro registro, ZoneId zona) {
         List<RespuestaDelAsistente.Movimiento> movimientos = registro.movimientos();
-        List<String> bloques = Stream.iterate(0, i -> i < movimientos.size(), i -> i + 1)
-                .map(i -> bloque(i + 1, movimientos.get(i), zona))
-                .toList();
+        List<String> bloques = movimientos.stream().map(m -> bloque(m, zona)).toList();
         String cabecera = movimientos.size() == 1
                 ? texto("telegram.registro.uno")
                 : texto("telegram.registro.varios", movimientos.size());
         return recortado(cabecera, bloques, bloques.size(), "\n\n", this::faltan,
+                "\n\n" + texto("telegram.registro.sin-confirmar"));
+    }
+
+    String correccion(RespuestaDelAsistente.Correccion correccion, ZoneId zona) {
+        List<String> bloques = correccion.movimientos().stream().map(m -> bloque(m, zona)).toList();
+        if (bloques.isEmpty()) {
+            return correccion.mensaje();
+        }
+        return recortado(correccion.mensaje(), bloques, bloques.size(), "\n\n", this::faltan,
                 "\n\n" + texto("telegram.registro.sin-confirmar"));
     }
 
@@ -99,8 +106,23 @@ final class TextosDelBot {
         return respuesta("telegram.solo-privados", TecladoDelBot.NINGUNO);
     }
 
+    /** Sin boton: el contacto solo vincula con un enlace abierto, y el enlace se pide en la web (FIN-206). */
     RespuestaDelBot sinVincular() {
-        return respuesta("telegram.sin-vincular", pedirContacto());
+        return respuesta("telegram.sin-vincular", TecladoDelBot.QUITAR);
+    }
+
+    /** El enlace del perfil se abrio: falta compartir el contacto propio. */
+    RespuestaDelBot enlaceAceptado() {
+        return respuesta("telegram.enlace-aceptado", pedirContacto());
+    }
+
+    RespuestaDelBot enlaceInvalido() {
+        return respuesta("telegram.enlace-invalido", TecladoDelBot.QUITAR);
+    }
+
+    /** El contacto propio no es el phone de la cuenta que pidio el enlace: se puede volver a compartir. */
+    RespuestaDelBot numeroDistinto() {
+        return respuesta("telegram.numero-distinto", pedirContacto());
     }
 
     RespuestaDelBot contactoAjeno() {
@@ -119,6 +141,10 @@ final class TextosDelBot {
 
     RespuestaDelBot reintentar() {
         return respuesta("telegram.reintentar", TecladoDelBot.NINGUNO);
+    }
+
+    RespuestaDelBot cupoAgotado(long segundos) {
+        return respuesta("telegram.cupo-agotado", TecladoDelBot.NINGUNO, segundos);
     }
 
     RespuestaDelBot noAdmitido() {
@@ -209,12 +235,14 @@ final class TextosDelBot {
         return cuerpo.append(cierre).toString();
     }
 
-    private String bloque(int numero, RespuestaDelAsistente.Movimiento m, ZoneId zona) {
+    private String bloque(RespuestaDelAsistente.Movimiento m, ZoneId zona) {
         return Stream.of(
-                        numero + ". " + tipo(m.tipo()),
+                        m.numero() + ". " + tipo(m.tipo()),
                         texto("telegram.rotulo.cuenta") + " " + cuenta(m),
                         m.categoria() == null ? null : texto("telegram.rotulo.categoria") + " " + m.categoria(),
                         texto("telegram.rotulo.monto") + " " + dinero(m.monto(), m.moneda()),
+                        m.cuotas() == null || m.cuotas() <= 1
+                                ? null : texto("telegram.rotulo.cuotas") + " " + m.cuotas(),
                         m.descripcion() == null ? null : texto("telegram.rotulo.descripcion") + " " + m.descripcion(),
                         texto("telegram.rotulo.fecha") + " " + fecha(m.fecha().atZone(zona).toLocalDate()))
                 .filter(Objects::nonNull)

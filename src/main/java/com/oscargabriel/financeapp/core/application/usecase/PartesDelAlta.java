@@ -40,7 +40,7 @@ record PartesDelAlta(List<ExpenseShare> partes, List<Transaction> deOtros) {
                         borrador.sinDeuda() ? null : categorias.para(destinatario.persona(), movimiento.categoryId()),
                         destinatario.monto(), moneda, movimiento.description(), null, movimiento.occurredAt(),
                         TransactionStatus.PENDING, movimiento.origin(), null, null, null, null, ids.get(),
-                        movimiento.userId(), parte == null ? null : parte.id()));
+                        movimiento.userId(), parte == null ? null : parte.id(), null));
             }
         }
         return new PartesDelAlta(List.copyOf(partes), List.copyOf(deOtros));

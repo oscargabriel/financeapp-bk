@@ -1,0 +1,38 @@
+info:
+  name: Corregir — la cuenta del 2, a una tarjeta sin días
+  type: http
+  seq: 145
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "corregir_movimiento {\"numero\":2,\"cuenta\":\"Tarjeta sin cupo\",\"cuenta_dicha\":\"Tarjeta sin cupo\"}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: UPDATE_TRANSACTIONS
+    - expression: res.body.group.transactions[1].account
+      operator: eq
+      value: Tarjeta sin cupo
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  Escenario «La cuenta». Deja los dos gastos en tarjetas, la del 2 sin días de corte y pago, para las cuotas que siguen.

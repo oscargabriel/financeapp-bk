@@ -1,0 +1,57 @@
+info:
+  name: Lote repetido, primer envío
+  type: http
+  seq: 75
+
+http:
+  method: POST
+  url: "{{baseUrl}}/transactions"
+  body:
+    type: json
+    data: |-
+      [
+        {
+          "type": "INCOME",
+          "accountId": "{{idOrigen}}",
+          "categoryId": "{{idSalario}}",
+          "amount": 20000,
+          "currencyCode": "COP",
+          "description": "Ingreso repetido",
+          "occurredAt": "2026-09-22T09:00:00-05:00"
+        }
+      ]
+  auth:
+    type: bearer
+    token: "{{tokenTransacciones}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+    - expression: res.body
+      operator: length
+      value: "1"
+  scripts:
+    - type: tests
+      code: |-
+        const cuerpo = res.getBody();
+
+        test("guarda el id del movimiento creado", function() {
+          expect(cuerpo[0].id).to.be.a("string");
+        });
+
+        bru.setVar("idLoteRepetido", cuerpo[0].id);
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Primer envío de un lote que se repetirá
+
+  Un ingreso de 20000 con fecha fija en el pasado. Va al final de la carpeta: un ingreso no choca
+  con el saldo no negativo y no mueve los saldos que comprueban los requests anteriores. El
+  siguiente request manda el mismo cuerpo.

@@ -1,0 +1,41 @@
+info:
+  name: Pendientes tras corregir
+  type: http
+  seq: 112
+
+http:
+  method: GET
+  url: "{{baseUrl}}/transactions/pending"
+  auth:
+    type: bearer
+    token: "{{tokenTelegram}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        const lista = res.getBody();
+        const uno = lista.find(function (t) { return t.description === "Corregir uno"; });
+        const dos = lista.find(function (t) { return t.description === "Corregir dos"; });
+
+        test("«Corregir uno» queda con 4000, pendiente y con origen TELEGRAM", function() {
+          expect(uno).to.not.equal(undefined);
+          expect(uno.amount).to.equal(4000);
+          expect(uno.status).to.equal("PENDING");
+          expect(uno.origin).to.equal("TELEGRAM");
+        });
+
+        test("«Corregir dos» no cambia", function() {
+          expect(dos).to.not.equal(undefined);
+          expect(dos.amount).to.equal(3000);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

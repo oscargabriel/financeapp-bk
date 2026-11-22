@@ -1,6 +1,6 @@
 ---
 name: tareas-jira
-description: "Trigger: «siguiente tarea», «qué sigue», «toma FIN-n», «aplica/retoma FIN-n», «corrige FIN-n», «valida FIN-n», «cierra la tarea», o un encargo o pendiente de financeapp-bk. Lleva el issue de Jira por OpenSpec hasta la entrega y el cierre."
+description: "Trigger: «siguiente tarea», «qué sigue», «toma FIN-n», «aplica/retoma FIN-n», «implementa en continuo FIN-a, FIN-b…», «corrige FIN-n», «valida FIN-n», «cierra la tarea», o un encargo o pendiente de financeapp-bk. Lleva el issue de Jira por OpenSpec hasta la entrega y el cierre."
 ---
 
 # Tareas en Jira — financeapp-bk
@@ -8,18 +8,21 @@ description: "Trigger: «siguiente tarea», «qué sigue», «toma FIN-n», «ap
 El tablero vive en Jira y es la fuente de verdad de **qué falta**. Cada issue se resuelve a través
 de un change de OpenSpec: `openspec/specs/` dice qué hace el sistema y el change archivado guarda el
 porqué. El flujo completo, sin detalles de herramienta, está en `AGENTS.md` (sección *Flujo de
-trabajo*); este skill es su versión operativa para Claude Code.
+trabajo*); este skill es su versión operativa para los agentes de código.
 
 Este archivo es el núcleo: el tablero, los estados, `jira.ps1` y por dónde entrar. Cada etapa del
 ciclo está en su referencia y se lee al llegar a ella, no antes: proponer no carga la entrega. Una
 tarea se lleva en dos sesiones: la que propone corta con el aprobado del paso 4, y la que coordina
-la implementación entra con «aplica fin-<n>-<slug>» y no carga la propuesta.
+la implementación entra con «aplica fin-<n>-<slug>» y no carga la propuesta. Un encargo con varias
+tareas se lleva igual, una por una: la sesión no pregunta el ritmo ni ofrece seguirlas sin parar.
+El modo continuo (`references/continuo.md`) entra solo cuando el usuario lo pide con sus palabras.
 
 ## Por dónde entrar
 
 | Entrada | Leer | Pasos |
 |---|---|---|
 | «siguiente tarea», «qué sigue», «toma la FIN-n», un encargo suelto | `references/proponer.md` | 1 Consumir · 2 Tomar · 3 Proponer · 4 Aprobar |
+| «implementa en continuo FIN-a, FIN-b…», «todas seguidas», «una tras otra», «sin parar», dicho por el usuario | `references/continuo.md` | Varias tareas en una sesión, sin esperar el aprobado de cada una |
 | «aplica fin-<n>-<slug>», «aplica FIN-n», «retoma FIN-n» | `references/aplicar.md` | Retomar · 5 Implementar · 6 Verificar · 7 Archivar · 10 Descubrimientos |
 | «corrige FIN-n: <lo que vio>», un issue en `Por revisar` | `references/aplicar.md` | Corregir una tarea ya entregada |
 | «valida FIN-n» | `references/aplicar.md` | Validar una tarea |
@@ -28,6 +31,13 @@ la implementación entra con «aplica fin-<n>-<slug>» y no carga la propuesta.
 | Un issue queda obsoleto o sustituido (paso 11) | `references/descartar.md` | |
 | `jira.ps1` o el MCP fallan, o una escritura expira | `references/jira-falla.md` | |
 | Aparece una `FA-n` o una etiqueta `notion-FA-n` | `references/notion.md` | |
+
+«siguiente tarea» y «qué sigue» solo eligen entre los issues en `Por hacer`. «toma FIN-n» sobre uno
+en `pendiente` no lo toma: muestra sus líneas `Origen:`, `Cuándo le pasa a un usuario:` y
+`Si no se hace:` del `## Contexto` y pregunta si se toma. Si el usuario responde que sí en el chat,
+se pasa a `Por hacer` (`jira.ps1 transicion FIN-n 21`) y se sigue con el paso 1. Un
+issue que abrió un agente queda en `pendiente` hasta esa revisión (paso 10 de
+`references/aplicar.md`).
 
 ## Dónde está el tablero
 
@@ -101,3 +111,6 @@ entiende `-Archivo` están en `references/jira.md`; leerlo antes del primer uso 
 - **Nunca** inventar el resultado de una verificación que no se corrió.
 - **Nunca** reintentar una escritura que expiró sin leer antes si se aplicó, ni implementar un
   issue que no se pudo leer (`references/jira-falla.md`).
+- **Nunca** editar con `sed -i`, `perl -i` ni un script que reescriba archivos: las casillas de
+  `tasks.md`, los deltas y cualquier otro archivo se editan con `Edit`, o con `Write` si el archivo
+  es nuevo. `guardia.ps1` los niega; esta línea está para no gastar el turno.

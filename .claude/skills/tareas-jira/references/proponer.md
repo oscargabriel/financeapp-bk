@@ -98,6 +98,23 @@ pregunta**: este repo no crea epics, así que un tema nuevo se abre desde la ra�
 Lo que no se pueda deducir también se pregunta antes de seguir. Sus dependencias se resuelven con
 *Dependencias y orden* (`crear-issue.md`) antes de crearlo. Después se toma como cualquier otro.
 
+Todo issue de un encargo del usuario lleva lo de *Un lote que sale de un pedido* de
+`crear-issue.md`: la etiqueta del lote, `## Riesgo` y `## Validación del usuario`, y al terminar de
+crear, el bloque **Para la raíz**.
+
+**Si del pedido salen varios issues** —una revisión con «ejecuta todos», una lista de arreglos—, el
+texto tal como llegó va una sola vez, en el primero. Si son más de tres, antes de `crear-lote` se
+muestra en chat la tabla del lote (alias, `summary`, tipo, estado y de cuál depende) y, de los que
+lo traen, su `## Contrato` y su `## Modelo de datos`, y se espera el visto bueno. Con tres o menos
+se crean sin esa espera. Los lotes de FIN-285 a FIN-306 se crearon 3 y 6 minutos después de la
+respuesta del usuario, sin mostrarlos.
+
+Creado el lote, se dice el orden y se toma el primero con el flujo normal: proponer, aprobado, corte
+y «aplica fin-<n>-<slug>» en sesión nueva. «Ejecuta todos» y «aplica todo» piden el trabajo, no
+eligen cómo llevarlo: **la sesión no pregunta el ritmo ni propone seguir sin parar**, ni como
+opción ni como recomendación. El modo continuo (`continuo.md`) entra solo si el usuario lo pide con
+sus palabras; un «sí» a una opción que la sesión propuso no cuenta como ese pedido.
+
 ## 2. Tomar
 
 `jira.ps1 transicion FIN-n 31` → `En curso`. Solo un issue de backend en curso a la vez: si
@@ -108,7 +125,16 @@ Crear la rama desde `dev` en este paso, no al entregar: el change vive en la ram
 archivo.
 
 ```powershell
-git checkout dev; git pull --ff-only; git checkout -b feature/fin-<n>-<slug>
+git checkout dev; git pull --ff-only; git rev-list --count origin/dev..dev
+```
+
+Si no da 0, `dev` tiene commits locales sin subir y la rama los llevaría al PR de la tarea: se
+listan (`git log --oneline origin/dev..dev`) y se pregunta si van en ese PR o si el usuario sube
+`dev` antes. La respuesta se anota para la entrega. En FIN-38 se detectó al entregar, con el trabajo
+hecho; en el front, el PR de FIN-296 subió tres commits ajenos junto con el de la tarea. Después:
+
+```powershell
+git checkout -b feature/fin-<n>-<slug>
 ```
 
 ## 3. Proponer
@@ -128,12 +154,42 @@ El change se llama igual que la rama sin el prefijo: `fin-<n>-<slug>`.
    queda fuera del change. Un pedido que toca esta tarea y ningún criterio cubre se dice en el resumen
    del paso 4. El change aplica el modelo y el contrato de la tarea como ya decididos. Si al proponer
    aparece que hace falta otra forma, se para y se dice en chat: no se elige en `design.md`.
+   **Un caso del mismo mecanismo que el issue no va al `Fuera de alcance` del change por cuenta
+   propia**: en el paso 4 se pregunta si entra en este issue o queda como issue nuevo en `pendiente`
+   (paso 10 de `aplicar.md`). FIN-278 salió del `Fuera de alcance` de FIN-275 y FIN-277 del de
+   FIN-274.
 3. **Lo que se aclare en el chat se escribe en los artefactos.** Un alcance que solo se dijo
    conversando —como el de FA-55, que no estaba en la tarea— no existe para el siguiente que lea.
 4. **`tasks.md` lleva el mapa de archivos**: cada tarea nombra los archivos y los métodos que crea o
    toca, con lo que esta sesión ya exploró. Ni la sesión que coordina la implementación ni el
-   `aplicador` vuelven a explorar: parten de ese mapa.
-5. `openspec validate fin-<n>-<slug>` en verde.
+   `aplicador` vuelven a explorar: parten de ese mapa. Un grupo que cambia un record, un DTO o
+   una firma usada en muchos archivos lleva bajo su encabezado `Arrastra: <Tipo>, usado en <N>
+   archivos` (`git grep -lw <Tipo> -- src | wc -l`): los tests y constructores que arrastra no
+   salen en el mapa uno por uno, y *Por tramos* de `aplicar.md` los cuenta para cortar.
+5. **Transiciones de estado.** Si el change agrega o cambia una (aprobar, confirmar, convertir),
+   `design.md` dice qué pasa en cuatro casos borde, una línea por caso o «no aplica» con el porqué:
+   una escritura concurrente sobre la misma fila; una fecha comparada en la zona del usuario (por
+   día local, no por instante); una referencia que se desactiva entre el guardado y la transición;
+   un lote que falla a medias. Son los cuatro bugs que `code-review` encontró en FIN-266.
+6. `openspec validate fin-<n>-<slug>` en verde y sin warnings. Un requirement que pasa de 500
+   caracteres («Requirement text is very long») se acorta: sus ejemplos y casos borde pasan a
+   escenarios, o se parte en varios requirements con una conducta cada uno. Un requirement
+   MODIFIED también se acorta si termina en más de 500, aunque ya lo fuera: se está reescribiendo
+   entero. `validate` no lo mide; se mide así, sobre el delta:
+
+   ```bash
+   awk '/^#+ /{if(s&&n>500)print n" "h; s=0} /^### Requirement:/{h=$0;n=0;s=1;next} s&&NF{n+=length($0)+1} END{if(s&&n>500)print n" "h}' openspec/changes/fin-<n>-<slug>/specs/*/spec.md
+   ```
+
+   Sin salida, ninguno pasa. Cuenta bytes, así que con tildes sobreestima un poco. El resto de la
+   spec archivada no se toca.
+
+**Sin deltas (`skip_specs: true` en `.openspec.yaml`) solo en tres casos**: el *Ciclo reducido*,
+una corrección cuya spec ya decía el comportamiento (*Corregir una tarea ya entregada* de
+`aplicar.md`), y una `Tarea` con etiqueta `deuda-tecnica` que no cambia ningún comportamiento
+observable ni el contrato. Esta última lleva `design.md`, y el resumen del paso 4 lo dice con el
+motivo. Si al implementar aparece un cambio observable, se completa la delta antes de archivar.
+FIN-292 salió así sin que estuviera escrito: lo decidió la sesión.
 
 Las reglas de cada artefacto están en `openspec/config.yaml`; no se repiten aquí.
 
@@ -171,7 +227,7 @@ Si el issue es un bug, su causa raíz se busca al proponer, con `java-debugging`
 `## Contexto` del issue ya trae la reproducción y la causa con su archivo: entonces la causa se cita
 en `proposal.md` y el test de arranque la comprueba.
 
-`java-testing` no se nombra: la carga siempre la guía de `apply`. Una fila cuenta cuando el grupo
+`java-testing` no se nombra: el `aplicador` la trae precargada. Una fila cuenta cuando el grupo
 cambia algo de lo que la skill decide, no cuando solo mueve, renombra o junta lo que ya existe
 siguiendo una regla de `AGENTS.md`: un refactor que fusiona ports por controller no nombra
 `java-architect`, y uno que no toca errores no nombra `java-exceptions`. Si el grupo no toca nada
@@ -186,8 +242,29 @@ lleva `por-refinar`, decirlo aquí. Si la tarea trae `## Modelo de datos` o `## 
 resumen confirma en una línea aparte que el change los aplica sin cambios. Los ajustes que pida se hacen con `/opsx:update` (skill
 `openspec-update-change`) y se vuelve a mostrar lo que cambió.
 
+**Cada cosa que queda fuera de alcance sale en el resumen con su destino**, y el usuario aprueba la
+exclusión con él. Cada una va como «<lo que queda fuera>. <destino>», y el destino es uno de tres:
+
+- la clave del issue que la recibe; si no existe, se crea con el paso 10 de `aplicar.md` cuando el
+  usuario lo aprueba;
+- «fuera de alcance del epic FIN-<e>», si lo dice el `## Fuera de alcance` del epic;
+- «Descartado al proponer: <motivo>», cuando no deja trabajo pendiente. La frase va literal.
+
+La viñeta queda escrita con esa misma forma en `proposal.md`: la sesión que entrega la copia tal
+cual a `## Fuera de alcance` del PR, y `entregar.ps1` rechaza la que no trae una clave ni esa frase. En FIN-287 y
+FIN-288 se aprobaron exclusiones sin destino, y al entregar se borraron o se cambiaron por «Nada.»
+para pasar el script.
+
 Única excepción: que el usuario haya aprobado de antemano en el mismo pedido ("propón e implementa
-sin parar"). Aun así el resumen se muestra.
+sin parar"). Aun así el resumen se muestra. Vale para una tarea; para varias seguidas, `continuo.md`.
+La sesión no ofrece ninguna de las dos ni pregunta el ritmo: un «sí» a una opción que ella propuso
+no cuenta como pedido del usuario.
+
+**El aprobado es una respuesta al resumen**: «aprobado», «sí» o una opción elegida. Un «continúa» o
+un «sigue» después de una pregunta cerrada sin responder, de una interrupción o de un corte no
+aprueba: retoma hasta la espera pendiente y la vuelve a mostrar en una línea, con las preguntas que
+quedaron abiertas. En FIN-291 un «continua» tras un corte por límite se tomó como aprobado y dio
+por respondida una pregunta sobre el contrato.
 
 Esta es la única espera del ciclo. La entrega del paso 8 sigue sin esperar revisión.
 
@@ -198,7 +275,9 @@ artefactos (paso 3.3): la sesión que sigue y el `aplicador` solo leen el change
 
 Se corta siempre, también con una tarea pequeña: la sesión que coordina la implementación arranca
 con el change (unos 60-80k) en vez de con todo lo explorado al proponer (unos 180k), y esa
-diferencia se paga en cada uno de sus turnos. Con la excepción de arriba («propón e implementa sin
+diferencia se paga en cada uno de sus turnos. Además, si la aprobación tarda más de una hora, el
+caché expira y el contexto entero se vuelve a escribir al doble de precio; una sesión nueva lo
+evita. Con la excepción de arriba («propón e implementa sin
 parar») o en el *Ciclo reducido* se sigue con el paso 5 de `aplicar.md` en la misma sesión.
 
 ## Ciclo reducido
@@ -213,11 +292,11 @@ tomarla, se cumple todo esto:
 Cambia esto; lo demás sigue igual:
 
 - **Paso 3**: el change es `proposal.md` y `tasks.md`, sin `design.md` ni deltas, con
-  `skip_specs: true` en `.openspec.yaml`. `openspec validate` en verde.
+  `skip_specs: true` en `.openspec.yaml`. `openspec validate` en verde y sin warnings.
 - **Paso 4**: se aprueba igual, pero no se corta: la sesión tiene poco contexto y no hay `aplicador`.
 - **Paso 5**: esta sesión edita y marca las casillas, sin `aplicador`.
-- **Paso 6**: `verificar`, sin cambios.
-- **Paso 8**: sin `code-review`, con `Riesgo: ninguno`; `## Specs` de `pr.md` lleva «Sin cambios de
+- **Paso 6**: `verificar`, sin cambios, y sin `code-review` antes de archivar: es `Riesgo: ninguno`.
+- **Paso 8**: con `Riesgo: ninguno`; `## Specs` de `pr.md` lleva «Sin cambios de
   spec.».
 
 Si hace falta tocar algo fuera de esas rutas, se sale del ciclo reducido: se dice en chat, se completa

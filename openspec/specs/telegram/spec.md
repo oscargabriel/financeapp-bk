@@ -45,23 +45,35 @@ lugar del secreto, y el secreto del webhook no SHALL autenticar ninguna otra rut
 - **THEN** responde 401 con code `UNAUTHENTICATED`
 
 ### Requirement: Un chat sin vincular recibe una respuesta fija
-Un mensaje de un chat privado que no está vinculado a un usuario, y que no trae un contacto, SHALL
-recibir del bot, en ese mismo chat, el texto «Este chat todavía no está vinculado a una cuenta de
-FinanceApp. Comparte tu número con el botón de abajo para vincularlo.», con un botón «Compartir mi
-número» que pide el contacto propio. El mensaje no SHALL llegar al asistente ni al modelo.
+Un mensaje de un chat privado que no está vinculado a un usuario, y que no abrió un enlace vigente,
+SHALL recibir del bot, en ese mismo chat, el texto «Este chat todavía no está vinculado a una cuenta
+de FinanceApp. Para vincularlo, pide el enlace desde tu perfil en la web.», quitando el botón. Si el
+chat abrió un enlace vigente, SHALL recibir otra vez el texto de enlace aceptado con el botón. El
+mensaje no SHALL llegar al asistente ni al modelo.
 
 #### Scenario: Mensaje de texto de un chat sin vincular
 - **WHEN** llega, con el secreto correcto, un update con un mensaje de texto del chat privado 123456
   sin vincular
 - **THEN** responde 200
-- **AND** el bot envía al chat 123456 el texto fijo con el botón para compartir el contacto
+- **AND** el bot envía al chat 123456 el texto fijo de chat sin vincular, sin botón
 - **AND** el asistente no recibe el mensaje
 
 #### Scenario: Mensaje sin texto de un chat sin vincular
 - **WHEN** llega, con el secreto correcto, un update con un mensaje sin texto ni contacto (una foto,
   un audio) del chat privado 123456 sin vincular
 - **THEN** responde 200
-- **AND** el bot envía al chat 123456 el texto fijo con el botón para compartir el contacto
+- **AND** el bot envía al chat 123456 el texto fijo de chat sin vincular, sin botón
+
+#### Scenario: Contacto propio sin enlace
+- **WHEN** el chat privado 777001, sin vincular y sin enlace abierto, comparte el contacto propio con
+  el `phone` admitido de Ana, activa y con acceso total
+- **THEN** responde 200
+- **AND** el bot envía el texto fijo de chat sin vincular, sin botón, y el chat no queda vinculado
+
+#### Scenario: Texto tras abrir el enlace
+- **WHEN** el chat 123456 abrió el enlace vigente de Ana y llega de ese chat un texto en lugar del contacto
+- **THEN** el bot envía otra vez el texto de enlace aceptado con el botón para compartir el contacto
+- **AND** el asistente no recibe el mensaje
 
 ### Requirement: Un update sin mensaje se ignora
 Un update autenticado que no trae `message` ni `callback_query` (un mensaje editado, un cambio de
@@ -149,63 +161,50 @@ el chat aunque traiga un contacto, ni tratarlo como vinculado aunque lo esté.
 - **AND** el bot envía el texto de solo chats privados y el chat no queda vinculado
 
 ### Requirement: Vincular el chat con el contacto propio
-Un chat privado sin vincular que comparte un contacto SHALL quedar vinculado al usuario cuando el
-contacto es el propio del que escribe (su `user_id` es el `from.id` del mensaje), su teléfono, con
-el `+` agregado si no lo trae, está en la lista de admitidos, es el `phone` de exactamente un
-usuario activo y ese usuario tiene acceso total (plan efectivo `COURTESY` o `PAID`). El bot SHALL
-responder «Hola, <nombre>. Este chat quedó vinculado a tu cuenta de FinanceApp.» y quitar el botón.
+Un chat privado que abrió un enlace vigente y comparte un contacto SHALL quedar vinculado al usuario
+del enlace cuando el contacto es el propio del que escribe (su `user_id` es el `from.id`), su
+teléfono, con el `+` agregado si no lo trae, es el `phone` de ese usuario, el `phone` está admitido,
+el usuario sigue activo y tiene acceso total. El pedido SHALL borrarse, y el bot SHALL responder «Hola,
+<nombre>. Este chat quedó vinculado a tu cuenta de FinanceApp.» y quitar el botón.
 
 #### Scenario: Contacto propio con teléfono admitido
-- **WHEN** el usuario activo Ana, en `COURTESY` y con `phone` `+573009990001` admitido, comparte su
-  contacto propio desde el chat privado 777001 con `phone_number` `573009990001`
+- **WHEN** Ana, en `COURTESY` y con `phone` `+573009990001` admitido, abrió su enlace desde el chat
+  privado 777001 y comparte su contacto propio con `phone_number` `573009990001`
 - **THEN** responde 200
 - **AND** el chat 777001 queda vinculado a Ana y el bot le envía «Hola, Ana. Este chat quedó
   vinculado a tu cuenta de FinanceApp.» quitando el botón
 - **AND** el perfil de Ana trae `telegramLinked` `true`
 
 #### Scenario: El usuario ya tenía otro chat
-- **WHEN** Ana, vinculada al chat 777001, comparte su contacto propio desde un chat privado nuevo
-  777009
-- **THEN** el chat 777009 queda vinculado a Ana y el 777001 deja de estarlo
+- **WHEN** Ana, vinculada al chat 777001, abre un enlace nuevo desde el chat privado 777009 y comparte
+  su contacto propio
+- **THEN** el chat 777009 queda vinculado a Ana y el 777001 deja de estarlo, sin aviso
 
 #### Scenario: El chat estaba vinculado a un usuario que perdió el acceso
 - **WHEN** el chat 777001 está guardado para un usuario cuyo `phone` ya no está admitido, y desde
-  ese chat se comparte el contacto propio de otro usuario activo con acceso total y teléfono admitido
+  ese chat se abre el enlace de otro usuario activo con acceso total y se comparte su contacto propio
 - **THEN** el chat queda vinculado al segundo usuario y el primero ya no lo tiene
 
+#### Scenario: El enlace no se usa dos veces
+- **WHEN** Ana vinculó el chat 777001 con su enlace y vuelve a compartir el contacto desde ese chat
+- **THEN** el bot envía el saludo de chat ya vinculado y el chat sigue vinculado a Ana
+
 ### Requirement: Un contacto ajeno no vincula
-Si el contacto compartido no es el propio del que escribe (no trae `user_id`, o es distinto del
-`from.id` del mensaje, como en un contacto reenviado o uno de la agenda), el bot SHALL responder
-«Solo puedo vincular este chat con tu propio número. Compártelo con el botón de abajo.», con el botón
-para compartir el contacto, y no SHALL vincular el chat ni consultar la lista de admitidos.
+Si el contacto compartido en un chat que abrió un enlace vigente no es el propio del que escribe (no
+trae `user_id`, o es distinto del `from.id` del mensaje, como en un contacto reenviado o uno de la
+agenda), el bot SHALL responder «Solo puedo vincular este chat con tu propio número. Compártelo con el
+botón de abajo.», con el botón para compartir el contacto, y no SHALL vincular el chat ni borrar el
+pedido.
 
 #### Scenario: Contacto reenviado
-- **WHEN** desde el chat privado 777001, con `from.id` 777001, llega un contacto con `user_id`
-  888002 y el teléfono admitido de un usuario activo
+- **WHEN** desde el chat privado 777001, con `from.id` 777001 y el enlace de Ana abierto, llega un
+  contacto con `user_id` 888002 y el teléfono de Ana
 - **THEN** responde 200
 - **AND** el bot envía el texto de contacto ajeno con el botón y el chat no queda vinculado
 
 #### Scenario: Contacto sin user_id
-- **WHEN** llega un contacto sin `user_id` a un chat privado sin vincular
+- **WHEN** llega un contacto sin `user_id` a un chat privado sin vincular que abrió un enlace vigente
 - **THEN** el bot envía el texto de contacto ajeno con el botón y el chat no queda vinculado
-
-### Requirement: Una vinculación rechazada no revela el motivo
-Si el contacto es el propio pero su teléfono no tiene formato E.164 tras agregarle el `+`, no está en
-la lista de admitidos o no es el `phone` de ningún usuario activo, el bot SHALL responder «No pude
-vincular este chat con ese número.», el mismo texto en todos los casos, y no SHALL vincular nada.
-
-#### Scenario: Teléfono no admitido
-- **WHEN** llega el contacto propio con el teléfono de un usuario activo que no está en la lista
-- **THEN** responde 200
-- **AND** el bot envía el texto genérico y el chat no queda vinculado
-
-#### Scenario: Teléfono admitido sin usuario
-- **WHEN** llega el contacto propio con un teléfono admitido que no es el `phone` de ningún usuario
-- **THEN** el bot envía el mismo texto genérico y el chat no queda vinculado
-
-#### Scenario: Teléfono de un usuario inactivo
-- **WHEN** llega el contacto propio con el teléfono admitido de un usuario desactivado
-- **THEN** el bot envía el mismo texto genérico y el chat no queda vinculado
 
 ### Requirement: Un chat vinculado depende de la lista de admitidos
 En cada mensaje, un chat SHALL contar como vinculado solo si el usuario que lo tiene está activo y su
@@ -215,17 +214,18 @@ vincular, desde ese mismo mensaje.
 #### Scenario: El teléfono sale de la lista
 - **WHEN** el chat 777001 está vinculado a Ana, se quita su teléfono de la lista y llega un mensaje
   de texto de ese chat
-- **THEN** el bot envía el texto fijo de chat sin vincular con el botón
+- **THEN** el bot envía el texto fijo de chat sin vincular, sin botón
 - **AND** el perfil de Ana trae `telegramLinked` `false`
 
 #### Scenario: El usuario se desactiva
 - **WHEN** el chat 777001 está vinculado a un usuario que se desactiva y llega un mensaje de ese chat
-- **THEN** el bot envía el texto fijo de chat sin vincular con el botón
+- **THEN** el bot envía el texto fijo de chat sin vincular, sin botón
 
 ### Requirement: Un chat vinculado recibe un saludo fijo
-Un chat privado vinculado que manda `/start`, con o sin parámetro, o que comparte un contacto,
-propio o no, SHALL recibir «Hola, <nombre>. Este chat ya está vinculado a tu cuenta de FinanceApp.»,
-sin botón. Ese mensaje no SHALL llegar al asistente ni cambiar la vinculación.
+Un chat privado vinculado que manda `/start` sin parámetro, o que comparte un contacto sin haber abierto
+un enlace vigente, SHALL recibir «Hola, <nombre>. Este chat ya está vinculado a tu cuenta de
+FinanceApp.», sin botón. Ese mensaje no SHALL llegar al asistente ni cambiar la vinculación. `/start
+<token>` sigue *Abrir el enlace del perfil en el bot* aunque el chat esté vinculado.
 
 #### Scenario: Mensaje de texto de un chat vinculado
 - **WHEN** llega el texto `/start` del chat 777001, vinculado a Ana
@@ -234,8 +234,8 @@ sin botón. Ese mensaje no SHALL llegar al asistente ni cambiar la vinculación.
 - **AND** el asistente no recibe el mensaje
 
 #### Scenario: Contacto de otro usuario en un chat vinculado
-- **WHEN** desde el chat 777001, vinculado a Ana, se comparte el contacto propio con el teléfono
-  admitido de otro usuario activo
+- **WHEN** desde el chat 777001, vinculado a Ana y sin enlace abierto, se comparte el contacto propio
+  con el teléfono admitido de otro usuario activo
 - **THEN** el bot envía el saludo de chat vinculado a Ana y el chat sigue vinculado a Ana
 
 ### Requirement: Los teléfonos no aparecen en los logs
@@ -277,10 +277,11 @@ con `origin` `TELEGRAM`. El archivo no SHALL guardarse.
 - **THEN** el asistente no recibe nada y el bot envía el texto fijo de chat sin vincular
 
 ### Requirement: Lo registrado se muestra con Confirmar y Descartar
-Cuando el asistente registra, el bot SHALL enviar cada movimiento con su tipo, cuenta (y cuenta
-destino en una transferencia), categoría, monto con moneda, descripción y fecha en la zona del
-usuario, seguido de «Si no los confirmas aquí, quedan en Pendientes de la web.», con dos botones,
-«Confirmar» y «Descartar», que actúan sobre todo el grupo.
+Cuando el asistente registra, el bot SHALL enviar cada movimiento con el número que le dio el
+asistente, su tipo, cuenta (y cuenta destino en una transferencia), categoría, monto con moneda, la
+línea «Cuotas: N» si tiene más de una, descripción y fecha en la zona del usuario, seguido de «Si no
+los confirmas aquí, quedan en Pendientes de la web.», con dos botones, «Confirmar» y «Descartar»,
+que actúan sobre todo el grupo.
 
 #### Scenario: Un gasto registrado
 - **WHEN** el asistente registra un gasto de 45000 COP en Billetera, categoría Mercado, descripción
@@ -291,12 +292,22 @@ usuario, seguido de «Si no los confirmas aquí, quedan en Pendientes de la web.
 
 #### Scenario: Dos movimientos en un mensaje
 - **WHEN** el asistente registra dos gastos de un mismo mensaje
-- **THEN** el bot envía «Registré 2 movimientos sin confirmar:», los dos numerados, y un solo par de
-  botones para los dos
+- **THEN** el bot envía «Registré 2 movimientos sin confirmar:», los dos numerados con el número que
+  les dio el asistente, y un solo par de botones para los dos
 
 #### Scenario: Lo que no se confirma en el chat
 - **WHEN** el asistente registra un gasto y Ana no toca ningún botón
 - **THEN** el gasto sigue en `GET /api/transactions/pending` y se puede confirmar desde la web
+
+#### Scenario: Un gasto a 3 cuotas
+- **WHEN** el asistente registra un gasto de 300000 COP en la Mastercard con 3 cuotas y otro sin
+  cuotas
+- **THEN** el primero lleva la línea «Cuotas: 3» después del monto, y el segundo no lleva línea de
+  cuotas
+
+#### Scenario: Las cuotas en inglés
+- **WHEN** el usuario vinculado tiene el idioma `en` y el asistente registra un gasto con 3 cuotas
+- **THEN** el gasto lleva la línea «Installments: 3»
 
 ### Requirement: Confirmar el grupo desde el chat
 Al tocar «Confirmar», el bot SHALL confirmar todo lo que siga pendiente de ese grupo para el usuario
@@ -466,10 +477,10 @@ ni llamar al asistente, también si es un botón.
 
 ### Requirement: El chat recibe un aviso al desvincularse
 Cuando un chat que estaba vinculado se desvincula desde la cuenta —por `DELETE /api/users/me/telegram`
-o por cambiar o borrar el `phone` en `PATCH /api/users/me`— o desde el bot con el botón Desvincular, el
-bot SHALL enviarle, en ese chat, el texto fijo «Este chat se desvinculó de tu cuenta de FinanceApp.
-Para volver a vincularlo, escríbeme y comparte tu número.», sin botones. Un chat que no estaba
-vinculado MUST NOT recibir aviso.
+o por cambiar o borrar el `phone` en `PATCH /api/users/me`—, desde el bot con el botón Desvincular, o
+porque su número o su chat se vinculó en otra cuenta, el bot SHALL enviarle, en ese chat, «Este chat
+se desvinculó de tu cuenta de FinanceApp. Para volver a vincularlo, pide el enlace desde tu perfil en
+la web.», sin botones. Un chat que no estaba vinculado MUST NOT recibir aviso.
 
 #### Scenario: Desvinculado desde el perfil
 - **WHEN** el usuario del chat privado 777001 pide `DELETE /api/users/me/telegram`
@@ -481,7 +492,7 @@ vinculado MUST NOT recibir aviso.
 
 #### Scenario: Mensaje después del aviso
 - **WHEN** tras el aviso llega un mensaje de texto del chat 777001
-- **THEN** el bot responde con el texto de chat sin vincular y el botón para compartir el contacto
+- **THEN** el bot responde con el texto de chat sin vincular, sin botón
 - **AND** el asistente no recibe el mensaje
 
 #### Scenario: Chat guardado con un teléfono que ya no está admitido
@@ -500,7 +511,7 @@ log sin el token del bot.
 ### Requirement: El comando /desvincular pide confirmación
 El texto `/desvincular`, con o sin algo después de un espacio, en un chat privado vinculado SHALL
 recibir «¿Quieres desvincular este chat de tu cuenta de FinanceApp? Para volver a vincularlo tendrás
-que compartir tu número otra vez.» con dos botones inline, «Desvincular» y «Cancelar». Ese mensaje
+que pedir el enlace desde tu perfil.» con dos botones inline, «Desvincular» y «Cancelar». Ese mensaje
 MUST NOT llegar al asistente ni cambiar la vinculación.
 
 #### Scenario: Comando en un chat vinculado
@@ -510,9 +521,9 @@ MUST NOT llegar al asistente ni cambiar la vinculación.
 - **AND** el asistente no recibe el mensaje y el chat sigue vinculado a Ana
 
 #### Scenario: Comando en un chat sin vincular
-- **WHEN** llega el texto `/desvincular` del chat privado 123456, sin vincular
+- **WHEN** llega el texto `/desvincular` del chat privado 123456, sin vincular y sin enlace abierto
 - **THEN** responde 200
-- **AND** el bot envía el texto fijo de chat sin vincular con el botón para compartir el contacto
+- **AND** el bot envía el texto fijo de chat sin vincular, sin botón
 
 ### Requirement: Desvincular el chat desde el bot
 Al tocar «Desvincular» en un chat privado vinculado, el bot SHALL quitar el chat a su usuario sin
@@ -527,7 +538,7 @@ nuevo en un momento.», dejar los botones y no enviar el aviso.
 - **AND** el bot quita los botones y envía al chat 777001 el aviso fijo de desvinculación
 
 #### Scenario: Volver a vincular tras desvincular desde el bot
-- **WHEN** tras desvincular desde el bot, Ana comparte su contacto propio desde el mismo chat
+- **WHEN** tras desvincular desde el bot, Ana pide el enlace, lo abre desde el mismo chat y comparte su contacto propio
 - **THEN** el chat vuelve a quedar vinculado a Ana
 
 #### Scenario: La base falla al desvincular
@@ -547,9 +558,10 @@ ni la conversación con el asistente.
 
 ### Requirement: Un chat vinculado a un usuario gratis no recibe respuesta
 Cuando el usuario de un chat privado vinculado tiene el plan efectivo `FREE`, consultado en cada
-update, el bot MUST NOT responder a ningún mensaje ni botón de ese chat, y nada de lo que llegue SHALL
-pasar al asistente ni cambiar datos. El webhook SHALL responder 200 y el update SHALL quedar anotado
-como atendido. Esta regla SHALL aplicarse antes que cualquier otra de un chat vinculado.
+update, el bot MUST NOT responder a ningún mensaje ni botón de ese chat, y nada SHALL pasar al
+asistente ni cambiar datos. El webhook SHALL responder 200 y el update SHALL quedar anotado como
+atendido. Esta regla SHALL aplicarse antes que cualquier otra de un chat vinculado, salvo `/start
+<token>` y el contacto compartido con un enlace abierto, que siguen la vinculación.
 
 #### Scenario: Texto de un usuario gratis
 - **WHEN** llega del chat 777020, vinculado a Bea, que es gratis, un texto que el asistente
@@ -563,7 +575,7 @@ como atendido. Esta regla SHALL aplicarse antes que cualquier otra de un chat vi
 - **THEN** el bot no descarga el archivo, no envía nada y el asistente no recibe nada
 
 #### Scenario: Comandos y contacto de un usuario gratis
-- **WHEN** Bea manda `/start`, `/desvincular` o comparte un contacto desde el chat 777020
+- **WHEN** Bea manda `/start`, `/desvincular` o comparte un contacto sin enlace abierto desde el chat 777020
 - **THEN** el bot no envía nada y el chat sigue vinculado a Bea
 
 #### Scenario: Botones de un usuario gratis
@@ -574,7 +586,7 @@ como atendido. Esta regla SHALL aplicarse antes que cualquier otra de un chat vi
 #### Scenario: Chat que no cuenta como vinculado
 - **WHEN** el chat 777020 está guardado para Bea, gratis, pero su teléfono sale de la lista de
   admitidos, y llega un texto de ese chat
-- **THEN** el bot envía el texto fijo de chat sin vincular con el botón
+- **THEN** el bot envía el texto fijo de chat sin vincular, sin botón
 
 #### Scenario: Cortesía vencida
 - **WHEN** la cortesía de Ana vence y llega un texto de su chat 777001
@@ -595,25 +607,24 @@ sin volver a vincular.
 - **THEN** el bot envía «Hola, Bea. Este chat ya está vinculado a tu cuenta de FinanceApp.»
 
 ### Requirement: Un usuario gratis no vincula el chat
-Cuando un chat privado sin vincular comparte el contacto propio con un teléfono que lo vincularía, y
-ese usuario tiene el plan efectivo `FREE`, el bot MUST NOT vincular el chat y SHALL responder
+Cuando el contacto propio compartido con un enlace abierto vincularía el chat y el usuario del enlace
+tiene el plan efectivo `FREE`, el bot MUST NOT vincular el chat ni borrar el pedido y SHALL responder
 «Telegram requiere acceso total.», quitando el botón. Los rechazos de *Una vinculación rechazada no
-revela el motivo* se deciden antes, con su texto genérico: este texto solo sale con un teléfono
-admitido que es el `phone` de exactamente un usuario activo.
+revela el motivo* se deciden antes, con su texto.
 
 #### Scenario: Contacto propio de un usuario gratis
-- **WHEN** Bea, gratis, con `phone` `+573009990007` admitido y sin chat vinculado, comparte su
-  contacto propio desde el chat privado 777020
+- **WHEN** Bea pidió el enlace con una cortesía, la cortesía vence, y Bea comparte su contacto propio
+  desde el chat 777020 que abrió el enlace
 - **THEN** responde 200
 - **AND** el bot envía «Telegram requiere acceso total.» quitando el botón
 - **AND** `GET /api/users/me` de Bea trae `telegramLinked` `false`
 
 #### Scenario: Teléfono no admitido de un usuario gratis
-- **WHEN** llega el contacto propio con el teléfono, sin admitir, de un usuario activo gratis
+- **WHEN** el usuario del enlace es gratis y su `phone` salió de la lista de admitidos
 - **THEN** el bot envía «No pude vincular este chat con ese número.» y el chat no queda vinculado
 
 #### Scenario: Vincular tras volver a pago
-- **WHEN** Bea recibe una cortesía y vuelve a compartir su contacto propio desde el chat 777020
+- **WHEN** Bea recibe otra cortesía con el enlace aún vigente y vuelve a compartir su contacto propio
 - **THEN** el chat queda vinculado a Bea y el bot envía «Hola, Bea. Este chat quedó vinculado a tu
   cuenta de FinanceApp.»
 
@@ -714,22 +725,19 @@ monto; esta regla SHALL regir cualquiera que los lleve.
 - **THEN** salen como `45.000,5 COP` y `02/11/2026`
 
 ### Requirement: Un chat sin vincular responde en el idioma de Telegram
-Un update de un chat privado sin vincular, o de un chat no privado, SHALL recibir sus textos fijos
-—chat sin vincular, contacto ajeno, vinculación rechazada, solo chats privados, reintentar— en inglés
-si el `from.language_code` del mensaje o del botón empieza por `en`, y en español con cualquier otro
-valor o sin él. El texto del botón «Compartir mi número» SHALL salir en el mismo idioma. Al vincular,
-el saludo de chat recién vinculado y el rechazo a un usuario gratis SHALL salir en el idioma guardado
-del usuario del teléfono, no en el de Telegram.
+Un update de un chat no privado, o de uno privado sin vincular y sin enlace abierto, SHALL recibir sus
+textos fijos en inglés si el `from.language_code` empieza por `en`, y en español con cualquier otro
+valor o sin él. Con un enlace abierto, todo lo que responde el bot hasta vincular, y el botón, SHALL
+salir en el idioma guardado del usuario del enlace.
 
 #### Scenario: Chat sin vincular en inglés
 - **WHEN** llega un texto del chat privado 123456, sin vincular, con `from.language_code` `en-US`
-- **THEN** el bot envía «This chat is not linked to a FinanceApp account yet. Share your number with
-  the button below to link it.» con el botón «Share my number»
+- **THEN** el bot envía «This chat is not linked to a FinanceApp account yet. To link it, request the
+  link from your profile on the web.»
 
 #### Scenario: Código que no es inglés
 - **WHEN** llega un texto del chat privado 123456, sin vincular, con `from.language_code` `pt-BR`
-- **THEN** el bot envía el texto fijo de chat sin vincular en español, con el botón «Compartir mi
-  número»
+- **THEN** el bot envía el texto fijo de chat sin vincular en español
 
 #### Scenario: Sin language_code
 - **WHEN** llega un texto del chat privado 123456, sin vincular, sin `from` o sin
@@ -745,15 +753,25 @@ del usuario del teléfono, no en el de Telegram.
   `callback_query.from.language_code` `en`
 - **THEN** el bot envía el texto fijo de chat sin vincular en inglés
 
+#### Scenario: Enlace que no sirve en inglés
+- **WHEN** llega `/start abc123` del chat privado 123456 con `from.language_code` `en`
+- **THEN** el bot envía «This link no longer works. Request a new one from your profile on the web.»
+
+#### Scenario: Enlace de un usuario en inglés desde un Telegram en español
+- **WHEN** el chat privado 123456, con `from.language_code` `es`, abre el enlace vigente de Ana, con
+  idioma `en`
+- **THEN** el bot envía «Share your number with the button below to finish linking this chat.» con el
+  botón «Share my number»
+
 #### Scenario: Vincular a un usuario en inglés desde un Telegram en español
-- **WHEN** el chat privado 123456, con `from.language_code` `es`, comparte el contacto propio con el
-  teléfono admitido de Ana, con idioma `en` y acceso total
+- **WHEN** el chat privado 123456, con `from.language_code` `es`, abrió el enlace de Ana, con idioma
+  `en` y acceso total, y comparte su contacto propio con el `phone` de Ana
 - **THEN** el chat queda vinculado y el bot envía «Hi, Ana. This chat is now linked to your
   FinanceApp account.»
 
 #### Scenario: Usuario gratis en inglés
-- **WHEN** el chat privado 123456, con `from.language_code` `es`, comparte el contacto propio con el
-  teléfono admitido de Bea, gratis y con idioma `en`
+- **WHEN** el chat privado 123456, con `from.language_code` `es`, abrió el enlace de Bea, que pasó a
+  gratis y tiene idioma `en`, y comparte su contacto propio
 - **THEN** el chat no se vincula y el bot envía «Telegram requires full access.»
 
 ### Requirement: El aviso de desvinculación sale en el idioma del usuario
@@ -780,13 +798,21 @@ Desvincular del bot.
 - **THEN** el bot envía a su chat el aviso en inglés
 
 ### Requirement: Los textos del bot en inglés
-En inglés, el bot SHALL enviar estos textos en lugar de los españoles de esta spec:
+En inglés, el bot SHALL enviar, en lugar de cada texto español de esta spec, el inglés que le
+corresponde en la tabla del escenario *Tabla de los textos*.
+
+#### Scenario: Tabla de los textos
+- **WHEN** el bot responde en inglés
+- **THEN** cada texto español sale como el inglés de su fila:
 
 | Español | Inglés |
 |---|---|
 | Este bot solo atiende chats privados. | This bot only works in private chats. |
-| Este chat todavía no está vinculado a una cuenta de FinanceApp. Comparte tu número con el botón de abajo para vincularlo. | This chat is not linked to a FinanceApp account yet. Share your number with the button below to link it. |
+| Este chat todavía no está vinculado a una cuenta de FinanceApp. Para vincularlo, pide el enlace desde tu perfil en la web. | This chat is not linked to a FinanceApp account yet. To link it, request the link from your profile on the web. |
+| Comparte tu número con el botón de abajo para terminar de vincular este chat. | Share your number with the button below to finish linking this chat. |
+| Este enlace ya no sirve. Pide uno nuevo desde tu perfil en la web. | This link no longer works. Request a new one from your profile on the web. |
 | Solo puedo vincular este chat con tu propio número. Compártelo con el botón de abajo. | I can only link this chat with your own number. Share it with the button below. |
+| Ese número no es el celular de la cuenta que pidió el enlace. Revisa el celular de tu perfil y vuelve a compartirlo. | That number is not the phone of the account that requested the link. Check the phone in your profile and share it again. |
 | No pude vincular este chat con ese número. | I could not link this chat with that number. |
 | Telegram requiere acceso total. | Telegram requires full access. |
 | Hola, <nombre>. Este chat ya está vinculado a tu cuenta de FinanceApp. | Hi, <nombre>. This chat is already linked to your FinanceApp account. |
@@ -798,9 +824,9 @@ En inglés, el bot SHALL enviar estos textos en lugar de los españoles de esta 
 | No pude guardar los movimientos ahora. Intenta de nuevo o revísalos en Pendientes de la web. | I could not save the transactions now. Try again or review them in Pending on the web. |
 | Descarté los movimientos. No se guardó nada. | I discarded the transactions. Nothing was saved. |
 | Listo, guardé 1 movimiento. / Listo, guardé N movimientos. | Done, I saved 1 transaction. / Done, I saved N transactions. |
-| ¿Quieres desvincular este chat de tu cuenta de FinanceApp? Para volver a vincularlo tendrás que compartir tu número otra vez. | Do you want to unlink this chat from your FinanceApp account? To link it again you will have to share your number again. |
+| ¿Quieres desvincular este chat de tu cuenta de FinanceApp? Para volver a vincularlo tendrás que pedir el enlace desde tu perfil. | Do you want to unlink this chat from your FinanceApp account? To link it again you will have to request the link from your profile. |
 | Listo, este chat sigue vinculado a tu cuenta de FinanceApp. | Done, this chat is still linked to your FinanceApp account. |
-| Este chat se desvinculó de tu cuenta de FinanceApp. Para volver a vincularlo, escríbeme y comparte tu número. | This chat was unlinked from your FinanceApp account. To link it again, write to me and share your number. |
+| Este chat se desvinculó de tu cuenta de FinanceApp. Para volver a vincularlo, pide el enlace desde tu perfil en la web. | This chat was unlinked from your FinanceApp account. To link it again, request the link from your profile on the web. |
 | Registré 1 movimiento sin confirmar: / Registré N movimientos sin confirmar: | I registered 1 unconfirmed transaction: / I registered N unconfirmed transactions: |
 | Si no los confirmas aquí, quedan en Pendientes de la web. | If you do not confirm them here, they stay in Pending on the web. |
 | Gasto, Ingreso, Transferencia | Expense, Income, Transfer |
@@ -843,3 +869,176 @@ igual que hoy y responder 200.
 - **WHEN** llega, con el secreto correcto, un update con `callback_query` que trae `id`, `data` y
   `from.language_code` `en`
 - **THEN** responde 200
+
+### Requirement: Una corrección se muestra con lo que sigue pendiente
+Cuando el asistente corrige, confirma o descarta pendientes del grupo, el bot SHALL enviar el `message`
+del asistente y cada movimiento que sigue pendiente en el formato del registro, con el número que le dio
+el asistente, y cerrar con «Si no los confirmas aquí, quedan en Pendientes de la web.», con los botones
+Confirmar y Descartar del grupo. Si no queda ninguno pendiente, SHALL enviar solo el `message`, sin
+botones.
+
+#### Scenario: Corregir la categoría del 1
+- **WHEN** Ana tiene un grupo de dos gastos registrado por el bot y escribe «el 1 en Mercado»
+- **THEN** el bot envía el `message` de la corrección, los dos gastos numerados 1 y 2 con el 1 en Mercado, y los botones Confirmar y Descartar del grupo
+
+#### Scenario: Lo corregido queda pendiente
+- **WHEN** Ana corrige por el bot el monto del 1 a 50000
+- **THEN** `GET /api/transactions/pending` trae ese gasto con `amount` 50000 y origen `TELEGRAM`
+
+#### Scenario: Uno ya confirmado no se renumera
+- **WHEN** del grupo de dos se confirmó el 1 desde la web y Ana corrige el 2
+- **THEN** el bot muestra solo el 2, con el número 2
+
+#### Scenario: Los botones del registro tras corregir
+- **WHEN** tras corregir el 1 Ana toca Confirmar en el mensaje del registro
+- **THEN** se confirma lo que sigue pendiente del grupo, con la corrección aplicada
+
+#### Scenario: Una corrección que no se puede aplicar
+- **WHEN** Ana escribe «el 1 en Joyas» y no tiene esa categoría
+- **THEN** el bot envía la aclaración del asistente sin botones y nada cambia
+
+#### Scenario: Confirmar una parte
+- **WHEN** Ana tiene un grupo de dos gastos registrado por el bot y escribe «confirma el 1»
+- **THEN** el bot envía el `message` del asistente y solo el gasto 2, con el número 2, y los botones Confirmar y Descartar del grupo; `GET /api/transactions/pending` ya no trae el 1
+
+#### Scenario: Los botones del registro tras confirmar una parte
+- **WHEN** tras confirmar el 1 por texto Ana toca Confirmar en el mensaje del registro
+- **THEN** se confirma el 2, lo único que sigue pendiente del grupo
+
+#### Scenario: Ya no queda nada pendiente
+- **WHEN** Ana escribe «confirma todos» y los dos se aprueban
+- **THEN** el bot envía solo el `message` del asistente, sin movimientos ni botones
+
+### Requirement: Abrir el enlace del perfil en el bot
+El texto `/start <token>` en un chat privado, vinculado o no, SHALL asociar al chat el pedido de
+vinculación de ese token si existe, está vigente y ningún otro chat lo abrió antes, y responder «Comparte
+tu número con el botón de abajo para terminar de vincular este chat.» con el botón para compartir el
+contacto. Abrirlo otra vez desde el mismo chat SHALL responder igual. El chat SHALL quedar solo con
+el último pedido que abrió. No SHALL cambiar la vinculación.
+
+#### Scenario: Enlace vigente en un chat sin vincular
+- **WHEN** Ana pide el enlace y desde el chat privado 777001, sin vincular, llega `/start <token>`
+- **THEN** responde 200
+- **AND** el bot envía el texto de enlace aceptado con el botón «Compartir mi número»
+- **AND** `GET /api/users/me` de Ana sigue trayendo `telegramLinked` `false`
+
+#### Scenario: Enlace vigente en un chat vinculado a otra cuenta
+- **WHEN** el chat 777001 está vinculado a otra cuenta y llega `/start <token>` con el token vigente de Ana
+- **THEN** el bot envía el texto de enlace aceptado con el botón, y el chat sigue vinculado a la otra cuenta
+
+#### Scenario: El mismo enlace abierto dos veces desde el mismo chat
+- **WHEN** el chat 777001 ya abrió el enlace de Ana y vuelve a llegar `/start <token>` desde ese chat
+- **THEN** el bot envía otra vez el texto de enlace aceptado con el botón
+
+#### Scenario: El chat abre los enlaces de dos cuentas
+- **WHEN** Carlos pide su enlace, después Ana pide el suyo, el chat 777001 abre el de Ana, después el de Carlos, y comparte el contacto propio de Carlos
+- **THEN** el chat 777001 queda vinculado a Carlos
+- **AND** el pedido de Ana queda sin chat: compartir desde 777001 el contacto de Ana ya no lo vincula
+
+### Requirement: Un enlace que no sirve se rechaza
+Si el token de `/start <token>` no existe, venció, ya se usó, lo reemplazó un pedido nuevo o lo abrió
+otro chat, el bot SHALL responder «Este enlace ya no sirve. Pide uno nuevo desde tu perfil en la web.»
+quitando el botón, y no SHALL cambiar ningún pedido ni la vinculación. El mensaje no SHALL llegar al
+asistente.
+
+#### Scenario: Token que no existe
+- **WHEN** llega `/start abc123` desde el chat privado 777001
+- **THEN** responde 200
+- **AND** el bot envía el texto de enlace que no sirve
+
+#### Scenario: Token vencido
+- **WHEN** llega `/start <token>` con un token pedido hace más de 10 minutos
+- **THEN** el bot envía el texto de enlace que no sirve
+
+#### Scenario: Token abierto por otro chat
+- **WHEN** el chat 777001 abrió el enlace de Ana y llega `/start <token>` con el mismo token desde el chat 777002
+- **THEN** el bot envía al chat 777002 el texto de enlace que no sirve
+- **AND** el pedido sigue asociado al chat 777001
+
+#### Scenario: Token ya usado
+- **WHEN** Ana vinculó su chat con un enlace y llega otra vez `/start <token>` con ese token
+- **THEN** el bot envía el texto de enlace que no sirve
+
+#### Scenario: Token de un usuario desactivado
+- **WHEN** llega `/start <token>` con el token vigente de un usuario que después se desactivó
+- **THEN** el bot envía el texto de enlace que no sirve
+
+### Requirement: Un número vinculado en otra cuenta la desvincula
+Al vincular un chat a un usuario, cualquier otro usuario que tenga un chat vinculado con el mismo
+`phone`, o el mismo chat, SHALL quedar desvinculado, y el bot SHALL enviar a ese chat el aviso de
+desvinculación en el idioma de ese otro usuario. Un fallo del aviso MUST NOT deshacer la vinculación.
+Dos usuarios con el chat vinculado MUST NOT compartir el `phone`.
+
+#### Scenario: Otra cuenta con el mismo celular y el chat vinculado
+- **WHEN** Carlos tiene el chat 777030 vinculado y el `phone` `+573009990001`, que también es el de Ana, y Ana vincula el chat 777001 con su enlace
+- **THEN** el chat 777001 queda vinculado a Ana
+- **AND** `GET /api/users/me` de Carlos trae `telegramLinked` `false` y el mismo `phone`
+- **AND** el bot envía al chat 777030 el aviso de desvinculación
+
+#### Scenario: El chat estaba vinculado a otra cuenta
+- **WHEN** el chat 777001 está vinculado a Carlos, que tiene otro `phone`, y Ana lo vincula con su enlace
+- **THEN** el chat queda vinculado a Ana, Carlos queda con `telegramLinked` `false` y el bot envía al chat 777001 el aviso para Carlos antes del saludo para Ana
+
+#### Scenario: Telegram rechaza el aviso a la otra cuenta
+- **WHEN** Ana vincula su chat, Carlos queda desvinculado y la Bot API rechaza el aviso a Carlos
+- **THEN** el chat queda vinculado a Ana y el bot le envía el saludo de chat recién vinculado
+
+### Requirement: Un número que no es el de la cuenta del enlace no vincula
+Con el enlace abierto y el contacto propio, si su teléfono no tiene formato E.164 tras agregarle el
+`+` o no es el `phone` del usuario del enlace, el bot SHALL responder «Ese número no es el celular de
+la cuenta que pidió el enlace. Revisa el celular de tu perfil y vuelve a compartirlo.» con el botón,
+sin vincular el chat ni borrar el pedido.
+
+#### Scenario: Otro número
+- **WHEN** Ana abrió su enlace desde el chat 777001 y comparte su contacto propio con un teléfono que no es su `phone`
+- **THEN** responde 200
+- **AND** el bot envía el texto de número distinto con el botón y el chat no queda vinculado
+- **AND** compartir después el contacto con el `phone` de Ana vincula el chat
+
+#### Scenario: Teléfono sin formato E.164
+- **WHEN** Ana abrió su enlace y comparte su contacto propio con `phone_number` `12345`
+- **THEN** el bot envía el texto de número distinto con el botón y el chat no queda vinculado
+
+#### Scenario: Ana cambia el celular del perfil con el enlace abierto
+- **WHEN** Ana abrió su enlace, cambia su `phone` en el perfil a otro admitido y comparte su contacto con el `phone` nuevo
+- **THEN** el chat queda vinculado a Ana: se compara con el `phone` que tiene al compartir
+
+### Requirement: Un celular sin admitir no vincula
+Con el enlace abierto y el contacto propio con el `phone` del usuario del enlace, si ese `phone` ya no
+está en la lista de admitidos, el bot SHALL responder «No pude vincular este chat con ese número.»,
+quitando el botón, sin vincular el chat. El pedido de un usuario desactivado deja de contar como
+enlace abierto.
+
+#### Scenario: Teléfono no admitido
+- **WHEN** Ana abrió su enlace, su `phone` sale de la lista de admitidos y comparte su contacto propio con ese `phone`
+- **THEN** responde 200
+- **AND** el bot envía «No pude vincular este chat con ese número.» y el chat no queda vinculado
+
+#### Scenario: Usuario desactivado tras abrir el enlace
+- **WHEN** Ana abrió su enlace, se desactiva y comparte su contacto propio
+- **THEN** el bot envía el texto de chat sin vincular, sin botón, y el chat no queda vinculado
+
+### Requirement: Aviso al agotar el cupo del asistente
+
+El bot SHALL aplicar al mensaje de un chat vinculado el cupo del usuario que comparte con la web. Si se agota, el bot informa en el idioma del perfil que se alcanzó el límite y cuántos segundos faltan para reintentar. El webhook responde 200.
+
+#### Scenario: Queda cupo tras usar el chat web
+
+- **WHEN** un usuario habilitado manda un mensaje válido al bot con un cupo restante en ambas ventanas
+- **THEN** el webhook devuelve 200, se procesa el mensaje y la siguiente petición web del mismo usuario encuentra el cupo consumido
+
+#### Scenario: El usuario vinculado ya consumió su cupo
+
+- **WHEN** llega un mensaje válido del usuario con cualquiera de las dos ventanas llena
+- **THEN** el webhook responde 200 y el bot envía al chat la espera en segundos en español o inglés según el perfil
+- **AND** no se llama al modelo ni se generan pendientes
+
+#### Scenario: Un update inválido conserva el error del webhook
+
+- **WHEN** el webhook recibe un cuerpo malformado o un update sin `update_id`
+- **THEN** responde 400 con `JSON_PARSING_ERROR` en `body` o `VALIDATION_ERROR` en `updateId`, respectivamente, sin consumir cupo
+
+#### Scenario: El webhook requiere su secreto
+
+- **WHEN** el update llega sin el secreto correcto, incluso si lleva Basic o Bearer
+- **THEN** se recibe 401 `UNAUTHENTICATED` en `authorization` y el usuario conserva su cupo

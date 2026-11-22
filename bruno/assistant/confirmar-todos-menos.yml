@@ -1,0 +1,44 @@
+info:
+  name: Confirmar todos menos el 2
+  type: http
+  seq: 179
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "confirmar_movimientos {\"excepto\":[2]}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: UPDATE_TRANSACTIONS
+  scripts:
+    - type: tests
+      code: |-
+        const cuerpo = res.getBody();
+
+        test("solo sigue el 2", function() {
+          expect(cuerpo.group.transactions.map(function (t) { return t.number; })).to.eql([2]);
+          expect(cuerpo.message).to.equal("Guardé el movimiento 1. Siguen pendientes: 2.");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  Escenario «Todos menos uno».

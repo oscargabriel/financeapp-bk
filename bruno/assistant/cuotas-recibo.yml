@@ -1,0 +1,59 @@
+info:
+  name: Cuotas — dos gastos en la tarjeta y uno sin cuotas
+  type: http
+  seq: 130
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "crear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":30000,\"cuenta\":\"Visa\",\"cuenta_dicha\":\"Visa\",\"descripcion\":\"Zapatos\",\"cuotas\":3}\ncrear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":45000,\"cuenta\":\"Visa\",\"cuenta_dicha\":\"Visa\",\"descripcion\":\"Camisa\",\"cuotas\":3}\ncrear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":15000,\"cuenta\":\"Efectivo\",\"cuenta_dicha\":\"Efectivo\",\"descripcion\":\"Almuerzo\"}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: CREATE_TRANSACTION
+  scripts:
+    - type: tests
+      code: |-
+        const cuerpo = res.getBody();
+        const lista = cuerpo.group.transactions;
+        bru.setVar("grupoCuotas", cuerpo.group.id);
+        bru.setVar("idPrimeroCuotas", lista[0].id);
+
+        test("cada movimiento trae su número en el orden de las llamadas", function() {
+          expect(lista.map(function (t) { return t.number; })).to.eql([1, 2, 3]);
+        });
+
+        test("las cuotas salen en los dos gastos de la tarjeta y null en el de efectivo", function() {
+          expect(lista.map(function (t) { return t.plannedInstallmentCount; })).to.eql([3, 3, null]);
+        });
+
+        test("el mensaje dice las cuotas junto a los dos gastos de la tarjeta y no junto al de efectivo", function() {
+          expect(cuerpo.message).to.contain("a 3 cuotas");
+          expect(cuerpo.message.split("a 3 cuotas").length - 1).to.equal(2);
+          expect(cuerpo.message.split(";").pop()).to.not.contain("cuotas");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Cuotas desde el asistente (FIN-267)
+
+  Dos gastos en `Visa` (corte 20, pago 5) con `cuotas` 3 y uno en `Efectivo` sin cuotas. El stub conserva el
+  argumento `cuotas` como lo haría Gemini. Los tres quedan en un grupo que `cuotas-confirmar` aprueba.

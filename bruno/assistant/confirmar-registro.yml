@@ -1,0 +1,48 @@
+info:
+  name: Confirmar — registra cuatro gastos para confirmar
+  type: http
+  seq: 167
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "crear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":10000,\"cuenta\":\"Efectivo\",\"cuenta_dicha\":\"Efectivo\",\"descripcion\":\"Pan confirmar\"}\ncrear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":20000,\"cuenta\":\"Efectivo\",\"cuenta_dicha\":\"Efectivo\",\"descripcion\":\"Leche confirmar\"}\ncrear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":300000,\"cuenta\":\"Visa\",\"cuenta_dicha\":\"Visa\",\"descripcion\":\"Zapatos confirmar\",\"cuotas\":3}\ncrear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":999999999,\"cuenta\":\"Efectivo\",\"cuenta_dicha\":\"Efectivo\",\"descripcion\":\"Imposible confirmar\"}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: CREATE_TRANSACTION
+  scripts:
+    - type: tests
+      code: |-
+        const grupo = res.getBody().group;
+        bru.setVar("grupoConfirmar", grupo.id);
+        bru.setVar("idConfirmar2", grupo.transactions[1].id);
+        bru.setVar("idConfirmar4", grupo.transactions[3].id);
+
+        test("el grupo recordado trae los cuatro gastos numerados del 1 al 4", function() {
+          expect(grupo.transactions.map(function (t) { return t.number; })).to.eql([1, 2, 3, 4]);
+          expect(grupo.transactions[2].plannedInstallmentCount).to.equal(3);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  Registra el grupo que confirman los siguientes requests (FIN-270): el 1 y el 2 en Efectivo, el 3 en la Visa a 3 cuotas
+  y el 4 en Efectivo por un monto que no cabe en su saldo. Guarda el grupo y los ids del 2 y del 4.

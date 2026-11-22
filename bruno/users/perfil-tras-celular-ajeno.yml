@@ -1,5 +1,5 @@
 info:
-  name: Perfil tras el celular de otro usuario
+  name: Perfil tras tomar el celular de otro usuario
   type: http
   seq: 9
 
@@ -21,8 +21,8 @@ runtime:
   scripts:
     - type: tests
       code: |-
-        test("el celular sigue siendo el de Modificar perfil", function() {
-          expect(res.getBody().phone).to.equal(bru.getVar("celularPerfilNuevo"));
+        test("el celular es el de otro usuario", function() {
+          expect(res.getBody().phone).to.equal("+573001234567");
         });
 
 settings:
@@ -32,6 +32,7 @@ settings:
   maxRedirects: 5
 
 docs: |
-  # El 409 de celular no aplica nada del parche (FIN-147)
+  # El parche con el celular repetido se aplicó (FIN-206)
 
-  El parche rechazado traía también `firstName`: tiene que seguir el de `Modificar perfil`.
+  Antes (FIN-147) el 409 no aplicaba nada del parche. Ahora el celular quedó en el de otro usuario y el
+  `firstName` sigue el de `Modificar perfil`, porque el parche traía el mismo.

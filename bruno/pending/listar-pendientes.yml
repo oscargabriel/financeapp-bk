@@ -26,7 +26,7 @@ runtime:
         test("devuelve el contrato del movimiento, con su estado y su origen", function() {
           expect(lista[0]).to.have.all.keys("id", "type", "accountId", "destinationAccountId",
               "categoryId", "amount", "currencyCode", "description", "notes", "occurredAt", "status",
-              "origin", "scheduled", "recurrenceId", "installment", "destinationAmount", "originalAmount",
+              "origin", "scheduled", "recurrenceId", "installment", "plannedInstallmentCount", "destinationAmount", "originalAmount",
               "originalCurrencyCode", "groupId", "sharedBy", "sharedFrom", "shares");
           lista.forEach(function (t) {
             expect(t.originalAmount).to.equal(null);

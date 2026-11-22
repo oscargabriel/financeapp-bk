@@ -49,10 +49,11 @@ public class AperturaDeSesion {
         return Mono.defer(() -> {
             Instant ahora = clock.instant();
             String refresh = generador.generar();
+            UUID familyId = UuidV7.from(ahora);
             NewRefreshToken fila = new NewRefreshToken(
                     UuidV7.from(ahora),
                     userId,
-                    UuidV7.from(ahora),
+                    familyId,
                     generador.hash(refresh),
                     tokenVersion,
                     ahora.plus(sesion.refreshExpiration()),
@@ -61,7 +62,7 @@ public class AperturaDeSesion {
             return sesiones.borrarVencidas(ahora.minus(RETENCION_TRAS_VENCER))
                     .then(Mono.defer(() -> sesiones.abrir(fila)))
                     .then(Mono.fromSupplier(() -> new SessionTokens(
-                            emisor.issueFor(userId, tokenVersion),
+                            emisor.issueFor(userId, tokenVersion, familyId),
                             new RefreshToken(refresh, sesion.refreshExpiration()))));
         });
     }

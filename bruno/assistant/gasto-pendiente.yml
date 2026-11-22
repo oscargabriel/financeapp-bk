@@ -54,7 +54,13 @@ runtime:
 
         test("trae solo los campos livianos (FA-148)", function() {
           expect(Object.keys(t).sort()).to.deep.equal(["account", "amount", "category", "currencyCode",
-            "description", "destinationAccount", "id", "occurredAt", "status", "type"]);
+            "description", "destinationAccount", "id", "number", "occurredAt", "plannedInstallmentCount", "status",
+            "type"]);
+        });
+
+        test("trae su número y sin cuotas (FIN-267)", function() {
+          expect(t.number).to.equal(1);
+          expect(t.plannedInstallmentCount).to.equal(null);
         });
 
         test("el mensaje pide confirmar o descartar, y solo viene el grupo", function() {

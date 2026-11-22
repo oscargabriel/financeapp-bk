@@ -82,12 +82,13 @@ incluye la contraseña ni su hash.
 2. 403 `REGISTRATION_NOT_ALLOWED` en `email` si el correo no está admitido. No se crea nada.
 3. 409 `DUPLICATE_RESOURCE` en `email` si el correo ya está registrado. Las mayúsculas no cuentan:
    `Ana@correo.com` y `ana@correo.com` son el mismo correo.
-4. 409 `DUPLICATE_RESOURCE` en `phone` si el celular, ya recortado, es el de otro usuario no
-   borrado, esté activo o no (FIN-147). El de un usuario borrado queda libre. Con el correo y el
-   celular repetidos sale solo el error de `email`.
 
-Un correo no admitido recibe el 403 aunque ya tenga cuenta o traiga el celular de otro usuario: el
-alta no dice qué correos ni qué celulares están registrados. Para el cliente, el 403 es un mensaje propio en el campo de correo, distinto del de
+El celular no se comprueba contra otros usuarios (FIN-206): el alta con el `phone` de otra cuenta
+tampoco responde 409. El número solo puede tener un chat de Telegram vinculado a la vez, y eso lo
+decide la vinculación en el bot, no el alta.
+
+Un correo no admitido recibe el 403 aunque ya tenga cuenta: el alta no dice qué correos están
+registrados. Para el cliente, el 403 es un mensaje propio en el campo de correo, distinto del de
 correo repetido.
 
 **A tener en cuenta**
@@ -142,6 +143,39 @@ Cada login abre una sesión nueva e independiente: las de otros dispositivos sig
   si el correo no existe, si la contraseña está mal o si el usuario está desactivado: así el login
   no sirve para averiguar qué correos están registrados. El cliente debe mostrar un único mensaje
   genérico.
+- 429 `TOO_MANY_REQUESTS`, `field: "credentials"`, con la cabecera `Retry-After` en segundos: el
+  correo y la IP desde la que se pide ya acumulan cinco contraseñas fallidas en quince minutos. Ver
+  [El límite de intentos](#el-límite-de-intentos-del-login).
+
+#### El límite de intentos del login
+
+Cinco intentos fallidos del mismo correo desde la misma IP en quince minutos bloquean ese par. Mientras
+dura el bloqueo, el login responde 429 **sin verificar la contraseña**, aunque sea la correcta, y no
+abre ninguna sesión:
+
+```
+HTTP/1.1 429 Too Many Requests
+Retry-After: 840
+```
+
+```json
+{ "errors": [ { "code": "TOO_MANY_REQUESTS", "description": "Demasiados intentos. Intenta de nuevo mas tarde", "field": "credentials" } ] }
+```
+
+- El quinto intento todavía se verifica y, si falla, sale 401. El bloqueo empieza en el sexto.
+- Dura quince minutos desde el último fallo contado. Un intento rechazado con 429 no cuenta ni lo
+  alarga, así que insistir no sirve. `Retry-After` dice cuántos segundos faltan, entre 1 y 900: el
+  cliente puede mostrarlos o deshabilitar el botón hasta que pasen.
+- El conteo es del **par** correo e IP, con el correo sin espacios alrededor y en minúsculas. El mismo
+  correo desde otra IP, y otro correo desde la misma, no quedan bloqueados.
+- Un correo sin cuenta cuenta igual que uno registrado: ni el 401 ni el 429 dicen si existe.
+- Un login correcto borra los fallos del par, y un fallo de más de quince minutos deja de contar.
+- Solo cuenta un `POST /auth/login` que termina en 401 `INVALID_CREDENTIALS`. Un cuerpo inválido (400)
+  y un error del servidor no cuentan. El login con Google, el registro, el refresco y el logout ni
+  cuentan ni se bloquean.
+- La IP es la que ve el servicio: el último valor de `X-Forwarded-For`, o la de la conexión si la
+  cabecera no viene. Lo que el cliente escriba en la cabecera no cambia el par.
+- El conteo vive en la memoria del servicio: un reinicio lo borra.
 
 El login **no consulta la lista de admitidos** del registro. Si un correo sale de la lista, el usuario
 que ya se registró con él sigue entrando; para cortarle el acceso se desactiva el usuario.
@@ -282,8 +316,9 @@ El refresh enviado queda usado: el siguiente refresco va con el nuevo.
 | 401 | `UNAUTHENTICATED` | `refreshToken` | El refresh no existe, venció, ya se usó, fue revocado, es de antes del último cambio de contraseña o su usuario está desactivado. La respuesta no dice cuál: el cliente vuelve al login |
 
 **Reuso.** Si el refresh ya se había usado, además del 401 se cierra la sesión entera: el refresh
-que lo reemplazó también deja de servir. Es la señal de que alguien más lo tiene, y así el legítimo
-y el que lo copió vuelven los dos al login. Por lo mismo, **el cliente no debe mandar dos refrescos
+que lo reemplazó también deja de servir, y el access de esa sesión responde 401 desde ese momento.
+Es la señal de que alguien más lo tiene, y así el legítimo y el que lo copió vuelven los dos al
+login. Por lo mismo, **el cliente no debe mandar dos refrescos
 a la vez** con el mismo refresh: el segundo cuenta como reuso.
 
 ### `POST /api/auth/logout`
@@ -298,8 +333,9 @@ Cierra la sesión del refresh (FIN-47). **Basic.**
 
 **204 No Content** — sin cuerpo. El refresh y la sesión a la que pertenece quedan revocados. Responde
 204 también si el refresh no existe, ya venció o ya estaba revocado: no hay nada que el cliente
-pueda corregir. El access de esa sesión **no** se revoca y sigue sirviendo hasta vencer, como mucho
-una hora; el cliente lo descarta. Las sesiones de otros dispositivos siguen abiertas.
+pueda corregir. Desde ese momento todo access de esa sesión responde 401 en cualquier ruta Bearer,
+también el que entregó un refresco; el cliente lo descarta. Las sesiones de otros dispositivos
+siguen abiertas, con su access y su refresh.
 
 **Errores**
 

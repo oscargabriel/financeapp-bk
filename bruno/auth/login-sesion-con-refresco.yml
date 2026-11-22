@@ -1,0 +1,44 @@
+info:
+  name: Login de la sesion que se refresca y se cierra
+  type: http
+  seq: 37
+
+http:
+  method: POST
+  url: "{{baseUrl}}/auth/login"
+  body:
+    type: json
+    data: |-
+      {
+        "email": "{{testUserEmail}}",
+        "password": "{{testUserPassword}}"
+      }
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        test("guarda el access y el refresh de la sesion propia de este bloque", function() {
+          bru.setVar("accessDeLogin", res.getBody().accessToken);
+          bru.setVar("refreshDeCierre", res.getBody().refreshToken);
+          expect(bru.getVar("accessDeLogin")).to.be.a("string").and.not.be.empty;
+          expect(bru.getVar("refreshDeCierre")).to.be.a("string").and.not.be.empty;
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Una cuarta sesion, para probar que el logout revoca el access (FIN-286)
+
+  Abre su propia sesion y guarda su access en `accessDeLogin` y su refresh en `refreshDeCierre`. No toca
+  `accessToken` ni `refreshToken`: la sesion que usa el resto de la coleccion sigue abierta, y es la
+  que `Perfil de otra sesion tras el logout` comprueba que sigue sirviendo.

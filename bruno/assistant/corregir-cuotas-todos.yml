@@ -1,0 +1,44 @@
+info:
+  name: Corregir — a 3 cuotas sin número
+  type: http
+  seq: 149
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "corregir_movimiento {\"cuotas\":3}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: UPDATE_TRANSACTIONS
+  scripts:
+    - type: tests
+      code: |-
+        const lista = res.getBody().group.transactions;
+
+        test("el gasto de la Visa queda con 3 cuotas y el de Efectivo no cambia", function() {
+          expect(lista[0].plannedInstallmentCount).to.equal(3);
+          expect(lista[1].plannedInstallmentCount).to.equal(null);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  Escenario «A 3 cuotas sin número»: va solo a los gastos pendientes en tarjeta de crédito.

@@ -1,0 +1,30 @@
+info:
+  name: Saldo debito — reporte en dolares
+  type: http
+  seq: 62
+
+http:
+  method: GET
+  url: "{{baseUrl}}/reports/transactions?from={{primerDia}}&to={{ultimoDia}}"
+  auth:
+    type: bearer
+    token: "{{tokenSaldo}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.currencyCode
+      operator: eq
+      value: USD
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  FIN-292: la moneda base viaja en el token de la peticion, leida de la base por el decoder. Este
+  reporte es la peticion siguiente al cambio a USD y tiene que salir en USD, no en la moneda de antes.

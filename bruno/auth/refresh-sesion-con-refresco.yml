@@ -1,0 +1,43 @@
+info:
+  name: Refresco de la sesion que se cierra
+  type: http
+  seq: 38
+
+http:
+  method: POST
+  url: "{{baseUrl}}/auth/refresh"
+  body:
+    type: json
+    data: |-
+      {
+        "refreshToken": "{{refreshDeCierre}}"
+      }
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        test("guarda el access del refresco y reemplaza el refresh a cerrar", function() {
+          expect(res.getBody().refreshToken).to.be.a("string").and.not.equal(bru.getVar("refreshDeCierre"));
+          bru.setVar("accessDeRefresco", res.getBody().accessToken);
+          bru.setVar("refreshDeCierre", res.getBody().refreshToken);
+          expect(bru.getVar("accessDeRefresco")).to.not.equal(bru.getVar("accessDeLogin"));
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Refresco de la cuarta sesion (FIN-286)
+
+  El access que entrega el refresco lleva la misma sesion que el del login. Guarda su access en
+  `accessDeRefresco` y reemplaza `refreshDeCierre` por el refresh nuevo, que es el que cierra el logout
+  siguiente.

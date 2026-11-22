@@ -1,7 +1,7 @@
 info:
   name: Webhook con el contacto propio de un usuario gratis
   type: http
-  seq: 86
+  seq: 107
 
 http:
   method: POST
@@ -39,5 +39,6 @@ docs: |
   # Un usuario gratis no vincula el chat (FIN-171)
 
   Tras `Desvincular Telegram siendo gratis`, Bea comparte su contacto propio desde el chat 777020, con
-  un teléfono admitido. El bot responde «Telegram requiere acceso total.» (lo fija
-  `AtenderUpdateUseCaseTest`) y no vincula: `Perfil de un usuario gratis sin vincular` lo comprueba.
+  un teléfono admitido. Como Bea no puede pedir el enlace (`Pedir el enlace siendo gratis`, 403), el
+  chat no abrió ningún pedido: el bot responde el texto de chat sin vincular y no vincula. `Perfil de un
+  usuario gratis sin vincular` lo comprueba.

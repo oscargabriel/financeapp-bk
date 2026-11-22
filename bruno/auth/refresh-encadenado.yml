@@ -27,6 +27,7 @@ runtime:
           expect(res.getBody().refreshExpiresIn).to.be.at.most(Number(bru.getVar("refreshExpiresInLogin")));
           bru.setVar("refreshToken", res.getBody().refreshToken);
           bru.setVar("accessToken", res.getBody().accessToken);
+          bru.setVar("accessDeSesionReusada", res.getBody().accessToken);
         });
 
 settings:

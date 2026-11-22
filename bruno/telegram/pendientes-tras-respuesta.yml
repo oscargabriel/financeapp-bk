@@ -1,7 +1,7 @@
 info:
   name: Pendientes tras la respuesta por el bot
   type: http
-  seq: 47
+  seq: 52
 
 http:
   method: GET

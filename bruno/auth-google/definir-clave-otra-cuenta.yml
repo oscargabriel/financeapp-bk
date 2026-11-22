@@ -1,7 +1,7 @@
 info:
   name: Definir la primera contrasena con otra cuenta Google
   type: http
-  seq: 45
+  seq: 47
 
 http:
   method: POST

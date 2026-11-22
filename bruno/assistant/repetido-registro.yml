@@ -1,0 +1,46 @@
+info:
+  name: Repetido — registra dos gastos en Efectivo
+  type: http
+  seq: 195
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "crear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":20000,\"cuenta\":\"Efectivo\",\"cuenta_dicha\":\"Efectivo\",\"descripcion\":\"Almuerzo repetido\"}\ncrear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":30000,\"cuenta\":\"Efectivo\",\"cuenta_dicha\":\"Efectivo\",\"descripcion\":\"Zapatos repetido\"}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: CREATE_TRANSACTION
+  scripts:
+    - type: tests
+      code: |-
+        const grupo = res.getBody().group;
+        bru.setVar("grupoRepetido", grupo.id);
+        bru.setVar("idRepetido1", grupo.transactions[0].id);
+        bru.setVar("idRepetido2", grupo.transactions[1].id);
+
+        test("el grupo recordado trae los dos gastos", function() {
+          expect(grupo.transactions.length).to.equal(2);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  Primer registro de FIN-277: deja un grupo recordado de dos gastos en Efectivo. Guarda el grupo y los dos ids.

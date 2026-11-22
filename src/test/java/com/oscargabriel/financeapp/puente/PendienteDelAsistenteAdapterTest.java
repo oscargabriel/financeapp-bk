@@ -66,7 +66,7 @@ class PendienteDelAsistenteAdapterTest {
     private static Transaction guardado() {
         return new Transaction(GUARDADO, USUARIO, com.oscargabriel.financeapp.core.domain.model.TransactionType.EXPENSE,
                 CUENTA, null, CATEGORIA, new BigDecimal("20000"), "COP", "Almuerzo", null, CUANDO,
-                TransactionStatus.PENDING, TransactionOrigin.WEB_CHAT, null, null, null, null, GRUPO, null, null);
+                TransactionStatus.PENDING, TransactionOrigin.WEB_CHAT, null, null, null, null, GRUPO, null, null, null);
     }
 
     /** FIN-112: cada canal del asistente entra con su origen. */
@@ -77,14 +77,30 @@ class PendienteDelAsistenteAdapterTest {
         when(alta.create(eq(USUARIO), eq(origen), eq(TransactionStatus.PENDING), anyList())).thenReturn(Flux.just(guardado()));
 
         StepVerifier.create(puente.register(USUARIO, canal, List.of(new NewMovement(TransactionType.EXPENSE, CUENTA, null,
-                        CATEGORIA, new BigDecimal("20000"), "COP", "Almuerzo", "2026-10-05T12:00-05:00"))))
+                        CATEGORIA, new BigDecimal("20000"), "COP", "Almuerzo", "2026-10-05T12:00-05:00", null))))
                 .expectNext(new RegisteredGroup(GRUPO, List.of(new RegisteredMovement(GUARDADO, "PENDING", CUANDO))))
                 .verifyComplete();
 
         verify(alta).create(eq(USUARIO), eq(origen), eq(TransactionStatus.PENDING), lote.capture());
         assertThat(lote.getValue()).containsExactly(new CreateTransactionCommand("EXPENSE", CUENTA.toString(), null,
                 CATEGORIA.toString(), new BigDecimal("20000"), null, "COP", "Almuerzo", null,
-                "2026-10-05T12:00-05:00", null));
+                "2026-10-05T12:00-05:00", null, null));
+    }
+
+    /** FIN-267: las cuotas del gasto llegan al alta en lote, que las valida. */
+    @Test
+    void pasaLasCuotasDelMovimientoAlAltaEnLote() {
+        when(alta.create(eq(USUARIO), eq(TransactionOrigin.WEB_CHAT), eq(TransactionStatus.PENDING), anyList()))
+                .thenReturn(Flux.just(guardado()));
+
+        StepVerifier.create(puente.register(USUARIO, AssistantChannel.WEB_CHAT, List.of(
+                        new NewMovement(TransactionType.EXPENSE, CUENTA, null, CATEGORIA, new BigDecimal("30000"), "COP",
+                                "Zapatos", null, 3))))
+                .expectNextCount(1)
+                .verifyComplete();
+
+        verify(alta).create(eq(USUARIO), eq(TransactionOrigin.WEB_CHAT), eq(TransactionStatus.PENDING), lote.capture());
+        assertThat(lote.getValue()).extracting(CreateTransactionCommand::plannedInstallmentCount).containsExactly(3);
     }
 
     @Test
@@ -94,9 +110,9 @@ class PendienteDelAsistenteAdapterTest {
 
         StepVerifier.create(puente.register(USUARIO, AssistantChannel.WEB_CHAT, List.of(
                         new NewMovement(TransactionType.EXPENSE, CUENTA, null, CATEGORIA, new BigDecimal("20000"), "COP",
-                                "Almuerzo", null),
+                                "Almuerzo", null, null),
                         new NewMovement(TransactionType.EXPENSE, CUENTA, null, CATEGORIA, new BigDecimal("15000"), "COP",
-                                "Taxi", null))))
+                                "Taxi", null, null))))
                 .assertNext(grupo -> assertThat(grupo.movements()).hasSize(2))
                 .verifyComplete();
 
@@ -109,7 +125,7 @@ class PendienteDelAsistenteAdapterTest {
         when(alta.create(eq(USUARIO), eq(TransactionOrigin.WEB_CHAT), eq(TransactionStatus.PENDING), anyList())).thenReturn(Flux.just(guardado()));
 
         StepVerifier.create(puente.register(USUARIO, AssistantChannel.WEB_CHAT, List.of(new NewMovement(TransactionType.TRANSFER, CUENTA, DESTINO,
-                        null, new BigDecimal("100000"), "COP", "Al ahorro", null))))
+                        null, new BigDecimal("100000"), "COP", "Al ahorro", null, null))))
                 .expectNextCount(1)
                 .verifyComplete();
 
@@ -127,7 +143,7 @@ class PendienteDelAsistenteAdapterTest {
         when(alta.create(eq(USUARIO), any(), any(), anyList())).thenReturn(Flux.error(rechazo));
 
         StepVerifier.create(puente.register(USUARIO, AssistantChannel.WEB_CHAT, List.of(new NewMovement(TransactionType.EXPENSE, CUENTA, null,
-                        CATEGORIA, new BigDecimal("20000"), "COP", "Almuerzo", null))))
+                        CATEGORIA, new BigDecimal("20000"), "COP", "Almuerzo", null, null))))
                 .verifyErrorMatches(e -> e == rechazo);
     }
 }

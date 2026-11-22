@@ -1,0 +1,26 @@
+info:
+  name: Repetir — descarta el primer grupo
+  type: http
+  seq: 193
+
+http:
+  method: POST
+  url: "{{baseUrl}}/transactions/groups/{{grupoRepetir}}/reject"
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "204"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  Deja los pendientes del usuario como estaban (el grupo nuevo lo descarta el request siguiente).

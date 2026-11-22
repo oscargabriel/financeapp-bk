@@ -1,7 +1,7 @@
 info:
   name: Desvincular sin credenciales
   type: http
-  seq: 57
+  seq: 63
 
 http:
   method: DELETE

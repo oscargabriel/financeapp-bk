@@ -1,7 +1,7 @@
 info:
   name: Perfil revinculado tras el bot
   type: http
-  seq: 78
+  seq: 98
 
 http:
   method: GET

@@ -1,7 +1,7 @@
 info:
   name: Webhook con el contacto sin celular
   type: http
-  seq: 64
+  seq: 76
 
 http:
   method: POST
@@ -38,4 +38,5 @@ settings:
 docs: |
   # Sin el celular, el contacto no vincula (FIN-148)
 
-  Ningún usuario tiene `+573009990003`, así que el bot responde 200 y el chat sigue sin vincular.
+  Ana ya no tiene celular, así que no pudo pedir el enlace (`Pedir el enlace sin celular, siendo Ana`,
+  409) y el chat no abrió ningún pedido: el bot responde 200 y el chat sigue sin vincular (FIN-206).

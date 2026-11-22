@@ -4,7 +4,7 @@ description: >
   Use when finishing any Java code change in financeapp-bk, when the user asks to verify the
   build ("/verificar", "verifica el build", "corre los tests"), or before declaring a task
   complete: runs the Gradle build (full suite plus the coverage threshold) and the Bruno
-  collection, and reports real counts. Runs in a Haiku subagent that only reports: fixing a red
+  collection, and reports real counts. Runs in the `verificador` subagent, which only reports: fixing a red
   result is the caller's job, after which it invokes this skill again. Skip when the user
   explicitly asks to skip verification.
 context: fork
@@ -20,8 +20,11 @@ Corre las dos capas de verificación del proyecto y reporta el resultado con con
 evidencia que respalda dar una tarea por terminada. Las dos van juntas: Gradle no tiene base y solo
 Bruno ejerce el SQL y la base real.
 
-Corres en un subagente: no ves la conversación que te invocó. Tu trabajo es correr y reportar; no
-edites archivos ni intentes arreglar un fallo.
+Esta skill corre en el subagente `verificador`, que no ve la conversación que la invocó. En Claude,
+el frontmatter la lanza ahí sola. En Antigravity, la sesión que verifica lanza el subagente
+`verificador` con el pedido de seguir `.claude/skills/verificar/SKILL.md` y devolver su reporte, y no
+corre estos comandos por su cuenta. Tu trabajo es correr y reportar; no edites archivos ni intentes arreglar un
+fallo.
 
 ## 1. Gradle
 

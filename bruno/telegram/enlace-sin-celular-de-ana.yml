@@ -1,0 +1,35 @@
+info:
+  name: Pedir el enlace sin celular, siendo Ana
+  type: http
+  seq: 75
+
+http:
+  method: POST
+  url: "{{baseUrl}}/users/me/telegram/link"
+  auth:
+    type: bearer
+    token: "{{tokenTelegram}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "409"
+    - expression: res.body.errors[0].code
+      operator: eq
+      value: INVALID_STATE
+    - expression: res.body.errors[0].field
+      operator: eq
+      value: phone
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Sin celular no hay enlace (FIN-206)
+
+  `Desvincular y borrar el celular` dejó a Ana sin `phone`: no puede pedir el enlace y recibe 409 en
+  `phone`. El contacto del request siguiente tampoco vincula, porque el chat no abrió ningún enlace.

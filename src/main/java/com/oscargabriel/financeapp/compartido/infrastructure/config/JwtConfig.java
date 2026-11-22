@@ -19,6 +19,7 @@ import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusReactiveJwtDecoder;
 import org.springframework.security.oauth2.jwt.ReactiveJwtDecoder;
 
+import com.oscargabriel.financeapp.compartido.domain.model.SesionAbierta;
 import com.oscargabriel.financeapp.compartido.domain.port.out.SesionDelTokenPort;
 
 import reactor.core.publisher.Mono;
@@ -39,11 +40,20 @@ public class JwtConfig {
     /** El claim con la version de sesion del usuario al emitir el access (FIN-47). */
     public static final String CLAIM_VERSION_DE_SESION = "sv";
 
+    /** El claim con la sesion (el {@code family_id} del refresh) a la que pertenece el access (FIN-286). */
+    public static final String CLAIM_SESION = "sid";
+
     /**
      * El idioma guardado del usuario, que el decoder agrega al Jwt que entrega (FIN-189). Nunca
      * viene del token firmado: lo pone el decoder con lo que leyo de la base.
      */
     public static final String CLAIM_IDIOMA = "idioma";
+
+    /** La zona horaria guardada del usuario, que el decoder agrega igual que el idioma (FIN-292). */
+    public static final String CLAIM_ZONA = "zona";
+
+    /** El codigo de la moneda base guardada del usuario, que el decoder agrega igual que el idioma (FIN-292). */
+    public static final String CLAIM_MONEDA_BASE = "moneda";
 
     /**
      * Fallar al construir el bean deja el contexto abajo en el arranque. Sin esta comprobacion, un
@@ -65,7 +75,9 @@ public class JwtConfig {
      *
      * Despues consulta la sesion (FIN-47): firma, emisor y vencimiento no bastan para dejar de
      * aceptar un token tras un cambio de contrasena o una desactivacion. Es una consulta por request,
-     * a proposito: una cache volveria a dejar pasar el token hasta que expirara la entrada.
+     * a proposito: una cache volveria a dejar pasar el token hasta que expirara la entrada. Desde
+     * FIN-286 la misma consulta comprueba que la sesion del token siga abierta: el logout y el reuso
+     * de un refresh dejan de servir su access en la peticion siguiente.
      */
     @Bean
     public ReactiveJwtDecoder jwtDecoder(SecretKey clave,
@@ -96,21 +108,29 @@ public class JwtConfig {
         if (!(jwt.getClaims().get(CLAIM_VERSION_DE_SESION) instanceof Number version)) {
             return Mono.error(new BadJwtException("El token no trae la version de sesion"));
         }
-        return sesiones.idiomaDeLaSesion(usuario, version.longValue())
-                .map(idioma -> conIdioma(jwt, idioma))
+        UUID sesion;
+        try {
+            sesion = UUID.fromString(jwt.getClaimAsString(CLAIM_SESION));
+        } catch (IllegalArgumentException | NullPointerException e) {
+            return Mono.error(new BadJwtException("El token no dice a que sesion pertenece", e));
+        }
+        return sesiones.sesionAbierta(usuario, version.longValue(), sesion)
+                .map(abierta -> conPreferencias(jwt, abierta))
                 .switchIfEmpty(Mono.error(() -> new BadJwtException("La sesion del token ya no esta abierta")));
     }
 
     /**
-     * El idioma sale de la base y pisa el claim homonimo que traiga el token: un cliente no elige su
-     * idioma metiendolo en un token.
+     * El idioma, la zona y la moneda base salen de la base y pisan los claims homonimos que traiga el
+     * token: un cliente no elige sus preferencias metiendolas en un token.
      */
-    private static Jwt conIdioma(Jwt jwt, String idioma) {
+    private static Jwt conPreferencias(Jwt jwt, SesionAbierta abierta) {
         return Jwt.withTokenValue(jwt.getTokenValue())
                 .headers(cabeceras -> cabeceras.putAll(jwt.getHeaders()))
                 .claims(claims -> {
                     claims.putAll(jwt.getClaims());
-                    claims.put(CLAIM_IDIOMA, idioma);
+                    claims.put(CLAIM_IDIOMA, abierta.idioma());
+                    claims.put(CLAIM_ZONA, abierta.zona());
+                    claims.put(CLAIM_MONEDA_BASE, abierta.monedaBase());
                 })
                 .build();
     }

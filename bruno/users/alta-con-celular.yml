@@ -37,8 +37,9 @@ runtime:
         bru.setVar("emailPerfilNuevo", "perfil2-" + sello + "@bruno.local");
         bru.setVar("clavePerfil", "unaClaveLarga");
         bru.setVar("clavePerfilNueva", "otraClaveLarga");
-        // Celulares propios de la corrida: el phone es unico (FIN-147). Los prefijos +57301 y +57311
-        // no los usa ningun celular fijo de test-data.sql ni de demo-data.sql.
+        // Celulares propios de la corrida. El phone ya no es unico (FIN-206): solo ux_users_phone lo
+        // limita, entre usuarios con el chat de Telegram guardado. Los prefijos +57301 y +57311 no los
+        // usa ningun celular fijo de test-data.sql ni de demo-data.sql.
         bru.setVar("celularPerfil", "+57301" + String(sello).slice(-7));
         bru.setVar("celularPerfilNuevo", "+57311" + String(sello).slice(-7));
     - type: tests

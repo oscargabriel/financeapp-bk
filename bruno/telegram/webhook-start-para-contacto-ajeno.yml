@@ -1,0 +1,42 @@
+info:
+  name: Webhook con /start del enlace antes del contacto ajeno
+  type: http
+  seq: 20
+
+http:
+  method: POST
+  url: "{{baseUrl}}/telegram/webhook"
+  headers:
+    - name: X-Telegram-Bot-Api-Secret-Token
+      value: "{{telegramSecret}}"
+  body:
+    type: json
+    data: |-
+      {
+        "update_id": 10503,
+        "message": {
+          "message_id": 503,
+          "date": 1791590401,
+          "from": {"id": 777001, "is_bot": false, "first_name": "Ana"},
+          "chat": {"id": 777001, "type": "private", "first_name": "Ana"},
+          "text": "/start {{tokenEnlaceTelegram}}"
+        }
+      }
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # El chat 777001 abre el enlace de Ana (FIN-206)
+
+  El bot asocia el pedido al chat y le pide el contacto con el botón. No vincula nada: el perfil de
+  Ana sigue en `false` hasta que el contacto propio llegue.

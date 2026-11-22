@@ -1,7 +1,7 @@
 info:
   name: Webhook con un texto que registra un gasto
   type: http
-  seq: 25
+  seq: 30
 
 http:
   method: POST

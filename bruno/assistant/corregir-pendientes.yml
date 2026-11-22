@@ -1,0 +1,40 @@
+info:
+  name: Corregir — la categoría se ve en Pendientes
+  type: http
+  seq: 141
+
+http:
+  method: GET
+  url: "{{baseUrl}}/transactions/pending"
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        const lista = res.getBody();
+        const uno = lista.find(function (t) { return t.id === bru.getVar("idCorregir1"); });
+        const dos = lista.find(function (t) { return t.id === bru.getVar("idCorregir2"); });
+
+        test("el 1 trae la categoría del 2, Mercado", function() {
+          expect(uno).to.not.equal(undefined);
+          expect(dos).to.not.equal(undefined);
+          expect(uno.categoryId).to.equal(dos.categoryId);
+          expect(uno.status).to.equal("PENDING");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  Escenario «Lo corregido se ve en Pendientes». El 2 se registró en Mercado: la misma categoría en el 1 prueba que
+  el cambio llegó a la fila.

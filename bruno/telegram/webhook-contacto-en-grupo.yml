@@ -1,7 +1,7 @@
 info:
   name: Webhook con el contacto propio desde un grupo
   type: http
-  seq: 19
+  seq: 23
 
 http:
   method: POST
@@ -39,5 +39,6 @@ docs: |
   # Un grupo nunca se vincula (FIN-60)
 
   El contacto es el propio de Ana y su teléfono está admitido, pero llega desde un chat `group`:
-  vincularlo dejaría actuar como Ana a todos los miembros. El bot responde que solo atiende chats
+  vincularlo (el enlace de Ana sigue abierto en el chat privado 777001, no en el grupo; FIN-206)
+  dejaría actuar como Ana a todos los miembros. El bot responde que solo atiende chats
   privados, y `Perfil tras contacto en grupo` comprueba que Ana sigue sin chat.

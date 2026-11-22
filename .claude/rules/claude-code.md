@@ -54,6 +54,21 @@ change. La ejecución la cubren las skills del proyecto: `java-testing` (TDD por
 `java-debugging`, `verificar` y las de dominio que cada grupo de `tasks.md` nombra (tabla de
 `references/proponer.md` de `tareas-jira`).
 
+## Cómo se lanza cada pieza
+
+| Pieza | En Claude Code |
+|---|---|
+| Skill | `.claude/skills/<s>/`, se carga con `Skill` |
+| Subagente (`aplicador`, `probador`, `verificador`) | `Agent` con `subagent_type: <x>` y el prompt |
+| `verificar` | El frontmatter la corre sola en `verificador` |
+| Comandos de OpenSpec | `/opsx:<x>` |
+| Leer y editar | `Read`, `Glob`, `Grep`, `Edit`, `Write` |
+| Segundo plano | `run_in_background` de la shell; se cierra con `TaskStop` |
+| Scratchpad | La carpeta scratchpad de la sesión |
+
+`guardia.ps1` es el hook `PreToolUse` de `.claude/settings.json`, para la shell, `Write` y `Edit`.
+Las reglas de `.claude/rules/` con `paths:` cargan solas al leer o editar un archivo que coincide.
+
 ## Modelo por etapa
 
 | Etapa | Modelo | Cómo se aplica |

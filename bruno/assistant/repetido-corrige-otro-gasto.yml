@@ -1,0 +1,46 @@
+info:
+  name: Repetido — una corrección que sin el grupo es otro gasto se aplica
+  type: http
+  seq: 203
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "corregir_movimiento {\"numero\":2,\"monto\":40000}\n--- sin grupo ---\ncrear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":40000,\"cuenta\":\"Efectivo\",\"cuenta_dicha\":\"Efectivo\",\"descripcion\":\"el 2\"}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: UPDATE_TRANSACTIONS
+  scripts:
+    - type: tests
+      code: |-
+        const grupo = res.getBody().group;
+
+        test("corrige el 2 del grupo recordado a 40.000 y no registra nada", function() {
+          expect(grupo.id).to.equal(bru.getVar("grupoRepetidoNuevo"));
+          expect(grupo.transactions[1].id).to.equal(bru.getVar("idRepetidoNuevo2"));
+          expect(grupo.transactions[1].amount).to.equal(40000);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  Sin el grupo, el stub lee «el 2 por 40.000» como un gasto nuevo, como Gemini, pero su descripción no es la de ningún
+  pendiente del grupo: FIN-277 no pregunta y aplica la corrección.

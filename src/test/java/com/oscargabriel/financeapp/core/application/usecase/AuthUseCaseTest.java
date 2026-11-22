@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -29,8 +30,15 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.slf4j.LoggerFactory;
+
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 
 import com.oscargabriel.financeapp.compartido.support.TextoEnEspanol;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DemasiadasPeticionesException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
@@ -101,6 +109,9 @@ class AuthUseCaseTest {
 
     @Mock
     private AperturaDeSesion aperturaDeSesion;
+
+    @Mock
+    private IntentosDeLogin intentos;
 
     @Captor
     private ArgumentCaptor<User> usuarioGuardado;
@@ -325,7 +336,7 @@ class AuthUseCaseTest {
             lenient().when(admitidos.isAllowed(anyString())).thenReturn(Mono.just(true));
             lenient().when(usuarios.existsByEmail(anyString())).thenReturn(Mono.just(false));
             lenient().when(monedas.exists(anyString())).thenReturn(Mono.just(true));
-            lenient().when(hasher.hash(anyString())).thenReturn(UserMother.HASH);
+            lenient().when(hasher.hash(anyString())).thenReturn(Mono.just(UserMother.HASH));
             lenient().when(usuarios.createWithDefaultCategories(any())).thenReturn(Mono.just(22L));
         }
 
@@ -351,15 +362,178 @@ class AuthUseCaseTest {
 
         private static final String HASH_DEL_REFRESH = "hash-del-refresh";
 
+        private static final String SENUELO = "hash-senuelo";
+
+        private static final String IP = "203.0.113.7";
+
+        /** El instante del intento que reserva el par: el que el login tiene que devolver, no otro. */
+        private static final Instant INTENTO = Instant.parse("2026-01-15T10:00:00Z");
+
         private static final SessionTokens SESION =
                 new SessionTokens(TOKEN, new RefreshToken(REFRESH, DURACION_DE_LA_SESION));
+
+        /** Los tests de siempre corren con el par libre: lo del conteo va en sus propios tests. */
+        @BeforeEach
+        void elParEstaLibre() {
+            lenient().when(intentos.reservar(anyString(), anyString()))
+                    .thenReturn(new IntentosDeLogin.Reserva(Duration.ZERO, INTENTO));
+        }
+
+        /** FIN-291: bloqueado responde el 429 antes de consultar nada, aunque la clave sea la buena. */
+        @Test
+        void bloqueadoResponde429SinTocarUsuariosNiHasherNiSesion() {
+            when(intentos.reservar(UserMother.EMAIL, IP))
+                    .thenReturn(new IntentosDeLogin.Reserva(Duration.ofSeconds(90), null));
+
+            StepVerifier.create(useCaseConAperturaReal().login(new LoginCommand(UserMother.EMAIL, UserMother.PASSWORD, IP)))
+                    .verifyErrorSatisfies(error -> {
+                        assertThat(error).isInstanceOf(DemasiadasPeticionesException.class);
+                        DemasiadasPeticionesException bloqueo = (DemasiadasPeticionesException) error;
+                        assertThat(bloqueo.getCategory()).isEqualTo(ErrorCategory.TOO_MANY_REQUESTS);
+                        assertThat(bloqueo.getMessage()).isEqualTo("error.auth.demasiados-intentos");
+                        assertThat(detalle(bloqueo).code()).isEqualTo(ErrorCodes.TOO_MANY_REQUESTS.getCode());
+                        assertThat(detalle(bloqueo).field()).isEqualTo("credentials");
+                        assertThat(bloqueo.getEspera()).isEqualTo(Duration.ofSeconds(90));
+                    });
+
+            verifyNoInteractions(usuarios, hasher, emisor, generador, sesiones);
+            verify(intentos, never()).acierto(anyString(), anyString());
+            verify(intentos, never()).devolver(anyString(), anyString(), any());
+        }
+
+        /** El conteo es por correo normalizado: los espacios y las mayusculas no lo esquivan. */
+        @Test
+        void reservaElIntentoConElCorreoNormalizadoYLaIp() {
+            loginPosible();
+
+            StepVerifier.create(useCaseConAperturaReal().login(new LoginCommand("  ANA@Ejemplo.COM  ", UserMother.PASSWORD, IP)))
+                    .expectNextCount(1)
+                    .verifyComplete();
+
+            verify(intentos).reservar(UserMother.EMAIL, IP);
+        }
+
+        @Test
+        void elLoginCorrectoBorraLosFallosDelPar() {
+            loginPosible();
+
+            StepVerifier.create(useCaseConAperturaReal().login(new LoginCommand(UserMother.EMAIL, UserMother.PASSWORD, IP)))
+                    .expectNext(SESION)
+                    .verifyComplete();
+
+            verify(intentos).acierto(UserMother.EMAIL, IP);
+            verify(intentos, never()).devolver(anyString(), anyString(), any());
+        }
+
+        @Test
+        void laClaveIncorrectaDejaElIntentoComoFallo() {
+            when(usuarios.findActiveByEmail(anyString())).thenReturn(Mono.just(credenciales()));
+            when(hasher.matches(anyString(), anyString())).thenReturn(Mono.just(false));
+
+            StepVerifier.create(useCaseConAperturaReal().login(new LoginCommand(UserMother.EMAIL, "otraClave", IP)))
+                    .verifyErrorSatisfies(error -> assertThat(unaCredencialInvalida(error)).isTrue());
+
+            verify(intentos, never()).acierto(anyString(), anyString());
+            verify(intentos, never()).devolver(anyString(), anyString(), any());
+        }
+
+        @Test
+        void elCorreoSinCuentaDejaElIntentoComoFallo() {
+            when(usuarios.findActiveByEmail(anyString())).thenReturn(Mono.empty());
+            when(hasher.decoyHash()).thenReturn(SENUELO);
+            when(hasher.matches(anyString(), eq(SENUELO))).thenReturn(Mono.just(false));
+
+            StepVerifier.create(useCaseConAperturaReal().login(new LoginCommand(UserMother.EMAIL, UserMother.PASSWORD, IP)))
+                    .verifyErrorSatisfies(error -> assertThat(unaCredencialInvalida(error)).isTrue());
+
+            verify(intentos, never()).acierto(anyString(), anyString());
+            verify(intentos, never()).devolver(anyString(), anyString(), any());
+        }
+
+        @Test
+        void elUsuarioSinContrasenaDejaElIntentoComoFallo() {
+            when(usuarios.findActiveByEmail(anyString()))
+                    .thenReturn(Mono.just(new UserCredentials(ID, null, VERSION, "sub-de-google")));
+            when(hasher.decoyHash()).thenReturn(SENUELO);
+            when(hasher.matches(anyString(), eq(SENUELO))).thenReturn(Mono.just(false));
+
+            StepVerifier.create(useCaseConAperturaReal().login(new LoginCommand(UserMother.EMAIL, UserMother.PASSWORD, IP)))
+                    .verifyErrorSatisfies(error -> assertThat(unaCredencialInvalida(error)).isTrue());
+
+            verify(intentos, never()).acierto(anyString(), anyString());
+            verify(intentos, never()).devolver(anyString(), anyString(), any());
+        }
+
+        /** Un fallo del servidor no es una contrasena probada: el intento reservado se devuelve. */
+        @Test
+        void unErrorAlConsultarElUsuarioDevuelveElIntento() {
+            when(usuarios.findActiveByEmail(anyString())).thenReturn(Mono.error(new IllegalStateException("base caida")));
+
+            StepVerifier.create(useCaseConAperturaReal().login(new LoginCommand(UserMother.EMAIL, UserMother.PASSWORD, IP)))
+                    .verifyError(IllegalStateException.class);
+
+            verify(intentos).devolver(UserMother.EMAIL, IP, INTENTO);
+            verify(intentos, never()).acierto(anyString(), anyString());
+        }
+
+        @Test
+        void unErrorAlAbrirLaSesionDevuelveElIntento() {
+            loginPosible();
+            when(sesiones.abrir(any())).thenReturn(Mono.error(new IllegalStateException("base caida")));
+
+            StepVerifier.create(useCaseConAperturaReal().login(new LoginCommand(UserMother.EMAIL, UserMother.PASSWORD, IP)))
+                    .verifyError(IllegalStateException.class);
+
+            verify(intentos).devolver(UserMother.EMAIL, IP, INTENTO);
+            verify(intentos, never()).acierto(anyString(), anyString());
+        }
+
+        /** Quien corta la conexion mientras se verifica no recibe el veredicto: no gana ni pierde intentos. */
+        @Test
+        void unaSuscripcionCanceladaMientrasSeVerificaDevuelveElIntento() {
+            when(usuarios.findActiveByEmail(anyString())).thenReturn(Mono.just(credenciales()));
+            when(hasher.matches(anyString(), anyString())).thenReturn(Mono.never());
+
+            StepVerifier.create(useCaseConAperturaReal().login(new LoginCommand(UserMother.EMAIL, UserMother.PASSWORD, IP)))
+                    .expectSubscription()
+                    .then(() -> verify(hasher).matches(anyString(), anyString()))
+                    .thenCancel()
+                    .verify();
+
+            verify(hasher).matches(anyString(), anyString());
+            verify(intentos).devolver(UserMother.EMAIL, IP, INTENTO);
+            verify(intentos, never()).acierto(anyString(), anyString());
+        }
+
+        /** El warn del bloqueo no es un registro de correos ni de IP (OWASP A09): el requestId ya enlaza la peticion. */
+        @Test
+        void elWarnDelBloqueoNoLlevaElCorreoNiLaIp() {
+            Logger logger = (Logger) LoggerFactory.getLogger(AuthUseCase.class);
+            ListAppender<ILoggingEvent> logs = new ListAppender<>();
+            logs.start();
+            logger.addAppender(logs);
+            try {
+                when(intentos.reservar(anyString(), anyString()))
+                        .thenReturn(new IntentosDeLogin.Reserva(Duration.ofSeconds(90), null));
+
+                StepVerifier.create(useCaseConAperturaReal().login(new LoginCommand(UserMother.EMAIL, UserMother.PASSWORD, IP)))
+                        .verifyError(DemasiadasPeticionesException.class);
+
+                assertThat(logs.list).hasSize(1);
+                assertThat(logs.list.get(0).getLevel()).isEqualTo(Level.WARN);
+                assertThat(logs.list.get(0).getFormattedMessage())
+                        .doesNotContain(UserMother.EMAIL).doesNotContain(IP);
+            } finally {
+                logger.detachAppender(logs);
+            }
+        }
 
         /** Lo que guarda la sesion lo prueba AperturaDeSesionTest; aqui, que el login la abre. */
         @Test
         void abreUnaSesionDelUsuario() {
             loginPosible();
 
-            StepVerifier.create(useCaseConAperturaReal().login(new LoginCommand(UserMother.EMAIL, UserMother.PASSWORD)))
+            StepVerifier.create(useCaseConAperturaReal().login(new LoginCommand(UserMother.EMAIL, UserMother.PASSWORD, IP)))
                     .expectNext(SESION)
                     .verifyComplete();
 
@@ -371,28 +545,58 @@ class AuthUseCaseTest {
 
         /**
          * FIN-52: un usuario registrado con Google no tiene hash. Sale el mismo 401 que una clave
-         * incorrecta, sin pasarle un nulo al verificador.
+         * incorrecta, sin pasarle un nulo al verificador: verifica contra el senuelo (FIN-38).
          */
         @Test
         void devuelve401AUnUsuarioSinContrasena() {
             when(usuarios.findActiveByEmail(anyString()))
                     .thenReturn(Mono.just(new UserCredentials(ID, null, VERSION, "sub-de-google")));
+            when(hasher.decoyHash()).thenReturn(SENUELO);
+            when(hasher.matches(UserMother.PASSWORD, SENUELO)).thenReturn(Mono.just(false));
 
-            StepVerifier.create(useCaseConAperturaReal().login(new LoginCommand(UserMother.EMAIL, UserMother.PASSWORD)))
+            StepVerifier.create(useCaseConAperturaReal().login(new LoginCommand(UserMother.EMAIL, UserMother.PASSWORD, IP)))
                     .verifyErrorSatisfies(error -> assertThat(unaCredencialInvalida(error)).isTrue());
 
-            verifyNoInteractions(hasher, emisor, generador, sesiones);
+            verify(hasher).matches(UserMother.PASSWORD, SENUELO);
+            verifyNoInteractions(emisor, generador, sesiones);
+        }
+
+        /** FIN-38: aunque el verificador coincidiera con el senuelo, el login no abre sesion. */
+        @Test
+        void elSenueloNoAbreSesion() {
+            when(usuarios.findActiveByEmail(anyString())).thenReturn(Mono.empty());
+            when(hasher.decoyHash()).thenReturn(SENUELO);
+            when(hasher.matches(anyString(), eq(SENUELO))).thenReturn(Mono.just(true));
+
+            StepVerifier.create(useCaseConAperturaReal().login(new LoginCommand(UserMother.EMAIL, UserMother.PASSWORD, IP)))
+                    .verifyErrorSatisfies(error -> assertThat(unaCredencialInvalida(error)).isTrue());
+
+            verifyNoInteractions(emisor, generador, sesiones);
+        }
+
+        /** FIN-38: con hash guardado se verifica una sola vez y nunca contra el senuelo. */
+        @Test
+        void elLoginCorrectoVerificaUnaSolaVez() {
+            loginPosible();
+            lenient().when(hasher.decoyHash()).thenReturn(SENUELO);
+
+            StepVerifier.create(useCaseConAperturaReal().login(new LoginCommand(UserMother.EMAIL, UserMother.PASSWORD, IP)))
+                    .expectNextCount(1)
+                    .verifyComplete();
+
+            verify(hasher, times(1)).matches(UserMother.PASSWORD, UserMother.HASH);
+            verify(hasher, never()).matches(anyString(), eq(SENUELO));
         }
 
         @Test
         void emiteElTokenDelUsuarioCuandoLaClaveCoincide() {
             loginPosible();
 
-            StepVerifier.create(useCaseConAperturaReal().login(new LoginCommand(UserMother.EMAIL, UserMother.PASSWORD)))
+            StepVerifier.create(useCaseConAperturaReal().login(new LoginCommand(UserMother.EMAIL, UserMother.PASSWORD, IP)))
                     .expectNext(SESION)
                     .verifyComplete();
 
-            verify(emisor).issueFor(ID, VERSION);
+            verify(emisor).issueFor(eq(ID), eq(VERSION), any(UUID.class));
         }
 
         /** El indice unico de la tabla es sobre lower(email), y el alta guarda el correo normalizado. */
@@ -400,7 +604,7 @@ class AuthUseCaseTest {
         void normalizaElCorreoAntesDeBuscarlo() {
             loginPosible();
 
-            StepVerifier.create(useCaseConAperturaReal().login(new LoginCommand("  ANA@Ejemplo.COM  ", UserMother.PASSWORD)))
+            StepVerifier.create(useCaseConAperturaReal().login(new LoginCommand("  ANA@Ejemplo.COM  ", UserMother.PASSWORD, IP)))
                     .expectNext(SESION)
                     .verifyComplete();
 
@@ -410,11 +614,14 @@ class AuthUseCaseTest {
         @Test
         void devuelve401CuandoLaClaveNoCoincide() {
             when(usuarios.findActiveByEmail(anyString())).thenReturn(Mono.just(credenciales()));
-            when(hasher.matches(anyString(), anyString())).thenReturn(false);
+            when(hasher.matches(anyString(), anyString())).thenReturn(Mono.just(false));
 
-            StepVerifier.create(useCaseConAperturaReal().login(new LoginCommand(UserMother.EMAIL, "otraClave")))
+            StepVerifier.create(useCaseConAperturaReal().login(new LoginCommand(UserMother.EMAIL, "otraClave", IP)))
                     .verifyErrorSatisfies(error -> assertThat(unaCredencialInvalida(error)).isTrue());
 
+            verify(hasher, times(1)).matches("otraClave", UserMother.HASH);
+            verify(hasher, times(1)).matches(anyString(), anyString());
+            verify(hasher, never()).decoyHash();
             verifyNoInteractions(emisor, generador, sesiones);
         }
 
@@ -425,10 +632,13 @@ class AuthUseCaseTest {
         @Test
         void devuelve401CuandoNoHayUsuarioQuePuedaAutenticarse() {
             when(usuarios.findActiveByEmail(anyString())).thenReturn(Mono.empty());
+            when(hasher.decoyHash()).thenReturn(SENUELO);
+            when(hasher.matches(UserMother.PASSWORD, SENUELO)).thenReturn(Mono.just(false));
 
-            StepVerifier.create(useCaseConAperturaReal().login(new LoginCommand(UserMother.EMAIL, UserMother.PASSWORD)))
+            StepVerifier.create(useCaseConAperturaReal().login(new LoginCommand(UserMother.EMAIL, UserMother.PASSWORD, IP)))
                     .verifyErrorSatisfies(error -> assertThat(unaCredencialInvalida(error)).isTrue());
 
+            verify(hasher).matches(UserMother.PASSWORD, SENUELO);
             verifyNoInteractions(emisor, generador, sesiones);
         }
 
@@ -436,13 +646,14 @@ class AuthUseCaseTest {
         @Test
         void noDistingueElCorreoDesconocidoDeLaClaveIncorrecta() {
             when(usuarios.findActiveByEmail(anyString())).thenReturn(Mono.empty());
+            when(hasher.matches(anyString(), any())).thenReturn(Mono.just(false));
             DomainException sinUsuario = capturarError(
-                    useCaseConAperturaReal().login(new LoginCommand(UserMother.EMAIL, UserMother.PASSWORD)));
+                    useCaseConAperturaReal().login(new LoginCommand(UserMother.EMAIL, UserMother.PASSWORD, IP)));
 
             when(usuarios.findActiveByEmail(anyString())).thenReturn(Mono.just(credenciales()));
-            when(hasher.matches(anyString(), anyString())).thenReturn(false);
+            when(hasher.matches(anyString(), anyString())).thenReturn(Mono.just(false));
             DomainException claveMala = capturarError(
-                    useCaseConAperturaReal().login(new LoginCommand(UserMother.EMAIL, "otraClave")));
+                    useCaseConAperturaReal().login(new LoginCommand(UserMother.EMAIL, "otraClave", IP)));
 
             assertThat(sinUsuario.getCategory()).isEqualTo(claveMala.getCategory());
             assertThat(detalle(sinUsuario).code()).isEqualTo(detalle(claveMala).code());
@@ -456,7 +667,7 @@ class AuthUseCaseTest {
         void verificaLaClaveContraElHashGuardado() {
             loginPosible();
 
-            StepVerifier.create(useCaseConAperturaReal().login(new LoginCommand(UserMother.EMAIL, UserMother.PASSWORD)))
+            StepVerifier.create(useCaseConAperturaReal().login(new LoginCommand(UserMother.EMAIL, UserMother.PASSWORD, IP)))
                     .expectNextCount(1)
                     .verifyComplete();
 
@@ -465,8 +676,8 @@ class AuthUseCaseTest {
 
         private void loginPosible() {
             lenient().when(usuarios.findActiveByEmail(anyString())).thenReturn(Mono.just(credenciales()));
-            lenient().when(hasher.matches(anyString(), anyString())).thenReturn(true);
-            lenient().when(emisor.issueFor(any(), anyLong())).thenReturn(TOKEN);
+            lenient().when(hasher.matches(anyString(), anyString())).thenReturn(Mono.just(true));
+            lenient().when(emisor.issueFor(any(), anyLong(), any())).thenReturn(TOKEN);
             lenient().when(generador.generar()).thenReturn(REFRESH);
             lenient().when(generador.hash(REFRESH)).thenReturn(HASH_DEL_REFRESH);
             lenient().when(sesiones.borrarVencidas(any())).thenReturn(Mono.empty());
@@ -773,6 +984,8 @@ class AuthUseCaseTest {
         /** La sesion se abrio hace 4 horas: le quedan 20. */
         private static final Instant FIN_DE_LA_SESION = AHORA.plus(Duration.ofHours(20));
 
+        private static final UUID FAMILIA = UUID.fromString("01994f00-0000-7000-8000-0000000000bb");
+
         private static final AccessToken TOKEN = new AccessToken("un.jwt.nuevo", Duration.ofHours(1));
 
         @BeforeEach
@@ -780,25 +993,38 @@ class AuthUseCaseTest {
             lenient().when(generador.hash("refresh-viejo")).thenReturn("hash-viejo");
             lenient().when(generador.generar()).thenReturn("refresh-nuevo");
             lenient().when(generador.hash("refresh-nuevo")).thenReturn("hash-nuevo");
-            lenient().when(emisor.issueFor(ID, VERSION)).thenReturn(TOKEN);
+            lenient().when(emisor.issueFor(ID, VERSION, FAMILIA)).thenReturn(TOKEN);
             lenient().when(sesiones.revocarSesionDe(anyString(), any())).thenReturn(Mono.empty());
         }
 
         @Test
         void cambiaUnRefreshVigentePorUnAccessYUnRefreshNuevos() {
             when(sesiones.rotar(eq("hash-viejo"), any(), eq("hash-nuevo"), eq(AHORA)))
-                    .thenReturn(Mono.just(new RotatedSession(ID, VERSION, FIN_DE_LA_SESION)));
+                    .thenReturn(Mono.just(new RotatedSession(ID, FAMILIA, VERSION, FIN_DE_LA_SESION)));
 
             StepVerifier.create(useCase().refresh("refresh-viejo"))
                     .expectNext(new SessionTokens(TOKEN, new RefreshToken("refresh-nuevo", Duration.ofHours(20))))
                     .verifyComplete();
         }
 
+        /** FIN-286: el access nuevo pertenece a la misma sesion que el refresh que se rota. */
+        @Test
+        void emiteElAccessConLaFamiliaQueDevolvioLaRotacion() {
+            when(sesiones.rotar(any(), any(), any(), any()))
+                    .thenReturn(Mono.just(new RotatedSession(ID, FAMILIA, VERSION, FIN_DE_LA_SESION)));
+
+            StepVerifier.create(useCase().refresh("refresh-viejo"))
+                    .expectNextCount(1)
+                    .verifyComplete();
+
+            verify(emisor).issueFor(ID, VERSION, FAMILIA);
+        }
+
         /** El reemplazo vence con la sesion, no 24 horas despues del refresco. */
         @Test
         void elRefreshNuevoConservaElVencimientoDeLaSesion() {
             when(sesiones.rotar(any(), any(), any(), any()))
-                    .thenReturn(Mono.just(new RotatedSession(ID, VERSION, FIN_DE_LA_SESION)));
+                    .thenReturn(Mono.just(new RotatedSession(ID, FAMILIA, VERSION, FIN_DE_LA_SESION)));
 
             StepVerifier.create(useCase().refresh("refresh-viejo"))
                     .assertNext(tokens -> assertThat(tokens.refresh().expiresIn())
@@ -871,7 +1097,7 @@ class AuthUseCaseTest {
 
     private AuthUseCase authUseCase(ReglasDelAlta reglas, AperturaDeSesion apertura) {
         return new AuthUseCase(usuarios, monedas, hasher, verificador, sesiones, generador, emisor, reglas,
-                apertura, RELOJ);
+                apertura, intentos, RELOJ);
     }
 
     private static void esError(Throwable error, ErrorCategory categoria, ErrorCodes codigo, String campo) {

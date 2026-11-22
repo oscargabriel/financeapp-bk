@@ -1,0 +1,49 @@
+info:
+  name: Aprobar en lote uno con cuotas y uno sin ellas
+  type: http
+  seq: 30
+
+http:
+  method: POST
+  url: "{{baseUrl}}/transactions/pending/approve"
+  body:
+    type: json
+    data: |-
+      { "ids": ["{{idPLoteCuotas}}", "{{idPLoteNormal}}"] }
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.approved
+      operator: length
+      value: "2"
+    - expression: res.body.failed
+      operator: length
+      value: "0"
+  scripts:
+    - type: tests
+      code: |-
+        const aprobados = res.getBody().approved;
+
+        test("salen en el orden de la peticion, el de cuotas como cuota 1", function() {
+          expect(aprobados.map(function (t) { return t.id; })).to.eql([bru.getVar("idPLoteCuotas"), bru.getVar("idPLoteNormal")]);
+          expect(aprobados[0].installment.number).to.equal(1);
+          expect(aprobados[0].installment.count).to.equal(3);
+          expect(aprobados[0].amount).to.equal(106000);
+          expect(aprobados[0].plannedInstallmentCount).to.equal(null);
+        });
+
+        test("el otro se confirma como un gasto normal", function() {
+          expect(aprobados[1].status).to.equal("CONFIRMED");
+          expect(aprobados[1].installment).to.equal(null);
+          expect(aprobados[1].amount).to.equal(50000);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

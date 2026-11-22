@@ -1,0 +1,7 @@
+info:
+  name: Cupo de mensajes del asistente
+  type: folder
+  seq: 28
+
+request:
+  auth: inherit

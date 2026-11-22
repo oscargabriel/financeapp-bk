@@ -1,7 +1,7 @@
 info:
   name: El chat web no ve la conversacion del bot
   type: http
-  seq: 45
+  seq: 50
 
 http:
   method: POST

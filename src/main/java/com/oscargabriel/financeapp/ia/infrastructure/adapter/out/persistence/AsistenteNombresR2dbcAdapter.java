@@ -19,7 +19,7 @@ import reactor.core.publisher.Flux;
 public class AsistenteNombresR2dbcAdapter implements NamesQueryPort {
 
     private static final String CUENTAS = """
-            SELECT id, name, currency_code
+            SELECT id, name, currency_code, type = 'CREDIT' AS tarjeta
               FROM finance.accounts
              WHERE user_id = :userId
                AND deleted_at IS NULL
@@ -42,7 +42,7 @@ public class AsistenteNombresR2dbcAdapter implements NamesQueryPort {
         return databaseClient.sql(CUENTAS)
                 .bind("userId", userId)
                 .map((row, metadata) -> new UserAccount(row.get("id", UUID.class), row.get("name", String.class),
-                        row.get("currency_code", String.class)))
+                        row.get("currency_code", String.class), Boolean.TRUE.equals(row.get("tarjeta", Boolean.class))))
                 .all();
     }
 

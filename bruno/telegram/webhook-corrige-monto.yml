@@ -1,0 +1,42 @@
+info:
+  name: Webhook con una corrección del monto
+  type: http
+  seq: 111
+
+http:
+  method: POST
+  url: "{{baseUrl}}/telegram/webhook"
+  headers:
+    - name: X-Telegram-Bot-Api-Secret-Token
+      value: "{{telegramSecret}}"
+  body:
+    type: json
+    data: |-
+      {
+        "update_id": 10951,
+        "message": {
+          "message_id": 951,
+          "date": 1791590501,
+          "from": {"id": 777001, "is_bot": false, "first_name": "Ana"},
+          "chat": {"id": 777001, "type": "private", "first_name": "Ana"},
+          "text": "corregir_movimiento {\"numero\":1,\"monto\":4000}"
+        }
+      }
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Corregir el 1 por el chat (FIN-269)
+
+  Con el asistente stub, el texto es la llamada a `corregir_movimiento`. El efecto se observa en
+  `Pendientes tras corregir`; el mensaje con los botones no se ve desde Bruno, lo fija `AtenderUpdateUseCaseTest`.

@@ -1,7 +1,7 @@
 info:
   name: Desvincular Telegram
   type: http
-  seq: 54
+  seq: 60
 
 http:
   method: DELETE

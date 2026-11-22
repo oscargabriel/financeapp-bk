@@ -1,0 +1,52 @@
+info:
+  name: Sexto intento bloqueado
+  type: http
+  seq: 6
+
+http:
+  method: POST
+  url: "{{baseUrl}}/auth/login"
+  body:
+    type: json
+    data: |-
+      {
+        "email": "{{correoBloqueo}}",
+        "password": "estaNoEsLaClave"
+      }
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "429"
+    - expression: res.body.errors[0].code
+      operator: eq
+      value: TOO_MANY_REQUESTS
+    - expression: res.body.errors[0].field
+      operator: eq
+      value: credentials
+  scripts:
+    - type: tests
+      code: |-
+        test("Retry-After en segundos, entre 1 y 900", function() {
+          const espera = Number(res.getHeader("retry-after"));
+          expect(Number.isInteger(espera)).to.equal(true);
+          expect(espera).to.be.within(1, 900);
+        });
+
+        test("no emite ningun token", function() {
+          expect(res.getBody().accessToken).to.be.undefined;
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # El sexto intento
+
+  Cinco fallos del mismo correo desde la misma IP: el sexto recibe 429 antes de verificar la
+  contrasena, y la cabecera `Retry-After` dice cuantos segundos faltan (como mucho 900).

@@ -19,6 +19,8 @@ param(
 # 5 requests omitidos (o sin reporte de bru para saberlo) con bru en verde, 6 limpieza de refresh
 # tokens fallida con bru en verde (FIN-51, solo con -RecargarDatos y -Objetivo .), otro = el de bru.
 $ErrorActionPreference = 'Stop'
+# La salida de bru se lee para resumirla: sin UTF-8 sus ✓ y ✕ llegan rotos y no se reconocen los fallos.
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $hostsLocales = @('localhost', '127.0.0.1', '::1')
@@ -47,13 +49,14 @@ function Destino([string]$url) {
     [pscustomobject]@{ Host = $Matches[1].Trim('[', ']'); Puerto = $Matches[2]; Base = $Matches[3] }
 }
 
-# Sin -State Listen: hay builds de Windows que dan otro estado al socket que escucha (0 o 6 en la
-# 26300) y etiquetan Listen conexiones cerradas. Lo distinguen el extremo remoto vacio y un dueno real;
-# Bound tiene los dos, pero ese socket solo reservo el puerto.
+# Con netstat: Get-NetTCPConnection da "Access denied" dentro del sandbox de Codex, y el script no veia
+# la app que acababa de arrancar. Escucha quien tiene el extremo remoto vacio y un dueno real; el estado
+# no se mira, porque hay builds de Windows que no le dan Listen al socket que escucha. netstat no lista
+# los sockets Bound, que solo reservan el puerto.
 function QuienEscucha([int]$puerto) {
-    Get-NetTCPConnection -LocalPort $puerto -ErrorAction SilentlyContinue |
-        Where-Object { $_.RemotePort -eq 0 -and $_.RemoteAddress -in '0.0.0.0', '::' -and $_.OwningProcess -ne 0 -and $_.State -ne 'Bound' } |
-        Select-Object -First 1 -ExpandProperty OwningProcess
+    netstat -ano | ForEach-Object {
+        if ($_ -match "^\s*TCP\s+\S+:$puerto\s+(0\.0\.0\.0|\[::\]):0\s+\S+\s+(\d+)\s*$" -and $Matches[2] -ne '0') { [int]$Matches[2] }
+    } | Select-Object -First 1
 }
 
 function VariableBruno([string]$entorno, [string]$nombre) {
@@ -125,12 +128,21 @@ Get-ChildItem env: | Where-Object { $_.Name -like 'DB_*' -or $_.Name -like 'SPRI
 $env:SPRING_PROFILES_ACTIVE = 'local'
 # bruno/assistant/ habla con el modelo stub, nunca con Gemini (FA-77).
 $env:ASISTENTE_PROVEEDOR = 'stub'
+if ($Variables -match '^asistenteCupo=') {
+    Detener 2 'el verificador fija asistenteCupo al mismo valor que usa la app.'
+}
+$topeAsistente = 200
+$env:ASISTENTE_MENSAJES_POR_MINUTO = $topeAsistente
+$env:ASISTENTE_MENSAJES_POR_24_HORAS = $topeAsistente
 # bruno/exchange-rates/ usa las tasas fijas del stub, nunca ExchangeRate-API (FA-120).
 $env:TASAS_PROVEEDOR = 'stub'
 # bruno/auth-google/ presenta tokens del stub, nunca ID tokens reales de Google (FIN-52).
 $env:GOOGLE_PROVEEDOR = 'stub'
 # bruno/telegram/ responde con el bot stub, que solo escribe en el log, nunca con Telegram (FIN-89).
 $env:TELEGRAM_PROVEEDOR = 'stub'
+# Las variables que la app exige sin default y la terminal no trae (el usuario del bot del enlace de
+# bruno/telegram/, FIN-206): sus valores de prueba, los mismos que usa servidores.ps1.
+& (Join-Path $PSScriptRoot 'entorno-local.ps1')
 # El perfil local lee el puerto de SERVER_PORT (PORT solo lo usa Cloud Run): uno heredado de la
 # terminal sacaria a la app del puerto validado.
 $env:SERVER_PORT = $puerto
@@ -160,6 +172,61 @@ function Omitidos([string]$reporte) {
     , @($iteraciones | ForEach-Object { $_.results } | Where-Object { $_.skipped })
 }
 
+# De la salida de bru, solo los requests fallidos y la tabla resumen; el resto queda en bru.log. Fuera
+# queda tambien "toBrunoAuth failed: Unsupported auth type", que no es un fallo: bru lo imprime al
+# cargar cada request con `auth: none` explicito, y ese request corre sin credencial igual.
+function ResumenBru([string[]]$lineas, [int]$maxRequests = 30, [int]$maxDetalle = 6) {
+    $lineas = $lineas -replace '\x1b\[[0-9;]*m', ''
+    $requests = [System.Collections.Generic.List[object]]::new()
+    $actual = $null
+    $tabla = @()
+    for ($i = 0; $i -lt $lineas.Count; $i++) {
+        $linea = $lineas[$i]
+        if ($linea -match 'Execution Summary') {
+            $fin = $i
+            while ($fin -lt $lineas.Count - 1 -and $lineas[$fin] -notmatch '^└') { $fin++ }
+            $tabla = $lineas[$i..$fin]
+            $i = $fin
+            $actual = $null
+            continue
+        }
+        # El error del script pre-request sale sin la linea del request, que no llega a mandarse.
+        if ($linea -match '^\[([^\]]+)\] Pre-request script error:') {
+            $actual = [pscustomobject]@{ Request = "$($Matches[1] -replace '\.(yml|bru)$', '') (error en el script pre-request)"
+                Fallo = $true; Detalle = [System.Collections.Generic.List[string]]::new() }
+            $requests.Add($actual)
+            continue
+        }
+        # "carpeta\request (201 Created) - 12 ms", o sin duracion y con el error si no hubo respuesta.
+        if ($linea -match '^([^\s>:()\[]+) \((.*)\)( - \d+ ms)?$') {
+            $actual = [pscustomobject]@{ Request = $linea -replace ' - \d+ ms$', ''
+                Fallo = -not $Matches[3] -or $Matches[2] -notmatch '^\d{3}\b'; Detalle = [System.Collections.Generic.List[string]]::new() }
+            $requests.Add($actual)
+            continue
+        }
+        if (-not $actual) { continue }
+        if ($linea -match '^   ✕ |script error:') { $actual.Fallo = $true }
+        if ($linea -match '^   ✕ |script error:|^      \S|^>\s*\d+ \||^[A-Za-z]*Error: ') { $actual.Detalle.Add($linea.Trim()) }
+    }
+
+    $fallidos = @($requests | Where-Object Fallo)
+    if ($fallidos) {
+        "bru: $($fallidos.Count) request(s) con fallos:"
+        foreach ($request in $fallidos | Select-Object -First $maxRequests) {
+            "  $($request.Request)"
+            $request.Detalle | Select-Object -First $maxDetalle | ForEach-Object { "      $_" }
+            if ($request.Detalle.Count -gt $maxDetalle) { "      ... $($request.Detalle.Count - $maxDetalle) linea(s) mas en bru.log" }
+        }
+        if ($fallidos.Count -gt $maxRequests) { "  ... y $($fallidos.Count - $maxRequests) request(s) mas con fallos en bru.log" }
+    }
+    if ($tabla) {
+        $tabla
+    } else {
+        'bru no imprimio su tabla resumen; final de su salida:'
+        $lineas | Select-Object -Last 15
+    }
+}
+
 # 3. Datos.
 if ($RecargarDatos) {
     if ((PsqlLocal 'test-data.sql') -ne 0) { Detener 3 'la recarga de test-data.sql fallo.' }
@@ -171,6 +238,7 @@ New-Item -ItemType Directory -Force $carpetaLog | Out-Null
 $log = Join-Path $carpetaLog 'bootrun.log'
 $wrapper = $null
 $app = $null
+$bruLog = $null
 $codigo = 0
 try {
     $wrapper = Start-Process -FilePath (Join-Path $repo 'gradlew.bat') -ArgumentList 'bootRun', '--console=plain' `
@@ -206,15 +274,20 @@ try {
     # Sin cabeceras ni cuerpos: el reporte solo sirve para contar omitidos, y asi no guarda los JWT.
     $reporte = Join-Path $carpetaLog 'bru-resultados.json'
     Remove-Item $reporte -Force -ErrorAction SilentlyContinue
+    $bruLog = Join-Path $carpetaLog 'bru.log'
+    Write-Host 'Corriendo bru; en consola solo salen los requests fallidos y el resumen.'
     Push-Location (Join-Path $repo 'bruno')
     try {
-        $extra = @(@($variablesPuerto) + @($Variables) | Where-Object { $_ } | ForEach-Object { '--env-var', $_ })
+        $extra = @(@($variablesPuerto) + @($Variables) + "asistenteCupo=$topeAsistente" |
+            Where-Object { $_ } | ForEach-Object { '--env-var', $_ })
         & $bru.Source run $Objetivo -r --env local --reporter-json $reporte --reporter-skip-all-headers `
-            --reporter-skip-body @extra
+            --reporter-skip-body @extra 2>&1 | ForEach-Object { "$_" } | Set-Content -LiteralPath $bruLog
         $codigo = $LASTEXITCODE
     } finally {
         Pop-Location
     }
+    ResumenBru (Get-Content -LiteralPath $bruLog) | Out-Host
+    Write-Host "Codigo de salida de bru: $codigo."
 
     # Antes que los saldos: con omitidos bru no esta en verde, y el 4 es para saldos con bru en verde.
     $omitidos = Omitidos $reporte
@@ -265,4 +338,5 @@ try {
         Write-Host "App detenida, puerto $puerto libre."
     }
 }
+if ($bruLog) { Write-Host "Salida completa de bru: $bruLog" }
 exit $codigo

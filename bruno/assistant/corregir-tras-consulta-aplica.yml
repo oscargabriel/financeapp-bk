@@ -1,0 +1,41 @@
+info:
+  name: Corregir — tras la consulta se corrige el grupo
+  type: http
+  seq: 157
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "corregir_movimiento {\"numero\":1,\"descripcion\":\"Bloqueador 2\"}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: UPDATE_TRANSACTIONS
+    - expression: res.body.group.id
+      operator: eq
+      value: "{{grupoCorregir}}"
+    - expression: res.body.group.transactions[0].description
+      operator: eq
+      value: Bloqueador 2
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  Escenario «Una consulta no lo olvida», segunda parte.

@@ -149,8 +149,3 @@ al menos un test de rechazo con input inválido o malicioso.
 
 Al cerrar el trabajo, correr la suite completa con el wrapper del proyecto y reportar el conteo
 (skill `verificar`).
-
-## Compact Rules
-
-El bloque de reglas para inyectar a un subagente que genere tests está en
-`references/compact-rules.md`.

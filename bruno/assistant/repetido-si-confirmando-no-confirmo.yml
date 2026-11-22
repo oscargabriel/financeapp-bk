@@ -1,0 +1,43 @@
+info:
+  name: Repetido — la confirmación no confirmó el grupo anterior
+  type: http
+  seq: 206
+
+http:
+  method: GET
+  url: "{{baseUrl}}/transactions/pending"
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        const lista = res.getBody();
+        const anterior1 = lista.find(function (t) { return t.id === bru.getVar("idRepetidoNuevo1"); });
+        const anterior2 = lista.find(function (t) { return t.id === bru.getVar("idRepetidoNuevo2"); });
+        const delGrupoNuevo = lista.filter(function (t) { return t.groupId === bru.getVar("grupoRepetidoConfirmado"); });
+
+        test("los dos gastos del grupo anterior siguen pendientes", function() {
+          expect(anterior1).to.not.equal(undefined);
+          expect(anterior2).to.not.equal(undefined);
+        });
+
+        test("el grupo nuevo también está pendiente", function() {
+          expect(delGrupoNuevo.length).to.equal(2);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  La confirmación del request anterior no confirmó nada del grupo anterior: sus dos gastos siguen en la lista de
+  pendientes, junto a los del grupo nuevo.

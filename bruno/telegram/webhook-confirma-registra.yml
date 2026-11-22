@@ -1,0 +1,41 @@
+info:
+  name: Webhook con un texto que registra dos gastos para confirmar
+  type: http
+  seq: 115
+
+http:
+  method: POST
+  url: "{{baseUrl}}/telegram/webhook"
+  headers:
+    - name: X-Telegram-Bot-Api-Secret-Token
+      value: "{{telegramSecret}}"
+  body:
+    type: json
+    data: |-
+      {
+        "update_id": 10953,
+        "message": {
+          "message_id": 953,
+          "date": 1791590600,
+          "from": {"id": 777001, "is_bot": false, "first_name": "Ana"},
+          "chat": {"id": 777001, "type": "private", "first_name": "Ana"},
+          "text": "crear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":1000,\"cuenta\":\"Billetera\",\"cuenta_dicha\":\"Billetera\",\"categoria\":\"Mercado\",\"descripcion\":\"Confirmar uno\"}\ncrear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":1500,\"cuenta\":\"Billetera\",\"cuenta_dicha\":\"Billetera\",\"categoria\":\"Mercado\",\"descripcion\":\"Confirmar dos\"}"
+        }
+      }
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Un grupo de dos gastos que se confirma en partes (FIN-270)
+
+  Ana registra dos gastos en la Billetera y el asistente recuerda el grupo del bot.

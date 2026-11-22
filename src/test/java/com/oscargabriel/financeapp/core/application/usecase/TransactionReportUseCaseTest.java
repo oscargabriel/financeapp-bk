@@ -16,6 +16,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -41,6 +42,7 @@ import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
+import com.oscargabriel.financeapp.compartido.domain.model.PreferenciasDeLaPeticion;
 import com.oscargabriel.financeapp.core.domain.model.ReportedTransaction;
 import com.oscargabriel.financeapp.core.domain.model.TransactionReport.CategoryTotal;
 import com.oscargabriel.financeapp.core.domain.model.TransactionReport.TypeTotal;
@@ -193,6 +195,19 @@ class TransactionReportUseCaseTest {
                                 .containsExactly(BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO);
                     })
                     .verifyComplete();
+        }
+
+        /** FIN-292: una peticion Bearer ya trae la moneda base del token, no vuelve a leerla de la base. */
+        @Test
+        void conLasPreferenciasEnElContextoArmaElReporteConEsaMonedaSinLeerLaDeLaBase() {
+            when(reportes.findByUser(eq(USER_ID), any())).thenReturn(Flux.empty());
+
+            StepVerifier.create(casoDeUso.transactions(USER_ID, DESDE, HASTA, Set.of(), Set.of(), Set.of())
+                    .contextWrite(new PreferenciasDeLaPeticion(USER_ID, ZoneId.of("Europe/Madrid"), "EUR")::enContexto))
+                    .assertNext(reporte -> assertThat(reporte.currencyCode()).isEqualTo("EUR"))
+                    .verifyComplete();
+
+            verify(reportes, never()).findBaseCurrency(any());
         }
 
         @Test

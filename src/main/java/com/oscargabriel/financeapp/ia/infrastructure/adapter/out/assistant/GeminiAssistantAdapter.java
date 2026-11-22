@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
 
@@ -25,6 +26,7 @@ import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantContext;
+import com.oscargabriel.financeapp.ia.domain.model.AssistantContext.PendienteDelGrupo;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantConversation;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantDecision;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantFile;
@@ -53,6 +55,8 @@ public class GeminiAssistantAdapter implements AssistantModelPort {
 
     private static final Duration ESPERA_REINTENTO = Duration.ofMillis(500);
     private static final String NO_DISPONIBLE = "error.asistente.no-disponible";
+    private static final Set<String> FUNCIONES_DEL_GRUPO = Set.of("corregir_movimiento", "confirmar_movimientos",
+            "descartar_movimientos");
 
     private final WebClient webClient;
     private final String model;
@@ -61,7 +65,9 @@ public class GeminiAssistantAdapter implements AssistantModelPort {
     private final ObjectMapper json;
     private final String instrucciones;
     private final String aclaracionPendiente;
-    private final JsonNode funciones;
+    private final String grupoRecordado;
+    private final List<JsonNode> funciones;
+    private final List<JsonNode> funcionesSinGrupo;
 
     public GeminiAssistantAdapter(
             @Value("${asistente.gemini.api-key}") String apiKey,
@@ -80,7 +86,11 @@ public class GeminiAssistantAdapter implements AssistantModelPort {
         this.json = json;
         this.instrucciones = leer("asistente/instrucciones.txt");
         this.aclaracionPendiente = leer("asistente/aclaracion-pendiente.txt");
-        this.funciones = json.readTree(leer("asistente/funciones.json"));
+        this.grupoRecordado = leer("asistente/grupo-recordado.txt");
+        this.funciones = json.readTree(leer("asistente/funciones.json")).valueStream().toList();
+        this.funcionesSinGrupo = funciones.stream()
+                .filter(f -> !FUNCIONES_DEL_GRUPO.contains(f.path("name").asString()))
+                .toList();
     }
 
     /**
@@ -127,8 +137,10 @@ public class GeminiAssistantAdapter implements AssistantModelPort {
         return Map.of(
                 "systemInstruction", Map.of("parts", List.of(Map.of("text", instruccion(contexto)))),
                 "contents", List.of(Map.of("role", "user", "parts", partes(mensaje))),
-                "tools", List.of(Map.of("functionDeclarations", funciones)),
-                "toolConfig", Map.of("functionCallingConfig", Map.of("mode", "AUTO")));
+                "tools", List.of(Map.of("functionDeclarations",
+                        contexto.grupo().isEmpty() ? funcionesSinGrupo : funciones)),
+                // Con AUTO Gemini no hace cumplir required y devuelve llamadas sin tipo (FIN-272, decisión 1).
+                "toolConfig", Map.of("functionCallingConfig", Map.of("mode", "VALIDATED")));
     }
 
     /**
@@ -153,9 +165,35 @@ public class GeminiAssistantAdapter implements AssistantModelPort {
         String base = instrucciones
                 .replace("{hoy}", contexto.hoy().toString())
                 .replace("{cuentas}", lista(contexto.cuentas().stream()))
+                .replace("{tarjetas}", lista(contexto.tarjetas().stream()))
                 .replace("{categorias}", lista(contexto.categorias().stream()
                         .map(c -> c.nombre() + ": " + c.ambito().name())));
-        return contexto.pendiente() == null ? base : base + aclaracion(contexto.pendiente());
+        String conAclaracion = contexto.pendiente() == null ? base : base + aclaracion(contexto.pendiente());
+        return contexto.grupo().isEmpty() ? conAclaracion : conAclaracion + grupo(contexto.grupo());
+    }
+
+    /**
+     * El ultimo registro, al final de la instruccion como la aclaracion (design.md de FIN-269, decision 4): una
+     * linea por pendiente con su numero y sin id.
+     */
+    private String grupo(List<PendienteDelGrupo> pendientes) {
+        return grupoRecordado.replace("{movimientos}", pendientes.stream()
+                .map(GeminiAssistantAdapter::linea)
+                .collect(Collectors.joining("\n")));
+    }
+
+    private static String linea(PendienteDelGrupo p) {
+        return p.numero() + ". " + p.tipo() + " de " + p.monto() + " " + p.moneda() + " en " + enUnaLinea(p.cuenta())
+                + (p.cuentaDestino() == null ? "" : " → " + enUnaLinea(p.cuentaDestino()))
+                + (p.categoria() == null ? "" : ", categoría " + enUnaLinea(p.categoria()))
+                + (p.descripcion() == null ? "" : ", «" + enUnaLinea(p.descripcion()) + "»")
+                + ", " + p.fecha()
+                + (p.cuotas() == null || p.cuotas() < 2 ? "" : ", " + p.cuotas() + " cuotas");
+    }
+
+    /** Un texto del usuario no cruza lineas: una descripcion con «\n3. …» no fabrica otra fila de la lista numerada. */
+    private static String enUnaLinea(String texto) {
+        return texto.replaceAll("[\r\n]", " ");
     }
 
     /**
@@ -185,7 +223,22 @@ public class GeminiAssistantAdapter implements AssistantModelPort {
                 .map(parte -> parte.path("functionCall"))
                 .filter(llamada -> !llamada.isMissingNode())
                 .map(llamada -> new FuncionesDelAsistente.Llamada(llamada.path("name").asString(), llamada.path("args")))
+                .peek(this::registrar)
                 .toList());
+    }
+
+    /**
+     * FIN-277: que llamo el modelo, sin ningun valor del usuario salvo el numero del movimiento, que lo escribe el modelo:
+     * solo sale si son de 1 a 3 digitos.
+     */
+    private void registrar(FuncionesDelAsistente.Llamada llamada) {
+        if (log.isDebugEnabled()) {
+            JsonNode numero = llamada.args().path("numero");
+            log.debug("Llamada del modelo: {}{} claves={}", llamada.nombre(),
+                    numero.isMissingNode() ? "" : " numero=" + (numero.asString().matches("\\d{1,3}")
+                            ? numero.asString() : "?"),
+                    List.copyOf(llamada.args().propertyNames()));
+        }
     }
 
     private static DomainException noDisponible(Throwable e) {

@@ -32,14 +32,6 @@ import reactor.core.publisher.Mono;
 @Component
 public class InstallmentPurchaseR2dbcAdapter implements InstallmentPurchaseRepositoryPort {
 
-    private static final String INSERTAR = """
-            INSERT INTO finance.installment_purchases
-                   (id, user_id, account_id, category_id, amount, currency_code, description,
-                    purchase_date, installment_count, monthly_interest_rate)
-            VALUES (:id, :userId, :accountId, :categoryId, :amount, :currencyCode, :description,
-                    :purchaseDate, :installmentCount, :monthlyInterestRate)
-            """;
-
     private static final String RESUMEN = """
             SELECT p.id, p.user_id, p.account_id, p.category_id, p.amount, p.currency_code, p.description,
                    p.purchase_date, p.installment_count, p.monthly_interest_rate,
@@ -118,18 +110,7 @@ public class InstallmentPurchaseR2dbcAdapter implements InstallmentPurchaseRepos
 
     @Override
     public Mono<Void> save(InstallmentPurchase compra, List<Transaction> cuotas) {
-        return databaseClient.sql(INSERTAR)
-                .bind("id", compra.id())
-                .bind("userId", compra.userId())
-                .bind("accountId", compra.accountId())
-                .bind("categoryId", compra.categoryId())
-                .bind("amount", compra.amount())
-                .bind("currencyCode", compra.currencyCode())
-                .bind("description", compra.description())
-                .bind("purchaseDate", compra.purchaseDate())
-                .bind("installmentCount", (short) compra.installmentCount())
-                .bind("monthlyInterestRate", compra.monthlyInterestRate())
-                .fetch().rowsUpdated()
+        return FilaDeCompra.insertar(databaseClient, compra)
                 .thenMany(Flux.defer(() -> movimientos.saveAll(cuotas)))
                 .then()
                 .as(transaccion::transactional);

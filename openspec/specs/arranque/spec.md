@@ -68,3 +68,56 @@ error SHALL nombrar la clave.
 #### Scenario: Los defaults de Cloud Run
 - **WHEN** la app arranca con la configuración de Cloud Run sin ninguna de las variables `JWT_REFRESH_EXPIRATION`, `STATUS_CHECK_TIMEOUT`, `ASISTENTE_CONVERSACION_VENCE`, `TASAS_REINTENTO_TRAS_FALLO` ni `REGISTRO_ADMITIDOS_ENABLED`
 - **THEN** arranca con 24 horas de sesión, 2 segundos de timeout del estado, 10 minutos de aclaración, 1 hora de reintento y el registro restringido a la lista de admitidos
+
+### Requirement: La credencial Basic vacía impide el arranque
+La aplicación SHALL negarse a arrancar si el usuario o la clave de la credencial Basic compartida
+quedan vacíos o en blanco. El error SHALL nombrar la propiedad (`spring.security.basic.username` o
+`spring.security.basic.password`) y SHALL NOT incluir el valor de ninguna de las dos.
+
+#### Scenario: Clave vacía
+- **WHEN** la app arranca con `BASIC_USERNAME` definida y `BASIC_PASSWORD` vacía
+- **THEN** el arranque aborta y el error nombra `spring.security.basic.password` sin mostrar el usuario
+
+#### Scenario: Usuario en blanco
+- **WHEN** la app arranca con `BASIC_USERNAME` hecha solo de espacios y `BASIC_PASSWORD` definida
+- **THEN** el arranque aborta y el error nombra `spring.security.basic.username` sin mostrar la clave
+
+#### Scenario: Las dos definidas
+- **WHEN** la app arranca con `BASIC_USERNAME` y `BASIC_PASSWORD` con valor
+- **THEN** el arranque no aborta por la credencial Basic
+
+### Requirement: La configuración del límite de intentos se valida al arrancar
+La aplicación SHALL negarse a arrancar si `login.intentos.max-fallos` o `login.intentos.max-entradas`
+no son enteros mayores que cero, o si `login.intentos.ventana` no es una duración mayor que cero. El
+error SHALL nombrar la clave. Sin las variables `LOGIN_INTENTOS_MAX_FALLOS`, `LOGIN_INTENTOS_VENTANA` y
+`LOGIN_INTENTOS_MAX_ENTRADAS`, SHALL arrancar con 5, 15 minutos y 10 000.
+
+#### Scenario: Los defaults de Cloud Run
+- **WHEN** la app arranca con la configuración de Cloud Run sin ninguna de las tres variables
+- **THEN** arranca con cinco fallos, quince minutos de ventana y diez mil entradas
+
+#### Scenario: Cero fallos
+- **WHEN** la app arranca con `login.intentos.max-fallos=0`
+- **THEN** el arranque aborta y el error nombra la clave
+
+#### Scenario: Una ventana en cero
+- **WHEN** la app arranca con `login.intentos.ventana=0s` o negativa
+- **THEN** el arranque aborta y el error nombra la clave
+
+#### Scenario: Un valor que no es una duración
+- **WHEN** la app arranca con `login.intentos.ventana=pronto`
+- **THEN** el arranque aborta y el error nombra `login.intentos.ventana`
+
+### Requirement: Los topes de la conexión a la base tienen default
+
+Sin las variables `DB_POOL_MAX_ACQUIRE_TIME` y `DB_STATEMENT_TIMEOUT`, la configuración de Cloud Run
+SHALL arrancar con 5 segundos de tope para esperar una conexión y 30 segundos de tope para cada
+sentencia. Cada variable SHALL cambiar su tope sin tocar el otro.
+
+#### Scenario: Los defaults de Cloud Run
+- **WHEN** la app arranca con la configuración de Cloud Run sin ninguna de las dos variables
+- **THEN** espera una conexión como mucho 5 segundos y corta una sentencia a los 30 segundos
+
+#### Scenario: Las variables cambian los topes
+- **WHEN** la app arranca con `DB_POOL_MAX_ACQUIRE_TIME=2s` y `DB_STATEMENT_TIMEOUT=10s`
+- **THEN** espera una conexión como mucho 2 segundos y corta una sentencia a los 10 segundos

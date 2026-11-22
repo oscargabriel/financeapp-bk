@@ -59,7 +59,12 @@ import com.oscargabriel.financeapp.core.domain.model.ApprovalChoice;
 import com.oscargabriel.financeapp.core.domain.model.ExchangeRate;
 import com.oscargabriel.financeapp.core.domain.model.FailedApproval;
 import com.oscargabriel.financeapp.core.domain.model.OriginalAmount;
+import com.oscargabriel.financeapp.compartido.domain.model.DateFormat;
+import com.oscargabriel.financeapp.compartido.domain.model.NumberFormat;
+import com.oscargabriel.financeapp.core.domain.model.Language;
 import com.oscargabriel.financeapp.core.domain.model.PendingBatchApproval;
+import com.oscargabriel.financeapp.core.domain.model.PendingInstallmentPurchase;
+import com.oscargabriel.financeapp.core.domain.model.UserProfile;
 import com.oscargabriel.financeapp.core.domain.model.Plan;
 import com.oscargabriel.financeapp.core.domain.model.Transaction;
 import com.oscargabriel.financeapp.core.domain.model.TransactionOrigin;
@@ -73,8 +78,10 @@ import com.oscargabriel.financeapp.core.domain.port.out.CategoryQueryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.CategoryRepositoryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.CurrencyQueryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.TransactionRepositoryPort;
+import com.oscargabriel.financeapp.core.domain.port.out.UserRepositoryPort;
 import com.oscargabriel.financeapp.core.support.AccountMother;
 import com.oscargabriel.financeapp.core.support.CurrencyMother;
+import com.oscargabriel.financeapp.core.support.InstallmentMother;
 import com.oscargabriel.financeapp.core.support.TransactionMother;
 
 import reactor.core.publisher.Flux;
@@ -105,6 +112,9 @@ class PendingApprovalUseCaseTest {
 
     @Mock
     private CurrencyQueryPort monedas;
+
+    @Mock
+    private UserRepositoryPort usuarios;
 
     @Mock
     private ResolveExchangeRatePort tasas;
@@ -317,7 +327,7 @@ class PendingApprovalUseCaseTest {
             return new Transaction(PARTE_PENDIENTE_ID, USER_ID, TransactionType.EXPENSE, null, null, null,
                     new BigDecimal(monto), moneda, "Cena", null, TransactionMother.INSTANTE,
                     TransactionStatus.PENDING, TransactionOrigin.WEB, null, null, null, null, GRUPO_ID,
-                    TransactionMother.USUARIO_B, SHARE_ID);
+                    TransactionMother.USUARIO_B, SHARE_ID, null);
         }
 
         private void conParte(Transaction parte) {
@@ -546,7 +556,7 @@ class PendingApprovalUseCaseTest {
             Transaction ingreso = new Transaction(PARTE_PENDIENTE_ID, USER_ID, TransactionType.INCOME, null, null,
                     null, new BigDecimal("60000"), "COP", "Regalo", null, TransactionMother.INSTANTE,
                     TransactionStatus.PENDING, TransactionOrigin.WEB, null, null, null, null, GRUPO_ID,
-                    TransactionMother.USUARIO_B, null);
+                    TransactionMother.USUARIO_B, null, null);
             conParte(ingreso);
             when(repositorio.confirmWith(any())).thenReturn(Mono.just(true));
 
@@ -855,7 +865,7 @@ class PendingApprovalUseCaseTest {
             return new Transaction(UUID.fromString("50000000-0000-7000-8000-0000000000cc"), USER_ID,
                     TransactionType.EXPENSE, null, null, null, new BigDecimal("30000"), "COP", "Cena", null,
                     TransactionMother.INSTANTE, TransactionStatus.PENDING, TransactionOrigin.WEB, null, null, null,
-                    null, UUID.randomUUID(), TransactionMother.USUARIO_B, UUID.randomUUID());
+                    null, UUID.randomUUID(), TransactionMother.USUARIO_B, UUID.randomUUID(), null);
         }
 
         private static List<Tuple> fallidos(PendingBatchApproval resultado) {
@@ -883,7 +893,7 @@ class PendingApprovalUseCaseTest {
             Transaction gasto = pendiente(TransactionMother.unGastoPendiente());
             Transaction transferencia = transferenciaPendienteDelGrupo();
             when(repositorio.findByGroup(GRUPO_ID, USER_ID)).thenReturn(Flux.just(gasto, transferencia));
-            when(repositorio.confirmAll(List.of(GASTO_GUARDADO_ID, TRANSFERENCIA_GUARDADA_ID), USER_ID))
+            when(repositorio.confirmAll(List.of(GASTO_GUARDADO_ID, TRANSFERENCIA_GUARDADA_ID), List.of(), USER_ID))
                     .thenReturn(Mono.just(true));
 
             StepVerifier.create(useCase().approveGroup(USER_ID, GRUPO_ID))
@@ -899,7 +909,7 @@ class PendingApprovalUseCaseTest {
             Transaction gasto = pendiente(
                     TransactionMother.conOrigen(TransactionMother.unGastoPendiente(), origen));
             when(repositorio.findByGroup(GRUPO_ID, USER_ID)).thenReturn(Flux.just(gasto));
-            when(repositorio.confirmAll(List.of(GASTO_GUARDADO_ID), USER_ID)).thenReturn(Mono.just(true));
+            when(repositorio.confirmAll(List.of(GASTO_GUARDADO_ID), List.of(), USER_ID)).thenReturn(Mono.just(true));
 
             StepVerifier.create(useCase().approveGroup(USER_ID, GRUPO_ID))
                     .assertNext(t -> assertThat(t)
@@ -913,7 +923,7 @@ class PendingApprovalUseCaseTest {
             Transaction yaAprobado = TransactionMother.enGrupo(unGastoGuardado(), GRUPO_ID);
             Transaction transferencia = transferenciaPendienteDelGrupo();
             when(repositorio.findByGroup(GRUPO_ID, USER_ID)).thenReturn(Flux.just(yaAprobado, transferencia));
-            when(repositorio.confirmAll(List.of(TRANSFERENCIA_GUARDADA_ID), USER_ID)).thenReturn(Mono.just(true));
+            when(repositorio.confirmAll(List.of(TRANSFERENCIA_GUARDADA_ID), List.of(), USER_ID)).thenReturn(Mono.just(true));
 
             StepVerifier.create(useCase().approveGroup(USER_ID, GRUPO_ID))
                     .assertNext(t -> assertThat(t.id()).isEqualTo(TRANSFERENCIA_GUARDADA_ID))
@@ -929,7 +939,7 @@ class PendingApprovalUseCaseTest {
                             ErrorCodes.NOT_FOUND))
                     .verify();
 
-            verify(repositorio, never()).confirmAll(any(), any());
+            verify(repositorio, never()).confirmAll(any(), any(), any());
         }
 
         @Test
@@ -942,7 +952,7 @@ class PendingApprovalUseCaseTest {
                             ErrorCodes.INVALID_STATE))
                     .verify();
 
-            verify(repositorio, never()).confirmAll(any(), any());
+            verify(repositorio, never()).confirmAll(any(), any(), any());
         }
 
         @Test
@@ -956,14 +966,14 @@ class PendingApprovalUseCaseTest {
                             ErrorCodes.INVALID_STATE))
                     .verify();
 
-            verify(repositorio, never()).confirmAll(any(), any());
+            verify(repositorio, never()).confirmAll(any(), any(), any());
         }
 
         @Test
         void siOtroRequestCambioElGrupoEnMedioEsNoEncontrado() {
             Transaction gasto = pendiente(TransactionMother.unGastoPendiente());
             when(repositorio.findByGroup(GRUPO_ID, USER_ID)).thenReturn(Flux.just(gasto));
-            when(repositorio.confirmAll(List.of(GASTO_GUARDADO_ID), USER_ID)).thenReturn(Mono.just(false));
+            when(repositorio.confirmAll(List.of(GASTO_GUARDADO_ID), List.of(), USER_ID)).thenReturn(Mono.just(false));
 
             StepVerifier.create(useCase().approveGroup(USER_ID, GRUPO_ID))
                     .expectErrorSatisfies(error -> esError(error, ErrorCategory.NOT_FOUND, "groupId",
@@ -1049,7 +1059,7 @@ class PendingApprovalUseCaseTest {
         private static Transaction compartido(UUID id) {
             return new Transaction(id, USER_ID, TransactionType.EXPENSE, null, null, null, new BigDecimal("30000"),
                     "COP", "Cena", null, TransactionMother.INSTANTE, TransactionStatus.PENDING, TransactionOrigin.WEB,
-                    null, null, null, null, GRUPO_ID, TransactionMother.USUARIO_B, UUID.randomUUID());
+                    null, null, null, null, GRUPO_ID, TransactionMother.USUARIO_B, UUID.randomUUID(), null);
         }
 
         private static List<Tuple> fallidos(PendingBatchApproval resultado) {
@@ -1251,7 +1261,7 @@ class PendingApprovalUseCaseTest {
         void unGrupoPropioSeConfirmaYSeDescartaSinPedirElPlan() {
             Transaction propio = TransactionMother.enGrupo(TransactionMother.unGastoPendiente(), GRUPO_ID);
             when(repositorio.findByGroup(GRUPO_ID, USER_ID)).thenReturn(Flux.just(propio));
-            when(repositorio.confirmAll(List.of(GASTO_GUARDADO_ID), USER_ID)).thenReturn(Mono.just(true));
+            when(repositorio.confirmAll(List.of(GASTO_GUARDADO_ID), List.of(), USER_ID)).thenReturn(Mono.just(true));
             when(repositorio.deletePendingIn(List.of(GASTO_GUARDADO_ID), USER_ID)).thenReturn(Mono.just(1L));
 
             StepVerifier.create(useCase().approveGroup(USER_ID, GRUPO_ID)).expectNextCount(1).verifyComplete();
@@ -1271,7 +1281,7 @@ class PendingApprovalUseCaseTest {
             return new Transaction(COMPARTIDO_ID, USER_ID, TransactionType.EXPENSE, null, null, null,
                     new BigDecimal("30000"), "COP", "Cena", null, TransactionMother.INSTANTE, TransactionStatus.PENDING,
                     TransactionOrigin.WEB, null, null, null, null, GRUPO_ID, TransactionMother.USUARIO_B,
-                    UUID.randomUUID());
+                    UUID.randomUUID(), null);
         }
 
         @Test
@@ -1306,9 +1316,241 @@ class PendingApprovalUseCaseTest {
         }
     }
 
+    /** Aprobar un pendiente con cuotas lo convierte en la cuota 1 de una compra, siempre por confirmAll (FIN-266). */
+    @Nested
+    class ConCuotas {
+
+        private static final UUID CUOTAS_ID = UUID.fromString("50000000-0000-7000-8000-0000000000c1");
+
+        @BeforeEach
+        void escenario() {
+            for (Account cuenta : InstallmentMother.cuentasConTarjetas()) {
+                lenient().when(cuentas.findActiveByIdAndUser(cuenta.id(), USER_ID)).thenReturn(Mono.just(cuenta));
+            }
+            lenient().when(categorias.findActiveByIdAndUser(MERCADO_ID, USER_ID))
+                    .thenReturn(Mono.just(TransactionMother.categoriasDelUsuario().getFirst()));
+            lenient().when(monedas.findActive()).thenReturn(Flux.just(CurrencyMother.cop()));
+            lenient().when(usuarios.findActiveProfile(USER_ID)).thenReturn(Mono.just(new UserProfile(USER_ID,
+                    "ana@ejemplo.com", "Ana", null, null, "COP", "America/Bogota", Language.ES, DateFormat.DMY,
+                    NumberFormat.DOT_COMMA, true, false, false)));
+        }
+
+        @Test
+        void aprobarUnoLlamaAConfirmAllConSuCompraYDevuelveLaCuotaUno() {
+            Transaction pendiente = conCuotas();
+            when(repositorio.findByIdAndUser(CUOTAS_ID, USER_ID)).thenReturn(Mono.just(pendiente));
+            ArgumentCaptor<List<PendingInstallmentPurchase>> compras = comprasCapturadas();
+            when(repositorio.confirmAll(eq(List.of()), compras.capture(), eq(USER_ID))).thenReturn(Mono.just(true));
+
+            StepVerifier.create(useCase().approve(USER_ID, CUOTAS_ID, ApprovalChoice.NONE))
+                    .assertNext(t -> {
+                        assertThat(t.id()).isEqualTo(CUOTAS_ID);
+                        assertThat(t.status()).isEqualTo(TransactionStatus.CONFIRMED);
+                        assertThat(t.installment().number()).isEqualTo(1);
+                        assertThat(t.installment().count()).isEqualTo(3);
+                        assertThat(t.plannedInstallmentCount()).isNull();
+                    })
+                    .verifyComplete();
+
+            assertThat(compras.getValue()).hasSize(1);
+            PendingInstallmentPurchase compra = compras.getValue().getFirst();
+            assertThat(compra.compra().amount()).isEqualByComparingTo("300000");
+            assertThat(compra.compra().accountId()).isEqualTo(InstallmentMother.VISA_ID);
+            assertThat(compra.cuotaUno().id()).isEqualTo(CUOTAS_ID);
+            assertThat(compra.demas()).hasSize(2);
+            verify(repositorio, never()).confirm(any(), any());
+        }
+
+        @Test
+        void siOtroRequestLoCambioEnMedioEsNoEncontrado() {
+            when(repositorio.findByIdAndUser(CUOTAS_ID, USER_ID)).thenReturn(Mono.just(conCuotas()));
+            when(repositorio.confirmAll(eq(List.of()), any(), eq(USER_ID))).thenReturn(Mono.just(false));
+
+            StepVerifier.create(useCase().approve(USER_ID, CUOTAS_ID, ApprovalChoice.NONE))
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.NOT_FOUND, "id", ErrorCodes.NOT_FOUND))
+                    .verify();
+        }
+
+        @Test
+        void sinCuotasSigueSiendoUnConfirmSinTocarMonedasNiPerfil() {
+            Transaction pendiente = TransactionMother.unGastoPendiente();
+            when(repositorio.findByIdAndUser(GASTO_GUARDADO_ID, USER_ID)).thenReturn(Mono.just(pendiente));
+            when(cuentas.findActiveByIdAndUser(pendiente.accountId(), USER_ID))
+                    .thenReturn(Mono.just(AccountMother.efectivo()));
+            when(repositorio.confirm(GASTO_GUARDADO_ID, USER_ID)).thenReturn(Mono.just(true));
+
+            StepVerifier.create(useCase().approve(USER_ID, GASTO_GUARDADO_ID, ApprovalChoice.NONE))
+                    .expectNextCount(1)
+                    .verifyComplete();
+
+            verify(repositorio, never()).confirmAll(any(), any(), any());
+            verifyNoInteractions(monedas, usuarios);
+        }
+
+        @Test
+        void elLoteConfirmaElDeCuotasPorConfirmAllYLosDemasPorConfirmPendingIn() {
+            Transaction gasto = TransactionMother.unGastoPendiente();
+            List<UUID> ids = List.of(GASTO_GUARDADO_ID, CUOTAS_ID);
+            when(repositorio.findByIdsAndUser(ids, USER_ID)).thenReturn(Flux.just(conCuotas(), gasto));
+            when(repositorio.confirmPendingIn(List.of(GASTO_GUARDADO_ID), USER_ID))
+                    .thenReturn(Flux.just(GASTO_GUARDADO_ID));
+            ArgumentCaptor<List<PendingInstallmentPurchase>> compras = comprasCapturadas();
+            when(repositorio.confirmAll(eq(List.of()), compras.capture(), eq(USER_ID))).thenReturn(Mono.just(true));
+
+            StepVerifier.create(useCase().approveBatch(USER_ID, ids))
+                    .assertNext(resultado -> {
+                        assertThat(resultado.failed()).isEmpty();
+                        assertThat(resultado.approved()).extracting(Transaction::id)
+                                .containsExactly(GASTO_GUARDADO_ID, CUOTAS_ID);
+                        assertThat(resultado.approved().get(0).installment()).isNull();
+                        assertThat(resultado.approved().get(1).installment().number()).isEqualTo(1);
+                    })
+                    .verifyComplete();
+
+            assertThat(compras.getValue()).extracting(c -> c.cuotaUno().id()).containsExactly(CUOTAS_ID);
+        }
+
+        @Test
+        void siConfirmAllDevuelveFalseElDeCuotasSaleEnFailedConNotFoundSobreElId() {
+            List<UUID> ids = List.of(CUOTAS_ID);
+            when(repositorio.findByIdsAndUser(ids, USER_ID)).thenReturn(Flux.just(conCuotas()));
+            when(repositorio.confirmAll(eq(List.of()), any(), eq(USER_ID))).thenReturn(Mono.just(false));
+
+            StepVerifier.create(useCase().approveBatch(USER_ID, ids))
+                    .assertNext(resultado -> {
+                        assertThat(resultado.approved()).isEmpty();
+                        assertThat(resultado.failed()).hasSize(1);
+                        assertThat(resultado.failed().getFirst().id()).isEqualTo(CUOTAS_ID);
+                        assertThat(resultado.failed().getFirst().errors())
+                                .extracting(DomainError::code, DomainError::field)
+                                .containsExactly(tuple(ErrorCodes.NOT_FOUND.getCode(), "id"));
+                    })
+                    .verifyComplete();
+            verify(repositorio, never()).confirmPendingIn(any(), any());
+        }
+
+        @Test
+        void elGrupoHaceUnaSolaConfirmAllConLosIdsSinCuotasYLasComprasYDevuelveLaCuotaUnoEnSuLugar() {
+            Transaction gasto = TransactionMother.enGrupo(TransactionMother.unGastoPendiente(), GRUPO_ID);
+            when(repositorio.findByGroup(GRUPO_ID, USER_ID)).thenReturn(Flux.just(conCuotas(), gasto));
+            ArgumentCaptor<List<PendingInstallmentPurchase>> compras = comprasCapturadas();
+            when(repositorio.confirmAll(eq(List.of(GASTO_GUARDADO_ID)), compras.capture(), eq(USER_ID)))
+                    .thenReturn(Mono.just(true));
+
+            StepVerifier.create(useCase().approveGroup(USER_ID, GRUPO_ID))
+                    .assertNext(t -> {
+                        assertThat(t.id()).isEqualTo(CUOTAS_ID);
+                        assertThat(t.installment().number()).isEqualTo(1);
+                        assertThat(t.status()).isEqualTo(TransactionStatus.CONFIRMED);
+                    })
+                    .assertNext(t -> assertThat(t).isEqualTo(conEstado(gasto, TransactionStatus.CONFIRMED)))
+                    .verifyComplete();
+
+            assertThat(compras.getValue()).extracting(c -> c.cuotaUno().id()).containsExactly(CUOTAS_ID);
+            verify(repositorio).confirmAll(any(), any(), any());
+        }
+
+        @Test
+        void aprobarUnoConLaMonedaDeLaTarjetaInactivaEsUnConflictoSobreLasCuotasYSiguePendiente() {
+            lenient().when(monedas.findActive()).thenReturn(Flux.empty());
+            when(repositorio.findByIdAndUser(CUOTAS_ID, USER_ID)).thenReturn(Mono.just(conCuotas()));
+
+            StepVerifier.create(useCase().approve(USER_ID, CUOTAS_ID, ApprovalChoice.NONE))
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.CONFLICT, "plannedInstallmentCount",
+                            ErrorCodes.INVALID_STATE))
+                    .verify();
+
+            verify(repositorio, never()).confirmAll(any(), any(), any());
+            verify(repositorio, never()).confirm(any(), any());
+        }
+
+        @Test
+        void elLoteConLaMonedaInactivaDejaElDeCuotasEnFailedYApruebaLosDemas() {
+            lenient().when(monedas.findActive()).thenReturn(Flux.empty());
+            Transaction gasto = TransactionMother.unGastoPendiente();
+            List<UUID> ids = List.of(CUOTAS_ID, GASTO_GUARDADO_ID);
+            when(repositorio.findByIdsAndUser(ids, USER_ID)).thenReturn(Flux.just(conCuotas(), gasto));
+            when(repositorio.confirmPendingIn(List.of(GASTO_GUARDADO_ID), USER_ID))
+                    .thenReturn(Flux.just(GASTO_GUARDADO_ID));
+
+            StepVerifier.create(useCase().approveBatch(USER_ID, ids))
+                    .assertNext(resultado -> {
+                        assertThat(resultado.approved()).extracting(Transaction::id)
+                                .containsExactly(GASTO_GUARDADO_ID);
+                        assertThat(resultado.failed()).hasSize(1);
+                        assertThat(resultado.failed().getFirst().id()).isEqualTo(CUOTAS_ID);
+                        assertThat(resultado.failed().getFirst().errors())
+                                .extracting(DomainError::code, DomainError::field)
+                                .containsExactly(tuple(ErrorCodes.INVALID_STATE.getCode(), "plannedInstallmentCount"));
+                    })
+                    .verifyComplete();
+            verify(repositorio, never()).confirmAll(any(), any(), any());
+        }
+
+        @Test
+        void elGrupoConLaMonedaInactivaEsUnConflictoConElIndiceYNoConfirmaNada() {
+            lenient().when(monedas.findActive()).thenReturn(Flux.empty());
+            Transaction gasto = TransactionMother.enGrupo(TransactionMother.unGastoPendiente(), GRUPO_ID);
+            when(repositorio.findByGroup(GRUPO_ID, USER_ID)).thenReturn(Flux.just(conCuotas(), gasto));
+
+            StepVerifier.create(useCase().approveGroup(USER_ID, GRUPO_ID))
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.CONFLICT,
+                            "[0].plannedInstallmentCount", ErrorCodes.INVALID_STATE))
+                    .verify();
+
+            verify(repositorio, never()).confirmAll(any(), any(), any());
+        }
+
+        @Test
+        void elLoteConUnErrorDeDominioEnLaCompraLoDejaEnFailedYSigueConLosDemas() {
+            Transaction gasto = TransactionMother.unGastoPendiente();
+            List<UUID> ids = List.of(GASTO_GUARDADO_ID, CUOTAS_ID);
+            when(repositorio.findByIdsAndUser(ids, USER_ID)).thenReturn(Flux.just(conCuotas(), gasto));
+            when(repositorio.confirmPendingIn(List.of(GASTO_GUARDADO_ID), USER_ID))
+                    .thenReturn(Flux.just(GASTO_GUARDADO_ID));
+            when(repositorio.confirmAll(eq(List.of()), any(), eq(USER_ID))).thenReturn(Mono.error(
+                    new DomainException(ErrorCategory.UPSTREAM_FAILURE, ErrorCodes.EXTERNAL_SERVICE_ERROR,
+                            "error.tasa.sin-tasa-para-registrar", "server")));
+
+            StepVerifier.create(useCase().approveBatch(USER_ID, ids))
+                    .assertNext(resultado -> {
+                        assertThat(resultado.approved()).extracting(Transaction::id)
+                                .containsExactly(GASTO_GUARDADO_ID);
+                        assertThat(resultado.failed()).hasSize(1);
+                        assertThat(resultado.failed().getFirst().id()).isEqualTo(CUOTAS_ID);
+                        assertThat(resultado.failed().getFirst().errors())
+                                .extracting(DomainError::code, DomainError::field)
+                                .containsExactly(tuple(ErrorCodes.EXTERNAL_SERVICE_ERROR.getCode(), "server"));
+                    })
+                    .verifyComplete();
+        }
+
+        @Test
+        void rechazarUnoConCuotasLoBorraSinTocarCompras() {
+            when(repositorio.findByIdAndUser(CUOTAS_ID, USER_ID)).thenReturn(Mono.just(conCuotas()));
+            when(repositorio.deletePending(CUOTAS_ID, USER_ID)).thenReturn(Mono.just(true));
+
+            StepVerifier.create(useCase().reject(USER_ID, CUOTAS_ID)).verifyComplete();
+
+            verify(repositorio).deletePending(CUOTAS_ID, USER_ID);
+            verify(repositorio, never()).confirmAll(any(), any(), any());
+            verifyNoInteractions(monedas, usuarios);
+        }
+
+        private static Transaction conCuotas() {
+            return TransactionMother.conId(TransactionMother.conCuotasPlaneadas(
+                    en(TransactionMother.unGastoPendiente(), InstallmentMother.VISA_ID, null, "300000"), 3), CUOTAS_ID);
+        }
+
+        @SuppressWarnings("unchecked")
+        private static ArgumentCaptor<List<PendingInstallmentPurchase>> comprasCapturadas() {
+            return ArgumentCaptor.forClass(List.class);
+        }
+    }
+
     private PendingApprovalUseCase useCase() {
         return new PendingApprovalUseCase(repositorio, cuentas, categorias, cuentasDelUsuario, categoriasDelUsuario,
-                monedas, tasas, planes, RELOJ);
+                monedas, usuarios, tasas, planes, RELOJ);
     }
 
     private static Transaction transferenciaPendienteDelGrupo() {

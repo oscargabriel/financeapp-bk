@@ -1,0 +1,58 @@
+info:
+  name: Cuotas — el «Otros» de un recibo en cuotas queda sin cuotas
+  type: http
+  seq: 138
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "crear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":30000,\"cuenta\":\"Visa\",\"cuenta_dicha\":\"Visa\",\"categoria\":\"Mercado\",\"descripcion\":\"Zapatos\",\"cuotas\":3,\"recibo\":1,\"total_recibo\":75002}\ncrear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":45000,\"cuenta\":\"Visa\",\"cuenta_dicha\":\"Visa\",\"categoria\":\"Mercado\",\"descripcion\":\"Camisa\",\"cuotas\":3,\"recibo\":1,\"total_recibo\":75002}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: CREATE_TRANSACTION
+  scripts:
+    - type: tests
+      code: |-
+        const cuerpo = res.getBody();
+        const lista = cuerpo.group.transactions;
+
+        test("el recibo trae sus dos productos y el «Otros» de 2 COP, numerados en orden", function() {
+          expect(lista.map(function (t) { return t.number; })).to.eql([1, 2, 3]);
+          expect(lista[2].amount).to.equal(2);
+        });
+
+        test("los productos llevan 3 cuotas y el «Otros» null", function() {
+          expect(lista.map(function (t) { return t.plannedInstallmentCount; })).to.eql([3, 3, null]);
+        });
+
+        test("el mensaje dice las cuotas junto a los dos productos y no junto al «Otros»", function() {
+          expect(cuerpo.message.split("a 3 cuotas").length - 1).to.equal(2);
+          expect(cuerpo.message.split(";").pop()).to.not.contain("cuotas");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # El «Otros» del recibo queda sin cuotas (FIN-267, grupo 6)
+
+  Dos productos en `Visa` con `cuotas` 3 y un `total_recibo` que deja un «Otros» de 2 COP. Heredarle las cuotas
+  lo dejaría bajo el mínimo por cuota y el alta todo o nada rechazaría el recibo entero: el «Otros» sale sin cuotas.
+  El grupo queda pendiente; ningún request lo confirma.

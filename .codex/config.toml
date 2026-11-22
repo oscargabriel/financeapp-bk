@@ -1,0 +1,26 @@
+# Configuración de Codex para este repo. Solo se carga si el proyecto es de confianza en Codex; el
+# modelo y el sandbox los da la configuración de usuario.
+
+[mcp_servers.atlassian]
+url = "https://mcp.atlassian.com/v2/mcp"
+
+# La misma guardia que el hook de Claude (.claude/settings.json). En Windows, Codex corre el
+# comando con cmd /C desde la carpeta de la sesión: la ruta sale de la raíz de git.
+[[hooks.PreToolUse]]
+matcher = "^(Bash|apply_patch)$"
+
+[[hooks.PreToolUse.hooks]]
+type = "command"
+command = '''pwsh -NoProfile -Command "& (Join-Path (git rev-parse --show-toplevel) '.claude/scripts/guardia.ps1')"'''
+timeout = 30
+statusMessage = "Revisando con guardia.ps1"
+
+# Avisa si la sesión no corre con el modelo base de Codex (gpt-6.2-sol mientras se medía); cuando ese
+# modelo cambie, cambia también aquí.
+[[hooks.SessionStart]]
+
+[[hooks.SessionStart.hooks]]
+type = "command"
+command = '''pwsh -NoProfile -Command "& (Join-Path (git rev-parse --show-toplevel) '.claude/scripts/modelo.ps1') -Esperado gpt-6.2-sol"'''
+timeout = 30
+statusMessage = "Revisando el modelo de la sesión"

@@ -69,6 +69,9 @@ public class AsistenteDelBotAdapter implements AsistenteDelBotPort {
         return switch (respuesta.intent()) {
             case CREATE_TRANSACTION -> new RespuestaDelAsistente.Registro(respuesta.group().id(),
                     respuesta.group().transactions().stream().map(AsistenteDelBotAdapter::movimiento).toList());
+            case UPDATE_TRANSACTIONS -> new RespuestaDelAsistente.Correccion(respuesta.message(),
+                    respuesta.group().id(),
+                    respuesta.group().transactions().stream().map(AsistenteDelBotAdapter::movimiento).toList());
             case LIST_TRANSACTIONS -> movimientos(respuesta.report());
             case GET_BALANCE -> saldo(respuesta.balance());
             case NEEDS_CLARIFICATION, UNSUPPORTED -> new RespuestaDelAsistente.Texto(respuesta.message());
@@ -76,15 +79,17 @@ public class AsistenteDelBotAdapter implements AsistenteDelBotPort {
     }
 
     private static RespuestaDelAsistente.Movimiento movimiento(CreatedMovement m) {
-        return new RespuestaDelAsistente.Movimiento(m.type().name(), m.account(), m.destinationAccount(),
-                m.category(), m.amount(), m.currencyCode(), m.description(), m.occurredAt());
+        return new RespuestaDelAsistente.Movimiento(m.number(), m.type().name(), m.account(),
+                m.destinationAccount(), m.category(), m.amount(), m.currencyCode(), m.description(), m.occurredAt(),
+                m.plannedInstallmentCount());
     }
 
     private static RespuestaDelAsistente.Movimientos movimientos(AssistantReport r) {
         return new RespuestaDelAsistente.Movimientos(r.from(), r.to(), r.currencyCode(), r.income(), r.expense(),
                 r.net(), r.transactions().stream()
-                        .map(t -> new RespuestaDelAsistente.Movimiento(t.type().name(), t.account(), null,
-                                t.category(), t.amount(), t.currencyCode(), t.description(), t.occurredAt()))
+                        .map(t -> new RespuestaDelAsistente.Movimiento(null, t.type().name(), t.account(),
+                                null, t.category(), t.amount(), t.currencyCode(), t.description(), t.occurredAt(),
+                                null))
                         .toList());
     }
 

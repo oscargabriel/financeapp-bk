@@ -1,7 +1,7 @@
 info:
   name: Resumen PDF de un dia
   type: http
-  seq: 73
+  seq: 75
 
 http:
   method: GET

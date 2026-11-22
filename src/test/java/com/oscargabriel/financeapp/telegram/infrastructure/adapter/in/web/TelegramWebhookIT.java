@@ -84,6 +84,7 @@ class TelegramWebhookIT {
                 .responseTimeout(Duration.ofSeconds(10))
                 .build();
         when(chats.usuarioDelChat(anyLong())).thenReturn(Mono.empty());
+        when(chats.pedidoAbierto(anyLong(), any())).thenReturn(Mono.empty());
         when(updates.primeraVez(anyLong())).thenReturn(Mono.just(true));
         when(planes.accesoTotal(any())).thenReturn(Mono.just(true));
     }
@@ -163,7 +164,7 @@ class TelegramWebhookIT {
         update(TelegramMother.cabecera(), TelegramMother.mensajeDeTexto())
                 .expectStatus().isOk();
 
-        verify(bot).enviar(eq(TelegramMother.CHAT), argThat(r -> r.teclado() instanceof TecladoDelBot.PedirContacto));
+        verify(bot).enviar(eq(TelegramMother.CHAT), argThat(r -> r.teclado() == TecladoDelBot.QUITAR));
     }
 
     /** FIN-236: el saldo del asistente sale en los formatos del usuario vinculado, ya en el hilo de Netty con BlockHound. */
@@ -216,17 +217,22 @@ class TelegramWebhookIT {
         verify(bot).enviar(eq(TelegramMother.CHAT), any());
     }
 
-    /** FIN-60: from.id, el tipo del chat y el contacto llegan al caso de uso, que agrega el + al telefono. */
+    /**
+     * FIN-60 y FIN-206: from.id, el tipo del chat y el contacto llegan al caso de uso, que agrega el + al telefono y
+     * lo compara con el phone del pedido que abrio el chat.
+     */
     @Test
     void unContactoPropioLlegaConSusCamposYVinculaElChat() {
         when(bot.enviar(anyLong(), any())).thenReturn(Mono.empty());
-        when(chats.usuarioConElTelefono(TelegramMother.TELEFONO)).thenReturn(Mono.just(TelegramMother.ana()));
-        when(chats.vincular(anyLong(), anyString())).thenReturn(Mono.just(TelegramMother.ana()));
+        when(chats.pedidoAbierto(eq(TelegramMother.CHAT), any())).thenReturn(Mono.just(TelegramMother.pedidoDeAna()));
+        when(chats.vincular(eq(TelegramMother.ana().id()), anyLong(), anyString(), any()))
+                .thenReturn(Mono.just(TelegramMother.vinculacion(TelegramMother.ana())));
 
         update(TelegramMother.cabecera(), TelegramMother.mensajeConContactoPropio())
                 .expectStatus().isOk();
 
-        verify(chats).vincular(TelegramMother.CHAT, TelegramMother.TELEFONO);
+        verify(chats).vincular(eq(TelegramMother.ana().id()), eq(TelegramMother.CHAT),
+                eq(TelegramMother.TELEFONO), any());
         verify(bot).enviar(eq(TelegramMother.CHAT), argThat(r -> r.teclado() == TecladoDelBot.QUITAR));
     }
 

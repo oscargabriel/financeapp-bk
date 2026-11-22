@@ -1,0 +1,47 @@
+info:
+  name: Aprobar en lote con una tarjeta sin dia de corte
+  type: http
+  seq: 35
+
+http:
+  method: POST
+  url: "{{baseUrl}}/transactions/pending/approve"
+  body:
+    type: json
+    data: |-
+      { "ids": ["{{idPSinCorte}}", "{{idPSinCorteOtro}}"] }
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.approved
+      operator: length
+      value: "1"
+    - expression: res.body.failed
+      operator: length
+      value: "1"
+  scripts:
+    - type: tests
+      code: |-
+        const body = res.getBody();
+
+        test("el que no tiene cuotas se aprueba", function() {
+          expect(body.approved[0].id).to.equal(bru.getVar("idPSinCorteOtro"));
+          expect(body.approved[0].status).to.equal("CONFIRMED");
+        });
+
+        test("el de cuotas falla con su error en plannedInstallmentCount", function() {
+          expect(body.failed[0].id).to.equal(bru.getVar("idPSinCorte"));
+          expect(body.failed[0].errors.length).to.equal(1);
+          expect(body.failed[0].errors[0].code).to.equal("INVALID_STATE");
+          expect(body.failed[0].errors[0].field).to.equal("plannedInstallmentCount");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

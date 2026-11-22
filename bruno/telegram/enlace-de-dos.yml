@@ -1,0 +1,36 @@
+info:
+  name: Dos pide su enlace
+  type: http
+  seq: 131
+
+http:
+  method: POST
+  url: "{{baseUrl}}/users/me/telegram/link"
+  auth:
+    type: bearer
+    token: "{{tokenTelegramDos}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.url
+      operator: contains
+      value: "?start="
+  scripts:
+    - type: tests
+      code: |-
+        bru.setVar("tokenEnlaceDos", res.getBody().url.split("?start=")[1]);
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # El pedido de Dos vence después que el de Uno (FIN-206)
+
+  Con `ORDER BY expires_at DESC`, el chat que abre los dos enlaces se quedaría con este, aunque el
+  último que abrió sea el de Uno.

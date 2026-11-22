@@ -1,0 +1,47 @@
+info:
+  name: Webhook con el botón Confirmar tras corregir
+  type: http
+  seq: 113
+
+http:
+  method: POST
+  url: "{{baseUrl}}/telegram/webhook"
+  headers:
+    - name: X-Telegram-Bot-Api-Secret-Token
+      value: "{{telegramSecret}}"
+  body:
+    type: json
+    data: |-
+      {
+        "update_id": 10952,
+        "callback_query": {
+          "id": "cb-10952",
+          "from": {"id": 777001, "is_bot": false, "first_name": "Ana"},
+          "message": {
+            "message_id": 950,
+            "date": 1791590500,
+            "chat": {"id": 777001, "type": "private", "first_name": "Ana"},
+            "text": "Registré 2 movimientos sin confirmar:"
+          },
+          "chat_instance": "777001",
+          "data": "confirmar:{{grupoCorregido}}"
+        }
+      }
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # El botón del registro sirve tras corregir (FIN-269)
+
+  Confirma lo que sigue pendiente del grupo, con la corrección aplicada. Lo comprueba
+  `Pendientes tras confirmar lo corregido`.

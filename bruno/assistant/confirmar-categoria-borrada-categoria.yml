@@ -1,0 +1,36 @@
+info:
+  name: Confirmar con la categoría borrada — crea la categoría
+  type: http
+  seq: 182
+
+http:
+  method: POST
+  url: "{{baseUrl}}/categories"
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Provisoria",
+        "appliesTo": "EXPENSE",
+        "icon": "tag",
+        "color": "#455A64"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+  scripts:
+    - type: tests
+      code: |-
+        bru.setVar("idProvisoria", res.getBody().id);
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

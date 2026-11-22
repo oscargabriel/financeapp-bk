@@ -112,6 +112,7 @@ erDiagram
         uuid installment_purchase_id FK
         smallint installment_number
         numeric installment_principal
+        smallint planned_installment_count
         uuid shared_by_user_id FK
         uuid share_id FK
     }
@@ -299,6 +300,19 @@ pendientes por otra vía (el correo, las partes compartidas) tiene que darles
 grupo. El índice `ix_transactions_user_group` sirve la lectura del grupo entero.
 El porqué está en el `design.md` del change `fin-58-pendiente-sin-confirmar`.
 
+**Un pendiente de gasto en tarjeta puede llevar su número de cuotas** (FIN-266):
+`planned_installment_count`, de 2 a 48, es con cuántas cuotas se convertirá al
+aprobarlo; `NULL` es una sola vez. `ck_transactions_planned_installments` lo
+limita a un gasto `PENDING`, así que ningún confirmado ni ingreso lo lleva. Se
+guarda en el pendiente y no se crea la compra por adelantado, porque una compra
+mueve el cupo de la tarjeta (`finance.committed_credit`) y un pendiente no tiene
+efecto hasta que se aprueba; una tabla aparte de «compras por confirmar» duplicaría
+la compra para un dato que cabe en una columna. Aprobar lo convierte en la cuota 1
+de una compra nueva, con el mismo `id` que tenía, y deja la columna en `NULL`; si
+llegó en otra moneda, `original_amount` y `original_currency_code` quedan en
+`NULL`, porque describían el total y la fila pasa a ser una cuota. Ver
+[Compras en cuotas](#compras-en-cuotas).
+
 ### Movimientos programados
 
 Un movimiento `CONFIRMED` con `occurred_at > now()` está programado (FA-106):
@@ -465,6 +479,11 @@ no mueve las cuotas.
   cuota, su capital sale de la función y la cuota entera entra al saldo.
 - Cancelar borra las cuotas futuras y marca `status = 'CANCELLED'`. La fila se
   conserva por las cuotas pasadas que la referencian.
+- **Una compra también nace al aprobar un pendiente con cuotas** (FIN-266): el
+  pendiente guarda `planned_installment_count` y, al aprobarlo, se inserta la
+  compra y el pendiente se convierte en su cuota 1 con el mismo `id` (las demás
+  cuotas son filas nuevas), todo en una transacción. Hasta entonces no hay
+  compra ni cupo comprometido. Ver *Movimientos pendientes*.
 
 ### Transferencias
 
@@ -687,6 +706,30 @@ que no hace falta un barrido. `ON DELETE CASCADE` hace que `test-data.sql` y
 `demo-data.sql` la limpien al recrear sus usuarios. El porqué está en el
 `design.md` del change `fin-136-memoria-aclaracion`.
 
+### Grupo recordado del asistente
+
+`assistant_pending_groups` guarda el último grupo de pendientes que el asistente
+registró para el usuario (FIN-269), para que pueda corregirlos por número en el
+mensaje siguiente: el `pending_group_id` y los ids de los pendientes en
+`transaction_ids`, en el orden del registro, porque la posición más uno es el
+número que ve el usuario. Hay a lo sumo una fila por usuario y canal (`WEB_CHAT`
+o `TELEGRAM`), por la clave primaria. Nunca guarda el texto, la foto ni el audio.
+
+No tiene FK a `transactions`: el grupo es una lista de ids que el usuario puede
+dejar atrás aprobando, rechazando o borrando un pendiente por otra vía, y al leer
+la app salta los que ya no están pendientes en vez de fallar. Un grupo sin
+pendientes se trata como ausente.
+
+Cada mensaje atendido la reescribe con `ON CONFLICT DO UPDATE` o la borra, según
+la tabla de la decisión 5 del `design.md` del change
+`fin-269-corregir-grupo-desde-el-chat`: un alta con pendientes guarda el grupo
+nuevo; una corrección lo renueva (`updated_at`) o, si ya no queda ningún pendiente,
+lo borra; una aclaración de alta lo borra. El vencimiento
+(`asistente.conversacion.vence`, el mismo de la aclaración) lo decide la app con
+su `Clock` al leer, no el SQL, y una fila vencida queda hasta el siguiente mensaje
+que la toca. `ON DELETE CASCADE` hace que `test-data.sql` y `demo-data.sql` la
+limpien al recrear sus usuarios. Desvincular Telegram no la borra: es del usuario.
+
 ### Sesiones y refresh tokens
 
 `users.token_version` cuenta los cambios de contraseña: el access lleva la
@@ -699,6 +742,9 @@ misma sentencia, con el mismo `expires_at`. El porqué está en el `design.md` d
 change `fin-47-refresh-token`. Cada vez que se abre una sesión se borran las filas
 de todos los usuarios vencidas hace más de 7 días; las de una sesión vigente no se
 tocan, aunque estén usadas o revocadas (`design.md` de `fin-51-limpiar-refresh-tokens`).
+`ix_refresh_tokens_expires` sirve ese borrado de vencidas e `ix_refresh_tokens_user`
+el `ON DELETE CASCADE` al borrar físicamente un usuario, que solo hacen los scripts de
+datos locales: la app lo borra con `deleted_at` (FIN-287).
 
 ### Cuenta Google
 
@@ -712,10 +758,25 @@ identidades aparte mientras haya un solo proveedor; el porqué está en el
 
 ### Celular
 
-`users.phone` es único entre los no borrados (`ux_users_phone`, FIN-147), como
-el correo y el chat de Telegram: es la llave con la que el bot vincula un chat.
-A diferencia del correo, no hay consulta previa: el 409 del alta y del perfil
-sale del índice, y el adapter lo reconoce por su nombre.
+`users.phone` es la llave con la que el bot vincula un chat, pero solo es único
+entre los usuarios no borrados que ya tienen el chat guardado (`ux_users_phone`,
+parcial desde FIN-206; antes lo era entre todos, FIN-147). El alta y el perfil
+aceptan un celular repetido, porque ahí es solo un dato declarado: solo la
+vinculación puede chocar con el índice, y el bot responde con un texto, no con un
+409.
+
+### Pedido de enlace de Telegram
+
+`telegram_link_requests` guarda el pedido de enlace de cada usuario (FIN-206), a
+lo sumo uno por la clave primaria `user_id`: `token_hash` (SHA-256 en hex del
+token, único; el token nunca se guarda), `chat_id` (el chat que abrió el enlace
+con `/start`, nulo mientras nadie lo abre) y `expires_at`. El core lo escribe al
+pedir el enlace con un upsert, que reemplaza al anterior; el bot lo abre, lo lee
+y lo borra al vincular, en la misma transacción que guarda el chat en `users`. El
+vencimiento lo decide la app con su `Clock`, no el SQL, y una fila vencida queda
+hasta el siguiente pedido del usuario. `ON DELETE CASCADE` hace que
+`test-data.sql` y `demo-data.sql` la limpien al recrear sus usuarios. El porqué
+está en el `design.md` del change `fin-206-vincular-telegram-con-enlace`.
 
 ### El mes se corta en la zona del usuario
 
@@ -759,6 +820,12 @@ solo los `EXPENSE`.
 meta definida — no cero, para poder distinguir «no configuró meta» de «su meta es
 cero». Un mes con meta o con ingresos y sin gastos aparece igual, con
 `total_spent = 0`.
+
+El API no lee esta vista: `MonthlySpendingR2dbcAdapter` copia sus reglas en una consulta que
+filtra por usuario y rango antes de agregar, porque un `WHERE` sobre la vista no baja a sus
+ramas por el `FULL OUTER JOIN` y agregaba todas las filas de todos los usuarios (FIN-289). Una
+regla que cambie en la vista se cambia también en el adapter. La vista queda para consultar a
+mano y para `test-checks.sql`.
 
 ### `v_monthly_spending_by_category`
 
@@ -988,7 +1055,7 @@ recrea solo lo suyo:
 
 | Lado | Usuarios | Los recrea o limpia |
 |---|---|---|
-| Back (`bruno/`) | `prueba@`, `inactivo@`, `pendientes@`, `invitado@`, `borrado@`, `borrado-perfil@`, `gratis@`, `cortesia-vencida@`, `pausa@`, `pausa-par@`, `afiliados-{a,b,c}@`, `compartidos-{a,b,c}@`, `saldos-{a,b,c}@`, `lote-{a,b,c}@`, `aprobar-{a,b}@` y `telegram*@financeapp.local`, `*@bruno.local` | `test-data.sql` |
+| Back (`bruno/`) | `prueba@`, `inactivo@`, `pendientes@`, `invitado@`, `borrado@`, `borrado-perfil@`, `gratis@`, `cortesia-vencida@`, `pausa@`, `pausa-par@`, `afiliados-{a,b,c}@`, `compartidos-{a,b,c}@`, `saldos-{a,b,c}@`, `lote-{a,b,c}@`, `aprobar-{a,b}@`, `pendientes-cuotas@`, `telegram@`, `telegram-gratis@`, `telegram-uno@` y `telegram-dos@` (`@financeapp.local`), `*@bruno.local` | `test-data.sql` |
 | Front | `demo@financeapp.local`, sus personas afiliadas `*@demo.financeapp.local`, `*@front.local` | `demo-data.sql` |
 | Desarrollador | `dev@financeapp.local`, sus personas afiliadas `*@dev.financeapp.local` | `demo-data.sql` con `email` y `u = 1` |
 
@@ -1002,7 +1069,10 @@ de cada corrida.
 - `pending/` (FA-76): `pendientes@financeapp.local` tiene los movimientos pendientes de aprobación, y
   la carpeta los aprueba y los rechaza. Una segunda corrida sin recargar falla.
 - `auth/`: registra a `invitado@`.
-- `telegram/` (FIN-60): vincula el chat de `telegram@` y después le cambia el celular.
+- `telegram/` (FIN-60, FIN-206): vincula el chat de `telegram@` pidiendo el enlace y abriéndolo, y
+  después le cambia el celular. `telegram-uno@` y `telegram-dos@` (FIN-206) tienen acceso total, un
+  celular admitido y ningún chat: la carpeta abre los dos enlaces desde un mismo chat y vincula uno
+  con el celular del otro. `telegram-gratis@` es gratis y llega con su chat guardado.
 - Compartir exige acceso total (FIN-170) y un usuario que se registra entra en gratis, así que las
   carpetas que afilian o comparten no registran a los suyos: `affiliations/`, `shares/`,
   `affiliate-balances/`, `pending-batch/` y `pending-approve-batch/` entran con los usuarios
@@ -1075,7 +1145,11 @@ reconstruye la base y se vuelve a correr `test-data.sql` y `test-checks.sql`.
 ## Configuración de la aplicación
 
 El esquema no es `public`, así que cada conexión del pool abre con `search_path = finance`. Lo fija
-`R2dbcSearchPathConfig`, que manda al driver la opción de arranque `options=-c search_path=finance`.
+`R2dbcSearchPathConfig`, que manda al driver la opción de arranque
+`options=-c search_path=finance -c statement_timeout=<ms>`. El segundo `-c` es el tope de duración de
+cada sentencia (`db.statement-timeout`, FIN-290): tampoco va como la opción `statementTimeout` del
+driver, que la manda como parámetro de arranque `statement_timeout` y Neon la descarta, igual que
+con `search_path`.
 
 Hasta FA-47 (26-09-2026) lo hacía el parámetro `?schema=finance` de la URL. Contra PostgreSQL local
 funcionaba, pero **Neon lo descarta**: el driver lo envía como parámetro de arranque `search_path`

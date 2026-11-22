@@ -10,7 +10,7 @@ import java.util.List;
  *
  * currencyCode es la moneda en que llego amount, y destinationAmount lo que entra al destino de una transferencia
  * entre monedas distintas (FA-51). shares son las partes de un movimiento compartido, vacia si no se comparte
- * (FIN-66).
+ * (FIN-66). plannedInstallmentCount son las cuotas de un gasto pendiente de tarjeta (FIN-267): null o 1 es sin cuotas.
  */
 public record CreateTransactionCommand(
         String type,
@@ -23,7 +23,8 @@ public record CreateTransactionCommand(
         String description,
         String notes,
         String occurredAt,
-        List<ShareCommand> shares) {
+        List<ShareCommand> shares,
+        Integer plannedInstallmentCount) {
 
     public CreateTransactionCommand {
         shares = shares == null ? List.of() : shares;

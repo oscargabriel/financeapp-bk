@@ -1,0 +1,34 @@
+info:
+  name: Usuario para el cupo del asistente — alta
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{baseUrl}}/auth/register"
+  body:
+    type: json
+    data: |-
+      {
+        "email": "{{emailAsistenteCupo}}",
+        "password": "{{claveAsistenteCupo}}",
+        "firstName": "Cupo",
+        "lastName": "Bruno",
+        "baseCurrencyCode": "COP",
+        "timezone": "America/Bogota"
+      }
+  auth:
+    type: basic
+    username: "{{basicUser}}"
+    password: "{{basicPass}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+  scripts:
+    - type: before-request
+      code: |-
+        bru.setVar("emailAsistenteCupo", "asistente-cupo-" + Date.now() + "@bruno.local");
+        bru.setVar("claveAsistenteCupo", "unaClaveLarga");

@@ -1,7 +1,7 @@
 info:
   name: Perfil de un usuario gratis sin vincular
   type: http
-  seq: 87
+  seq: 108
 
 http:
   method: GET

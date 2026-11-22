@@ -3,13 +3,16 @@
 Cloud Run (`financeapp-bk-git`, región `europe-west1`) contra Neon. Los dos en plan gratuito y con
 escala a 0: hay un solo usuario.
 
-**Estado al 31-10-2026:** el servicio corre el merge de `dev` a `main` del PR #49 (commit
-`957a89b`, build `b97bca36`, revisión `financeapp-bk-git-00024-dfd`), que lleva de FIN-93 a
-FIN-224, con el PDF del resumen general (epic FIN-208). El anterior era el del PR #22 (`cf9bdca`,
-25-10-2026). Neon se recreó el 31-10-2026 con `schema.sql` de `083c0f1`, que incluye todos los
-`update/` hasta `20261027_01`, y con la demo de `demo@financeapp.local` (ver el registro y *La demo
-en Neon*). Desde FIN-134 el servicio tiene login
-con Google y el bot de Telegram (ver *Webhook de Telegram*).
+**Estado al 04-11-2026:** el servicio corre el merge de `dev` a `main` del PR #61 (commit
+`af1a0f8`, build `165f8ecf`, revisión `financeapp-bk-git-00026-4rf`), con los formatos de fecha y
+números del usuario (FIN-233, FIN-236, FIN-237), los parches solapados del perfil (FIN-240) y
+`PATCH /api/users/me/preferences` (FIN-255, que saca el idioma, los formatos y la moneda base de
+`PATCH /api/users/me`). Antes corrieron el del PR #53 (`816b3cd`, build `f1beafa3`, revisión
+`00025-ttx`, 01-11-2026) y el del PR #49 (`957a89b`, revisión `00024-dfd`, 31-10-2026). Neon se
+recreó por última vez el 31-10-2026 y desde entonces recibe los `update/`: tiene hasta
+`20261102_01` (ver el registro), con la demo de `demo@financeapp.local` cargada ese día (ver *La
+demo en Neon*). Desde FIN-134 el servicio tiene login con Google y el bot de Telegram (ver *Webhook
+de Telegram*).
 
 ## Base de datos (Neon)
 
@@ -128,7 +131,8 @@ Docker, el esperado se arma igual en una base desechable del PostgreSQL 18 local
 FIN-134.
 
 ```powershell
-$hasta = '20261027_01'   # AAAAMMDD_NN del último update aplicado en Neon, según el registro
+$hasta = '20261102_01'   # AAAAMMDD_NN del último update aplicado en Neon, según el registro
+$base = '69d92e1'        # línea base de FA-5, la misma de modelo-datos.md; no cambia
 # Sin esto, con la consola en 437 u 850, PowerShell decodifica git show y pg_dump con esa página y
 # los COMMENT ON con tildes salen como diferencias falsas (FIN-43).
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
@@ -149,26 +153,29 @@ Remove-Item env:PGSSLMODE, env:PGOPTIONS, env:PGDATABASE -ErrorAction SilentlyCo
 do { Start-Sleep 1; psql -X -q -d postgres -c 'SELECT 1' *> $null } until ($LASTEXITCODE -eq 0)
 
 $tmp = New-Item -ItemType Directory -Path (Join-Path $env:TEMP "neon-$(Get-Random)")
-git show 00c3b63:docs/database/schema.sql | Set-Content "$tmp\b.sql"
-git show 00c3b63:docs/database/seed.sql   | Set-Content "$tmp\s.sql"
+git show "${base}:docs/database/schema.sql" | Set-Content "$tmp\b.sql"
+git show "${base}:docs/database/seed.sql"   | Set-Content "$tmp\s.sql"
 psql -X -q -d postgres -c 'CREATE DATABASE esperado'
-psql -X -q -v ON_ERROR_STOP=1 -d esperado -f "$tmp\b.sql"
-psql -X -q -v ON_ERROR_STOP=1 -d esperado -f "$tmp\s.sql"
-Get-ChildItem docs/database/update/*.sql |
+$fallos = @("$tmp\b.sql", "$tmp\s.sql") + (Get-ChildItem docs/database/update/*.sql |
     Where-Object { $_.Name -notlike '*baseline*' -and $_.Name.Substring(0, 11) -le $hasta } |
-    Sort-Object Name | ForEach-Object { psql -X -q -v ON_ERROR_STOP=1 -d esperado -f $_.FullName }
+    Sort-Object Name).FullName | Where-Object {
+        psql -X -q -v ON_ERROR_STOP=1 -d esperado -f $_ | Out-Null; $LASTEXITCODE -ne 0 }
 $esperado = Volcar esperado
 
 docker stop $cid | Out-Null
 $guardadas | ForEach-Object { [Environment]::SetEnvironmentVariable($_.n, $_.v) }
 
-"Neon: $($neon.Count) líneas · esperado: $($esperado.Count) líneas"
-$dif = Compare-Object $esperado $neon
-if ($dif) { 'HAY DIFERENCIAS (=> solo en Neon)'; $dif } else { 'sin diferencias' }
+"Neon: $(@($neon).Count) líneas · esperado: $(@($esperado).Count) líneas"
+if ($fallos -or -not $neon -or -not $esperado) { 'SIN COMPARACIÓN: falló un script o un lado quedó vacío'; $fallos }
+elseif ($dif = Compare-Object $esperado $neon) { 'HAY DIFERENCIAS (=> solo en Neon)'; $dif }
+else { 'sin diferencias' }
 ```
 
-La línea base es `00c3b63`, igual que en la comprobación de `modelo-datos.md`. Si sale una
+La línea base es `69d92e1`, la misma de la comprobación de `modelo-datos.md`. Si sale una
 diferencia, hay un update aplicado que no está en el registro, o uno del registro que no se aplicó.
+`SIN COMPARACIÓN` no dice nada de Neon: hasta el 04-11-2026 el bloque partía de `00c3b63`, que no
+existe en el repo; la base esperada quedaba vacía, `Compare-Object` fallaba y el bloque imprimía
+`sin diferencias` igual.
 
 ### Aplicar un `update/` nuevo
 
@@ -226,6 +233,7 @@ verdad.
 | Update | Aplicado en Neon | Notas |
 |---|---|---|
 | Base recreada: `schema.sql` y `seed.sql` de `083c0f1`, más una tasa USD→COP y la demo de `demo@` | 31-10-2026: esquema, semilla y tasa antes del merge del PR #49; la demo después del despliegue | Decisión del epic FIN-13: se recrea en vez de aplicar `20261026_01` y `20261027_01`, que ese `schema.sql` ya incluye. Los dos modifican tablas y van antes de la app nueva, que lee `finance.users.plan` y `finance.users.language`; entre la recreación y el despliegue, la app anterior (`cf9bdca`) no funcionó, porque lee `finance.courtesies`. La demo se cargó después desde el editor SQL de Neon, con `demo-data.sql` pasado a SQL plano. **Sin snapshot previo**, como en las recreaciones anteriores. Comprobación: 4 usuarios (`demo@` y sus tres personas), 1 tasa USD→COP, 11 cuentas con 395 movimientos, 0 descuadradas. Sin comparación de esquemas |
+| `20261102_01_formatos_del_usuario.sql` (FIN-233) | 02-11-2026, antes del merge del PR #61, desde el editor SQL de Neon | Primer update aplicado en vez de recrear. Aditivo: los 5 usuarios (la demo y una cuenta real) quedaron en `dmy` y `dot-comma`, con `ck_users_date_format` y `ck_users_number_format`. **Sin snapshot previo.** Ensayado antes en una base local con `schema.sql` y `seed.sql` de `083c0f1` y la demo: sin cambios en los conteos, saldos cuadrados. Comparación de esquemas después de aplicarlo, con `$hasta = '20261102_01'`: 1424 líneas por lado, `sin diferencias` frente a la línea base más los 30 updates y frente al `schema.sql` de `dev`. No se comparó antes de aplicar |
 
 Esa es la última recreación: desde ahí, cada update aplicado lleva su fila.
 
@@ -235,8 +243,8 @@ Los registros anteriores (el de la promoción del PR #19, con `schema.sql` de `3
 FIN-134, con `schema.sql` de `0ab5e6f` del 17-10-2026; el de FIN-43, con `schema.sql` de `970844c` del 12-10-2026; el de FA-128, con `schema.sql` de `de1f996`
 del 10-10-2026, y antes la línea base de `00c3b63` más `20261005_01` y `20261005_02`, 05-10-2026)
 quedaron sin efecto con las recreaciones; están en la historia de git de este archivo. El script de
-comparación sigue partiendo de `00c3b63` más los updates: con `$hasta = '20261027_01'` reproduce el
-`schema.sql` cargado.
+comparación parte de `69d92e1` más los updates: con `$hasta = '20261027_01'` reproduce el
+`schema.sql` cargado el 31-10-2026.
 
 ### Correos admitidos
 
@@ -537,7 +545,7 @@ nivel gratuito.
 |---|---|---|---|
 | `db-password` | `DB_PASSWORD` | `spring.r2dbc.password` | Contraseña del rol de Neon con el que se conecta la app |
 | `jwt-secret` | `JWT_SECRET` | `spring.security.jwt.secret` | Clave HS256 de los tokens. 32 bytes o más, o `JwtConfig` aborta el arranque |
-| `basic-password` | `BASIC_PASSWORD` | `spring.security.basic.password` | Contraseña de la credencial compartida de `/auth/*` y `/status` |
+| `basic-password` | `BASIC_PASSWORD` | `spring.security.basic.password` | Contraseña de la credencial compartida de `/auth/*` y `/status`. En blanco la app no arranca |
 | `gemini-api-key` | `GEMINI_API_KEY` | `asistente.gemini.api-key` | Key de Google AI Studio para el asistente (FA-77). Hoy es la misma que la de local (decisión del 10-10-2026, FA-100) |
 | `telegram-bot-token` | `TELEGRAM_BOT_TOKEN` | `telegram.bot-token` | Token del bot que entrega @BotFather (FIN-89). Creado el 17-10-2026 (FIN-134) |
 | `telegram-webhook-secret` | `TELEGRAM_WEBHOOK_SECRET` | `telegram.webhook-secret` | Secreto con el que Telegram autentica cada update del webhook: 32 a 256 caracteres de `A-Z`, `a-z`, `0-9`, `_` y `-`, o `SecurityConfig` aborta el arranque (FIN-89). Creado el 17-10-2026 (FIN-134) |
@@ -567,10 +575,11 @@ producción.
 | `DB_PORT` | `5432` | Puerto de `spring.r2dbc.url`. Secreto hasta el 21-10-2026 |
 | `DB_NAME` | Base de Neon | Base de `spring.r2dbc.url`. Secreto hasta el 21-10-2026 |
 | `DB_USERNAME` | Rol de Neon con el que se conecta la app | `spring.r2dbc.username`, sin default. Secreto hasta el 21-10-2026 |
-| `BASIC_USERNAME` | Usuario de la credencial compartida de `/auth/*` y `/status` | `spring.security.basic.username`, sin default. Secreto hasta el 21-10-2026 |
+| `BASIC_USERNAME` | Usuario de la credencial compartida de `/auth/*` y `/status` | `spring.security.basic.username`, sin default; en blanco la app no arranca. Secreto hasta el 21-10-2026 |
 | `CORS_ALLOWED_ORIGINS` | `*` | Provisional mientras no haya frontend (26-09-2026). Se reemplaza en FA-65 |
 | `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Elegido en FA-100 (10-10-2026): el de la prueba contra Gemini real de FA-101. Desde FIN-164 (24-10-2026) el local usa el mismo: 3.1 daba 503 y colas de hasta 39 s. El asistente solo elige una de tres funciones y extrae sus argumentos; `gemini-3.5-flash` quedó descartado por costo. Cambiarlo no requiere desplegar |
 | `GOOGLE_CLIENT_ID` | El ID del OAuth Client *Aplicación web* de Google Cloud Console, con `https://financeapp-fr.vercel.app` como origen autorizado | El mismo que usa el front (FIN-52). Es público, pero va sin default: con uno ajeno la app aceptaría tokens de otro cliente. El *Client secret* de ese cliente no se usa y no se guarda. Definido el 17-10-2026 (FIN-134) |
+| `TELEGRAM_BOT_USERNAME` | El usuario del bot sin `@` (el que entregó @BotFather; 5 a 32 caracteres de `A-Za-z0-9_`) | `telegram.enlace.bot-username`, sin default: la app no arranca sin él (FIN-206). Con él se arma la `url` de `POST /api/users/me/telegram/link` (`https://t.me/<bot>?start=<token>`). Es público, pero va en el servicio y no en el repo. Se agrega **antes** del merge que trae la propiedad, como toda propiedad sin default |
 | `GEMINI_TIMEOUT` | `30s` | Tope de toda la llamada a Gemini, con el reintento incluido (FIN-164); el default de `application.yaml` también es 30 s desde entonces. FIN-113: con varios archivos en un mensaje, el default de 20 s que tenía antes se quedaba corto. Definido el 17-10-2026 (FIN-134). Medido el 17-10-2026 con `gemini-3.1-flash-lite`: casi todos responden entre 2 y 16 s, pero dos recibos con una nota de voz llegaron una vez a los 20 s (502), y una nota WebM sola tardó 25 s en el peor de tres intentos (`docs/verificaciones-manuales.md`). Cambiarlo no requiere desplegar |
 
 `GOOGLE_PROVEEDOR` no se define: vale `google` por defecto, y el stub de `bruno/auth-google/` no
@@ -585,6 +594,13 @@ existe con el perfil `prod` aunque se pida (FIN-89).
 `REGISTRO_ADMITIDOS_ENABLED` tampoco se define: vale `true` por defecto, y el registro queda
 restringido a la lista de *Correos admitidos* (FA-103). Para abrirlo a cualquiera, se define en
 `false` en el servicio, sin desplegar.
+
+`LOGIN_INTENTOS_MAX_FALLOS`, `LOGIN_INTENTOS_VENTANA` y `LOGIN_INTENTOS_MAX_ENTRADAS` tampoco se
+definen: valen `5`, `15m` y `10000` por defecto, y fijan el límite de intentos del login: cuántos
+fallos del mismo correo e IP bloquean, en cuánto tiempo se cuentan (y cuánto dura el bloqueo desde el
+último) y cuántos pares recuerda el conteo en memoria. Se ajustan en el servicio, sin desplegar; la
+ventana lleva el formato de `Duration` de Spring (`15m`, `900s`). Un valor menor que 1 en los dos
+números, o una ventana de cero o negativa, impide que la revisión arranque.
 
 `ASISTENTE_MAX_IMAGENES` tampoco se define: vale `3` por defecto, y es cuántas imágenes admite un
 mensaje del chat web, además de un audio (FIN-113). Se ajusta en el servicio tras probar con el
@@ -601,7 +617,15 @@ negativo impide que la revisión arranque. La tabla que la guarda,
 `finance.assistant_conversations`, la crea `update/20261018_01_conversaciones_del_asistente.sql`,
 que se aplica en Neon **antes** de desplegar: sin ella, cada mensaje al asistente falla.
 
-El resto de propiedades (`DB_SSL_MODE`, `JWT_EXPIRATION`, `APP_TIMEZONE`, `STARTUP_DB_CHECK_*`,
+`TELEGRAM_ENLACE_VIGENCIA` tampoco se define: vale `10m` por defecto, y es cuánto sirve el enlace
+que pide `POST /api/users/me/telegram/link` (FIN-206). Se ajusta en el servicio sin desplegar, con
+el formato de `Duration` de Spring (`15m`, `90s`). Un valor de cero o negativo impide que la
+revisión arranque. La tabla que guarda los pedidos, `finance.telegram_link_requests`, y el índice
+parcial de `users.phone` los crea `update/20261113_01_enlace_de_telegram.sql`, que se aplica en
+Neon **antes** de desplegar: la app vieja no lee la tabla y el índice nuevo es más laxo que el
+viejo, así que no la rompe; sin ella, la nueva falla en cada pedido del enlace.
+
+El resto de propiedades (`DB_SSL_MODE`, `DB_POOL_MAX_ACQUIRE_TIME`, `DB_STATEMENT_TIMEOUT`, `JWT_EXPIRATION`, `APP_TIMEZONE`, `STARTUP_DB_CHECK_*`,
 `GEMINI_BASE_URL`, `GOOGLE_JWKS_URI`, `GOOGLE_TIMEOUT`, `TELEGRAM_BASE_URL`,
 `TELEGRAM_TIMEOUT`…)
 usa el default de `application.yaml`.
@@ -734,6 +758,24 @@ De 0 a 1 instancia, fijado tanto en el servicio como en la revisión. Cloud Run 
 los dos, así que si alguna vez difieren, manda el más bajo. El pool R2DBC abre hasta 10 conexiones
 por instancia: 1 × 10 frente a las 901 de `max_connections` de Neon. Si sube el máximo de
 instancias, rehacer esa cuenta aquí y en `application.yaml`.
+
+El pool espera una conexión libre como mucho 5 s (`DB_POOL_MAX_ACQUIRE_TIME`) y la base corta cada
+sentencia a los 30 s (`DB_STATEMENT_TIMEOUT`); los dos valores llevan unidad (`5s`, `30s`), porque
+un número solo se lee como milisegundos (`30` corta a los 30 ms). Las dos fallan con el 500 de siempre y el log nombra
+el motivo: `sin conexion libre del pool en max-acquire-time` o `sentencia cortada por
+statement_timeout`. Se cambian en el servicio sin redesplegar. `0` en `DB_STATEMENT_TIMEOUT` apaga el
+corte y un negativo impide arrancar (Postgres lo rechaza al abrir la conexión); un negativo en
+`DB_POOL_MAX_ACQUIRE_TIME` deja la espera sin tope. El pool no reintenta la adquisición
+(`acquire-retry: 0`), así que ese tope es la espera entera. Si un Neon que tarda más de 3 s en
+despertar empieza a dar 500 en la primera petición, `SPRING_R2DBC_POOL_ACQUIRE_RETRY=1` en el
+servicio devuelve el reintento sin redesplegar.
+
+El límite de intentos del login cuenta **por instancia** y en memoria: con más de una instancia el
+tope se multiplica, y un reinicio, un despliegue o un arranque en frío borra el conteo. Si sube el
+máximo de instancias, hay que decidir si ese límite sigue valiendo o necesita un almacén compartido.
+La IP con que cuenta es el **último** valor de `X-Forwarded-For`, el que agrega Cloud Run; eso vale
+mientras el servicio se alcance directo por su URL. Con un balanceador delante, el último valor sería
+el del balanceador, todos los clientes compartirían IP y el límite quedaría solo por correo.
 
 Con mínimo 0, el primer request tras unos minutos sin uso paga el arranque en frío de la JVM y,
 si Neon también se suspendió, el de la base. El caché AOT de la imagen acorta el de la JVM: ver

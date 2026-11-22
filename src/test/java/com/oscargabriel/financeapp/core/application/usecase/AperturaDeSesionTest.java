@@ -2,6 +2,7 @@ package com.oscargabriel.financeapp.core.application.usecase;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -58,7 +59,7 @@ class AperturaDeSesionTest {
 
     @BeforeEach
     void emisionPosible() {
-        when(emisor.issueFor(ID, VERSION)).thenReturn(TOKEN);
+        when(emisor.issueFor(eq(ID), eq(VERSION), any())).thenReturn(TOKEN);
         when(generador.generar()).thenReturn(REFRESH);
         when(generador.hash(REFRESH)).thenReturn(HASH_DEL_REFRESH);
         when(sesiones.borrarVencidas(any())).thenReturn(Mono.empty());
@@ -81,6 +82,18 @@ class AperturaDeSesionTest {
         assertThat(abierta.getValue().expiresAt()).isEqualTo(AHORA.plus(DURACION_DE_LA_SESION));
         assertThat(abierta.getValue().id()).isNotNull();
         assertThat(abierta.getValue().familyId()).isNotNull().isNotEqualTo(abierta.getValue().id());
+    }
+
+    /** FIN-286: el access nace con la sesion de la fila que se guardo, no con otra. */
+    @Test
+    void emiteElAccessConElFamilyIdDeLaFilaGuardada() {
+        StepVerifier.create(apertura().abrir(ID, VERSION))
+                .expectNextCount(1)
+                .verifyComplete();
+
+        ArgumentCaptor<NewRefreshToken> abierta = ArgumentCaptor.forClass(NewRefreshToken.class);
+        verify(sesiones).abrir(abierta.capture());
+        verify(emisor).issueFor(ID, VERSION, abierta.getValue().familyId());
     }
 
     /** Un refresh que no quedo guardado no serviria: mejor fallar que entregarlo. */

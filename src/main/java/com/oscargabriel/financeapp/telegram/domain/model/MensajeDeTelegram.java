@@ -29,6 +29,14 @@ public record MensajeDeTelegram(long chatId, boolean privado, Long remitenteId, 
         return esComando(START);
     }
 
+    /** El token de un enlace profundo: lo que sigue a {@code /start }, sin espacios al borde. Vacio sin parametro (FIN-206). */
+    public Optional<String> parametroDeStart() {
+        if (!esStart()) {
+            return Optional.empty();
+        }
+        return Optional.of(texto.strip().substring(START.length()).strip()).filter(parametro -> !parametro.isEmpty());
+    }
+
     /** Pide desvincular el chat, con confirmacion (FIN-149). */
     public boolean esDesvincular() {
         return esComando(DESVINCULAR);

@@ -53,7 +53,8 @@ Los usuarios anteriores quedaron en `dmy` y `dot-comma`. El API sigue enviando l
 y los montos (números JSON) igual: darles el formato es del cliente. También vienen en las respuestas
 de `PATCH /users/me`, `PATCH /users/me/preferences` y de `DELETE /users/me/telegram`.
 
-`telegramLinked` (FIN-60) es `true` si el usuario vinculó un chat del bot de Telegram compartiendo su
+`telegramLinked` (FIN-60) es `true` si el usuario vinculó un chat del bot de Telegram con el enlace
+que pide en [`POST /api/users/me/telegram/link`](#post-apiusersmetelegramlink) y compartiendo su
 contacto **y** su `phone` sigue en la lista de admitidos. Es el mismo criterio con el que el bot
 atiende cada mensaje: si el teléfono sale de la lista, el campo pasa a `false` y el bot trata el chat
 como sin vincular desde el siguiente mensaje. Cómo se vincula está en [telegram.md](telegram.md).
@@ -108,8 +109,8 @@ Modifica el perfil del usuario del token. **Bearer.** Se envían solo los campos
 - Cambiar el correo no invalida el token: sigue sirviendo hasta que vence.
 - **Cambiar el `phone` desvincula el chat de Telegram** (FIN-60), porque el chat se verificó con el
   teléfono anterior: la respuesta trae `telegramLinked` en `false`. Borrarlo también desvincula;
-  mandar el mismo `phone` no. Para volver a vincular, el usuario comparte otra vez su contacto en el
-  bot. Si el chat estaba vinculado, el bot le avisa que se desvinculó (FIN-148); un fallo de ese
+  mandar el mismo `phone` no. Para volver a vincular, el usuario pide otro enlace con
+  [`POST /users/me/telegram/link`](#post-apiusersmetelegramlink) y lo abre en el bot. Si el chat estaba vinculado, el bot le avisa que se desvinculó (FIN-148); un fallo de ese
   aviso no cambia la respuesta.
 
 **Orden de los errores.** Sale solo el primer paso que falle, y ningún error aplica nada:
@@ -118,8 +119,10 @@ Modifica el perfil del usuario del token. **Bearer.** Se envían solo los campos
 2. Parche vacío (400 en `body`).
 3. Si el correo cambia: que el usuario tenga contraseña (409 en `currentPassword`), que la haya
    mandado y sea la correcta (400 en `currentPassword`) y que el correo esté libre (409 en `email`).
-4. Que el celular no sea de otro usuario no borrado (409 en `phone`). El propio, sin cambios, no
-   cuenta, y el de un usuario borrado queda libre (FIN-147).
+
+El celular no tiene paso de unicidad (FIN-206): dos usuarios pueden declarar el mismo `phone`, y no
+hay 409 en `phone`. El número solo debe ser de una cuenta con un chat vinculado a la vez; eso lo
+decide la vinculación en el bot, que desvincula a la otra cuenta (ver [telegram.md](telegram.md)).
 
 ```json
 {
@@ -142,7 +145,6 @@ Modifica el perfil del usuario del token. **Bearer.** Se envían solo los campos
 | 400 | `INVALID_CREDENTIALS` | `currentPassword` | El correo cambia y la contraseña actual no es correcta |
 | 409 | `INVALID_STATE` | `currentPassword` | El correo cambia y el usuario no tiene contraseña (`hasPassword: false`), la mande o no |
 | 409 | `DUPLICATE_RESOURCE` | `email` | Otro usuario ya usa ese correo, sin distinguir mayúsculas |
-| 409 | `DUPLICATE_RESOURCE` | `phone` | Otro usuario no borrado ya usa ese celular |
 
 **La contraseña equivocada es 400, no 401.** El token es válido: un 401 haría que el cliente cerrara
 la sesión de alguien que solo se equivocó al escribir. Se verifica antes que el correo, así que con
@@ -247,8 +249,8 @@ Desvincula el chat de Telegram del usuario del token (FIN-148). **Bearer.** Sin 
 | `removePhone` | boolean | Opcional, `false` si falta. `true` o `false` sin distinguir mayúsculas. Con `true` también deja `phone` en `null` |
 
 - No exige acceso total (FIN-171): un usuario gratis puede desvincular su chat para liberar el número.
-- Solo desvincular conserva el `phone`: el usuario vuelve a vincular el chat compartiendo su
-  contacto en el bot.
+- Solo desvincular conserva el `phone`: el usuario vuelve a vincular el chat pidiendo otro enlace
+  con [`POST /users/me/telegram/link`](#post-apiusersmetelegramlink) y abriéndolo en el bot.
 - Con `removePhone=true` el chat no se puede volver a vincular hasta que el usuario guarde otra vez
   un celular con `PATCH /api/users/me`.
 - Si el chat estaba vinculado, el bot le avisa en ese chat que se desvinculó y se olvida la
@@ -265,6 +267,47 @@ Desvincula el chat de Telegram del usuario del token (FIN-148). **Bearer.** Sin 
 |---|---|---|---|
 | 400 | `VALIDATION_ERROR` | `removePhone` | No es `true` ni `false`. No se toca nada |
 | 401 | `UNAUTHENTICATED` | `authorization` | Sin Bearer, con el Basic compartido, o el usuario fue desactivado o borrado |
+
+### `POST /api/users/me/telegram/link`
+
+Pide el enlace que abre el bot y vincula el chat del usuario del token (FIN-206). **Bearer.** Sin
+cuerpo: el usuario sale del token.
+
+```json
+{
+  "url": "https://t.me/<bot>?start=<token>",
+  "expiresAt": "2026-11-13T15:10:00Z"
+}
+```
+
+**200 OK**
+
+| Campo | Tipo | Qué es |
+|---|---|---|
+| `url` | string | `https://t.me/<bot>?start=<token>`. El `<bot>` es `TELEGRAM_BOT_USERNAME`. El token son 43 caracteres de `A-Za-z0-9_-`, de un solo uso |
+| `expiresAt` | string | El vencimiento, en UTC (ISO-8601). Son 10 minutos desde el pedido (`TELEGRAM_ENLACE_VIGENCIA`) |
+
+- **Un pedido nuevo invalida el anterior**: el usuario tiene un solo pedido, y pedir otro reemplaza el
+  token y quita el chat que lo hubiera abierto. Abrir el viejo en el bot responde que el enlace no sirve.
+- Un pedido rechazado (403 o 409) no crea ni reemplaza nada: el token anterior sigue como estaba.
+- Pedirlo con el chat ya vinculado es válido y no cambia la vinculación; sirve para mover la cuenta a
+  otro chat.
+- El enlace solo se abre en el bot y se completa con el contacto propio del `phone` de esta cuenta;
+  ver *Vincular el chat* en [telegram.md](telegram.md).
+
+**Orden de los errores.** Sale solo el primer paso que falle y ningún error crea un pedido:
+
+1. Bearer válido (401).
+2. Acceso total (403 en `plan`). Va antes que el celular: a un usuario gratis no le sirve agregarlo.
+3. Un `phone` en el perfil que esté en la lista de admitidos (409 en `phone`).
+
+**Errores propios**
+
+| HTTP | `code` | `field` | Cuándo |
+|---|---|---|---|
+| 401 | `UNAUTHENTICATED` | `authorization` | Sin Bearer, con el Basic compartido, o el usuario fue desactivado o borrado |
+| 403 | `FULL_ACCESS_REQUIRED` | `plan` | El plan efectivo es `FREE`, tenga o no celular |
+| 409 | `INVALID_STATE` | `phone` | El usuario no tiene `phone`, o su `phone` no está en la lista de admitidos. `Para vincular Telegram hace falta un celular admitido en tu perfil` (`To link Telegram your profile needs an approved phone number` en inglés) |
 
 ### `PUT /api/users/me/password`
 

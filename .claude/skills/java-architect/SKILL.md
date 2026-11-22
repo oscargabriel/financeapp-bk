@@ -28,7 +28,6 @@ Leer según la tarea, no de entrada:
   R2DBC, testing slices, Micrometer y GraalVM native. Cuando la tarea toque infraestructura Spring.
 - `references/java25-functional.md` — cheatsheet Java 25: records, sealed classes, pattern
   matching, virtual threads, streams, Optional, Project Reactor.
-- `references/compact-rules.md` — bloque autocontenido de reglas para inyectar a sub-agentes.
 
 ## Paso 1 — Capturar intención
 

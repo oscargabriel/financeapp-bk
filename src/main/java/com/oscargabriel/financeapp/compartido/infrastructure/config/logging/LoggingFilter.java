@@ -1,6 +1,7 @@
 package com.oscargabriel.financeapp.compartido.infrastructure.config.logging;
 
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 
 import org.slf4j.MDC;
 import org.springframework.core.Ordered;
@@ -27,7 +28,7 @@ public class LoggingFilter implements WebFilter {
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
-        String requestId = UUID.randomUUID().toString();
+        String requestId = generarRequestId();
 
         exchange.getAttributes().put(REQUEST_ID, requestId);
         MDC.put(REQUEST_ID, requestId);
@@ -35,5 +36,12 @@ public class LoggingFilter implements WebFilter {
         return chain.filter(exchange)
                 .contextWrite(ctx -> ctx.put(REQUEST_ID, requestId))
                 .doFinally(signal -> MDC.remove(REQUEST_ID));
+    }
+
+    private static String generarRequestId() {
+        ThreadLocalRandom random = ThreadLocalRandom.current();
+        long bitsConVersion = (random.nextLong() & 0xffff_ffff_ffff_0fffL) | 0x0000_0000_0000_4000L;
+        long bitsConVariante = (random.nextLong() & 0x3fff_ffff_ffff_ffffL) | 0x8000_0000_0000_0000L;
+        return new UUID(bitsConVersion, bitsConVariante).toString();
     }
 }

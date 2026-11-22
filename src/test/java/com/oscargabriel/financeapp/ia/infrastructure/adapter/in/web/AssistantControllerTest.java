@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -11,6 +12,7 @@ import static org.springframework.security.test.web.reactive.server.SecurityMock
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Arrays;
@@ -24,6 +26,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.slf4j.LoggerFactory;
@@ -40,6 +43,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.web.reactive.function.BodyInserters;
 
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DemasiadasPeticionesException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
@@ -64,6 +68,8 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import reactor.core.publisher.Mono;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /** Sin el base-path /api, como los demas slices: bruno/assistant/ prueba la ruta completa. */
 @WebFluxTest(AssistantController.class)
@@ -72,6 +78,7 @@ class AssistantControllerTest {
 
     private static final String RUTA = "/assistant/messages";
     private static final String TEXTO = "gaste 20 mil en el almuerzo";
+    private static final JsonMapper json = JsonMapper.builder().build();
 
     @Autowired
     private WebTestClient webTestClient;
@@ -92,6 +99,12 @@ class AssistantControllerTest {
 
     private void responde(AssistantReply respuesta) {
         when(assistant.atender(eq(AsistenteMother.USER_ID), eq(AssistantChannel.WEB_CHAT), any(AssistantMessage.class))).thenReturn(Mono.just(respuesta));
+    }
+
+    private void cupoAgotado() {
+        when(assistant.atender(eq(AsistenteMother.USER_ID), eq(AssistantChannel.WEB_CHAT), any(AssistantMessage.class)))
+                .thenReturn(Mono.error(new DemasiadasPeticionesException("error.asistente.cupo-agotado", "data",
+                        Duration.ofMillis(12_300))));
     }
 
     static Stream<Arguments> datosInvalidos() {
@@ -115,6 +128,17 @@ class AssistantControllerTest {
     }
 
     @Test
+    void unCuerpoJsonSobreElMaximoDeLecturaEsUn413SinLlamarAlAsistente() {
+        envia("{\"data\": \"" + "x".repeat(1_100_000) + "\"}")
+                .expectStatus().isEqualTo(HttpStatus.CONTENT_TOO_LARGE)
+                .expectBody()
+                .jsonPath("$.errors[0].code").isEqualTo("PAYLOAD_TOO_LARGE")
+                .jsonPath("$.errors[0].field").isEqualTo("body");
+
+        verifyNoInteractions(assistant);
+    }
+
+    @Test
     void milCaracteresSeAceptanYPasanTalCualConElUsuarioDelToken() {
         responde(AssistantReply.noSoportado("No soportado"));
         String mil = "x".repeat(1000);
@@ -129,7 +153,10 @@ class AssistantControllerTest {
         webTestClient.post().uri(RUTA).contentType(MediaType.APPLICATION_JSON).bodyValue(Map.of("data", TEXTO))
                 .exchange()
                 .expectStatus().isUnauthorized()
-                .expectHeader().valueEquals("WWW-Authenticate", "Bearer");
+                .expectHeader().valueEquals("WWW-Authenticate", "Bearer")
+                .expectBody()
+                .jsonPath("$.errors[0].code").isEqualTo("UNAUTHENTICATED")
+                .jsonPath("$.errors[0].field").isEqualTo("authorization");
 
         verifyNoInteractions(assistant);
     }
@@ -139,7 +166,10 @@ class AssistantControllerTest {
         webTestClient.post().uri(RUTA).headers(BasicMother.cabecera()).contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(Map.of("data", TEXTO))
                 .exchange()
-                .expectStatus().isUnauthorized();
+                .expectStatus().isUnauthorized()
+                .expectBody()
+                .jsonPath("$.errors[0].code").isEqualTo("UNAUTHENTICATED")
+                .jsonPath("$.errors[0].field").isEqualTo("authorization");
 
         verifyNoInteractions(assistant);
     }
@@ -149,8 +179,8 @@ class AssistantControllerTest {
         UUID id = UUID.fromString("30000000-0000-7000-8000-000000000001");
         UUID grupo = UUID.fromString("71000000-0000-7000-8000-000000000001");
         responde(AssistantReply.creado("Registre un gasto. Confirmalo o descartalo.", new CreatedGroup(grupo, List.of(
-                new CreatedMovement(id, TransactionType.EXPENSE, "PENDING", new BigDecimal("20000"), "COP",
-                        "Almuerzo", Instant.parse("2026-10-08T15:00:00Z"), "Efectivo", null, "Mercado")))));
+                new CreatedMovement(1, id, TransactionType.EXPENSE, "PENDING", new BigDecimal("20000"), "COP",
+                        "Almuerzo", Instant.parse("2026-10-08T15:00:00Z"), "Efectivo", null, "Mercado", 3)))));
 
         envia(Map.of("data", TEXTO))
                 .expectStatus().isOk()
@@ -160,6 +190,8 @@ class AssistantControllerTest {
                 .jsonPath("$.transaction").doesNotExist()
                 .jsonPath("$.group.id").isEqualTo(grupo.toString())
                 .jsonPath("$.group.transactions.length()").isEqualTo(1)
+                .jsonPath("$.group.transactions[0].number").isEqualTo(1)
+                .jsonPath("$.group.transactions[0].plannedInstallmentCount").isEqualTo(3)
                 .jsonPath("$.group.transactions[0].id").isEqualTo(id.toString())
                 .jsonPath("$.group.transactions[0].type").isEqualTo("EXPENSE")
                 .jsonPath("$.group.transactions[0].status").isEqualTo("PENDING")
@@ -172,6 +204,63 @@ class AssistantControllerTest {
                 .jsonPath("$.group.transactions[0].origin").doesNotExist()
                 .jsonPath("$.report").isEqualTo(null)
                 .jsonPath("$.balance").isEqualTo(null);
+    }
+
+    @Test
+    void unaCorreccionSaleComoUpdateTransactionsConElGrupoSusNumerosYSinReporteNiSaldo() {
+        UUID grupo = UUID.fromString("71000000-0000-7000-8000-000000000001");
+        responde(AssistantReply.corregido("Corregí el movimiento 2.", new CreatedGroup(grupo, List.of(
+                new CreatedMovement(2, UUID.randomUUID(), TransactionType.EXPENSE, "PENDING", new BigDecimal("50000"),
+                        "COP", "Almuerzo", Instant.parse("2026-10-08T15:00:00Z"), "Efectivo", null, "Mercado",
+                        null)))));
+
+        envia(Map.of("data", TEXTO))
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.intent").isEqualTo("UPDATE_TRANSACTIONS")
+                .jsonPath("$.message").isEqualTo("Corregí el movimiento 2.")
+                .jsonPath("$.group.id").isEqualTo(grupo.toString())
+                .jsonPath("$.group.transactions.length()").isEqualTo(1)
+                .jsonPath("$.group.transactions[0].number").isEqualTo(2)
+                .jsonPath("$.report").isEqualTo(null)
+                .jsonPath("$.balance").isEqualTo(null);
+    }
+
+    @Test
+    void unaCorreccionSinPendientesSaleConTransactionsVacia() {
+        UUID grupo = UUID.fromString("71000000-0000-7000-8000-000000000001");
+        responde(AssistantReply.corregido("Corregí el movimiento 1.", new CreatedGroup(grupo, List.of())));
+
+        envia(Map.of("data", TEXTO))
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.intent").isEqualTo("UPDATE_TRANSACTIONS")
+                .jsonPath("$.group.id").isEqualTo(grupo.toString())
+                .jsonPath("$.group.transactions.length()").isEqualTo(0)
+                .jsonPath("$.report").isEqualTo(null)
+                .jsonPath("$.balance").isEqualTo(null);
+    }
+
+    /** FIN-267: cada movimiento trae solo los campos del requisito, con las cuotas en null si no las tiene. */
+    @Test
+    void cadaMovimientoCreadoTraeSoloLosCamposDelRequisitoYLasCuotasEnNullSinCuotas() {
+        responde(AssistantReply.creado("Registre un gasto. Confirmalo o descartalo.", new CreatedGroup(UUID.randomUUID(),
+                List.of(new CreatedMovement(2, UUID.randomUUID(), TransactionType.EXPENSE, "PENDING",
+                        new BigDecimal("20000"), "COP", "Almuerzo", Instant.parse("2026-10-08T15:00:00Z"), "Efectivo",
+                        null, "Mercado", null)))));
+
+        envia(Map.of("data", TEXTO))
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.group.transactions[0].number").isEqualTo(2)
+                .jsonPath("$.group.transactions[0].plannedInstallmentCount").isEqualTo(null)
+                .consumeWith(resultado -> {
+                    JsonNode movimiento = json.readTree(resultado.getResponseBody()).path("group").path("transactions")
+                            .path(0);
+                    assertThat(movimiento.propertyNames()).containsExactlyInAnyOrder("number", "id", "type", "status",
+                            "amount", "currencyCode", "description", "occurredAt", "plannedInstallmentCount", "account",
+                            "destinationAccount", "category");
+                });
     }
 
     @Test
@@ -287,6 +376,35 @@ class AssistantControllerTest {
                 .isEqualTo("The assistant is not available right now; try again");
     }
 
+    @ParameterizedTest
+    @CsvSource({
+            "es, false, Alcanzaste el límite de mensajes del asistente. Intenta de nuevo más tarde",
+            "es, true, Alcanzaste el límite de mensajes del asistente. Intenta de nuevo más tarde",
+            "en, false, You reached the assistant message limit. Try again later",
+            "en, true, You reached the assistant message limit. Try again later"
+    })
+    void unMensajeValidoConCupoAgotadoEsUn429Localizado(String idioma, boolean multipart, String descripcion) {
+        cupoAgotado();
+        var solicitud = webTestClient.mutateWith(tokenDelUsuario()).post().uri(RUTA)
+                .header(HttpHeaders.ACCEPT_LANGUAGE, idioma);
+        WebTestClient.RequestHeadersSpec<?> peticion;
+        if (multipart) {
+            var archivo = ConArchivo.conArchivo(ConArchivo.jpeg(64, "x"), MediaType.IMAGE_JPEG);
+            peticion = solicitud.contentType(MediaType.MULTIPART_FORM_DATA)
+                    .body(BodyInserters.fromMultipartData(archivo.build()));
+        } else {
+            peticion = solicitud.contentType(MediaType.APPLICATION_JSON).bodyValue(Map.of("data", TEXTO));
+        }
+
+        peticion.exchange()
+                .expectStatus().isEqualTo(HttpStatus.TOO_MANY_REQUESTS)
+                .expectHeader().valueEquals(HttpHeaders.RETRY_AFTER, "13")
+                .expectBody()
+                .jsonPath("$.errors[0].code").isEqualTo("TOO_MANY_REQUESTS")
+                .jsonPath("$.errors[0].field").isEqualTo("data")
+                .jsonPath("$.errors[0].description").isEqualTo(descripcion);
+    }
+
     /** FIN-57: el mismo endpoint con multipart/form-data, un archivo y un texto opcional. */
     @Nested
     class ConArchivo {
@@ -384,6 +502,20 @@ class AssistantControllerTest {
                     .expectBody()
                     .jsonPath("$.errors[0].code").isEqualTo("VALIDATION_ERROR")
                     .jsonPath("$.errors[0].field").isEqualTo("file");
+
+            verifyNoInteractions(assistant);
+        }
+
+        @Test
+        void unaParteDesconocidaEsUn400SinLlamarAlAsistente() {
+            var cuerpo = new MultipartBodyBuilder();
+            cuerpo.part("extra", TEXTO);
+
+            envia(cuerpo)
+                    .expectStatus().isBadRequest()
+                    .expectBody()
+                    .jsonPath("$.errors[0].code").isEqualTo("VALIDATION_ERROR")
+                    .jsonPath("$.errors[0].field").isEqualTo("extra");
 
             verifyNoInteractions(assistant);
         }
@@ -499,6 +631,21 @@ class AssistantControllerTest {
     class Limites {
 
         private static final String LIMITES = "/assistant/limits";
+
+        @Test
+        void conCupoAgotadoSiguePublicandoLosLimitesDeContenido() {
+            cupoAgotado();
+            envia(Map.of("data", TEXTO)).expectStatus().isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+            clearInvocations(assistant);
+
+            webTestClient.mutateWith(tokenDelUsuario()).get().uri(LIMITES).exchange()
+                    .expectStatus().isOk()
+                    .expectBody()
+                    .jsonPath("$.maxImages").isEqualTo(3)
+                    .jsonPath("$.maxTextLength").isEqualTo(1000);
+
+            verifyNoInteractions(assistant);
+        }
 
         @Test
         void conElTokenPublicaLosLimitesPorDefecto() {

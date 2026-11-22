@@ -35,6 +35,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -54,10 +55,14 @@ import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
+import com.oscargabriel.financeapp.compartido.domain.model.DateFormat;
+import com.oscargabriel.financeapp.compartido.domain.model.NumberFormat;
 import com.oscargabriel.financeapp.compartido.support.RelojFijo;
 import com.oscargabriel.financeapp.core.domain.model.Account;
+import com.oscargabriel.financeapp.core.domain.model.AccountType;
 import com.oscargabriel.financeapp.core.domain.model.CreateTransactionCommand;
 import com.oscargabriel.financeapp.core.domain.model.InstallmentRef;
+import com.oscargabriel.financeapp.core.domain.model.Language;
 import com.oscargabriel.financeapp.core.domain.model.OriginalAmount;
 import com.oscargabriel.financeapp.core.domain.model.Plan;
 import com.oscargabriel.financeapp.core.domain.model.Transaction;
@@ -65,12 +70,16 @@ import com.oscargabriel.financeapp.core.domain.model.TransactionOrigin;
 import com.oscargabriel.financeapp.core.domain.model.TransactionStatus;
 import com.oscargabriel.financeapp.core.domain.model.TransactionType;
 import com.oscargabriel.financeapp.core.domain.model.UpdateTransactionCommand;
+import com.oscargabriel.financeapp.core.domain.model.UserProfile;
 import com.oscargabriel.financeapp.core.domain.port.in.CreateTransactionsPort;
 import com.oscargabriel.financeapp.core.domain.port.in.ResolvePlanPort;
 import com.oscargabriel.financeapp.core.domain.port.out.AccountQueryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.CategoryQueryPort;
+import com.oscargabriel.financeapp.core.domain.port.out.CurrencyQueryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.TransactionRepositoryPort;
+import com.oscargabriel.financeapp.core.domain.port.out.UserRepositoryPort;
 import com.oscargabriel.financeapp.core.support.AccountMother;
+import com.oscargabriel.financeapp.core.support.CurrencyMother;
 import com.oscargabriel.financeapp.core.support.TransactionMother;
 
 import reactor.core.publisher.Flux;
@@ -98,6 +107,12 @@ class TransactionUseCaseTest {
 
     @Mock
     private ResolvePlanPort planes;
+
+    @Mock
+    private CurrencyQueryPort monedas;
+
+    @Mock
+    private UserRepositoryPort usuarios;
 
     @Captor
     private ArgumentCaptor<Transaction> guardada;
@@ -543,7 +558,7 @@ class TransactionUseCaseTest {
             when(repositorio.findByIdAndUser(GASTO_GUARDADO_ID, USER_ID)).thenReturn(Mono.just(new Transaction(g.id(),
                     g.userId(), g.type(), null, null, null, g.amount(), g.currencyCode(), g.description(), null,
                     g.occurredAt(), TransactionStatus.PENDING, g.origin(), null, null, null, null, UUID.randomUUID(),
-                    TransactionMother.USUARIO_B, UUID.randomUUID())));
+                    TransactionMother.USUARIO_B, UUID.randomUUID(), null)));
 
             enConflictoEn(modificarGasto(unParche().description("Otra").build()), "status");
         }
@@ -572,6 +587,244 @@ class TransactionUseCaseTest {
                             unGastoGuardado().amount()).build()))
                     .assertNext(t -> assertThat(t.description()).isEqualTo("Cena de cumpleanos"))
                     .verifyComplete();
+        }
+    }
+
+    /** Las cuotas de un gasto pendiente (FIN-266): las reglas se miran sobre el movimiento que resulta del parche. */
+    @Nested
+    class CuotasDeUnPendiente {
+
+        private static final UUID SIN_CORTE_ID = UUID.fromString("20000000-0000-7000-8000-0000000000a1");
+        private static final UUID SIN_PAGO_ID = UUID.fromString("20000000-0000-7000-8000-0000000000a2");
+        private static final UUID TARJETA_USD_ID = UUID.fromString("20000000-0000-7000-8000-0000000000a3");
+
+        @BeforeEach
+        void escenario() {
+            List<Account> cuentas = new ArrayList<>(TransactionMother.cuentasDelUsuario());
+            cuentas.add(AccountMother.visa());
+            cuentas.add(new Account(SIN_CORTE_ID, "Visa sin corte", AccountType.CREDIT, "COP", BigDecimal.ZERO,
+                    BigDecimal.ZERO, new BigDecimal("1000000"), null, 5, null, true));
+            cuentas.add(new Account(SIN_PAGO_ID, "Visa sin pago", AccountType.CREDIT, "COP", BigDecimal.ZERO,
+                    BigDecimal.ZERO, new BigDecimal("1000000"), 20, null, null, true));
+            cuentas.add(new Account(TARJETA_USD_ID, "Visa USD", AccountType.CREDIT, "USD", BigDecimal.ZERO,
+                    BigDecimal.ZERO, new BigDecimal("1000"), 20, 5, null, true));
+            lenient().when(cuentasDelUsuario.findByUser(USER_ID, true)).thenReturn(Flux.fromIterable(cuentas));
+            lenient().when(categoriasDelUsuario.findActiveByUser(eq(USER_ID), any()))
+                    .thenReturn(Flux.fromIterable(TransactionMother.categoriasDelUsuario()));
+            lenient().when(monedas.findActive()).thenReturn(Flux.just(CurrencyMother.cop(), CurrencyMother.usd()));
+            lenient().when(usuarios.findActiveProfile(USER_ID)).thenReturn(Mono.just(new UserProfile(USER_ID,
+                    "ana@ejemplo.com", "Ana", null, null, "COP", "America/Bogota", Language.ES, DateFormat.DMY,
+                    NumberFormat.DOT_COMMA, true, false, false)));
+            lenient().when(repositorio.update(any())).thenReturn(Mono.just(true));
+            lenient().when(repositorio.hasPendingShares(any())).thenReturn(Mono.just(false));
+        }
+
+        /** Un gasto pendiente de 300.000 en la Visa, de septiembre: ya pasado para el reloj. */
+        private Transaction pendiente() {
+            return en(TransactionMother.unGastoPendiente(), AccountMother.VISA_ID, null, "300000");
+        }
+
+        private Mono<Transaction> parchar(Transaction guardado, UpdateTransactionCommand parche) {
+            when(repositorio.findByIdAndUser(GASTO_GUARDADO_ID, USER_ID)).thenReturn(Mono.just(guardado));
+            return useCase().update(USER_ID, GASTO_GUARDADO_ID, parche);
+        }
+
+        private void rechazaEnLasCuotas(Mono<Transaction> resultado) {
+            StepVerifier.create(resultado)
+                    .expectErrorSatisfies(error -> {
+                        DomainException bre = (DomainException) error;
+                        assertThat(bre.getCategory()).isEqualTo(ErrorCategory.INVALID_INPUT);
+                        assertThat(bre.getErrors())
+                                .extracting(DomainError::field, DomainError::code)
+                                .containsExactly(tuple("plannedInstallmentCount",
+                                        ErrorCodes.VALIDATION_ERROR.getCode()));
+                    })
+                    .verify();
+            verify(repositorio, never()).update(any());
+        }
+
+        @Test
+        void guardaLasCuotasYElPendienteSigueSiendoPendiente() {
+            StepVerifier.create(parchar(pendiente(), unParche().plannedInstallmentCount(3).build()))
+                    .assertNext(t -> {
+                        assertThat(t.plannedInstallmentCount()).isEqualTo(3);
+                        assertThat(t.status()).isEqualTo(TransactionStatus.PENDING);
+                        assertThat(t.installment()).isNull();
+                    })
+                    .verifyComplete();
+
+            verify(repositorio).update(guardada.capture());
+            assertThat(guardada.getValue().plannedInstallmentCount()).isEqualTo(3);
+        }
+
+        @Test
+        void unaCuotaGuardaNullYNoEvaluaLasReglas() {
+            Transaction enAhorros = en(TransactionMother.unGastoPendiente(), DESTINO_ID, null, "2");
+
+            StepVerifier.create(parchar(TransactionMother.conCuotasPlaneadas(enAhorros, 3),
+                            unParche().plannedInstallmentCount(1).build()))
+                    .assertNext(t -> assertThat(t.plannedInstallmentCount()).isNull())
+                    .verifyComplete();
+
+            verifyNoInteractions(monedas);
+        }
+
+        @Test
+        void unaCuotaSobreUnConfirmadoNoLoCambia() {
+            Transaction confirmado = unGastoGuardado();
+
+            StepVerifier.create(parchar(confirmado, unParche().plannedInstallmentCount(1).build()))
+                    .assertNext(t -> {
+                        assertThat(t).isEqualTo(confirmado);
+                        assertThat(t.plannedInstallmentCount()).isNull();
+                    })
+                    .verifyComplete();
+        }
+
+        @Test
+        void unaCuotaPermiteCambiarLaCuentaAUnaDeAhorros() {
+            StepVerifier.create(parchar(TransactionMother.conCuotasPlaneadas(pendiente(), 3),
+                            unParche().accountId(DESTINO_ID.toString()).plannedInstallmentCount(1).build()))
+                    .assertNext(t -> {
+                        assertThat(t.accountId()).isEqualTo(DESTINO_ID);
+                        assertThat(t.plannedInstallmentCount()).isNull();
+                    })
+                    .verifyComplete();
+        }
+
+        @Test
+        void sinElCampoElPendienteConservaSusCuotas() {
+            StepVerifier.create(parchar(TransactionMother.conCuotasPlaneadas(pendiente(), 3),
+                            unParche().description("Otra").build()))
+                    .assertNext(t -> assertThat(t.plannedInstallmentCount()).isEqualTo(3))
+                    .verifyComplete();
+        }
+
+        @Test
+        void unGastoConfirmadoNoAdmiteCuotas() {
+            rechazaEnLasCuotas(parchar(en(unGastoGuardado(), AccountMother.VISA_ID, null, "300000"),
+                    unParche().plannedInstallmentCount(3).build()));
+        }
+
+        @Test
+        void unIngresoPendienteNoAdmiteCuotas() {
+            rechazaEnLasCuotas(parchar(conEstado(unIngresoGuardado(), TransactionStatus.PENDING),
+                    unParche().plannedInstallmentCount(3).build()));
+        }
+
+        @Test
+        void unaCuentaQueNoEsTarjetaNoAdmiteCuotas() {
+            rechazaEnLasCuotas(parchar(en(TransactionMother.unGastoPendiente(), DESTINO_ID, null, "300000"),
+                    unParche().plannedInstallmentCount(3).build()));
+        }
+
+        @Test
+        void unaTarjetaSinDiaDeCorteNoAdmiteCuotas() {
+            rechazaEnLasCuotas(parchar(en(TransactionMother.unGastoPendiente(), SIN_CORTE_ID, null, "300000"),
+                    unParche().plannedInstallmentCount(3).build()));
+        }
+
+        @Test
+        void unaTarjetaSinDiaDePagoNoAdmiteCuotas() {
+            rechazaEnLasCuotas(parchar(en(TransactionMother.unGastoPendiente(), SIN_PAGO_ID, null, "300000"),
+                    unParche().plannedInstallmentCount(3).build()));
+        }
+
+        @Test
+        void unaFechaFuturaNoAdmiteCuotas() {
+            rechazaEnLasCuotas(parchar(conFecha(pendiente(), RelojFijo.DESPUES),
+                    unParche().plannedInstallmentCount(3).build()));
+        }
+
+        /** RelojFijo.AHORA es el 30 de septiembre a las 19:00 en Bogota: hoy sigue hasta las 05:00Z del 1 de octubre. */
+        @Test
+        void unaFechaDeHoyMasTardeEnLaZonaDelUsuarioAdmiteCuotas() {
+            StepVerifier.create(parchar(conFecha(pendiente(), Instant.parse("2026-10-01T04:30:00Z")),
+                            unParche().plannedInstallmentCount(3).build()))
+                    .assertNext(t -> assertThat(t.plannedInstallmentCount()).isEqualTo(3))
+                    .verifyComplete();
+        }
+
+        @Test
+        void unaFechaDeMananaEnLaZonaDelUsuarioNoAdmiteCuotas() {
+            rechazaEnLasCuotas(parchar(conFecha(pendiente(), Instant.parse("2026-10-01T05:30:00Z")),
+                    unParche().plannedInstallmentCount(3).build()));
+        }
+
+        @Test
+        void unMontoMenorQueLasCuotasEnPesosNoLasAdmite() {
+            rechazaEnLasCuotas(parchar(en(TransactionMother.unGastoPendiente(), AccountMother.VISA_ID, null, "2"),
+                    unParche().plannedInstallmentCount(3).build()));
+        }
+
+        @Test
+        void unMontoMenorQueLasCuotasEnDolaresUsaLaUnidadDeCentavos() {
+            Transaction enDolares = en(TransactionMother.unGastoPendiente(), TARJETA_USD_ID, null, "0.02");
+
+            rechazaEnLasCuotas(parchar(enDolares, unParche().plannedInstallmentCount(3).build()));
+        }
+
+        @Test
+        void unMontoDeUnaUnidadPorCuotaEnDolaresPasa() {
+            Transaction enDolares = en(TransactionMother.unGastoPendiente(), TARJETA_USD_ID, null, "0.03");
+
+            StepVerifier.create(parchar(enDolares, unParche().plannedInstallmentCount(3).build()))
+                    .assertNext(t -> assertThat(t.plannedInstallmentCount()).isEqualTo(3))
+                    .verifyComplete();
+        }
+
+        @Test
+        void cambiarLaCuentaDeUnPendienteConCuotasLasRevalida() {
+            rechazaEnLasCuotas(parchar(TransactionMother.conCuotasPlaneadas(pendiente(), 3),
+                    unParche().accountId(DESTINO_ID.toString()).build()));
+        }
+
+        @Test
+        void pasarAIngresoUnPendienteConCuotasLasRevalida() {
+            rechazaEnLasCuotas(parchar(TransactionMother.conCuotasPlaneadas(pendiente(), 3),
+                    unParche().type("INCOME").categoryId(SALARIO_ID.toString()).build()));
+        }
+
+        @Test
+        void pasarAFechaFuturaUnPendienteConCuotasLasRevalida() {
+            rechazaEnLasCuotas(parchar(TransactionMother.conCuotasPlaneadas(pendiente(), 3),
+                    unParche().occurredAt("2026-10-02T10:00:00-05:00").build()));
+        }
+
+        @Test
+        void bajarElMontoPorDebajoDeLasCuotasLasRevalida() {
+            rechazaEnLasCuotas(parchar(TransactionMother.conCuotasPlaneadas(pendiente(), 3),
+                    unParche().amount(new BigDecimal("2")).build()));
+        }
+
+        @Test
+        void elErrorDeLasCuotasSaleJuntoConOtroErrorDelParche() {
+            StepVerifier.create(parchar(en(TransactionMother.unGastoPendiente(), DESTINO_ID, null, "300000"),
+                            unParche().plannedInstallmentCount(3).categoryId(AJENA_ID.toString()).build()))
+                    .expectErrorSatisfies(error -> assertThat(((DomainException) error).getErrors())
+                            .extracting(DomainError::field)
+                            .containsExactlyInAnyOrder("plannedInstallmentCount", "categoryId"))
+                    .verify();
+        }
+
+        @Test
+        void unPendienteCompartidoSigueEnConflictoSobreElEstadoSinMirarLasCuotas() {
+            Transaction g = pendiente();
+            Transaction compartido = new Transaction(g.id(), g.userId(), g.type(), null, null, null, g.amount(),
+                    g.currencyCode(), g.description(), null, g.occurredAt(), TransactionStatus.PENDING, g.origin(),
+                    null, null, null, null, UUID.randomUUID(), TransactionMother.USUARIO_B, UUID.randomUUID(), null);
+
+            StepVerifier.create(parchar(compartido, unParche().plannedInstallmentCount(3).build()))
+                    .expectErrorSatisfies(error -> {
+                        DomainException bre = (DomainException) error;
+                        assertThat(bre.getCategory()).isEqualTo(ErrorCategory.CONFLICT);
+                        assertThat(bre.getErrors())
+                                .extracting(DomainError::field, DomainError::code)
+                                .containsExactly(tuple("status", ErrorCodes.INVALID_STATE.getCode()));
+                    })
+                    .verify();
+            verify(repositorio, never()).update(any());
+            verifyNoInteractions(monedas);
         }
     }
 
@@ -616,7 +869,7 @@ class TransactionUseCaseTest {
             when(repositorio.findByIdAndUser(GASTO_GUARDADO_ID, USER_ID)).thenReturn(Mono.just(new Transaction(g.id(),
                     g.userId(), g.type(), null, null, null, g.amount(), g.currencyCode(), g.description(), null,
                     g.occurredAt(), TransactionStatus.PENDING, g.origin(), null, null, null, null, UUID.randomUUID(),
-                    TransactionMother.USUARIO_B, UUID.randomUUID())));
+                    TransactionMother.USUARIO_B, UUID.randomUUID(), null)));
 
             StepVerifier.create(useCase().delete(USER_ID, GASTO_GUARDADO_ID))
                     .expectErrorSatisfies(error -> {
@@ -728,7 +981,7 @@ class TransactionUseCaseTest {
         private static Transaction compartido(UUID id) {
             return new Transaction(id, USER_ID, TransactionType.EXPENSE, null, null, null, new BigDecimal("30000"),
                     "COP", "Cena", null, TransactionMother.INSTANTE, TransactionStatus.PENDING, TransactionOrigin.WEB,
-                    null, null, null, null, GRUPO_ID, TransactionMother.USUARIO_B, UUID.randomUUID());
+                    null, null, null, null, GRUPO_ID, TransactionMother.USUARIO_B, UUID.randomUUID(), null);
         }
 
         // ---- Listar --------------------------------------------------------------------------------------------
@@ -776,7 +1029,7 @@ class TransactionUseCaseTest {
             return new Transaction(COMPARTIDO_ID, USER_ID, TransactionType.EXPENSE, null, null, null,
                     new BigDecimal("30000"), "COP", "Cena", null, TransactionMother.INSTANTE, TransactionStatus.PENDING,
                     TransactionOrigin.WEB, null, null, null, null, GRUPO_ID, TransactionMother.USUARIO_B,
-                    UUID.randomUUID());
+                    UUID.randomUUID(), null);
         }
 
         @Test
@@ -791,6 +1044,7 @@ class TransactionUseCaseTest {
     }
 
     private TransactionUseCase useCase() {
-        return new TransactionUseCase(repositorio, cuentasDelUsuario, categoriasDelUsuario, alta, planes, RELOJ);
+        return new TransactionUseCase(repositorio, cuentasDelUsuario, categoriasDelUsuario, alta, planes, monedas,
+                usuarios, RELOJ);
     }
 }

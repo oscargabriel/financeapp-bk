@@ -1,7 +1,7 @@
 info:
   name: Cambiar el correo sin contrasena y sin mandarla
   type: http
-  seq: 28
+  seq: 30
 
 http:
   method: PATCH

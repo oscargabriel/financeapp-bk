@@ -20,7 +20,7 @@ SHALL NOT aparecer en la respuesta: `message` sale de textos fijos del back.
 - **THEN** la respuesta es 200 con `"intent": "UNSUPPORTED"`, un `message` que lista lo que el asistente sabe hacer, y `group`, `report` y `balance` en `null`
 
 #### Scenario: Función desconocida
-- **WHEN** el modelo llama una función que no es `crear_movimiento`, `consultar_movimientos` ni `consultar_saldo`
+- **WHEN** el modelo llama una función que no es `crear_movimiento`, `corregir_movimiento`, `consultar_movimientos` ni `consultar_saldo`
 - **THEN** la respuesta es 200 con `"intent": "UNSUPPORTED"` y no se crea ni se consulta nada
 
 #### Scenario: Ya no hay transaction
@@ -83,15 +83,16 @@ El endpoint SHALL exigir el JWT de la API. Sin token, o con la credencial Basic 
 Con `crear_movimiento`, el asistente SHALL registrar el movimiento del usuario del token sin
 confirmar, con `"status": "PENDING"` y `"origin": "WEB_CHAT"`, en la moneda de su cuenta, y responder
 `"intent": "CREATE_TRANSACTION"` con `group`: el `id` de su grupo de pendientes y `transactions`, la
-lista de lo registrado. Cada elemento SHALL traer solo `id`, `type`, `status`, `amount`,
-`currencyCode`, `description`, `occurredAt` en UTC, y los nombres `account`, `destinationAccount` y
-`category`, en `null` cuando no aplican. La cuenta, la cuenta destino y la categoría SHALL resolverse
-por nombre, solo entre las activas del usuario, sin distinguir mayúsculas ni tildes. `message` SHALL
-pedir confirmar o descartar. El movimiento SHALL NOT mover saldos hasta confirmarse.
+lista de lo registrado. Cada elemento SHALL traer solo `number`, `id`, `type`, `status`, `amount`,
+`currencyCode`, `description`, `occurredAt` en UTC, `plannedInstallmentCount` y los nombres
+`account`, `destinationAccount` y `category`, en `null` cuando no aplican. La cuenta, la cuenta
+destino y la categoría SHALL resolverse por nombre, solo entre las activas del usuario, sin
+distinguir mayúsculas ni tildes. `message` SHALL pedir confirmar o descartar. El movimiento SHALL NOT
+mover saldos hasta confirmarse.
 
 #### Scenario: Gasto con cuenta y categoría propias
 - **WHEN** el modelo llama `crear_movimiento` con `tipo` `EXPENSE`, `monto` 20000, una cuenta y una categoría de gasto del usuario escritas en minúsculas
-- **THEN** la respuesta es 200 con `"intent": "CREATE_TRANSACTION"` y un `group` con un `id` y un único elemento en `transactions`, con `"status": "PENDING"`, `amount` 20000, y en `account` y `category` los nombres tal como los guardó el usuario; el movimiento aparece en `GET /api/transactions/pending` con `"origin": "WEB_CHAT"` y el `groupId` de `group.id`
+- **THEN** la respuesta es 200 con `"intent": "CREATE_TRANSACTION"` y un `group` con un `id` y un único elemento en `transactions`, con `"number": 1`, `"status": "PENDING"`, `amount` 20000, `"plannedInstallmentCount": null`, y en `account` y `category` los nombres tal como los guardó el usuario; el movimiento aparece en `GET /api/transactions/pending` con `"origin": "WEB_CHAT"` y el `groupId` de `group.id`
 
 #### Scenario: Solo los campos livianos
 - **WHEN** el asistente registra un gasto
@@ -124,6 +125,10 @@ pedir confirmar o descartar. El movimiento SHALL NOT mover saldos hasta confirma
 #### Scenario: Con un archivo también es el chat web
 - **WHEN** el asistente registra un gasto a partir de un mensaje `multipart/form-data` con un archivo
 - **THEN** el movimiento aparece en `GET /api/transactions/pending` con `"origin": "WEB_CHAT"`
+
+#### Scenario: Varios movimientos numerados en orden
+- **WHEN** el modelo llama `crear_movimiento` tres veces en un mensaje
+- **THEN** `group.transactions` trae los tres en el orden de las llamadas, con `number` 1, 2 y 3
 
 ### Requirement: Lo que el asistente no puede resolver
 Si un nombre de cuenta o de categoría no coincide con ninguno del usuario, o coincide con más de
@@ -1025,3 +1030,649 @@ y los nombres de cuentas y categorías SHALL salir en `message` tal como están 
 #### Scenario: Cambiar de idioma con una aclaración pendiente
 - **WHEN** un usuario recibe una aclaración en español, cambia su idioma a `en` y responde con la cuenta que faltaba
 - **THEN** la respuesta es `CREATE_TRANSACTION` con el gasto que se había entendido y `message` sale en inglés
+
+### Requirement: Cuotas de un gasto del asistente
+`crear_movimiento` SHALL aceptar el argumento opcional `cuotas`, un entero de 1 a 48. Con 2 o más,
+el gasto pendiente SHALL quedar con `plannedInstallmentCount` en ese número y `message` SHALL decir
+sus cuotas; con 1 o sin `cuotas`, SHALL quedar en `null`, como un gasto normal. Al confirmarlo, nace
+la compra en cuotas de FIN-266. El «Otros» que se agrega a un recibo SHALL quedar sin cuotas, aunque
+sus productos las tengan.
+
+#### Scenario: Recibo a 3 cuotas en la tarjeta
+- **GIVEN** una tarjeta `CREDIT` con día de corte y de pago
+- **WHEN** el modelo llama `crear_movimiento` dos veces, gastos de 30000 y 45000 en esa tarjeta, cada uno con `cuotas` 3
+- **THEN** la respuesta es 200 con `"intent": "CREATE_TRANSACTION"`, los dos elementos con `"plannedInstallmentCount": 3`, y `GET /api/transactions/pending` los muestra con `"plannedInstallmentCount": 3`
+
+#### Scenario: El mensaje dice las cuotas
+- **WHEN** el asistente registra un gasto de 30000 en la tarjeta con `cuotas` 3 y otro de 15000 sin cuotas
+- **THEN** `message` dice «a 3 cuotas» solo junto al primero
+
+#### Scenario: Sin cuotas en el mensaje
+- **WHEN** el modelo llama `crear_movimiento` con un gasto en la tarjeta sin `cuotas`
+- **THEN** el elemento trae `"plannedInstallmentCount": null`
+
+#### Scenario: Una cuota es un gasto normal
+- **WHEN** el modelo llama `crear_movimiento` con un gasto en la tarjeta y `cuotas` 1
+- **THEN** la respuesta es 200 con `"intent": "CREATE_TRANSACTION"` y `"plannedInstallmentCount": null`, y `message` no dice cuotas
+
+#### Scenario: El «Otros» del recibo queda sin cuotas
+- **WHEN** el modelo llama `crear_movimiento` con dos productos de un recibo en la tarjeta, `cuotas` 3 y un `total_recibo` mayor que su suma
+- **THEN** los productos traen `"plannedInstallmentCount": 3` y el «Otros» que agrega el asistente trae `"plannedInstallmentCount": null`, y `message` no dice cuotas junto a él
+
+#### Scenario: Un «Otros» bajo el mínimo por cuota no rechaza el recibo
+- **WHEN** el modelo llama `crear_movimiento` con productos en la tarjeta con `cuotas` 3 y un `total_recibo` que deja un «Otros» de 2 COP
+- **THEN** la respuesta es 200 con `"intent": "CREATE_TRANSACTION"`, sin aclaración de monto mínimo
+
+#### Scenario: Al confirmar nace la compra en cuotas
+- **WHEN** el usuario confirma el grupo de un gasto de 300000 registrado con `cuotas` 3
+- **THEN** el gasto queda confirmado como la cuota 1 de una compra en 3 cuotas, igual que al aprobar un pendiente con `plannedInstallmentCount` 3
+
+### Requirement: Cuotas que no se pueden aplicar
+El asistente SHALL responder 200 con `"intent": "NEEDS_CLARIFICATION"` y el motivo en `message`, sin
+crear nada y recordando la aclaración como la de cualquier alta, si las cuotas no son un entero de 1
+a 48, o si con 2 o más el movimiento no es un gasto, su cuenta no es una tarjeta `CREDIT` con día de
+corte y de pago, su fecha es futura o su monto no alcanza para la unidad mínima de su moneda por
+cuota. Un mismo motivo SHALL salir una sola vez en `message`.
+
+#### Scenario: Cuotas fuera del rango
+- **WHEN** el modelo llama `crear_movimiento` con un gasto en la tarjeta y `cuotas` 0, 49 o `tres`
+- **THEN** la respuesta es 200 con `"intent": "NEEDS_CLARIFICATION"`, `message` dice que las cuotas van de 1 a 48, `group` es `null` y `GET /api/transactions/pending` no cambia
+
+#### Scenario: Cuenta que no es tarjeta de crédito
+- **WHEN** el modelo llama `crear_movimiento` con un gasto en una cuenta `CASH` y `cuotas` 3
+- **THEN** la respuesta es 200 con `"intent": "NEEDS_CLARIFICATION"`, `message` dice que las cuotas solo se registran sobre una tarjeta de crédito y no se crea nada
+
+#### Scenario: Tarjeta sin día de corte ni de pago
+- **WHEN** el modelo llama `crear_movimiento` con un gasto en una tarjeta `CREDIT` sin día de corte y `cuotas` 3
+- **THEN** la respuesta es 200 con `"intent": "NEEDS_CLARIFICATION"`, `message` dice que la tarjeta necesita día de corte y día de pago, y no se crea nada
+
+#### Scenario: Un motivo repetido sale una vez
+- **WHEN** el modelo llama `crear_movimiento` tres veces con gastos en la tarjeta sin día de corte, cada uno con `cuotas` 3
+- **THEN** la respuesta es 200 con `"intent": "NEEDS_CLARIFICATION"` y el motivo de la tarjeta aparece una sola vez en `message`
+
+#### Scenario: Un ingreso con cuotas
+- **WHEN** el modelo llama `crear_movimiento` con `tipo` `INCOME` en la tarjeta y `cuotas` 3
+- **THEN** la respuesta es 200 con `"intent": "NEEDS_CLARIFICATION"`, `message` dice que solo un gasto pendiente puede tener cuotas, y no se crea nada
+
+#### Scenario: Fecha futura con cuotas
+- **WHEN** el modelo llama `crear_movimiento` con un gasto en la tarjeta, `cuotas` 3 y una `fecha` posterior a hoy en la zona del usuario
+- **THEN** la respuesta es 200 con `"intent": "NEEDS_CLARIFICATION"` y `message` dice que un pendiente con fecha futura no puede tener cuotas
+
+#### Scenario: Monto que no alcanza
+- **WHEN** el modelo llama `crear_movimiento` con un gasto de 2 COP en la tarjeta y `cuotas` 3
+- **THEN** la respuesta es 200 con `"intent": "NEEDS_CLARIFICATION"` y `message` dice que el monto tiene que alcanzar para al menos 1 COP de capital por cuota
+
+#### Scenario: La respuesta completa la aclaración
+- **GIVEN** el asistente pidió aclarar porque la cuenta del gasto con `cuotas` 3 no era una tarjeta
+- **WHEN** el siguiente mensaje del mismo canal nombra la tarjeta
+- **THEN** el asistente registra el gasto con `"plannedInstallmentCount": 3`
+
+### Requirement: Las tarjetas que conoce el modelo
+El modelo SHALL recibir, además de las cuentas activas del usuario, cuáles de ellas son tarjetas
+`CREDIT`, y la instrucción de poner `cuotas` solo en los gastos de tarjeta: en todos los del mensaje
+cuando el usuario no dice a cuál movimiento aplican. Nunca recibe ids, saldos ni los días de la
+tarjeta.
+
+#### Scenario: Recibo con la tarjeta a 3 cuotas
+- **WHEN** el usuario manda la foto de un recibo con el texto «con la Mastercard a 3 cuotas» y la Mastercard es una tarjeta `CREDIT` suya
+- **THEN** cada gasto del recibo queda en la Mastercard con `"plannedInstallmentCount": 3` (verificación manual con el modelo real)
+
+#### Scenario: Gastos de tarjeta y de otra cuenta en el mismo mensaje
+- **WHEN** el usuario escribe «almuerzo 20 mil en efectivo y zapatos 300 mil con la Mastercard, a 3 cuotas»
+- **THEN** los zapatos quedan con `"plannedInstallmentCount": 3` y el almuerzo con `null` (verificación manual con el modelo real)
+
+### Requirement: El grupo que registró el asistente se recuerda
+Tras un `CREATE_TRANSACTION`, el asistente SHALL recordar ese grupo para ese usuario y ese canal (chat
+web o bot): su id y los ids de sus movimientos en el orden de la lista del registro. Cada usuario y
+canal SHALL tener a lo sumo un grupo recordado. SHALL NOT guardar el texto, las imágenes ni el audio del
+usuario. El grupo de un canal SHALL NOT llegar al modelo con un mensaje del otro canal ni de otro usuario.
+
+#### Scenario: Tras registrar en el chat web
+- **WHEN** el asistente registra dos gastos por `POST /api/assistant/messages`
+- **THEN** el mensaje siguiente del usuario por el chat web llega al modelo con esos dos pendientes, numerados 1 y 2
+
+#### Scenario: Tras completar una aclaración
+- **WHEN** la respuesta a una aclaración registra el gasto
+- **THEN** queda recordado el grupo de ese gasto
+
+#### Scenario: Otro canal no lo ve
+- **WHEN** el usuario tiene un grupo recordado en el bot y escribe por el chat web
+- **THEN** el mensaje del chat web llega al modelo sin ese grupo, y el bot lo sigue teniendo
+
+#### Scenario: Otro usuario no lo ve
+- **WHEN** un usuario tiene un grupo recordado en el chat web y otro usuario escribe por el chat web
+- **THEN** el mensaje del segundo usuario llega al modelo sin grupo
+
+### Requirement: Cuándo se olvida el grupo
+El grupo recordado SHALL olvidarse cuando ya no le queda ningún pendiente del usuario, con un alta
+nueva por ese canal (registre o pida aclaración) y cuando pasan 10 minutos, o el plazo de
+`ASISTENTE_CONVERSACION_VENCE`, desde la última respuesta sobre él: el registro, o una corrección, una
+confirmación, un descarte o la pregunta del registro repetido, aplicados o no. Una consulta, un
+`UNSUPPORTED` o una falla del modelo SHALL NOT olvidarlo ni contar como respuesta sobre él.
+
+#### Scenario: Una consulta no lo olvida
+- **WHEN** tras registrar el usuario pide su saldo y después «el 1 en Mercado»
+- **THEN** la respuesta a la consulta es `GET_BALANCE` y la corrección es `UPDATE_TRANSACTIONS` sobre el grupo registrado
+
+#### Scenario: Un alta nueva lo reemplaza
+- **WHEN** tras registrar un grupo de dos gastos el usuario registra otro gasto y después pide corregir «el 2»
+- **THEN** la corrección es `NEEDS_CLARIFICATION` porque el grupo nuevo no tiene movimiento 2, y el gasto 2 del grupo anterior no cambia
+
+#### Scenario: Un alta que pide aclaración lo olvida
+- **WHEN** tras registrar el usuario manda un gasto sin cuenta y después pide corregir «el 1»
+- **THEN** la corrección es `NEEDS_CLARIFICATION` porque no hay grupo recordado
+
+#### Scenario: La pregunta del registro repetido no lo olvida
+- **WHEN** tras la pregunta del registro repetido el usuario pide corregir «el 1»
+- **THEN** la corrección es `UPDATE_TRANSACTIONS` sobre el grupo recordado
+
+#### Scenario: Sin pendientes
+- **WHEN** el usuario confirma todo el grupo con su botón o desde la web y después pide corregir «el 1»
+- **THEN** la corrección es `NEEDS_CLARIFICATION` porque no hay grupo recordado
+
+#### Scenario: Confirmar lo último que quedaba
+- **WHEN** el usuario confirma por número lo último que quedaba pendiente del grupo y después dice «descarta el 1»
+- **THEN** la respuesta es `NEEDS_CLARIFICATION` porque no hay grupo recordado
+
+#### Scenario: A los 10 minutos
+- **WHEN** el usuario pide corregir 10 minutos o más después del registro, sin otra respuesta sobre el grupo en medio, con el plazo por defecto
+- **THEN** el mensaje llega al modelo sin grupo y la corrección es `NEEDS_CLARIFICATION`
+
+#### Scenario: Una corrección renueva el plazo
+- **WHEN** el usuario corrige a los 8 minutos del registro y vuelve a corregir 8 minutos después
+- **THEN** la segunda corrección también se aplica
+
+#### Scenario: Confirmar una parte renueva el plazo
+- **WHEN** el usuario confirma el 1 a los 8 minutos del registro y 8 minutos después dice «confirma el 2»
+- **THEN** el 2 también se confirma
+
+### Requirement: Corregir un pendiente del grupo por número
+Con un grupo recordado, el usuario SHALL poder cambiar por su número la cuenta, la categoría, el monto,
+la descripción, la fecha o las cuotas de un pendiente del grupo, con las reglas de `PATCH
+/api/transactions/{id}`. La cuenta y la categoría se resuelven por nombre como en el alta. La respuesta
+SHALL ser `UPDATE_TRANSACTIONS` con `group`: su `id` y en `transactions` lo que sigue pendiente, en el
+orden del registro, cada uno con su `number`, o `[]`.
+
+#### Scenario: La categoría
+- **WHEN** tras registrar dos gastos el usuario dice «el 1 en Mercado»
+- **THEN** la respuesta es 200 con `"intent": "UPDATE_TRANSACTIONS"`, el `group.id` del registro, los dos pendientes con `number` 1 y 2, el 1 con `category` «Mercado», y `report` y `balance` en `null`
+
+#### Scenario: El monto
+- **WHEN** el usuario dice «el 2 por 5.000»
+- **THEN** el pendiente 2 queda con `amount` 5000 y sigue `PENDING`, sin mover saldos
+
+#### Scenario: La cuenta
+- **WHEN** el usuario dice «el 1 a la Nequi» y tiene la cuenta Nequi
+- **THEN** el pendiente 1 queda en Nequi
+
+#### Scenario: La fecha
+- **WHEN** el usuario dice «el 2 con fecha de ayer»
+- **THEN** el pendiente 2 queda con `occurredAt` a las 12:00 de ayer
+
+#### Scenario: La descripción
+- **WHEN** el usuario dice «el 1 se llama Bloqueador»
+- **THEN** el pendiente 1 queda con `description` «Bloqueador»
+
+#### Scenario: Varias correcciones en un mensaje
+- **WHEN** el usuario dice «el 1 en Mercado y el 2 por 5.000»
+- **THEN** se aplican las dos y `message` nombra los movimientos 1 y 2
+
+#### Scenario: Sin número con un solo pendiente
+- **WHEN** el grupo tiene un solo pendiente y el usuario dice «cámbiale la descripción a Bloqueador»
+- **THEN** se corrige ese pendiente
+
+#### Scenario: Lo corregido se ve en Pendientes
+- **WHEN** tras corregir la categoría del 1 se pide `GET /api/transactions/pending`
+- **THEN** ese pendiente trae la categoría nueva
+
+#### Scenario: Sin token
+- **WHEN** se pide una corrección por `POST /api/assistant/messages` sin token o con la credencial Basic
+- **THEN** la respuesta es 401 `UNAUTHENTICATED` en `authorization` y nada cambia
+
+### Requirement: Cuotas al corregir
+Al corregir, las cuotas SHALL ser un entero de 1 a 48: con un número aplican a ese pendiente, y sin
+número a todos los gastos pendientes del grupo en tarjeta de crédito. 1 SHALL devolver el gasto a una
+cuota (`plannedInstallmentCount` `null`). Las reglas de las cuotas de un pendiente se miran como en el
+`PATCH`.
+
+#### Scenario: Un gasto a 3 cuotas
+- **WHEN** el grupo tiene un gasto en la Visa y otro en Efectivo, y el usuario dice «el 1 a 3 cuotas»
+- **THEN** el 1 queda con `plannedInstallmentCount` 3 y el 2 no cambia
+
+#### Scenario: A 3 cuotas sin número
+- **WHEN** el grupo tiene dos gastos en tarjetas de crédito con días de corte y pago y uno en Efectivo, y el usuario dice «a 3 cuotas»
+- **THEN** los dos de tarjeta quedan con 3 cuotas y el de Efectivo no cambia
+
+#### Scenario: De vuelta a una cuota
+- **WHEN** el 1 tiene 3 cuotas y el usuario dice «el 1 a una cuota»
+- **THEN** el 1 queda con `plannedInstallmentCount` `null`
+
+#### Scenario: Sin número y sin tarjetas
+- **WHEN** ningún pendiente del grupo es un gasto en tarjeta de crédito y el usuario dice «a 3 cuotas»
+- **THEN** la respuesta es `NEEDS_CLARIFICATION` diciendo que ningún gasto pendiente es de tarjeta, y nada cambia
+
+### Requirement: Los números del grupo no cambian
+El `number` de cada pendiente SHALL ser su posición en la lista del registro, también después de que
+otro del grupo se confirme o se descarte por botón o desde la web. Nombrar un número que no está
+pendiente en el grupo SHALL ser `NEEDS_CLARIFICATION` con los números que siguen pendientes, sin cambiar
+nada.
+
+#### Scenario: Uno confirmado desde la web
+- **WHEN** de un grupo de dos se confirma el 1 con `POST /api/transactions/{id}/approve` y el usuario dice «el 2 por 5.000»
+- **THEN** la respuesta es `UPDATE_TRANSACTIONS` con un solo pendiente, con `number` 2
+
+#### Scenario: Nombrar el confirmado
+- **WHEN** el 1 ya se confirmó y el usuario dice «el 1 en Mercado»
+- **THEN** la respuesta es `NEEDS_CLARIFICATION` diciendo que el 1 ya no está pendiente y que sigue pendiente el 2, y el movimiento confirmado no cambia
+
+#### Scenario: Un número que no existe
+- **WHEN** el grupo tiene dos pendientes y el usuario dice «el 5 en Mercado»
+- **THEN** la respuesta es `NEEDS_CLARIFICATION` y nada cambia
+
+### Requirement: Una corrección que no se puede aplicar
+Una corrección que no se puede aplicar SHALL ser `NEEDS_CLARIFICATION` con el motivo, precedido por el
+número del movimiento si es de uno solo. SHALL NOT cambiar nada, tampoco las otras correcciones del mismo
+mensaje, y el grupo SHALL seguir recordado. Sin grupo recordado, o sin número con varios pendientes y
+sin ser solo de cuotas, también. Un dato igual al que ya tiene el pendiente no cuenta como cambio.
+
+#### Scenario: Una categoría que no tiene
+- **WHEN** el usuario dice «el 1 en Joyas» y no tiene esa categoría
+- **THEN** la respuesta es `NEEDS_CLARIFICATION` con «Movimiento 1:» y sus categorías, y el 1 no cambia
+
+#### Scenario: Cuotas que no se pueden aplicar
+- **WHEN** el grupo tiene un gasto en la Visa y otro en una tarjeta sin días de corte y pago, y el usuario dice «a 3 cuotas»
+- **THEN** la respuesta es `NEEDS_CLARIFICATION` con el motivo del movimiento 2, y ninguno de los dos queda con cuotas
+
+#### Scenario: Cuotas fuera de rango
+- **WHEN** el usuario dice «el 1 a 60 cuotas»
+- **THEN** la respuesta es `NEEDS_CLARIFICATION` con el rango de 1 a 48 y nada cambia
+
+#### Scenario: Sin número con varios pendientes
+- **WHEN** el grupo tiene dos pendientes y el usuario dice «cámbiale la descripción a Bloqueador»
+- **THEN** la respuesta es `NEEDS_CLARIFICATION` pidiendo el número, con los que siguen pendientes
+
+#### Scenario: Sin grupo
+- **WHEN** el usuario no tiene grupo recordado en el canal y el modelo llama `corregir_movimiento`
+- **THEN** la respuesta es `NEEDS_CLARIFICATION` diciendo que no hay movimientos recientes que corregir y que se corrigen en Pendientes de la web
+
+#### Scenario: El grupo sigue tras la aclaración
+- **WHEN** tras «el 1 en Joyas» el usuario dice «el 1 en Mercado»
+- **THEN** la respuesta es `UPDATE_TRANSACTIONS` con el 1 en Mercado
+
+#### Scenario: Una corrección que no cambia nada
+- **WHEN** el 1 está en Salud y el modelo llama `corregir_movimiento` con `numero` 1 y `categoria` «Salud»
+- **THEN** la respuesta es `NEEDS_CLARIFICATION` pidiendo qué cambiar, y no se escribe nada
+
+#### Scenario: Solo cambia una parte
+- **WHEN** el 1 está en Salud y el modelo llama `corregir_movimiento` con `numero` 1, `categoria` «Salud» y `monto` 5000
+- **THEN** la respuesta es `UPDATE_TRANSACTIONS` con el 1 en 5000, y el mensaje nombra solo los números que cambiaron
+
+#### Scenario: Registrar y corregir en el mismo mensaje
+- **WHEN** el modelo llama `crear_movimiento` y `corregir_movimiento` en la misma respuesta
+- **THEN** solo se registra, como cuando un mensaje pide registrar y consultar
+
+### Requirement: Lo que recibe el modelo con un grupo recordado
+Con un grupo recordado y vigente, la instrucción del modelo SHALL incluir sus pendientes con su número,
+tipo, monto con moneda, cuenta, categoría, descripción, fecha y cuotas, sin ids ni saldos, y la regla de
+llamar `corregir_movimiento` con el número y solo lo que cambia. `corregir_movimiento` SHALL ofrecerse
+solo con esa sección. Un mensaje con imágenes o audio SHALL NOT recibir el grupo. Lo recordado SHALL NOT
+aparecer en los logs.
+
+#### Scenario: La instrucción con un grupo
+- **WHEN** el asistente arma la instrucción para un mensaje con un grupo recordado
+- **THEN** trae cada pendiente con su número y sus datos, y las reglas de corregir
+
+#### Scenario: La instrucción sin grupo
+- **WHEN** el asistente arma la instrucción para un mensaje sin grupo recordado
+- **THEN** no trae la sección del grupo ni ofrece `corregir_movimiento`
+
+#### Scenario: Una foto con un grupo recordado
+- **WHEN** con un grupo recordado y vigente, el usuario manda la foto de un recibo
+- **THEN** la instrucción no trae la sección del grupo ni ofrece `corregir_movimiento`; si el modelo no registra nada, el grupo sigue recordado para el siguiente mensaje
+
+#### Scenario: El mismo recibo otra vez con el modelo real
+- **WHEN** con Gemini, tras registrar la foto de un recibo en la Mastercard, el usuario manda la misma foto otra vez
+- **THEN** la respuesta es `CREATE_TRANSACTION` con un grupo nuevo, y el anterior no cambia
+
+#### Scenario: Corregir con el modelo real
+- **WHEN** con Gemini, tras registrar la foto de un recibo con dos productos en la Mastercard, el usuario dice «el 1 en Salud y a 3 cuotas»
+- **THEN** la respuesta es `UPDATE_TRANSACTIONS` con el 1 en Salud y 3 cuotas, y el 2 sin cambios
+
+#### Scenario: Cuotas sin número con el modelo real
+- **WHEN** con Gemini, tras registrar dos gastos en la Mastercard, el usuario dice «a 3 cuotas»
+- **THEN** los dos quedan con 3 cuotas
+
+### Requirement: Confirmar o descartar pendientes del grupo por número
+Con un grupo recordado, el usuario SHALL poder confirmar o descartar por su número pendientes del grupo,
+o todos los que siguen pendientes menos los que nombre. Confirmar SHALL tener el efecto de `POST
+/api/transactions/{id}/approve` y descartar, el de `/reject`. La respuesta SHALL ser
+`UPDATE_TRANSACTIONS` con lo que sigue pendiente, en el orden del registro y con su `number`, o `[]`, y
+`message` SHALL decir qué se guardó, qué se descartó y qué sigue pendiente.
+
+#### Scenario: Confirmar dos de tres
+- **WHEN** tras registrar tres gastos en Efectivo el usuario dice «confirma el 1 y el 3»
+- **THEN** la respuesta es 200 con `"intent": "UPDATE_TRANSACTIONS"`, el `group.id` del registro y solo el pendiente 2, con `number` 2; el 1 y el 3 quedan `CONFIRMED` y mueven el saldo de Efectivo; `message` dice que guardó el 1 y el 3 y que sigue pendiente el 2
+
+#### Scenario: Todos menos uno
+- **WHEN** tras registrar tres gastos el usuario dice «guarda todos menos el 2»
+- **THEN** el 1 y el 3 quedan `CONFIRMED` y la respuesta trae solo el 2
+
+#### Scenario: Descartar uno
+- **WHEN** tras registrar tres gastos el usuario dice «descarta el 2»
+- **THEN** la respuesta es `UPDATE_TRANSACTIONS` con el 1 y el 3, el 2 ya no sale en `GET /api/transactions/pending` y ningún saldo cambia
+
+#### Scenario: Un pendiente con cuotas
+- **WHEN** el 1 es un gasto pendiente en la Visa a 3 cuotas y el usuario dice «confirma el 1»
+- **THEN** nace una compra en cuotas de 3 con el monto del 1 como total, y el 1 pasa a ser su cuota 1, como al aprobarlo desde la web
+
+#### Scenario: Confirmar todo
+- **WHEN** el usuario dice «confirma todos» y los pendientes del grupo se pueden aprobar
+- **THEN** la respuesta es `UPDATE_TRANSACTIONS` con `group.transactions` `[]` y `message` dice que no queda nada pendiente del registro
+
+#### Scenario: Descartar todo
+- **WHEN** el usuario dice «descarta todos»
+- **THEN** la respuesta es `UPDATE_TRANSACTIONS` con `group.transactions` `[]` y ninguno de esos pendientes sale en `GET /api/transactions/pending`
+
+#### Scenario: Sin token
+- **WHEN** se pide confirmar por `POST /api/assistant/messages` sin token o con la credencial Basic
+- **THEN** la respuesta es 401 `UNAUTHENTICATED` en `authorization` y nada cambia
+
+### Requirement: Lo que no se puede confirmar sigue pendiente
+Confirmar SHALL guardar los que se pueden y dejar pendientes los demás, como `POST
+/api/transactions/pending/approve`, con el saldo validado en el orden del registro. `message` SHALL
+nombrar por su número cada uno que no se guardó, con su motivo. La respuesta SHALL ser
+`UPDATE_TRANSACTIONS` aunque no se guarde ninguno.
+
+#### Scenario: Saldo insuficiente
+- **WHEN** el grupo tiene dos gastos en Efectivo que caben en su saldo y un tercero que no, y el usuario dice «confirma todos»
+- **THEN** el 1 y el 2 quedan `CONFIRMED`, el 3 sigue pendiente y es el único de `group.transactions`, y `message` dice que no pudo guardar el 3 por saldo insuficiente
+
+#### Scenario: Una cuenta desactivada
+- **WHEN** la cuenta del 2 se desactivó después del registro y el usuario dice «confirma el 1 y el 2»
+- **THEN** el 1 queda `CONFIRMED` y el 2 sigue pendiente, y `message` dice que su cuenta está desactivada
+
+#### Scenario: Una categoría borrada
+- **WHEN** la categoría del 1 se borró después del registro y el usuario dice «confirma el 1»
+- **THEN** el 1 sigue pendiente, la respuesta es `UPDATE_TRANSACTIONS` con él, y `message` dice que su categoría ya no existe
+
+### Requirement: Corregir y confirmar en un mismo mensaje
+Un mensaje SHALL poder corregir, descartar y confirmar pendientes del grupo a la vez: primero se corrige,
+después se descarta y al final se confirma, con lo corregido ya aplicado. Si una corrección o un descarte
+no se puede aplicar, la respuesta SHALL ser la aclaración de esa corrección o de ese descarte y nada
+SHALL cambiar, tampoco lo que se iba a confirmar.
+
+#### Scenario: Corregir y confirmar todos
+- **WHEN** tras registrar dos gastos el usuario dice «el 2 en Mercado y confirma todos»
+- **THEN** los dos quedan `CONFIRMED`, el 2 en Mercado, y la respuesta es `UPDATE_TRANSACTIONS` con `[]` y un `message` que dice que corrigió el 2 y guardó el 1 y el 2
+
+#### Scenario: Una corrección que no se puede aplicar
+- **WHEN** el usuario dice «el 2 en Joyas y confirma todos» y no tiene esa categoría
+- **THEN** la respuesta es `NEEDS_CLARIFICATION` con «Movimiento 2:» y sus categorías, y ninguno se confirma
+
+#### Scenario: Confirmar uno y descartar otro
+- **WHEN** tras registrar tres gastos el usuario dice «confirma el 1 y descarta el 2»
+- **THEN** el 1 queda `CONFIRMED`, el 2 se borra y la respuesta trae solo el 3
+
+### Requirement: Confirmar o descartar sin poder hacerlo
+SHALL ser `NEEDS_CLARIFICATION`, sin cambiar nada y con el grupo todavía recordado: nombrar un número que
+no está pendiente en el grupo, el mismo número para descartar y para confirmar o corregir, una elección que no deja
+ningún pendiente, o no tener grupo recordado. Si en el mismo mensaje el modelo registra, SHALL ganar el
+registro, como con la corrección.
+
+#### Scenario: Un número ya confirmado
+- **WHEN** el 1 ya se confirmó y el usuario dice «confirma el 1 y el 2»
+- **THEN** la respuesta es `NEEDS_CLARIFICATION` diciendo que el 1 ya no está pendiente y cuáles siguen, y el 2 sigue pendiente
+
+#### Scenario: Un número que no existe
+- **WHEN** el grupo tiene dos pendientes y el usuario dice «descarta el 5»
+- **THEN** la respuesta es `NEEDS_CLARIFICATION` y nada cambia
+
+#### Scenario: El mismo número para las dos cosas
+- **WHEN** el usuario dice «confirma el 2 y descarta el 2»
+- **THEN** la respuesta es `NEEDS_CLARIFICATION` diciendo que el 2 no puede descartarse y a la vez corregirse o confirmarse, y nada cambia
+
+#### Scenario: Corregir y descartar el mismo número
+- **WHEN** el usuario dice «el 2 en Mercado y descarta el 2»
+- **THEN** la respuesta es `NEEDS_CLARIFICATION` diciendo que el 2 no puede descartarse y a la vez corregirse o confirmarse, y nada cambia
+
+#### Scenario: Nada que confirmar
+- **WHEN** el grupo tiene un solo pendiente, el 1, y el usuario dice «guarda todos menos el 1»
+- **THEN** la respuesta es `NEEDS_CLARIFICATION` con los números que siguen pendientes, y nada cambia
+
+#### Scenario: Sin grupo
+- **WHEN** el usuario no tiene grupo recordado en el canal y el modelo llama `confirmar_movimientos`
+- **THEN** la respuesta es `NEEDS_CLARIFICATION` diciendo que no hay movimientos recientes por confirmar o descartar y que están en Pendientes de la web
+
+#### Scenario: Registrar y confirmar en el mismo mensaje
+- **WHEN** el modelo llama `crear_movimiento` y `confirmar_movimientos` en la misma respuesta
+- **THEN** solo se registra, y el grupo anterior no cambia
+
+#### Scenario: Un descarte que llega tarde
+- **WHEN** entre la lectura del grupo y el descarte otra petición confirma o descarta ese pendiente
+- **THEN** la respuesta es `NEEDS_CLARIFICATION` diciendo que algo cambió mientras respondía, y no se aplica nada del mensaje
+
+### Requirement: Lo que recibe el modelo para confirmar o descartar
+`confirmar_movimientos` y `descartar_movimientos` SHALL ofrecerse solo con la sección del grupo
+recordado, como `corregir_movimiento`, y esa sección SHALL traer la regla de llamarlas con los números o
+con los que quedan fuera. Un mensaje con imágenes o audio SHALL NOT ofrecerlas.
+
+#### Scenario: La instrucción con un grupo
+- **WHEN** el asistente arma la petición al modelo para un mensaje de texto con un grupo recordado
+- **THEN** declara `confirmar_movimientos` y `descartar_movimientos`, y la sección del grupo dice cómo llamarlas
+
+#### Scenario: Sin grupo o con una foto
+- **WHEN** el mensaje no tiene grupo recordado, o trae una imagen o un audio
+- **THEN** la petición no declara `confirmar_movimientos` ni `descartar_movimientos`
+
+#### Scenario: Confirmar con el modelo real
+- **WHEN** con Gemini, tras registrar tres gastos, el usuario dice «confirma el 1 y el 3»
+- **THEN** la respuesta es `UPDATE_TRANSACTIONS` con solo el 2 pendiente
+
+#### Scenario: Todos menos uno con el modelo real
+- **WHEN** con Gemini, tras registrar tres gastos, el usuario dice «guarda todos menos el 2»
+- **THEN** el 1 y el 3 quedan confirmados y sigue pendiente el 2
+
+#### Scenario: Descartar con el modelo real
+- **WHEN** con Gemini, tras registrar tres gastos, el usuario dice «descarta el 2»
+- **THEN** el 2 se descarta y siguen pendientes el 1 y el 3
+
+#### Scenario: Corregir y confirmar con el modelo real
+- **WHEN** con Gemini, tras registrar dos gastos, el usuario dice «el 2 en Mercado y confirma todos»
+- **THEN** los dos quedan confirmados, el 2 en Mercado, y la respuesta trae `[]`
+
+### Requirement: Las llamadas del modelo cumplen su declaración
+La petición al modelo SHALL pedir que toda llamada a función cumpla su declaración: los campos
+obligatorios, los valores de un `enum` y los tipos. El modelo SHALL poder seguir respondiendo sin llamar
+ninguna función, y entonces la respuesta sigue siendo la de un mensaje que el asistente no puede atender.
+
+#### Scenario: La petición pide llamadas validadas
+- **WHEN** el asistente arma la petición al modelo, con o sin grupo recordado
+- **THEN** pide el modo de llamadas validadas, no el automático
+
+#### Scenario: Un mensaje que no es de finanzas
+- **WHEN** con Gemini, el usuario manda un saludo
+- **THEN** la respuesta es `UNSUPPORTED` y no se registra nada
+
+### Requirement: Registrar con un grupo recordado
+Con un grupo recordado, un mensaje que describe gastos nuevos con su monto y su cuenta SHALL registrarse
+igual que sin grupo: un gasto por cada uno, en un grupo nuevo, sin pedir el tipo ni cambiar el nombre de
+la categoría deducida. La sección del grupo SHALL NOT traer ejemplos que nombren una categoría.
+
+#### Scenario: Tres gastos con un grupo recordado, con el modelo real
+- **WHEN** con Gemini y un grupo recordado, el usuario manda «almuerzo 20 mil, taxi 15 mil y mercado 50 mil, todos en efectivo» 20 veces seguidas, cada una con el grupo del registro anterior
+- **THEN** las 20 respuestas son `CREATE_TRANSACTION` con tres gastos en Efectivo, en Restaurantes, Transporte y Mercado, y ninguna es `NEEDS_CLARIFICATION`
+
+#### Scenario: Corregir y descartar en un mismo mensaje, con el modelo real
+- **WHEN** con Gemini, tras registrar dos gastos, el usuario dice «el 2 en Mercado y descarta el 1»
+- **THEN** la respuesta es `UPDATE_TRANSACTIONS`: el 2 en Mercado y pendiente, y el 1 descartado
+
+#### Scenario: La sección del grupo sin ejemplos de categoría
+- **WHEN** el asistente arma la instrucción con un grupo recordado
+- **THEN** la sección del grupo dice cómo confirmar, descartar y corregir, sin el ejemplo «el 2 en Mercado y guarda todos»
+
+### Requirement: Preguntar ante un registro repetido sobre un grupo corregido
+Con un grupo recordado, si el modelo responde con alguna corrección que cambia un dato, el asistente
+SHALL interpretar el mensaje otra vez, sin el grupo ni la aclaración pendiente, antes de escribir. Si
+entonces registra gastos cuya descripción coincide cada una con la de un pendiente del grupo, la
+respuesta SHALL ser `NEEDS_CLARIFICATION` preguntando si los registra como nuevos, sin escribir nada. Si
+no, la respuesta original SHALL atenderse como siempre.
+
+#### Scenario: El registro repetido pregunta
+- **WHEN** con un grupo de «almuerzo» y «zapatos» y el 2 corregido a 5.000, el modelo responde con grupo una corrección que devuelve el 2 a 300.000, y sin grupo registra «Almuerzo» y «zapatos»
+- **THEN** la respuesta es `NEEDS_CLARIFICATION` con la pregunta, sin `group`, y los dos pendientes siguen con sus datos, el 2 en 5.000
+
+#### Scenario: Con una confirmación tampoco escribe
+- **WHEN** el modelo responde con grupo correcciones que cambian algo y una confirmación de todo el grupo, y sin grupo registra los mismos gastos
+- **THEN** la respuesta es la pregunta y los dos gastos siguen pendientes con sus datos
+
+#### Scenario: Una corrección real se aplica
+- **WHEN** con un grupo de dos gastos el modelo corrige el monto del 2, y sin grupo no registra
+- **THEN** la respuesta es `UPDATE_TRANSACTIONS` con la corrección y el modelo se consulta dos veces
+
+#### Scenario: Una corrección que sin el grupo se lee como otro gasto se aplica
+- **WHEN** el modelo corrige el monto del 2, y sin grupo registra un gasto cuya descripción no es la de ningún pendiente del grupo
+- **THEN** la respuesta es `UPDATE_TRANSACTIONS` con la corrección
+
+#### Scenario: Un alta que coincide solo en parte se aplica como corrección
+- **WHEN** sin grupo el modelo registra «almuerzo» y «taxi», y el grupo es de «almuerzo» y «zapatos»
+- **THEN** la respuesta es `UPDATE_TRANSACTIONS` con la corrección
+
+#### Scenario: Si la segunda lectura falla, se corrige
+- **WHEN** el modelo corrige el 2 y la segunda lectura falla
+- **THEN** la respuesta es `UPDATE_TRANSACTIONS` con la corrección, no un 502
+
+#### Scenario: La segunda lectura no recibe la aclaración
+- **WHEN** tras la pregunta del registro repetido el modelo corrige el 2 y el asistente lo interpreta otra vez
+- **THEN** la petición al modelo no trae la sección de la aclaración ni la del grupo
+
+#### Scenario: Una corrección real con confirmación
+- **WHEN** el modelo corrige el 1 y confirma el 2, y sin grupo no registra
+- **THEN** el 1 se corrige y el 2 se confirma, como siempre
+
+#### Scenario: Solo confirmaciones o descartes no se reinterpretan
+- **WHEN** con un grupo recordado el modelo solo confirma o descarta
+- **THEN** se atiende como siempre, con una sola consulta al modelo
+
+#### Scenario: Una corrección que no cambia nada sigue siendo un alta
+- **WHEN** las correcciones no cambian ningún dato, o alguna llega vacía, y sin grupo el modelo registra
+- **THEN** la respuesta es `CREATE_TRANSACTION` con un grupo nuevo, como en *Repetir un registro sin cambios con el grupo recordado*, sin preguntar y con dos consultas al modelo como máximo
+
+#### Scenario: La pregunta de un solo gasto
+- **WHEN** la segunda lectura registra un solo gasto que coincide con el grupo
+- **THEN** la pregunta habla de ese gasto en singular
+
+#### Scenario: Una corrección rechazada no pregunta
+- **WHEN** el modelo corrige el 1 a una categoría que el usuario no tiene y el 2 a otro monto
+- **THEN** la respuesta es `NEEDS_CLARIFICATION` con el motivo y el modelo se consulta una sola vez
+
+### Requirement: La respuesta a la pregunta del registro repetido
+La pregunta SHALL guardarse como la aclaración de un alta, con los gastos que entendió la segunda
+interpretación, y el grupo SHALL seguir recordado con su plazo renovado. Si el usuario responde que los
+registre, también si el modelo lo lee como una confirmación, SHALL registrarse un grupo nuevo y el
+anterior SHALL seguir pendiente sin cambios. Si en cambio
+pide una corrección por número, SHALL aplicarse sobre el grupo recordado y la conversación SHALL
+olvidarse.
+
+#### Scenario: Responde que los registre
+- **WHEN** tras la pregunta el usuario responde «sí, regístralos»
+- **THEN** la respuesta es `CREATE_TRANSACTION` con un grupo nuevo de dos gastos, el grupo anterior sigue con el 2 en 5.000, y una corrección siguiente actúa sobre el grupo nuevo
+
+#### Scenario: Una confirmación responde que sí
+- **WHEN** tras la pregunta el modelo responde al mensaje del usuario solo con una confirmación
+- **THEN** la respuesta es `CREATE_TRANSACTION` con un grupo nuevo de los gastos de la pregunta, y ningún movimiento del grupo anterior queda confirmado
+
+#### Scenario: Responde con una corrección
+- **WHEN** tras la pregunta el usuario responde «el 2 por 300.000»
+- **THEN** la respuesta es `UPDATE_TRANSACTIONS` sobre el grupo recordado con el 2 en 300.000, no se registra ningún gasto y el usuario queda sin conversación en ese canal
+
+#### Scenario: Lo que recibe el modelo tras la pregunta
+- **WHEN** el usuario responde la pregunta
+- **THEN** la instrucción del modelo trae la sección de la aclaración con los gastos entendidos y la pregunta, y la sección del grupo recordado
+
+#### Scenario: El registro repetido con el modelo real
+- **WHEN** con Gemini, tras «almuerzo 20 mil y zapatos 300 mil, los dos con la Mastercard» y «el 2 por 5.000», el usuario manda otra vez el registro y después «sí, regístralos»
+- **THEN** en 10 de 10 corridas la primera respuesta es la pregunta o un alta, nunca una corrección ni una confirmación del grupo anterior; tras la pregunta, la segunda es `CREATE_TRANSACTION` con un grupo nuevo de dos gastos, y el anterior sigue pendiente con el 2 en 5.000
+
+#### Scenario: Las correcciones explícitas con el modelo real
+- **WHEN** con Gemini, tras registrar dos gastos, el usuario dice «el 2 por 5.000», «el 2 por 300.000», «el 1 en Salud» o, con dos gastos en la Mastercard, «a 3 cuotas»
+- **THEN** en 10 de 10 corridas la respuesta es `UPDATE_TRANSACTIONS` con la corrección pedida, sin pregunta
+
+### Requirement: Repetir un registro sin cambios con el grupo recordado
+Con un grupo recordado, si la respuesta del modelo a un mensaje de texto solo trae correcciones que no
+cambian nada, el asistente SHALL interpretar el mismo mensaje otra vez sin el grupo. Si entonces el
+modelo registra, SHALL atenderse como un alta y el grupo anterior SHALL seguir pendiente sin cambios.
+Si no, la respuesta SHALL ser la aclaración que pide qué cambiar.
+
+#### Scenario: El registro repetido es un alta
+- **WHEN** con un grupo recordado, el modelo responde con grupo una corrección sin cambios y sin grupo dos gastos
+- **THEN** la respuesta es `CREATE_TRANSACTION` con un grupo nuevo de dos gastos, y los pendientes del grupo anterior siguen con sus datos
+
+#### Scenario: El grupo recordado pasa a ser el nuevo
+- **WHEN** tras ese registro el usuario corrige el 1
+- **THEN** la respuesta es `UPDATE_TRANSACTIONS` con el `group.id` del registro repetido
+
+#### Scenario: La segunda interpretación no recibe el grupo
+- **WHEN** el asistente interpreta el mensaje otra vez
+- **THEN** la petición al modelo no trae la sección del grupo ni ofrece `corregir_movimiento`, `confirmar_movimientos` ni `descartar_movimientos`
+
+#### Scenario: Sin grupo tampoco registra
+- **WHEN** con un grupo recordado, el modelo responde una corrección sin cambios con grupo y sin él
+- **THEN** la respuesta es `NEEDS_CLARIFICATION` pidiendo qué cambiar, nada se escribe y el grupo sigue recordado con su plazo renovado
+
+#### Scenario: Una corrección que cambia algo no se atiende como alta sin preguntar
+- **WHEN** con un grupo recordado, el modelo llama `corregir_movimiento` con un dato distinto del pendiente
+- **THEN** la decide *Preguntar ante un registro repetido sobre un grupo corregido*: se corrige, o se pregunta si sin el grupo el modelo registra
+
+#### Scenario: Una corrección rechazada no se reinterpreta
+- **WHEN** con un grupo recordado, el modelo corrige el 1 a una categoría que el usuario no tiene
+- **THEN** la respuesta es `NEEDS_CLARIFICATION` con el motivo y el modelo se consulta una sola vez
+
+#### Scenario: El registro repetido con el modelo real
+- **WHEN** con Gemini, tras «almuerzo 20 mil y zapatos 300 mil, los dos con la Mastercard» y «a 3 cuotas», el usuario manda otra vez «almuerzo 20 mil y zapatos 300 mil, los dos con la Mastercard»
+- **THEN** en 10 de 10 corridas la respuesta es `CREATE_TRANSACTION` con un grupo nuevo de dos gastos, y el anterior sigue pendiente con sus 3 cuotas
+
+#### Scenario: Las correcciones explícitas con el modelo real
+- **WHEN** con Gemini, tras registrar dos gastos, el usuario dice «el 2 por 5.000» o, con dos gastos en la Mastercard, «a 3 cuotas»
+- **THEN** la respuesta es `UPDATE_TRANSACTIONS` con la corrección pedida
+
+### Requirement: Cupo de mensajes por usuario
+
+El asistente SHALL contar los mensajes válidos admitidos por usuario en la instancia, sumando web y Telegram. Los topes son configurables y valen por defecto 10 en el último minuto y 200 en las últimas 24 horas. Un mensaje solo entra si hay cupo en ambas ventanas.
+
+#### Scenario: El décimo entra y el undécimo espera
+
+- **WHEN** un usuario lleva nueve mensajes admitidos en el último minuto entre ambos canales y manda dos mensajes válidos, con cupo diario
+- **THEN** se procesa exactamente uno, incluso si llegan a la vez
+- **AND** el rechazo no consume cupo, no cambia los pendientes ni la conversación y no llama al modelo
+
+#### Scenario: El minuto está libre pero se agotó el día
+
+- **WHEN** el usuario envía el mensaje 201 con 200 admitidos en las últimas 24 horas y ninguno en el último minuto
+- **THEN** se rechaza el mensaje hasta que el más antiguo salga de la ventana de 24 horas
+- **AND** otro usuario con cupo puede enviar su mensaje
+
+#### Scenario: Reintento en el límite exacto
+
+- **WHEN** un mensaje admitido cumple exactamente un minuto o 24 horas
+- **THEN** deja de ocupar cupo en la ventana correspondiente y se admite el siguiente mensaje si ambas tienen espacio
+
+### Requirement: Respuesta web al agotar el cupo
+
+`POST /api/assistant/messages` SHALL responder 429 a un mensaje válido JSON o multipart que exceda el cupo. El error lleva `code=TOO_MANY_REQUESTS`, `field=data`, la descripción en el idioma de la petición y `Retry-After` en segundos enteros redondeados hacia arriba hasta que ambas ventanas tengan cupo.
+
+#### Scenario: JSON o multipart con ambas ventanas agotadas
+
+- **WHEN** el usuario envía un mensaje válido en cualquiera de los dos formatos y faltan 2 segundos para liberar el minuto y 12,3 segundos para liberar el día
+- **THEN** recibe 429 con `Retry-After: 13`, el código y el campo indicados, y la descripción en español o inglés según la petición
+
+#### Scenario: Una entrada inválida conserva su error y su cupo
+
+- **WHEN** llega un JSON con texto en blanco, un multipart con archivo inválido o parte desconocida, o un cuerpo JSON que supera el máximo de lectura
+- **THEN** se conserva, respectivamente, 400 `VALIDATION_ERROR` en `data`, `file` o el nombre de la parte, o 413 `PAYLOAD_TOO_LARGE` en `body`
+- **AND** ninguno cuenta, incluso si el usuario ha alcanzado su límite
+
+#### Scenario: Autenticación y consulta de límites
+
+- **WHEN** se envía un mensaje sin JWT o con la credencial Basic
+- **THEN** se recibe 401 `UNAUTHENTICATED` en `authorization` antes de acceder al cupo
+- **AND** un usuario autenticado con el cupo agotado puede consultar `GET /api/assistant/limits` y obtiene los límites de contenido habituales

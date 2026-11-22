@@ -12,8 +12,6 @@ import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.reactive.EnableWebFluxSecurity;
 import org.springframework.security.config.web.server.SecurityWebFiltersOrder;
 import org.springframework.security.config.web.server.ServerHttpSecurity;
-import org.springframework.security.core.userdetails.MapReactiveUserDetailsService;
-import org.springframework.security.core.userdetails.User;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.server.SecurityWebFilterChain;
@@ -30,7 +28,8 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * Tres cadenas, no una. Desde FA-43 el registro, el login y el status se autentican con la
- * credencial compartida del Basic, y desde FIN-47 tambien el refresco y el logout; desde FIN-89 el
+ * credencial compartida del Basic (comparada en tiempo constante por AutenticacionBasic, sin
+ * usuario en memoria), y desde FIN-47 tambien el refresco y el logout; desde FIN-89 el
  * webhook de Telegram con su secreto; el resto del API con el JWT. Lo que las separa son los
  * securityMatcher de las dos primeras: lo que no cae en ninguno lo atiende la del JWT, que por eso
  * va ultima.
@@ -71,10 +70,14 @@ public class SecurityConfig {
     @Bean
     @Order(0)
     public SecurityWebFilterChain basicSecurityFilterChain(ServerHttpSecurity http,
-            @Qualifier("basicEntryPoint") UnauthenticatedEntryPoint entryPoint) {
+            @Qualifier("basicEntryPoint") UnauthenticatedEntryPoint entryPoint,
+            @Value("${spring.security.basic.username}") String usuario,
+            @Value("${spring.security.basic.password}") String clave) {
         return comun(http)
                 .securityMatcher(RUTAS_BASIC)
-                .httpBasic(basic -> basic.authenticationEntryPoint(entryPoint))
+                .httpBasic(basic -> basic
+                        .authenticationManager(AutenticacionBasic.autenticador(usuario, clave))
+                        .authenticationEntryPoint(entryPoint))
                 .authorizeExchange(exchanges -> exchanges.anyExchange().authenticated())
                 .exceptionHandling(handling -> handling.authenticationEntryPoint(entryPoint))
                 .build();
@@ -115,6 +118,7 @@ public class SecurityConfig {
                         .authenticationEntryPoint(entryPoint)
                         .jwt(jwt -> {}))
                 .addFilterAfter(new IdiomaDelToken(), SecurityWebFiltersOrder.AUTHENTICATION)
+                .addFilterAfter(new PreferenciasDelToken(), SecurityWebFiltersOrder.AUTHENTICATION)
                 // Tambien para el 401 que nace fuera del resource server, como una ruta
                 // desconocida que no lleva token.
                 .exceptionHandling(handling -> handling.authenticationEntryPoint(entryPoint))
@@ -145,22 +149,6 @@ public class SecurityConfig {
         return new UnauthenticatedEntryPoint(objectMapper, textos, "Telegram");
     }
 
-    /**
-     * Un unico usuario, el de la credencial compartida, en memoria. Las dos propiedades se leen sin
-     * default en application.yaml: si faltan, el contexto no arranca, igual que con JWT_SECRET. La
-     * clave se hashea al construir el bean, para no tenerla en claro en memoria mas de lo necesario.
-     */
-    @Bean
-    public MapReactiveUserDetailsService basicUserDetailsService(
-            @Value("${spring.security.basic.username}") String usuario,
-            @Value("${spring.security.basic.password}") String clave,
-            PasswordEncoder passwordEncoder) {
-        return new MapReactiveUserDetailsService(User.withUsername(usuario)
-                .password(passwordEncoder.encode(clave))
-                .roles("SERVICE")
-                .build());
-    }
-
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
@@ -170,6 +158,8 @@ public class SecurityConfig {
                 .forEach(configuration::addAllowedOrigin);
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE"));
         configuration.setAllowedHeaders(List.of("*"));
+        // Sin esto un cliente de navegador recibe el 429 pero no puede leer la espera de Retry-After.
+        configuration.setExposedHeaders(List.of("Retry-After"));
         // El API autentica por cabecera Authorization y no usa cookies: no hay credenciales que permitir.
         configuration.setAllowCredentials(false);
 
@@ -178,7 +168,10 @@ public class SecurityConfig {
         return source;
     }
 
-    /** Lo usa BCryptPasswordHasherAdapter: el alta hashea con el, el login verifica con el. */
+    /**
+     * Solo para las contrasenas de los usuarios: lo usa BCryptPasswordHasherAdapter, y nadie mas lo
+     * inyecta. La credencial Basic no pasa por aqui, la compara AutenticacionBasic.
+     */
     @Bean
     public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();

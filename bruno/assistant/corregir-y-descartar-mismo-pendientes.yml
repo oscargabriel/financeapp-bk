@@ -1,0 +1,36 @@
+info:
+  name: Corregir y descartar el mismo número — el 1 sigue pendiente
+  type: http
+  seq: 187
+
+http:
+  method: GET
+  url: "{{baseUrl}}/transactions/pending"
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        const gasto = res.getBody().find(function (t) { return t.id === bru.getVar("idGastoProvisorio"); });
+
+        test("el gasto sigue pendiente y no recibió la categoría de la corrección", function() {
+          expect(gasto).to.not.equal(undefined);
+          expect(gasto.categoryId).to.equal(bru.getVar("idProvisoria"));
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  Escenario «Corregir y descartar el mismo número»: el 1 sigue en `GET /api/transactions/pending`, sin la categoría que
+  pedía la corrección.

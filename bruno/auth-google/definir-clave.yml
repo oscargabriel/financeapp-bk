@@ -1,7 +1,7 @@
 info:
   name: Definir la primera contrasena
   type: http
-  seq: 48
+  seq: 50
 
 http:
   method: POST

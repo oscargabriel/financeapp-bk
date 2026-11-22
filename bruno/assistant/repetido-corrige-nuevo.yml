@@ -1,0 +1,45 @@
+info:
+  name: Repetido — corrige el 2 del grupo nuevo a 5.000
+  type: http
+  seq: 200
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "corregir_movimiento {\"numero\":2,\"monto\":5000}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: UPDATE_TRANSACTIONS
+  scripts:
+    - type: tests
+      code: |-
+        const grupo = res.getBody().group;
+
+        test("corrige el grupo nuevo y no el anterior", function() {
+          expect(grupo.id).to.equal(bru.getVar("grupoRepetidoNuevo"));
+          expect(grupo.transactions[1].id).to.equal(bru.getVar("idRepetidoNuevo2"));
+          expect(grupo.transactions[1].amount).to.equal(5000);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  Deja el grupo nuevo con el 2 en 5.000 para repetir la pregunta sobre él.

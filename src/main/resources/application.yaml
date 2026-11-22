@@ -57,6 +57,12 @@ spring:
       # antes de que Neon la corte, y validation-query descarta la que quede rota.
       max-idle-time: 4m
       max-create-connection-time: 3s
+      # Sin tope, una peticion espera una conexion libre sin limite. 5 s cabe la creacion de 3 s
+      # contra un Neon suspendido; vencido, la peticion falla con el 500.
+      max-acquire-time: ${DB_POOL_MAX_ACQUIRE_TIME:5s}
+      # r2dbc-pool reintenta la adquisicion una vez por defecto y cada intento espera el tope entero:
+      # la espera real seria el doble. Con 0, max-acquire-time es la espera completa.
+      acquire-retry: 0
       validation-query: SELECT 1
   security:
     jwt:
@@ -74,6 +80,11 @@ spring:
       username: ${BASIC_USERNAME}
       password: ${BASIC_PASSWORD}
 
+db:
+  # Tope de duracion de cada sentencia, que Postgres corta pasado el plazo (lo lee
+  # R2dbcSearchPathConfig). 0 apaga el corte.
+  statement-timeout: ${DB_STATEMENT_TIMEOUT:30s}
+
 app:
   # Zona con la que se resuelve "el mes actual" en el rango por defecto de los reportes mensuales.
   timezone: ${APP_TIMEZONE:America/Bogota}
@@ -87,6 +98,15 @@ cors:
 status:
   check-timeout: ${STATUS_CHECK_TIMEOUT:2s}
 
+# Limite de intentos fallidos de login por par correo e IP (FIN-291): a los max-fallos dentro de la
+# ventana el login responde 429. Se cuenta en memoria de cada instancia; max-entradas acota los pares
+# que se recuerdan.
+login:
+  intentos:
+    max-fallos: ${LOGIN_INTENTOS_MAX_FALLOS:5}
+    ventana: ${LOGIN_INTENTOS_VENTANA:15m}
+    max-entradas: ${LOGIN_INTENTOS_MAX_ENTRADAS:10000}
+
 # Registro restringido a finance.registration_allowlist (FA-103). A diferencia de los secretos lleva
 # default, y es true: un servicio que no declara la variable queda cerrado, no abierto ni caido.
 registro:
@@ -97,6 +117,8 @@ registro:
 # decidido y el despliegue lo elige a sabiendas. El stub solo existe fuera de prod (design.md de FA-77).
 asistente:
   proveedor: ${ASISTENTE_PROVEEDOR:gemini}
+  mensajes-por-minuto: ${ASISTENTE_MENSAJES_POR_MINUTO:10}
+  mensajes-por-24-horas: ${ASISTENTE_MENSAJES_POR_24_HORAS:200}
   # Imagenes por mensaje del chat web (FIN-113), ademas de un audio. Se ajusta en el servicio tras probar.
   max-imagenes: ${ASISTENTE_MAX_IMAGENES:3}
   # Cuanto se recuerda la aclaracion de un alta sin respuesta, por usuario y canal (FIN-136). Mayor que cero.
@@ -138,6 +160,11 @@ telegram:
   webhook-secret: ${TELEGRAM_WEBHOOK_SECRET}
   base-url: ${TELEGRAM_BASE_URL:https://api.telegram.org}
   timeout: ${TELEGRAM_TIMEOUT:5s}
+  # El enlace con que el usuario abre el bot para vincular su chat (FIN-206). El usuario del bot va sin
+  # default, como los secretos: sin el, el enlace apuntaria a un bot que no es el del servicio.
+  enlace:
+    bot-username: ${TELEGRAM_BOT_USERNAME}
+    vigencia: ${TELEGRAM_ENLACE_VIGENCIA:10m}
 
 # Verificacion de conectividad con la base al arrancar: si no responde tras agotar los intentos,
 # el contexto no termina de levantar y la aplicacion no queda escuchando. Se apaga solo donde no

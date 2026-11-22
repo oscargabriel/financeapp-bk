@@ -22,6 +22,7 @@ de su recurso en el mismo PR; aquí, solo su fila de la tabla.
 | `GET` | `/api/users/me` | Bearer | Perfil, idioma, formatos de fecha y números (`dateFormat`, `numberFormat`) y plan del usuario del token | [usuarios.md](usuarios.md) |
 | `PATCH` | `/api/users/me` | Bearer | Modificar el perfil (nombre, apellido, correo, celular y zona horaria) | [usuarios.md](usuarios.md) |
 | `PATCH` | `/api/users/me/preferences` | Bearer | Modificar las preferencias: idioma (`language`), formatos (`dateFormat`, `numberFormat`) y moneda base (`baseCurrencyCode`) | [usuarios.md](usuarios.md) |
+| `POST` | `/api/users/me/telegram/link` | Bearer | Pedir el enlace del bot que vincula el chat de Telegram (`url` y `expiresAt`) | [usuarios.md](usuarios.md) |
 | `DELETE` | `/api/users/me/telegram` | Bearer | Desvincular el chat de Telegram, y opcionalmente borrar el celular | [usuarios.md](usuarios.md) |
 | `PUT` | `/api/users/me/password` | Bearer | Cambiar la contraseña | [usuarios.md](usuarios.md) |
 | `POST` | `/api/users/me/password` | Bearer | Definir la primera contraseña, confirmando con Google | [usuarios.md](usuarios.md) |
@@ -39,7 +40,7 @@ de su recurso en el mismo PR; aquí, solo su fila de la tabla.
 | `GET` | `/api/catalogs/categories` | Bearer | Categorías del usuario para elegir `categoryId` | [catalogos.md](catalogos.md) |
 | `GET` | `/api/exchange-rates` | Bearer | Tasa de cambio de un par de monedas en una fecha | [tasas-de-cambio.md](tasas-de-cambio.md) |
 | `POST` | `/api/transactions` | Bearer | Registrar un lote de movimientos, compartidos o no con afiliados; compartir exige acceso total de las dos personas | [transacciones.md](transacciones.md) |
-| `PATCH` | `/api/transactions/{id}` | Bearer | Modificar un movimiento | [transacciones.md](transacciones.md) |
+| `PATCH` | `/api/transactions/{id}` | Bearer | Modificar un movimiento, y las cuotas de un gasto pendiente de tarjeta | [transacciones.md](transacciones.md) |
 | `DELETE` | `/api/transactions/{id}` | Bearer | Eliminar un movimiento | [transacciones.md](transacciones.md) |
 | `GET` | `/api/transactions/pending` | Bearer | Movimientos pendientes de aprobación, o solo los que compartió una persona; sin acceso total no trae los compartidos | [transacciones.md](transacciones.md) |
 | `POST` | `/api/transactions/{id}/approve` | Bearer | Aprobar un pendiente; con cuenta, y categoría si no la trae, si llegó compartido (un compartido exige acceso total) | [transacciones.md](transacciones.md) |
@@ -61,8 +62,8 @@ de su recurso en el mismo PR; aquí, solo su fila de la tabla.
 | `GET` | `/api/reports/transactions` | Bearer | Movimientos y totales de un rango de días | [reportes.md](reportes.md) |
 | `GET` | `/api/reports/balance` | Bearer | Ingresos menos gastos de un rango y de siempre, el saldo débito total en la moneda base y las cuentas | [reportes.md](reportes.md) |
 | `GET` | `/api/reports/summary/pdf` | Bearer | El resumen general de un rango de días como PDF descargable: totales, categorías y detalle de ingresos y gastos | [reportes.md](reportes.md) |
-| `GET` | `/api/reports/home` | Bearer | Lo que muestra la pantalla de Inicio, ya calculado: serie de 6 meses, variación del gasto, últimos y más costosos, saldo débito y cupo usado | [reportes.md](reportes.md) |
-| `POST` | `/api/assistant/messages` | Bearer | Registrar o consultar con un mensaje en lenguaje natural; el `message` de la respuesta sale en el idioma del usuario; la consulta de saldo trae el cupo disponible de las tarjetas | [asistente.md](asistente.md) |
+| `GET` | `/api/reports/home` | Bearer | Serie de 6 meses, variación del gasto, últimos gastos y más costosos con el UUID de su categoría o `null`, saldo débito y cupo usado | [reportes.md](reportes.md) |
+| `POST` | `/api/assistant/messages` | Bearer | Registrar o consultar con un mensaje en lenguaje natural (registra gastos de tarjeta a N cuotas y corrige, confirma o descarta por número lo que acaba de registrar). El `message` de la respuesta sale en el idioma del usuario y la consulta de saldo trae el cupo disponible de las tarjetas. Si se agota el cupo de mensajes por usuario e instancia, responde 429 `TOO_MANY_REQUESTS` en `data` con la espera en `Retry-After` | [asistente.md](asistente.md) |
 | `GET` | `/api/assistant/limits` | Bearer | Cuántas imágenes y audios, de qué tipos y tamaño, y cuánto texto admite un mensaje al asistente | [asistente.md](asistente.md) |
 | `GET` | `/api/affiliations` | Bearer | Con acceso total: solicitudes de afiliación abiertas y afiliaciones aceptadas, con `person.fullAccess` | [afiliaciones.md](afiliaciones.md) |
 | `POST` | `/api/affiliations` | Bearer | Con acceso total: enviar una solicitud de afiliación a un correo | [afiliaciones.md](afiliaciones.md) |
@@ -72,7 +73,7 @@ de su recurso en el mismo PR; aquí, solo su fila de la tabla.
 | `POST` | `/api/affiliations/{id}/unlink` | Bearer | Con acceso total: desvincular una afiliación aceptada | [afiliaciones.md](afiliaciones.md) |
 | `GET` | `/api/affiliations/balances` | Bearer | Con acceso total: lo que el usuario y cada persona se deben, por moneda | [afiliaciones.md](afiliaciones.md) |
 | `GET` | `/api/affiliations/{id}/shares` | Bearer | Con acceso total: las partes compartidas entre el usuario y esa persona | [afiliaciones.md](afiliaciones.md) |
-| `POST` | `/api/telegram/webhook` | Secreto del webhook | Recibir los updates del bot de Telegram, vincular el chat con el contacto propio, hablar con el asistente y confirmar o descartar con los botones (lo llama Telegram) | [telegram.md](telegram.md) |
+| `POST` | `/api/telegram/webhook` | Secreto del webhook | Recibir los updates del bot de Telegram, vincular el chat con el enlace del perfil y el contacto propio, hablar con el asistente y confirmar o descartar con los botones (lo llama Telegram). Con el cupo del asistente agotado, responde 200 y el bot comunica la espera al chat | [telegram.md](telegram.md) |
 
 ## Archivos
 

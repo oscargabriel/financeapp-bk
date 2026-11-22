@@ -24,6 +24,17 @@ public sealed interface RespuestaDelAsistente {
         }
     }
 
+    /**
+     * Lo que el asistente corrigio de un registro: su mensaje y lo que sigue pendiente del grupo, con los numeros del
+     * registro. Sin movimientos, ya no queda nada que confirmar.
+     */
+    record Correccion(String mensaje, UUID grupo, List<Movimiento> movimientos) implements RespuestaDelAsistente {
+
+        public Correccion {
+            movimientos = List.copyOf(movimientos);
+        }
+    }
+
     /** Los totales en la moneda del usuario; cada movimiento en la suya. */
     record Movimientos(LocalDate desde, LocalDate hasta, String moneda, BigDecimal ingresos, BigDecimal gastos,
             BigDecimal neto, List<Movimiento> movimientos) implements RespuestaDelAsistente {
@@ -45,9 +56,13 @@ public sealed interface RespuestaDelAsistente {
     record ArchivoNoAdmitido() implements RespuestaDelAsistente {
     }
 
-    /** {@code tipo} es EXPENSE, INCOME o TRANSFER; {@code cuentaDestino} solo en una transferencia. */
-    record Movimiento(String tipo, String cuenta, String cuentaDestino, String categoria, BigDecimal monto,
-            String moneda, String descripcion, Instant fecha) {
+    /**
+     * {@code tipo} es EXPENSE, INCOME o TRANSFER; {@code cuentaDestino} solo en una transferencia. {@code numero} es
+     * el que dio el asistente al registrar y {@code cuotas} las de un gasto de tarjeta; los dos van nulos en una
+     * consulta.
+     */
+    record Movimiento(Integer numero, String tipo, String cuenta, String cuentaDestino, String categoria,
+            BigDecimal monto, String moneda, String descripcion, Instant fecha, Integer cuotas) {
     }
 
     record Cuenta(String nombre, String moneda, BigDecimal saldo, BigDecimal cupoDisponible) {

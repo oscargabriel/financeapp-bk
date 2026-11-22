@@ -1,0 +1,45 @@
+info:
+  name: Corregir — el monto del 2
+  type: http
+  seq: 142
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "corregir_movimiento {\"numero\":2,\"monto\":5000}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: UPDATE_TRANSACTIONS
+  scripts:
+    - type: tests
+      code: |-
+        const dos = res.getBody().group.transactions[1];
+
+        test("el 2 queda con 5000 y sigue pendiente", function() {
+          expect(dos.number).to.equal(2);
+          expect(dos.amount).to.equal(5000);
+          expect(dos.status).to.equal("PENDING");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  Escenario «El monto».

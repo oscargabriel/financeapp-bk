@@ -61,6 +61,12 @@ public final class UserMother {
                 true);
     }
 
+    /** Como unPerfil(), sin celular (FIN-206). */
+    public static UserProfile unPerfilSinCelular() {
+        return new UserProfile(ID, EMAIL, "Ana", null, null, "COP", "America/Bogota", Language.ES, DateFormat.DMY, NumberFormat.DOT_COMMA, true, false,
+                false);
+    }
+
     /** Las de unPerfil(): con contrasena y sin Google. */
     public static UserCredentials credenciales() {
         return new UserCredentials(ID, HASH, 0, null);

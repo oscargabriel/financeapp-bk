@@ -1,0 +1,32 @@
+info:
+  name: Perfil de Uno vinculado
+  type: http
+  seq: 135
+
+http:
+  method: GET
+  url: "{{baseUrl}}/users/me"
+  auth:
+    type: bearer
+    token: "{{tokenTelegramUno}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.telegramLinked
+      operator: eq
+      value: "true"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Uno quedó vinculado (FIN-206)
+
+  Con `ORDER BY expires_at DESC` el chat habría quedado con el pedido de Dos, el contacto de Uno no
+  habría coincidido y este perfil seguiría en `false`.

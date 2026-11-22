@@ -1,0 +1,42 @@
+info:
+  name: Cuotas — confirmar el grupo crea la compra en cuotas
+  type: http
+  seq: 137
+
+http:
+  method: POST
+  url: "{{baseUrl}}/transactions/groups/{{grupoCuotas}}/approve"
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body
+      operator: length
+      value: "3"
+  scripts:
+    - type: tests
+      code: |-
+        const lista = res.getBody();
+
+        test("el primer gasto queda confirmado como la cuota 1 de 3", function() {
+          expect(lista[0].id).to.equal(bru.getVar("idPrimeroCuotas"));
+          expect(lista[0].status).to.equal("CONFIRMED");
+          expect(lista[0].installment.number).to.equal(1);
+          expect(lista[0].installment.count).to.equal(3);
+        });
+
+        test("el gasto de efectivo se confirma como uno normal", function() {
+          expect(lista[2].status).to.equal("CONFIRMED");
+          expect(lista[2].installment).to.equal(null);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

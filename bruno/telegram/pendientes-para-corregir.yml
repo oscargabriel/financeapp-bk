@@ -1,0 +1,40 @@
+info:
+  name: Pendientes para corregir
+  type: http
+  seq: 110
+
+http:
+  method: GET
+  url: "{{baseUrl}}/transactions/pending"
+  auth:
+    type: bearer
+    token: "{{tokenTelegram}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        const lista = res.getBody();
+        const uno = lista.find(function (t) { return t.description === "Corregir uno"; });
+        const dos = lista.find(function (t) { return t.description === "Corregir dos"; });
+
+        test("los dos gastos del chat están pendientes, en el mismo grupo y con origen TELEGRAM", function() {
+          expect(uno).to.not.equal(undefined);
+          expect(dos).to.not.equal(undefined);
+          expect(uno.origin).to.equal("TELEGRAM");
+          expect(uno.groupId).to.equal(dos.groupId);
+          bru.setVar("grupoCorregido", uno.groupId);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  Guarda en `grupoCorregido` el grupo de «Corregir uno» para el botón Confirmar.

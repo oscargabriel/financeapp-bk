@@ -215,10 +215,10 @@ class TransactionControllerTest {
         assertThat(lote.getValue()).containsExactly(
                 new CreateTransactionCommand("EXPENSE", "30000000-0000-7000-8000-000000000001", null,
                         "40000000-0000-7000-8000-000000000001", new BigDecimal("50000"), null, null,
-                        "Mercado", "Pagado en efectivo", "2026-09-20T10:15:00-05:00", null),
+                        "Mercado", "Pagado en efectivo", "2026-09-20T10:15:00-05:00", null, null),
                 new CreateTransactionCommand("TRANSFER", "30000000-0000-7000-8000-000000000001",
                         "30000000-0000-7000-8000-000000000002", null, new BigDecimal("100000"),
-                        null, "COP", "Ahorro", null, "2026-09-20T11:00:00-05:00", null));
+                        null, "COP", "Ahorro", null, "2026-09-20T11:00:00-05:00", null, null));
     }
 
     /** La fecha la pone el caso de uso: el controlador no la exige ni la inventa (FA-60). */
@@ -402,7 +402,7 @@ class TransactionControllerTest {
                 .jsonPath("$.userId").doesNotExist();
 
         verify(movimientos).update(TransactionMother.USER_ID, GASTO_ID,
-                new UpdateTransactionCommand(null, null, null, null, new BigDecimal("50000"), "Mercado", null, null));
+                new UpdateTransactionCommand(null, null, null, null, new BigDecimal("50000"), "Mercado", null, null, null));
     }
 
     @Test
@@ -483,6 +483,43 @@ class TransactionControllerTest {
                 .expectBody()
                 .jsonPath("$.errors.length()").isEqualTo(1)
                 .jsonPath("$.errors[0].field").isEqualTo("amount");
+
+        verifyNoInteractions(movimientos);
+    }
+
+    @Test
+    void elPatchLlevaLasCuotasPlaneadasAlCasoDeUsoYLasDevuelve() {
+        when(movimientos.update(eq(TransactionMother.USER_ID), eq(GASTO_ID), any()))
+                .thenReturn(Mono.just(TransactionMother.conCuotasPlaneadas(
+                        TransactionMother.unGastoPendiente(), 3)));
+
+        webTestClient.mutateWith(tokenDelUsuario()).patch().uri(URI_BASE + "/" + GASTO_ID)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("""
+                        {"plannedInstallmentCount": 3}
+                        """)
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.plannedInstallmentCount").isEqualTo(3)
+                .jsonPath("$.status").isEqualTo("PENDING");
+
+        verify(movimientos).update(TransactionMother.USER_ID, GASTO_ID,
+                new UpdateTransactionCommand(null, null, null, null, null, null, null, null, 3));
+    }
+
+    @Test
+    void cerosCuotasEnElPatchEsUn400SobreEseCampoSinLlamarAlCasoDeUso() {
+        webTestClient.mutateWith(tokenDelUsuario()).patch().uri(URI_BASE + "/" + GASTO_ID)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("""
+                        {"plannedInstallmentCount": 0}
+                        """)
+                .exchange()
+                .expectStatus().isBadRequest()
+                .expectBody()
+                .jsonPath("$.errors.length()").isEqualTo(1)
+                .jsonPath("$.errors[0].field").isEqualTo("plannedInstallmentCount");
 
         verifyNoInteractions(movimientos);
     }
@@ -683,7 +720,7 @@ class TransactionControllerTest {
         Transaction pendiente = new Transaction(GASTO_ID, TransactionMother.USER_ID, TransactionType.EXPENSE, null,
                 null, null, new BigDecimal("30000"), "COP", "Cena", null, Instant.parse("2026-09-20T15:15:00Z"),
                 TransactionStatus.PENDING, TransactionOrigin.WEB, null, null, null, null, GRUPO_ID,
-                TransactionMother.USUARIO_B, PARTE_ID);
+                TransactionMother.USUARIO_B, PARTE_ID, null);
         when(movimientos.pending(TransactionMother.USER_ID, Optional.empty())).thenReturn(Flux.just(pendiente));
         when(describeSharing.describe(TransactionMother.USER_ID, List.of(GASTO_ID))).thenReturn(Mono.just(Map.of(
                 GASTO_ID, new Sharing(new Sharing.Person("ana@correo.com", "Ana", null),
@@ -797,13 +834,13 @@ class TransactionControllerTest {
         return new Transaction(GASTO_ID, TransactionMother.USER_ID, TransactionType.EXPENSE,
                 TransactionMother.ORIGEN_ID, null, TransactionMother.MERCADO_ID, new BigDecimal("50000"),
                 "COP", "Mercado", "Pagado en efectivo", Instant.parse("2026-09-20T15:15:00Z"),
-                TransactionStatus.CONFIRMED, TransactionOrigin.WEB, null, null, null, null, null, null, null);
+                TransactionStatus.CONFIRMED, TransactionOrigin.WEB, null, null, null, null, null, null, null, null);
     }
 
     private static Transaction transferencia() {
         return new Transaction(TRANSFERENCIA_ID, TransactionMother.USER_ID, TransactionType.TRANSFER,
                 TransactionMother.ORIGEN_ID, TransactionMother.DESTINO_ID, null, new BigDecimal("100000"),
                 "COP", "Ahorro", null, Instant.parse("2026-09-20T16:00:00Z"),
-                TransactionStatus.CONFIRMED, TransactionOrigin.WEB, null, null, null, null, null, null, null);
+                TransactionStatus.CONFIRMED, TransactionOrigin.WEB, null, null, null, null, null, null, null, null);
     }
 }

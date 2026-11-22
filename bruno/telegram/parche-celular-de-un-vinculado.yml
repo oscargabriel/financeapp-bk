@@ -1,0 +1,48 @@
+info:
+  name: Perfil con el celular de un usuario con el chat vinculado
+  type: http
+  seq: 120
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/users/me"
+  body:
+    type: json
+    data: |-
+      {
+        "phone": "+573009990003"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenTelegramGratis}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.telegramLinked
+      operator: eq
+      value: "false"
+  scripts:
+    - type: tests
+      code: |-
+        // El celular va en un test y no en una assertion: Bruno convierte "+573009990003" en numero.
+        test("guarda el celular de Ana", function() {
+          expect(res.getBody().phone).to.equal("+573009990003");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # El celular de un usuario vinculado ya no da 409 (FIN-206)
+
+  Ana (`telegram@`) tiene el chat 777001 vinculado con `+573009990003` desde el `seq` 98. Bea, ya
+  desvinculada en el `seq` 105, toma ese mismo celular por el perfil y recibe 200 con `telegramLinked`
+  `false`: antes (FIN-147) era un 409 del índice `ux_users_phone`, y ahora el índice solo cuenta a los
+  usuarios con el chat guardado y el perfil de Bea no lo tiene. El request siguiente comprueba que el
+  vínculo de Ana no se tocó.

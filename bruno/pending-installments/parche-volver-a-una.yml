@@ -1,0 +1,35 @@
+info:
+  name: Volver a una cuota
+  type: http
+  seq: 10
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/transactions/{{idPRechazo}}"
+  body:
+    type: json
+    data: |-
+      {"plannedInstallmentCount": 1}
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        test("una cuota guarda null", function() {
+          expect(res.getBody().plannedInstallmentCount).to.equal(null);
+          expect(res.getBody().status).to.equal("PENDING");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  p_rechazo estaba a tres cuotas; 1 lo deja en una sola, guardada como null.

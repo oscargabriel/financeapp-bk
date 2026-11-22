@@ -1,7 +1,9 @@
 # Cuando Jira falla
 
-Si el servidor MCP `atlassian` no responde o no está autenticado (`/mcp`), detener el ciclo y
-decirlo. No implementar a ciegas un issue que no se pudo leer, y no guardar la evidencia en un
+Si el servidor MCP `atlassian` no responde o no está autenticado, detener el ciclo y decirlo, con
+el paso para autenticarlo (`/mcp` en Claude Code; en Antigravity, *MCP* en
+`.agents/rules/antigravity.md`). No
+implementar a ciegas un issue que no se pudo leer, y no guardar la evidencia en un
 archivo local para sincronizarla después.
 
 Si la escritura falla **después** de implementar, no revertir el código: reportar el fallo junto con
@@ -18,6 +20,7 @@ creación), y decidir con lo que diga: si ya está, no hay nada que reintentar; 
 completa con `jira.ps1`. Con `crear-lote`, lo aplicado está en `<lote>.hecho`; si el último paso
 expiró y Jira lo tiene, se agrega a mano su línea (`crear nuevo-1 FIN-n`, `enlace FIN-a FIN-b`)
 antes de repetir el comando. Con `entregar.ps1`, la salida dice qué pasos se hicieron.
+
 
 ## Sin `jira.ps1`
 

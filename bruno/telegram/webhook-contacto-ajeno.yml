@@ -1,7 +1,7 @@
 info:
   name: Webhook con un contacto ajeno
   type: http
-  seq: 17
+  seq: 21
 
 http:
   method: POST
@@ -38,6 +38,6 @@ settings:
 docs: |
   # Un contacto reenviado no vincula (FIN-60)
 
-  El teléfono es el de Ana, admitido, pero el `user_id` del contacto no es el `from.id` del que
+  El teléfono es el de Ana, admitido, con su enlace ya abierto desde este chat (FIN-206), pero el `user_id` del contacto no es el `from.id` del que
   escribe: es un contacto de la agenda o reenviado. El bot responde que solo vincula con el número
   propio, y `Perfil tras contacto ajeno` comprueba que Ana sigue sin chat.

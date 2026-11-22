@@ -11,7 +11,7 @@ description: >
 # Bruno CLI Skill
 
 Editar y ejecutar colecciones de Bruno. Las colecciones son archivos de texto plano en disco;
-Claude los lee/edita directamente. El CLI `bru` corre los requests.
+el agente los lee y edita directamente. El CLI `bru` corre los requests.
 
 ## Contexto
 

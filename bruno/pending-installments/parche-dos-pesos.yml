@@ -1,0 +1,36 @@
+info:
+  name: Monto menor que las cuotas
+  type: http
+  seq: 20
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/transactions/{{idPDosPesos}}"
+  body:
+    type: json
+    data: |-
+      {"plannedInstallmentCount": 3}
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "400"
+  scripts:
+    - type: tests
+      code: |-
+        test("el error es de validacion y va en plannedInstallmentCount", function() {
+          const errores = res.getBody().errors;
+          expect(errores.map(function (e) { return e.field; })).to.include("plannedInstallmentCount");
+          errores.forEach(function (e) { expect(e.code).to.equal("VALIDATION_ERROR"); });
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  p_dos_pesos vale 2 COP: menos que una unidad por cuota.

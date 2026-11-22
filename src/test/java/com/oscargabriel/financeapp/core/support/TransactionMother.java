@@ -38,6 +38,10 @@ public final class TransactionMother {
     public static final UUID SALARIO_ID = UUID.fromString("40000000-0000-7000-8000-000000000002");
     public static final UUID AMBAS_ID = UUID.fromString("40000000-0000-7000-8000-000000000003");
 
+    public static final UUID GRUPO_COMPARTIDO_ID = UUID.fromString("70000000-0000-7000-8000-000000000001");
+    public static final UUID PARTE_ID = UUID.fromString("70000000-0000-7000-8000-000000000002");
+    public static final UUID PENDIENTE_COMPARTIDO_ID = UUID.fromString("70000000-0000-7000-8000-000000000003");
+
     public static final String FECHA = "2026-09-20T10:15:00-05:00";
 
     private TransactionMother() {
@@ -107,14 +111,14 @@ public final class TransactionMother {
     public static Transaction unGastoGuardado() {
         return new Transaction(GASTO_GUARDADO_ID, USER_ID, TransactionType.EXPENSE, ORIGEN_ID, null, MERCADO_ID,
                 new BigDecimal("30000.5000"), "COP", "Fruta", "En la plaza", INSTANTE, TransactionStatus.CONFIRMED,
-                TransactionOrigin.WEB, null, null, null, null, null, null, null);
+                TransactionOrigin.WEB, null, null, null, null, null, null, null, null);
     }
 
     public static Transaction unGastoGuardadoEn(UUID cuenta) {
         Transaction gasto = unGastoGuardado();
         return new Transaction(gasto.id(), gasto.userId(), gasto.type(), cuenta, null, gasto.categoryId(),
                 gasto.amount(), gasto.currencyCode(), gasto.description(), gasto.notes(), gasto.occurredAt(),
-                gasto.status(), gasto.origin(), gasto.recurrenceId(), gasto.installment(), gasto.destinationAmount(), gasto.original(), gasto.groupId(), gasto.sharedByUserId(), gasto.shareId());
+                gasto.status(), gasto.origin(), gasto.recurrenceId(), gasto.installment(), gasto.destinationAmount(), gasto.original(), gasto.groupId(), gasto.sharedByUserId(), gasto.shareId(), gasto.plannedInstallmentCount());
     }
 
     /** El mismo gasto guardado, pero como lo deja el asistente: sin aprobar. */
@@ -122,34 +126,34 @@ public final class TransactionMother {
         Transaction t = unGastoGuardado();
         return new Transaction(t.id(), t.userId(), t.type(), t.accountId(), t.destinationAccountId(),
                 t.categoryId(), t.amount(), t.currencyCode(), t.description(), t.notes(), t.occurredAt(),
-                TransactionStatus.PENDING, TransactionOrigin.TELEGRAM, t.recurrenceId(), t.installment(), t.destinationAmount(), t.original(), t.groupId(), t.sharedByUserId(), t.shareId());
+                TransactionStatus.PENDING, TransactionOrigin.TELEGRAM, t.recurrenceId(), t.installment(), t.destinationAmount(), t.original(), t.groupId(), t.sharedByUserId(), t.shareId(), t.plannedInstallmentCount());
     }
 
     /** El mismo movimiento con otra fecha: despues de RelojFijo.AHORA queda programado (FA-106). */
     public static Transaction conFecha(Transaction t, Instant fecha) {
         return new Transaction(t.id(), t.userId(), t.type(), t.accountId(), t.destinationAccountId(),
                 t.categoryId(), t.amount(), t.currencyCode(), t.description(), t.notes(), fecha, t.status(),
-                t.origin(), t.recurrenceId(), t.installment(), t.destinationAmount(), t.original(), t.groupId(), t.sharedByUserId(), t.shareId());
+                t.origin(), t.recurrenceId(), t.installment(), t.destinationAmount(), t.original(), t.groupId(), t.sharedByUserId(), t.shareId(), t.plannedInstallmentCount());
     }
 
     /** El mismo movimiento como cuota 2 de 3 de una compra en cuotas (FA-108). */
     public static Transaction cuota(Transaction t, UUID compra) {
         return new Transaction(t.id(), t.userId(), t.type(), t.accountId(), t.destinationAccountId(),
                 t.categoryId(), t.amount(), t.currencyCode(), t.description(), t.notes(), t.occurredAt(), t.status(),
-                t.origin(), t.recurrenceId(), new InstallmentRef(compra, 2, 3, new BigDecimal("400000")), t.destinationAmount(), t.original(), t.groupId(), t.sharedByUserId(), t.shareId());
+                t.origin(), t.recurrenceId(), new InstallmentRef(compra, 2, 3, new BigDecimal("400000")), t.destinationAmount(), t.original(), t.groupId(), t.sharedByUserId(), t.shareId(), t.plannedInstallmentCount());
     }
 
     /** El mismo movimiento como ocurrencia de una serie (FA-107). */    public static Transaction deLaSerie(Transaction t, UUID serie) {
         return new Transaction(t.id(), t.userId(), t.type(), t.accountId(), t.destinationAccountId(),
                 t.categoryId(), t.amount(), t.currencyCode(), t.description(), t.notes(), t.occurredAt(), t.status(),
-                t.origin(), serie, t.installment(), t.destinationAmount(), t.original(), t.groupId(), t.sharedByUserId(), t.shareId());
+                t.origin(), serie, t.installment(), t.destinationAmount(), t.original(), t.groupId(), t.sharedByUserId(), t.shareId(), t.plannedInstallmentCount());
     }
 
     /** El mismo movimiento como transferencia hacia una cuenta de otra moneda, con lo que entra al destino (FA-51). */
     public static Transaction haciaOtraMoneda(Transaction t, UUID destino, BigDecimal montoDestino) {
         return new Transaction(t.id(), t.userId(), TransactionType.TRANSFER, t.accountId(), destino, null,
                 t.amount(), t.currencyCode(), t.description(), t.notes(), t.occurredAt(), t.status(), t.origin(),
-                t.recurrenceId(), t.installment(), montoDestino, null, t.groupId(), t.sharedByUserId(), t.shareId());
+                t.recurrenceId(), t.installment(), montoDestino, null, t.groupId(), t.sharedByUserId(), t.shareId(), t.plannedInstallmentCount());
     }
 
     /** El mismo movimiento como convertido desde otra moneda (FA-51). */
@@ -157,7 +161,7 @@ public final class TransactionMother {
         return new Transaction(t.id(), t.userId(), t.type(), t.accountId(), t.destinationAccountId(),
                 t.categoryId(), t.amount(), t.currencyCode(), t.description(), t.notes(), t.occurredAt(),
                 TransactionStatus.PENDING, t.origin(), t.recurrenceId(), t.installment(), t.destinationAmount(),
-                original, t.groupId(), t.sharedByUserId(), t.shareId());
+                original, t.groupId(), t.sharedByUserId(), t.shareId(), t.plannedInstallmentCount());
     }
 
     public static final UUID INGRESO_GUARDADO_ID = UUID.fromString("50000000-0000-7000-8000-000000000003");
@@ -165,58 +169,74 @@ public final class TransactionMother {
     public static Transaction unIngresoGuardado() {
         return new Transaction(INGRESO_GUARDADO_ID, USER_ID, TransactionType.INCOME, ORIGEN_ID, null, SALARIO_ID,
                 new BigDecimal("200000.0000"), "COP", "Pago quincena", null, INSTANTE, TransactionStatus.CONFIRMED,
-                TransactionOrigin.WEB, null, null, null, null, null, null, null);
+                TransactionOrigin.WEB, null, null, null, null, null, null, null, null);
     }
 
     /** El mismo movimiento con otro monto, sobre otra cuenta origen y otro destino si es transferencia. */
     public static Transaction en(Transaction t, UUID cuenta, UUID destino, String monto) {
         return new Transaction(t.id(), t.userId(), t.type(), cuenta, destino, t.categoryId(), new BigDecimal(monto),
                 t.currencyCode(), t.description(), t.notes(), t.occurredAt(), t.status(), t.origin(),
-                t.recurrenceId(), t.installment(), t.destinationAmount(), t.original(), t.groupId(), t.sharedByUserId(), t.shareId());
+                t.recurrenceId(), t.installment(), t.destinationAmount(), t.original(), t.groupId(), t.sharedByUserId(), t.shareId(), t.plannedInstallmentCount());
     }
 
     public static Transaction conEstado(Transaction t, TransactionStatus estado) {
         return new Transaction(t.id(), t.userId(), t.type(), t.accountId(), t.destinationAccountId(),
                 t.categoryId(), t.amount(), t.currencyCode(), t.description(), t.notes(), t.occurredAt(), estado,
-                t.origin(), t.recurrenceId(), t.installment(), t.destinationAmount(), t.original(), t.groupId(), t.sharedByUserId(), t.shareId());
+                t.origin(), t.recurrenceId(), t.installment(), t.destinationAmount(), t.original(), t.groupId(), t.sharedByUserId(), t.shareId(), t.plannedInstallmentCount());
+    }
+
+    /** El mismo movimiento con las cuotas que se le planearon (FIN-266). */
+    public static Transaction conCuotasPlaneadas(Transaction t, Integer cuotas) {
+        return new Transaction(t.id(), t.userId(), t.type(), t.accountId(), t.destinationAccountId(),
+                t.categoryId(), t.amount(), t.currencyCode(), t.description(), t.notes(), t.occurredAt(), t.status(),
+                t.origin(), t.recurrenceId(), t.installment(), t.destinationAmount(), t.original(), t.groupId(),
+                t.sharedByUserId(), t.shareId(), cuotas);
     }
 
     public static Transaction conCategoria(Transaction t, UUID categoria) {
         return new Transaction(t.id(), t.userId(), t.type(), t.accountId(), t.destinationAccountId(), categoria,
                 t.amount(), t.currencyCode(), t.description(), t.notes(), t.occurredAt(), t.status(), t.origin(),
-                t.recurrenceId(), t.installment(), t.destinationAmount(), t.original(), t.groupId(), t.sharedByUserId(), t.shareId());
+                t.recurrenceId(), t.installment(), t.destinationAmount(), t.original(), t.groupId(), t.sharedByUserId(), t.shareId(), t.plannedInstallmentCount());
     }
 
     public static Transaction conOrigen(Transaction t, TransactionOrigin origen) {
         return new Transaction(t.id(), t.userId(), t.type(), t.accountId(), t.destinationAccountId(),
                 t.categoryId(), t.amount(), t.currencyCode(), t.description(), t.notes(), t.occurredAt(), t.status(),
-                origen, t.recurrenceId(), t.installment(), t.destinationAmount(), t.original(), t.groupId(), t.sharedByUserId(), t.shareId());
+                origen, t.recurrenceId(), t.installment(), t.destinationAmount(), t.original(), t.groupId(), t.sharedByUserId(), t.shareId(), t.plannedInstallmentCount());
     }
 
     public static Transaction conId(Transaction t, UUID id) {
         return new Transaction(id, t.userId(), t.type(), t.accountId(), t.destinationAccountId(),
                 t.categoryId(), t.amount(), t.currencyCode(), t.description(), t.notes(), t.occurredAt(), t.status(),
-                t.origin(), t.recurrenceId(), t.installment(), t.destinationAmount(), t.original(), t.groupId(), t.sharedByUserId(), t.shareId());
+                t.origin(), t.recurrenceId(), t.installment(), t.destinationAmount(), t.original(), t.groupId(), t.sharedByUserId(), t.shareId(), t.plannedInstallmentCount());
     }
 
     /** El mismo movimiento en un grupo de pendientes (FIN-58). */
     public static Transaction enGrupo(Transaction t, UUID grupo) {
         return new Transaction(t.id(), t.userId(), t.type(), t.accountId(), t.destinationAccountId(),
                 t.categoryId(), t.amount(), t.currencyCode(), t.description(), t.notes(), t.occurredAt(), t.status(),
-                t.origin(), t.recurrenceId(), t.installment(), t.destinationAmount(), t.original(), grupo, t.sharedByUserId(), t.shareId());
+                t.origin(), t.recurrenceId(), t.installment(), t.destinationAmount(), t.original(), grupo, t.sharedByUserId(), t.shareId(), t.plannedInstallmentCount());
+    }
+
+    /** Un gasto que otra persona compartio: pendiente, sin cuenta ni categoria, con su grupo y su parte (FIN-66). */
+    public static Transaction unPendienteCompartido() {
+        return new Transaction(PENDIENTE_COMPARTIDO_ID, USUARIO_B, TransactionType.EXPENSE, null,
+                null, null, new BigDecimal("15000.0000"), "COP", "Almuerzo", null, INSTANTE,
+                TransactionStatus.PENDING, TransactionOrigin.WEB, null, null, null, null, GRUPO_COMPARTIDO_ID, USER_ID,
+                PARTE_ID, null);
     }
 
     public static Transaction unaTransferenciaGuardada() {
         return new Transaction(TRANSFERENCIA_GUARDADA_ID, USER_ID, TransactionType.TRANSFER, ORIGEN_ID, DESTINO_ID,
                 null, new BigDecimal("100000.0000"), "COP", "Ahorro del mes", null, INSTANTE,
-                TransactionStatus.CONFIRMED, TransactionOrigin.WEB, null, null, null, null, null, null, null);
+                TransactionStatus.CONFIRMED, TransactionOrigin.WEB, null, null, null, null, null, null, null, null);
     }
 
     public static Transaction unaTransferenciaPendienteEntre(UUID origen, UUID destino) {
         Transaction t = unaTransferenciaGuardada();
         return new Transaction(t.id(), t.userId(), t.type(), origen, destino, t.categoryId(), t.amount(),
                 t.currencyCode(), t.description(), t.notes(), t.occurredAt(), TransactionStatus.PENDING,
-                TransactionOrigin.TELEGRAM, t.recurrenceId(), t.installment(), t.destinationAmount(), t.original(), t.groupId(), t.sharedByUserId(), t.shareId());
+                TransactionOrigin.TELEGRAM, t.recurrenceId(), t.installment(), t.destinationAmount(), t.original(), t.groupId(), t.sharedByUserId(), t.shareId(), t.plannedInstallmentCount());
     }
 
     public static Parche unParche() {
@@ -234,6 +254,12 @@ public final class TransactionMother {
         private String description;
         private String occurredAt;
         private BigDecimal destinationAmount;
+        private Integer plannedInstallmentCount;
+
+        public Parche plannedInstallmentCount(Integer valor) {
+            this.plannedInstallmentCount = valor;
+            return this;
+        }
 
         public Parche destinationAmount(BigDecimal valor) {
             this.destinationAmount = valor;
@@ -277,13 +303,13 @@ public final class TransactionMother {
 
         public UpdateTransactionCommand build() {
             return new UpdateTransactionCommand(type, accountId, destinationAccountId, categoryId, amount,
-                    description, occurredAt, destinationAmount);
+                    description, occurredAt, destinationAmount, plannedInstallmentCount);
         }
 
         /** El mismo parche como llega en el cuerpo, para validar sus reglas de formato. */
         public UpdateTransactionRequest request() {
             return new UpdateTransactionRequest(type, accountId, destinationAccountId, categoryId, amount,
-                    description, occurredAt, destinationAmount);
+                    description, occurredAt, destinationAmount, plannedInstallmentCount);
         }
     }
 
@@ -301,6 +327,7 @@ public final class TransactionMother {
         private String notes;
         private String occurredAt;
         private List<ShareRequest> shares;
+        private Integer plannedInstallmentCount;
 
         /** Sin argumentos, la lista vacia: un movimiento sin compartir. */
         public Elemento shares(ShareRequest... partes) {
@@ -358,8 +385,17 @@ public final class TransactionMother {
             return this;
         }
 
+        /** Las cuotas planeadas no viajan en el request web: solo las trae el asistente. */
+        public Elemento plannedInstallmentCount(Integer valor) {
+            this.plannedInstallmentCount = valor;
+            return this;
+        }
+
         public CreateTransactionCommand build() {
-            return request().toCommand();
+            CreateTransactionCommand base = request().toCommand();
+            return new CreateTransactionCommand(base.type(), base.accountId(), base.destinationAccountId(),
+                    base.categoryId(), base.amount(), base.destinationAmount(), base.currencyCode(),
+                    base.description(), base.notes(), base.occurredAt(), base.shares(), plannedInstallmentCount);
         }
 
         /** El mismo elemento como llega en el cuerpo, para validar sus reglas de formato. */

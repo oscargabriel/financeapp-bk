@@ -1,7 +1,7 @@
 info:
   name: Login con contrasena de un usuario sin contrasena
   type: http
-  seq: 25
+  seq: 27
 
 http:
   method: POST

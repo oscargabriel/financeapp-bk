@@ -103,6 +103,7 @@ la respuesta), que es lo que cobra el banco.
     "scheduled": false,
     "recurrenceId": null,
     "installment": null,
+    "plannedInstallmentCount": null,
     "destinationAmount": null,
     "originalAmount": null,
     "originalCurrencyCode": null,
@@ -160,6 +161,11 @@ movimiento: alta, modificación, pendientes y aprobación. Lo pone el servidor: 
 `{"purchaseId": "…", "number": 3, "count": 12}` es la cuota 3 de 12 de esa compra. Es `null` si no es
 una cuota. Va en las mismas respuestas que `recurrenceId` y, como él, se ignora si llega en el cuerpo.
 
+`plannedInstallmentCount` es el número de cuotas (2 a 48) de un gasto **pendiente** que se va a
+diferir al aprobarlo (ver [Cuotas de un pendiente](#cuotas-de-un-pendiente)), o `null` en todo lo
+demás. Va en toda respuesta de un movimiento y, como `installment`, se ignora si llega en el cuerpo
+del alta.
+
 **Efecto en los saldos.** La base los aplica en la misma transacción. Después del 201, un
 `GET /accounts` ya los muestra, salvo los programados, que esperan a su fecha:
 
@@ -208,6 +214,7 @@ Modifica un movimiento del usuario del token. **Bearer.** Se envían solo los ca
 | `description` | string | Hasta 255 caracteres, no en blanco. Se recortan los espacios de los extremos |
 | `occurredAt` | string | ISO-8601 con offset, no en blanco. A diferencia del alta, vacío no significa "ahora" |
 | `destinationAmount` | number | Solo si el movimiento queda como `TRANSFER` entre cuentas de monedas distintas. Mayor que cero, hasta 4 decimales |
+| `plannedInstallmentCount` | integer | De 1 a 48. Cuotas de un gasto pendiente de tarjeta (ver [Cuotas de un pendiente](#cuotas-de-un-pendiente)). `1` lo deja en una cuota (guarda `null`) y no evalúa las reglas de las cuotas |
 
 - **Ausente o `null` es "no cambia".** No hay forma de vaciar un campo enviándolo en `null`.
 - Un parche sin ningún campo (`{}`, o todo en `null`) es 400 en `body`.
@@ -253,7 +260,20 @@ aplica el movimiento, y al revés lo retira hasta que llegue; `scheduled` sale s
 | 404 | `id` | El movimiento no existe o es de otro usuario: la respuesta es la misma |
 | 409 | `amount` | `INSUFFICIENT_FUNDS`: el movimiento resultante bajaría por debajo de cero una cuenta que no es de crédito, un error por cuenta. Pasa al subir un gasto, cambiar de cuenta o de tipo, reducir un ingreso o una transferencia entrante, o pasar un ingreso a fecha futura. No cambia nada |
 | 409 | `amount` / `type` | `INVALID_STATE`: el gasto tiene partes compartidas pendientes y el parche cambia su monto o su tipo. Lo demás sí se modifica (ver [Movimientos compartidos](compartidos.md#movimientos-compartidos)) |
-| 409 | `status` | `INVALID_STATE`: es un pendiente que otra persona compartió con el usuario; solo se aprueba o se rechaza |
+| 409 | `status` | `INVALID_STATE`: es un pendiente que otra persona compartió con el usuario; solo se aprueba o se rechaza. Sale antes de mirar las cuotas |
+| 400 | `plannedInstallmentCount` | `VALIDATION_ERROR`: no es un entero de 1 a 48, o el movimiento que resulta queda con 2 cuotas o más y no es un gasto pendiente, no es de una tarjeta `CREDIT` con día de corte y de pago, tiene fecha futura o su `amount` no alcanza para la unidad mínima de la moneda por cuota. Una tarjeta sin días puede sumar también el error de monto mínimo en el mismo campo. No cambia nada |
+
+#### Cuotas de un pendiente
+
+Un gasto pendiente propio de una tarjeta puede guardar `plannedInstallmentCount` de 2 a 48: sigue
+`PENDING` y no mueve saldos ni cupo. El valor `1` lo deja en una cuota: se guarda `null` y la respuesta
+trae `"plannedInstallmentCount": null`; no evalúa las reglas de las cuotas, así que se puede enviar sobre
+un confirmado sin efecto. `null` u omitido conserva el valor.
+
+Las reglas se miran sobre **cómo queda** el movimiento: un parche que cambia la cuenta, el tipo, la
+fecha o el monto de un pendiente con cuotas y lo deja fuera de ellas responde 400 en
+`plannedInstallmentCount`, salvo que traiga `"plannedInstallmentCount": 1`. Al aprobarlo nace la
+[compra en cuotas](cuotas.md#compras-en-cuotas) (ver [Movimientos pendientes](#movimientos-pendientes)). El alta no acepta el campo: si llega, se ignora.
 
 ### `DELETE /api/transactions/{id}`
 
@@ -333,6 +353,13 @@ la tasa de la fecha del pendiente, redondeado a los decimales de esa moneda, y l
 `originalAmount` y `originalCurrencyCode` con lo que llegó. A diferencia del alta, queda
 `CONFIRMED`: si el banco cobró otra cosa, se corrige con `PATCH`.
 
+**Un pendiente con cuotas** (`plannedInstallmentCount`, ver [Cuotas de un pendiente](#cuotas-de-un-pendiente))
+crea, en la misma transacción de base, una [compra en cuotas](cuotas.md#compras-en-cuotas)
+con su cuenta, categoría, descripción, el `amount` como total y como `purchaseDate` el día de `occurredAt`
+en la zona del usuario. El pendiente pasa a ser la cuota 1 con el mismo `id`, y la respuesta trae esa
+cuota: `installment` lleno, `amount` y `occurredAt` de la cuota y `"plannedInstallmentCount": null`. Si la
+aprobación falla no queda compra ni cuotas. Lo mismo vale para el grupo y el lote.
+
 **`POST /api/transactions/{id}/reject`** — sin cuerpo. **204 No Content.** El pendiente se borra y no
 deja rastro.
 
@@ -344,6 +371,7 @@ deja rastro.
 | 403 | `FULL_ACCESS_REQUIRED` | `plan` | Es un pendiente compartido y el usuario no tiene acceso total. Va después del 404 y del 409. Nada cambia |
 | 409 | `INVALID_STATE` | `accountId` / `destinationAccountId` | Solo al aprobar: la cuenta de ese campo está desactivada, un error por cuenta. Sigue pendiente y ningún saldo cambia; se aprueba después de reactivarla |
 | 409 | `INVALID_STATE` | `categoryId` | Solo al aprobar un gasto o un ingreso: su categoría se borró. Sale junto con los de las cuentas. Sigue pendiente; se aprueba después de cambiarle la categoría con `PATCH` |
+| 409 | `INVALID_STATE` | `plannedInstallmentCount` | Solo al aprobar un pendiente con cuotas cuya tarjeta ya no tiene día de corte o de pago, o cuya moneda ya no está activa. Sale junto con los demás `INVALID_STATE`; sigue pendiente con sus cuotas y no nace ninguna compra |
 | 409 | `INSUFFICIENT_FUNDS` | `amount` | Solo al aprobar, sin errores `INVALID_STATE`: aprobarlo dejaría por debajo de cero una cuenta que no es de crédito. Sigue pendiente y ningún saldo cambia. Un pendiente con fecha futura se aprueba sin este chequeo |
 | 400 | `VALIDATION_ERROR` | `accountId` / `categoryId` | Solo al aprobar con cuerpo: falta en un pendiente sin cuenta (`categoryId` falta solo si el pendiente no trae categoría), sobra en uno con cuenta, la cuenta no existe, es ajena o está desactivada, o la categoría, elegida o la que trae el pendiente, no existe (se borró) o no es del tipo. Un error por campo. Nada cambia |
 | 400 | `JSON_PARSING_ERROR` | `body` | Solo al aprobar: el cuerpo no es JSON válido |
@@ -365,6 +393,7 @@ siga pendiente del grupo; lo ya aprobado no cambia.
 | 404 | `NOT_FOUND` | `groupId` | No existe, es de otro usuario, o ya se descartó: la respuesta es la misma |
 | 409 | `INVALID_STATE` | `status` | El grupo ya no tiene pendientes porque se confirmó |
 | 409 | `INVALID_STATE` | `[i].accountId` / `[i].destinationAccountId` / `[i].categoryId` | Solo al confirmar: los mismos de aprobar uno a uno, con `i`, la posición del pendiente entre los que siguen pendientes del grupo, en el orden en que entraron. No se confirma ninguno |
+| 409 | `INVALID_STATE` | `[i].plannedInstallmentCount` | Solo al confirmar: el pendiente tiene cuotas y su tarjeta ya no tiene día de corte o de pago, o su moneda ya no está activa. No se confirma ninguno |
 | 409 | `INSUFFICIENT_FUNDS` | `[i].amount` | Solo al confirmar, sin errores `INVALID_STATE`: el grupo entero dejaría en negativo una cuenta que no es de crédito; `i` es el primer pendiente que la cruza. No se confirma ninguno |
 | 409 | `INVALID_STATE` | `[i].accountId` | Solo al confirmar: el pendiente no tiene cuenta (es compartido). Se aprueba uno a uno, con cuenta (y categoría si no la trae). No se confirma ninguno |
 | 403 | `FULL_ACCESS_REQUIRED` | `plan` | Algún pendiente del grupo es compartido y el usuario no tiene acceso total. Va después del 404 y del 409 del grupo. No cambia nada |
@@ -446,6 +475,7 @@ Errores de un id, dentro de `failed`:
 | `FULL_ACCESS_REQUIRED` | `plan` | Es un pendiente compartido y el usuario no tiene acceso total. Sale solo, no cuenta para el saldo de los que siguen y los demás se aprueban igual |
 | `INVALID_STATE` | `accountId` / `destinationAccountId` | La cuenta de ese campo está desactivada, un error por cuenta |
 | `INVALID_STATE` | `categoryId` | Un gasto o un ingreso cuya categoría se borró. Sale junto con los de las cuentas |
+| `INVALID_STATE` | `plannedInstallmentCount` | Tiene cuotas y su tarjeta ya no tiene día de corte o de pago, o su moneda ya no está activa. Sale junto con los demás `INVALID_STATE`; los demás pendientes se aprueban |
 | `INSUFFICIENT_FUNDS` | `amount` | Sin errores `INVALID_STATE`: aprobarlo, después de los aprobados antes que él, dejaría en negativo una cuenta que no es de crédito. Un pendiente con fecha futura se aprueba sin este chequeo |
 
 Un pendiente también se corrige con `PATCH` y se borra con `DELETE`, igual que uno confirmado, y

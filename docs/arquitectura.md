@@ -76,7 +76,7 @@ cada parte. Lo que necesita la base sigue en el caso de uso.
 
 | Orden | Rutas | Autenticación |
 |---|---|---|
-| `@Order(0)` | `securityMatcher` con `POST /auth/register`, `/auth/login`, `/auth/refresh` y `/auth/logout` (FIN-47), `/auth/google/register` y `/auth/google/login` (FIN-52) y `GET /status` | `httpBasic` contra el único usuario del `MapReactiveUserDetailsService` |
+| `@Order(0)` | `securityMatcher` con `POST /auth/register`, `/auth/login`, `/auth/refresh` y `/auth/logout` (FIN-47), `/auth/google/register` y `/auth/google/login` (FIN-52) y `GET /status` | `httpBasic` con `AutenticacionBasic`: el usuario y la clave de la credencial compartida se comparan en tiempo constante, sin usuario en memoria ni BCrypt |
 | `@Order(1)` | Solo `POST /telegram/webhook` (FIN-89) | La cabecera `X-Telegram-Bot-Api-Secret-Token`, comparada en tiempo constante con el secreto del webhook (`AutenticacionDelWebhook`) |
 | `@Order(2)` | Todo lo demás | `oauth2ResourceServer().jwt()`, con el Basic deshabilitado; por eso va última |
 
@@ -96,13 +96,24 @@ compartida no puede ni registrarse, y un frontend de navegador la expone a quien
 `JwtTokenIssuerAdapter` recibe ese mismo bean: leer el secreto dos veces por separado dejaría emitir
 tokens que el propio API no acepta. El decoder valida además expiración y emisor.
 
-**El decoder consulta la base en cada request Bearer** (FIN-47): exige el claim `sv` y pregunta a
+**El decoder consulta la base en cada request Bearer** (FIN-47, FIN-286): exige los claims `sv` y
+`sid` (la sesión, el `family_id` del refresh con que se emitió el access) y pregunta a
 `SesionDelTokenPort` si el usuario sigue activo con esa versión de sesión, que sube con cada cambio
-de contraseña. El puerto vive en `compartido` porque el decoder es de todos los módulos, y lo
-implementa `core` (`SesionDelTokenR2dbcAdapter`), dueño de `users`: `core` puede importar
-`compartido`, al revés no. Por eso los slices que importan `JwtConfig` y los `*IT` que firman con
-`TokenMother` importan `SesionSiempreAbierta`; sin ella, el contexto no tiene el puerto o el IT
-intentaría consultar la base.
+de contraseña, y si a la sesión del token le queda alguna fila de refresh sin revocar, que es lo que
+dejan el logout y el reuso de un refresh. Es una sola sentencia, y la misma trae el idioma, la zona
+y la moneda base del usuario (`SesionAbierta`), que el decoder escribe como claims `idioma`, `zona`
+y `moneda` del `Jwt` y que pisan los que traiga el token. La zona y la moneda llegan a los casos de
+uso por el contexto de Reactor: `PreferenciasDelToken`, tras la autenticación de la cadena JWT, deja
+un `PreferenciasDeLaPeticion` que se lee solo con `ZonaDelUsuario` y `MonedaBaseDelUsuario`. Esas
+dos leen la base, como antes, cuando no hay petición Bearer (Telegram, el asistente) o el caso de
+uso trabaja para otro usuario; un caso de uso nuevo que necesite la zona o la moneda base pasa por
+ellas, no por `findActiveProfile` ni `findBaseCurrency`. Dentro de la misma petición que cambia la
+zona o la moneda base, quien las pida después ve las anteriores: el contexto manda sobre la base. El
+puerto vive en `compartido` porque el
+decoder es de todos los módulos, y lo implementa `core` (`SesionDelTokenR2dbcAdapter`), dueño de
+`users`: `core` puede importar `compartido`, al revés no. Por eso los slices que importan
+`JwtConfig` y los `*IT` que firman con `TokenMother` importan `SesionSiempreAbierta`; sin ella, el
+contexto no tiene el puerto o el IT intentaría consultar la base.
 
 ## Idioma
 
@@ -228,7 +239,9 @@ El esquema `finance` lo fija `R2dbcSearchPathConfig`, no la URL. Neon ignora `?s
 parámetro de arranque `search_path`; solo respeta `options=-c search_path=...`. Como el driver no
 puede expresar `-c k=v` en la URL, un `ConnectionFactoryOptionsBuilderCustomizer` lo manda como
 opción. Ese bean **reemplaza el mapa de opciones completo**: cualquier otra opción de arranque de
-Postgres va ahí, no en la URL, o se pierde. El porqué está en
+Postgres va ahí, no en la URL, o se pierde. La misma opción `options` lleva también
+`statement_timeout` (`db.statement-timeout`, 30 s por defecto), por la misma razón: Neon descarta el
+parámetro de arranque del driver. El porqué está en
 [`modelo-datos.md`](database/modelo-datos.md#configuración-de-la-aplicación).
 
 `application-prod.yaml` tampoco se versiona y **Cloud Run nunca lo lee**: es una copia de
@@ -265,6 +278,9 @@ spring:
     url: r2dbc:postgresql://localhost:5432/financeapp   # sin TLS; el esquema lo pone R2dbcSearchPathConfig
     username: postgres
     password: ...
+    pool:
+      max-acquire-time: 5s   # tiene default: solo se pone para cambiarlo
+      acquire-retry: 0       # sin reintento: el tope es la espera entera; ya está en application.yaml
   security:
     jwt:
       secret: ...        # 32 bytes o más, o el contexto no arranca
@@ -272,9 +288,13 @@ spring:
     basic:
       username: ...      # credencial compartida de /auth/* y /status
       password: ...      # la misma que BASIC_USERNAME/BASIC_PASSWORD de bruno/.env
+db:
+  statement-timeout: 30s # tiene default: solo se pone para cambiarlo; 0 apaga el corte
 cors:
   allowed-origins: "*"   # el base no trae default: sin esta clave local no arranca
 asistente:
+  mensajes-por-minuto: 10     # ASISTENTE_MENSAJES_POR_MINUTO, entero positivo
+  mensajes-por-24-horas: 200  # ASISTENTE_MENSAJES_POR_24_HORAS, entero positivo
   gemini:
     api-key: ...         # sin default; con el stub de verificar-bruno.ps1 vale cualquier texto
     model: ...           # sin default; local y el servicio usan gemini-3.5-flash-lite (FA-100, FIN-164)
@@ -284,4 +304,17 @@ google:
 telegram:
   bot-token: ...         # sin default (FIN-89); con el stub de verificar-bruno.ps1 vale cualquier texto
   webhook-secret: ...    # sin default; 32 a 256 de A-Za-z0-9_-, el mismo TELEGRAM_WEBHOOK_SECRET de bruno/.env
+  enlace:
+    bot-username: ...    # sin default (FIN-206); 5 a 32 de A-Za-z0-9_, sin @. Con el stub de verificar-bruno.ps1
+                         # vale financeapp_prueba_bot. Va en la url del enlace: https://t.me/<bot>?start=<token>
+    vigencia: 10m        # tiene default: solo se pone para cambiarla
+login:
+  intentos:              # las tres tienen default en application.yaml: el local solo las pone para cambiarlas
+    max-fallos: 5        # fallos del par correo e IP que bloquean el login
+    ventana: 15m         # en cuánto tiempo se cuentan, y cuánto dura el bloqueo desde el último fallo
+    max-entradas: 10000  # pares que el conteo recuerda en memoria
 ```
+
+`login.intentos.max-fallos`, `login.intentos.ventana` y `login.intentos.max-entradas` fijan el límite
+de intentos del login (`IntentosDeLogin`). Un valor menor que 1, o una ventana de cero o negativa,
+impide que la app arranque. El conteo vive en la memoria de la instancia.

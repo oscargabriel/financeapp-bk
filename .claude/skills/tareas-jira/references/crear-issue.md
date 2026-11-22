@@ -14,12 +14,17 @@ Jira escapa `- [ ]` y los criterios quedan como texto), crea, enlaza y verifica 
    padre: FIN-<x>
    prioridad: Medium
    estado: pendiente
+   etiquetas: lote-AAAA-MM-DD-bk
    bloqueada-por: FIN-<n>
    bloquea: FIN-<m>
    ---
    ## Contexto
    Parte del epic FIN-<x>: leer sus `## Decisiones` antes de proponer. <Por qué surgió, en qué
    issue apareció o el encargo tal como llegó, y las rutas de archivo que lo muestran.>
+   Origen: <uso del usuario, probador o code-review>, en FIN-<n>.
+   Reproducido: sí, por <agente o usuario>, con <cómo> | no
+   Cuándo le pasa a un usuario: <la condición real en que aparece>
+   Si no se hace: <qué pierde el usuario>
    ## Modelo de datos
    <solo si el issue crea o cambia una tabla, columna, índice o restricción>
    ## Contrato
@@ -28,13 +33,23 @@ Jira escapa `- [ ]` y los criterios quedan como texto), crea, enlaza y verifica 
    <solo en issues Frontend que usan un campo o endpoint nuevo o cambiado>
    ## Depende de
    - FIN-<n> — <qué entrega que esta necesita>
+   ## Riesgo
+   Ítem <N> (<qué toca>)
    ## Criterios de aceptación
    - [ ] <comportamiento observable, verificable>
    - [ ] <verificación del repo>
+   ## Validación del usuario
+   Antes del pase:
+   - <qué prueba el usuario en local>
+   Después del pase:
+   - <lo que solo se prueba desplegado: Telegram>
    ```
 
    - El `## Contexto` **no copia** las decisiones ni los pedidos del epic: los nombra por su clave.
      Una decisión que solo afecta a esta tarea sí va, como criterio.
+   - Las líneas `Origen:`, `Reproducido:`, `Cuándo le pasa a un usuario:` y `Si no se hace:` van
+     en todo issue que abre un agente (paso 10 de `aplicar.md`); un encargo suelto del usuario las
+     omite.
    - `## Modelo de datos`, `## Contrato` y `## Contrato que consume` se omiten si el issue no crea
      ni cambia lo que nombran, y van como bullets `- <qué>: <valor>`: tabla y columnas con tipo,
      nulabilidad, default y restricciones, y lo que hace el update; o endpoints, campo, tipo, todos
@@ -43,6 +58,15 @@ Jira escapa `- [ ]` y los criterios quedan como texto), crea, enlaza y verifica 
      escribe el change.
    - `## Depende de` lleva una línea por cada clave de `bloqueada-por`, y se omite si no
      hay dependencias.
+   - `## Riesgo`, `## Validación del usuario` y la etiqueta `lote-…` van en los issues de un
+     encargo del usuario (*Un lote que sale de un pedido*, abajo); los que abre un agente (paso 10)
+     las omiten.
+   - Tamaño: como máximo 6-7 criterios de comportamiento, sin contar el de verificación, y un
+     resultado; si pasa, se parte. Es la regla de *Tamaño* de
+     `../.claude/skills/crear-tareas/references/partir.md`, en la raíz. Varios arreglos pequeños
+     van juntos solo si son de la misma pantalla o del mismo mecanismo, y el tipo `Error` es para
+     lo que hoy falla. FIN-291 y FIN-293 salieron con 9 criterios, y FIN-299 juntó cinco arreglos
+     sin relación como `Error`.
    - El último criterio es la verificación del repo. `Backend`: tests de la capa que toca,
      `gradlew build` y `bru run` en verde, y si toca endpoints, el archivo del recurso en
      `docs/api/`, su fila en `contrato-api.md` y `bruno/` al día.
@@ -56,7 +80,8 @@ Jira escapa `- [ ]` y los criterios quedan como texto), crea, enlaza y verifica 
      claves separadas por comas, también hacia issues existentes; `## Depende de` repite las de
      `bloqueada-por`. El `summary` va sin prefijo: el script antepone `[BK] ` o `[FR] ` según el
      `componente`.
-   - Varios issues van en el mismo lote, cada uno con su alias en minúsculas (`nuevo-1`, `fr-1`). El
+   - Varios issues van en el mismo lote, cada uno con su alias en minúsculas y terminado en
+     `-<número>` (`bk-1`, `fr-2`): sin el número, `crear-lote` no lo toma como alias. El
      texto que cita a otro del lote lo nombra por su alias: el script pone la clave real y crea antes
      al citado.
 2. `pwsh -NoProfile -File ../.claude/scripts/jira.ps1 crear-lote <ruta> -Simular` valida (campos,
@@ -74,6 +99,37 @@ Jira escapa `- [ ]` y los criterios quedan como texto), crea, enlaza y verifica 
    **Avisar si un issue en `Por hacer` quedó bloqueado por uno en `pendiente`**: no se
    puede tomar, y el usuario decide si sube la bloqueadora o baja
    la otra.
+6. Si los issues salieron de un encargo del usuario, el chat cierra con el bloque **Para la raíz**
+   (*Un lote que sale de un pedido*).
+
+## Un lote que sale de un pedido
+
+Los issues que salen de un mismo pedido del usuario son un lote, aunque sea uno solo, y llevan lo
+que `crear-tareas` le pone a los suyos desde la raíz. Los que abre un agente (paso 10 de
+`aplicar.md`) no son de ningún lote.
+
+- **Etiqueta.** Cada issue lleva en la cabecera `etiquetas: lote-AAAA-MM-DD-bk`, con la fecha del
+  pedido; en una `Tarea`, junto a la suya (`etiquetas: deuda-tecnica, lote-AAAA-MM-DD-bk`). El lote
+  se identifica por ella y no por el epic, porque cruza epics: *Validación del lote* de
+  `entregar.md` la usa para juntar las pruebas.
+- **El pedido literal va una sola vez**, en el primer issue del lote. Los demás dicen «Encargo del
+  DD-MM-AAAA, registrado en <alias del primero>» y qué hallazgo de la revisión resuelven. En los lotes de
+  FIN-285 a FIN-306 el dictado se copió tal cual en 16 de los 22 issues.
+- **`## Riesgo`**: el ítem de *Riesgo* de `entregar.md` que el issue va a tocar, si ya se ve al
+  crearlo (un esquema, la seguridad, un contrato que consume el front, el despliegue); si no se ve
+  ninguno, la sección se omite. Un issue que cambia esquema o formato de datos dice ahí qué pasa
+  con las filas que ya existen en Neon.
+- **`## Validación del usuario`** va en cada issue que el usuario puede probar, y se omite en los
+  demás. Son dos listas cortas: `Antes del pase` (en local, antes de pasar a `main`) y
+  `Después del pase` (lo que solo se prueba desplegado, como Telegram). Una lista vacía se escribe
+  `- ninguna`.
+- **Más de tres issues** se muestran en chat y esperan el visto bueno antes de `crear-lote` (*Un
+  encargo que llega suelto* de `proponer.md`).
+- **Para la raíz.** Al terminar de crear, el chat cierra con un bloque **Para la raíz**: por epic,
+  las claves nuevas en orden y las decisiones del usuario con su fecha, listo para pegar en una
+  sesión de la raíz, que es la que edita `## Decisiones`, `## Flujo` y `## Pedidos`. Sin ese
+  bloque las decisiones viven solo en las tareas, como cinco del lote de FIN-285 a FIN-306, y
+  ningún epic nombra los issues.
 
 Los epics vigentes salen de `project = FIN AND issuetype = Epic AND statusCategory != Done` (campos
 `summary` y `labels`).
@@ -119,6 +175,12 @@ Para saber si el front la usa:
 Si el front la usa y no hay ningún issue `Frontend` abierto que la cubra, se crea con este mismo
 procedimiento el issue `Frontend` que trae la copia con `npm run sincronizar-contrato` y ajusta lo
 que use la parte que cambió, en el epic del issue del back, en `pendiente` y bloqueado por él.
+
+**Salvo que el cambio sea solo de texto**: sin campos, tipos, valores ni códigos nuevos, y sin que
+el front tenga que mostrar algo distinto. Entonces no se crea el issue `Frontend`: la sincronización
+va como comentario en el siguiente issue `Frontend` abierto del epic, o, si no hay ninguno, como
+viñeta de **Pendiente para ti** (*En chat* de `entregar.md`). FIN-276 y FIN-280 solo trajeron la
+copia y fijaron con tests lo que el chat ya hacía.
 
 Se aplica al crear, si el issue ya dice qué parte del contrato cambia, y otra vez al cerrar (paso
 9), si el change terminó tocando el contrato.

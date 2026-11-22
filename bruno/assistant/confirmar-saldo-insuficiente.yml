@@ -1,0 +1,48 @@
+info:
+  name: Confirmar — el 4 no cabe en el saldo
+  type: http
+  seq: 172
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "confirmar_movimientos {\"numeros\":[4]}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: UPDATE_TRANSACTIONS
+  scripts:
+    - type: tests
+      code: |-
+        const cuerpo = res.getBody();
+
+        test("el 4 sigue en la lista, junto al 2", function() {
+          expect(cuerpo.group.transactions.map(function (t) { return t.number; })).to.eql([2, 4]);
+        });
+
+        test("el mensaje dice que no pudo guardar el 4 por el saldo y qué sigue pendiente", function() {
+          expect(cuerpo.message).to.contain("No pude guardar el movimiento 4: Saldo insuficiente en Efectivo");
+          expect(cuerpo.message).to.contain("Siguen pendientes: 2, 4.");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  Escenario «Saldo insuficiente»: lo que el core no aprueba sigue pendiente y no mueve saldos.

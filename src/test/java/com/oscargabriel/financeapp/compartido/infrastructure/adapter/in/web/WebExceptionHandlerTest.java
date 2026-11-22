@@ -6,14 +6,20 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Method;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
+import java.util.concurrent.TimeoutException;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.boot.autoconfigure.web.WebProperties;
 import org.springframework.boot.webflux.error.DefaultErrorAttributes;
 import org.springframework.context.support.DefaultMessageSourceResolvable;
@@ -38,12 +44,19 @@ import org.springframework.web.server.ServerWebInputException;
 
 import com.oscargabriel.financeapp.compartido.support.TextosReales;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ArgumentoInvalidoException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DemasiadasPeticionesException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.compartido.infrastructure.adapter.in.web.dto.ErrorDetail;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import io.r2dbc.spi.R2dbcNonTransientResourceException;
+import io.r2dbc.spi.R2dbcTimeoutException;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 import tools.jackson.databind.JsonNode;
@@ -168,6 +181,60 @@ class WebExceptionHandlerTest {
     }
 
     @Test
+    void unaDomainExceptionDeOtraCategoriaSaleSinRetryAfter() {
+        var ex = new DomainException(ErrorCategory.CONFLICT, ErrorCodes.DUPLICATE_RESOURCE, "Ya existe", "id");
+
+        StepVerifier.create(manejar(ex))
+                .assertNext(respuesta -> assertThat(respuesta.retryAfter()).isNull())
+                .verifyComplete();
+    }
+
+    @Nested
+    class DemasiadasPeticiones {
+
+        private static final String CLAVE = "error.auth.demasiados-intentos";
+
+        @Test
+        void sale429ConElCuerpoComunYRetryAfterEnSegundos() {
+            var ex = new DemasiadasPeticionesException(CLAVE, "email", Duration.ofSeconds(90));
+
+            StepVerifier.create(manejar(ex))
+                    .assertNext(respuesta -> {
+                        unico(respuesta, HttpStatus.TOO_MANY_REQUESTS, ErrorDetail.of("TOO_MANY_REQUESTS",
+                                "Demasiados intentos. Intenta de nuevo mas tarde", "email"));
+                        assertThat(respuesta.retryAfter()).isEqualTo("90");
+                    })
+                    .verifyComplete();
+        }
+
+        @ParameterizedTest
+        @CsvSource({
+                "200, 1",
+                "0, 1",
+                "1000, 1",
+                "1001, 2",
+                "61200, 62"
+        })
+        void redondeaLosSegundosHaciaArribaConMinimoUno(long milisegundos, String esperado) {
+            var ex = new DemasiadasPeticionesException(CLAVE, "email", Duration.ofMillis(milisegundos));
+
+            StepVerifier.create(manejar(ex))
+                    .assertNext(respuesta -> assertThat(respuesta.retryAfter()).isEqualTo(esperado))
+                    .verifyComplete();
+        }
+
+        @Test
+        void laDescripcionSaleEnIngles() {
+            var ex = new DemasiadasPeticionesException(CLAVE, "email", Duration.ofSeconds(90));
+
+            StepVerifier.create(manejarEn(ex, "en"))
+                    .assertNext(respuesta -> unico(respuesta, HttpStatus.TOO_MANY_REQUESTS,
+                            ErrorDetail.of("TOO_MANY_REQUESTS", "Too many attempts. Try again later", "email")))
+                    .verifyComplete();
+        }
+    }
+
+    @Test
     void unaCabeceraDeOtroIdiomaSaleEnEspanol() {
         var ex = new DomainException(ErrorCategory.NOT_FOUND, ErrorCodes.NOT_FOUND,
                 "error.peticion.recurso-no-encontrado", "id");
@@ -249,6 +316,96 @@ class WebExceptionHandlerTest {
                     .assertNext(respuesta -> unico(respuesta, HttpStatus.METHOD_NOT_ALLOWED, ErrorDetail.of(
                             "VALIDATION_ERROR", "La peticion no pudo ser procesada", "request")))
                     .verifyComplete();
+        }
+    }
+
+    /**
+     * El 500 de siempre; solo cambia el log, que nombra el tope de la base que cortó la petición
+     * (FIN-290). El motivo se deduce de la cadena de causas, porque Spring envuelve la excepción de
+     * R2DBC en un tipo distinto según el camino.
+     */
+    @Nested
+    class TopesDeLaBase {
+
+        private ListAppender<ILoggingEvent> logs;
+
+        @BeforeEach
+        void capturarLogs() {
+            logs = new ListAppender<>();
+            logs.start();
+            ((Logger) LoggerFactory.getLogger(WebExceptionHandler.class)).addAppender(logs);
+        }
+
+        @AfterEach
+        void soltarLogs() {
+            ((Logger) LoggerFactory.getLogger(WebExceptionHandler.class)).detachAppender(logs);
+        }
+
+        @Test
+        void sinConexionDelPoolSinTransaccion() {
+            var ex = new DataAccessResourceFailureException("Failed to obtain R2DBC Connection",
+                    esperaAgotada());
+
+            responde500(ex);
+
+            assertThat(mensajeDelError()).contains("sin conexion libre del pool en max-acquire-time");
+        }
+
+        @Test
+        void sinConexionDelPoolAlAbrirLaTransaccion() {
+            var ex = new CannotCreateTransactionException("Could not open R2DBC transaction",
+                    new DataAccessResourceFailureException("Failed to obtain R2DBC Connection", esperaAgotada()));
+
+            responde500(ex);
+
+            assertThat(mensajeDelError()).contains("sin conexion libre del pool en max-acquire-time");
+        }
+
+        @Test
+        void sentenciaCortada() {
+            var ex = new DataAccessResourceFailureException("executeMany; SQL [UPDATE ...]",
+                    new R2dbcNonTransientResourceException("canceling statement due to statement timeout", "57014"));
+
+            responde500(ex);
+
+            assertThat(mensajeDelError()).contains("sentencia cortada por statement_timeout");
+        }
+
+        @Test
+        void otroErrorDeLaBaseNoTieneMotivo() {
+            var otroEstado = new DataAccessResourceFailureException("executeMany; SQL [UPDATE ...]",
+                    new R2dbcNonTransientResourceException("connection failure", "08006"));
+            var sinTimeout = new DataAccessResourceFailureException("Failed to obtain R2DBC Connection",
+                    new R2dbcTimeoutException("Connection acquisition timed out after 5000ms"));
+
+            responde500(otroEstado);
+            responde500(sinTimeout);
+
+            assertThat(logs.list).filteredOn(e -> e.getLevel() == Level.ERROR).hasSize(2)
+                    .allSatisfy(e -> assertThat(e.getFormattedMessage())
+                            .startsWith("Excepcion no manejada: ")
+                            .doesNotContain("sin conexion libre").doesNotContain("statement_timeout"));
+        }
+
+        private R2dbcTimeoutException esperaAgotada() {
+            return new R2dbcTimeoutException("Connection acquisition timed out after 5000ms",
+                    new TimeoutException());
+        }
+
+        private void responde500(Throwable ex) {
+            StepVerifier.create(manejar(ex))
+                    .assertNext(respuesta -> {
+                        unico(respuesta, HttpStatus.INTERNAL_SERVER_ERROR,
+                                ErrorDetail.of("INTERNAL_SERVER_ERROR", "Ocurrio un error inesperado", "server"));
+                        assertThat(respuesta.cuerpo()).doesNotContain("max-acquire-time")
+                                .doesNotContain("statement_timeout");
+                    })
+                    .verifyComplete();
+        }
+
+        private String mensajeDelError() {
+            return logs.list.stream().filter(e -> e.getLevel() == Level.ERROR)
+                    .map(ILoggingEvent::getFormattedMessage).findFirst().orElseThrow();
         }
     }
 
@@ -434,7 +591,8 @@ class WebExceptionHandlerTest {
         var exchange = MockServerWebExchange.from(peticion.build());
         return handler.handle(exchange, ex)
                 .then(Mono.defer(() -> exchange.getResponse().getBodyAsString()))
-                .map(cuerpo -> new Respuesta(exchange.getResponse().getStatusCode(), errores(cuerpo), cuerpo));
+                .map(cuerpo -> new Respuesta(exchange.getResponse().getStatusCode(), errores(cuerpo), cuerpo,
+                        exchange.getResponse().getHeaders().getFirst("Retry-After")));
     }
 
     private static WebExceptionHandler handler(ObjectMapper objectMapper) throws Exception {
@@ -454,6 +612,6 @@ class WebExceptionHandlerTest {
                 .toList();
     }
 
-    private record Respuesta(HttpStatusCode status, List<ErrorDetail> errors, String cuerpo) {
+    private record Respuesta(HttpStatusCode status, List<ErrorDetail> errors, String cuerpo, String retryAfter) {
     }
 }

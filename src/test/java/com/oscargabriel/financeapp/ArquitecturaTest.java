@@ -34,6 +34,11 @@ class ArquitecturaTest {
 		ReglasDeArquitectura.controllersConUnPort(RAIZ).check(APLICACION);
 	}
 
+	@Test
+	void soloElAdapterDelHasherUsaElPasswordEncoder() {
+		ReglasDeArquitectura.soloElHasherUsaElPasswordEncoder(RAIZ).check(APLICACION);
+	}
+
 	@Nested
 	class Ejemplos {
 
@@ -58,6 +63,13 @@ class ArquitecturaTest {
 			String mensaje = violaciones(ReglasDeArquitectura.capasSinSpringWeb(RAIZ_EJEMPLOS));
 
 			assertThat(mensaje).contains("DominioConSpring", "AplicacionConWeb");
+		}
+
+		@Test
+		void passwordEncoderDetectaUnCasoDeUsoQueLoInyecta() {
+			String mensaje = violaciones(ReglasDeArquitectura.soloElHasherUsaElPasswordEncoder(RAIZ_EJEMPLOS));
+
+			assertThat(mensaje).contains("AplicacionConPasswordEncoder");
 		}
 
 		@Test

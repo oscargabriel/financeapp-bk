@@ -1,0 +1,41 @@
+info:
+  name: Cuotas — una cuota es un gasto normal
+  type: http
+  seq: 132
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "crear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":20000,\"cuenta\":\"Visa\",\"cuenta_dicha\":\"Visa\",\"descripcion\":\"Libro\",\"cuotas\":1}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: CREATE_TRANSACTION
+  scripts:
+    - type: tests
+      code: |-
+        const cuerpo = res.getBody();
+
+        test("con cuotas 1 el gasto queda sin cuotas y el mensaje no las dice", function() {
+          expect(cuerpo.group.transactions[0].plannedInstallmentCount).to.equal(null);
+          expect(cuerpo.message).to.not.contain("cuotas");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

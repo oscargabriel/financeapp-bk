@@ -1,0 +1,40 @@
+info:
+  name: Pedir el enlace que reemplaza al primero
+  type: http
+  seq: 92
+
+http:
+  method: POST
+  url: "{{baseUrl}}/users/me/telegram/link"
+  auth:
+    type: bearer
+    token: "{{tokenTelegram}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.url
+      operator: contains
+      value: "?start="
+  scripts:
+    - type: tests
+      code: |-
+        bru.setVar("tokenEnlaceTelegram", res.getBody().url.split("?start=")[1]);
+
+        test("el pedido nuevo trae otro token", function() {
+          expect(bru.getVar("tokenEnlaceTelegram")).to.not.equal(bru.getVar("tokenEnlacePrimero"));
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # El segundo enlace reemplaza al primero (FIN-206)
+
+  El token va a `tokenEnlaceTelegram`. Los requests siguientes abren primero el viejo, que ya no
+  sirve, y después este, que vincula en `Webhook con el contacto tras desvincular desde el bot`.

@@ -5,8 +5,10 @@ import java.time.Duration;
 import java.time.Instant;
 
 import lombok.AllArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DemasiadasPeticionesException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
@@ -34,6 +36,7 @@ import com.oscargabriel.financeapp.core.domain.port.out.UserRepositoryPort;
 
 import reactor.core.publisher.Mono;
 
+@Slf4j
 @Service
 @AllArgsConstructor
 public class AuthUseCase implements AuthPort {
@@ -50,6 +53,7 @@ public class AuthUseCase implements AuthPort {
     private final TokenIssuerPort emisor;
     private final ReglasDelAlta reglas;
     private final AperturaDeSesion aperturaDeSesion;
+    private final IntentosDeLogin intentos;
     private final Clock clock;
 
     /** El formato ya viene validado por RegisterUserRequest; aqui queda lo que necesita la base. */
@@ -62,7 +66,8 @@ public class AuthUseCase implements AuthPort {
             return monedaExiste(moneda)
                     .then(Mono.defer(() -> reglas.emailAdmitido(email)))
                     .then(Mono.defer(() -> reglas.emailDisponible(email)))
-                    .then(Mono.fromSupplier(() -> nuevoUsuario(command, email, moneda)))
+                    .then(Mono.defer(() -> hasher.hash(command.password())))
+                    .map(hash -> nuevoUsuario(command, email, moneda, hash))
                     .flatMap(usuario -> usuarios.createWithDefaultCategories(usuario)
                             .map(copiadas -> new RegisteredUser(usuario, copiadas)));
         });
@@ -73,14 +78,45 @@ public class AuthUseCase implements AuthPort {
      * contrasena incorrecta terminan en el mismo 401 con el mismo texto. Distinguirlos convertiria el
      * login en un oraculo para saber que correos estan registrados (OWASP A07). Que los dos campos
      * vengan lo exige LoginRequest.
+     *
+     * <p>La verificacion del hash corre en todos los intentos, para que el tiempo de la respuesta no
+     * delate si el correo existe. Sin hash guardado se verifica contra {@code hasher.decoyHash()} y el
+     * resultado se descarta: el senuelo nunca autentica.
      */
     @Override
     public Mono<SessionTokens> login(LoginCommand command) {
-        return Mono.defer(() -> usuarios.findActiveByEmail(normalizarEmail(command.email()))
-                .filter(credenciales -> credenciales.passwordHash() != null
-                        && hasher.matches(command.password(), credenciales.passwordHash()))
-                .switchIfEmpty(Mono.error(AuthUseCase::credencialesInvalidas))
-                .flatMap(credenciales -> aperturaDeSesion.abrir(credenciales.id(), credenciales.tokenVersion())));
+        return Mono.defer(() -> {
+            String email = normalizarEmail(command.email());
+            String ip = command.clientIp();
+            IntentosDeLogin.Reserva reserva = intentos.reservar(email, ip);
+            if (!reserva.espera().isZero()) {
+                log.warn("Login bloqueado por demasiados intentos fallidos");
+                return Mono.error(new DemasiadasPeticionesException(
+                        "error.auth.demasiados-intentos", "credentials", reserva.espera()));
+            }
+            return verificarCredenciales(email, command.password())
+                    .doOnNext(sesion -> intentos.acierto(email, ip))
+                    .doOnError(error -> !esCredencialesInvalidas(error),
+                            error -> intentos.devolver(email, ip, reserva.intento()))
+                    .doOnCancel(() -> intentos.devolver(email, ip, reserva.intento()));
+        });
+    }
+
+    private Mono<SessionTokens> verificarCredenciales(String email, String password) {
+        return usuarios.findActiveByEmail(email)
+                .filter(credenciales -> credenciales.passwordHash() != null)
+                .flatMap(credenciales -> hasher.matches(password, credenciales.passwordHash())
+                        .flatMap(coincide -> coincide
+                                ? aperturaDeSesion.abrir(credenciales.id(), credenciales.tokenVersion())
+                                : Mono.<SessionTokens>error(credencialesInvalidas())))
+                .switchIfEmpty(Mono.defer(() -> hasher.matches(password, hasher.decoyHash())
+                        .then(Mono.<SessionTokens>error(credencialesInvalidas()))));
+    }
+
+    private static boolean esCredencialesInvalidas(Throwable error) {
+        return error instanceof DomainException dominio
+                && dominio.getErrors().stream()
+                        .anyMatch(detalle -> ErrorCodes.INVALID_CREDENTIALS.getCode().equals(detalle.code()));
     }
 
     /**
@@ -128,7 +164,7 @@ public class AuthUseCase implements AuthPort {
 
             return sesiones.rotar(hashUsado, UuidV7.from(ahora), generador.hash(nuevo), ahora)
                     .map(sesion -> new SessionTokens(
-                            emisor.issueFor(sesion.userId(), sesion.tokenVersion()),
+                            emisor.issueFor(sesion.userId(), sesion.tokenVersion(), sesion.familyId()),
                             new RefreshToken(nuevo, Duration.between(ahora, sesion.expiresAt()))))
                     .switchIfEmpty(Mono.defer(() -> sesiones.revocarSesionDe(hashUsado, ahora))
                             .then(Mono.error(AuthUseCase::refreshInvalido)));
@@ -137,18 +173,19 @@ public class AuthUseCase implements AuthPort {
 
     /**
      * Revoca la sesion entera, no solo ese refresh: es la misma cosa, porque en una sesion solo hay
-     * un refresh vivo. El access sigue sirviendo hasta vencer; el cliente lo descarta.
+     * un refresh vivo. El access de esa sesion deja de servir en la peticion siguiente: lo comprueba el
+     * decoder con el claim de la sesion (FIN-286).
      */
     @Override
     public Mono<Void> logout(String refreshToken) {
         return Mono.defer(() -> sesiones.revocarSesionDe(generador.hash(refreshToken), clock.instant()));
     }
 
-    private User nuevoUsuario(RegistrationCommand command, String email, String moneda) {
+    private User nuevoUsuario(RegistrationCommand command, String email, String moneda, String passwordHash) {
         return new User(
                 UuidV7.from(clock.instant()),
                 email,
-                hasher.hash(command.password()),
+                passwordHash,
                 command.firstName().trim(),
                 opcional(command.lastName()),
                 moneda,

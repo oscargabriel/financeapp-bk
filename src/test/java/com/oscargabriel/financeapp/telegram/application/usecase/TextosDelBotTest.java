@@ -1,6 +1,7 @@
 package com.oscargabriel.financeapp.telegram.application.usecase;
 
 import static com.oscargabriel.financeapp.telegram.support.TelegramMother.gasto;
+import static com.oscargabriel.financeapp.telegram.support.TelegramMother.gastoEnCuotas;
 import static com.oscargabriel.financeapp.telegram.support.TelegramMother.transferencia;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -19,6 +20,7 @@ import com.oscargabriel.financeapp.compartido.domain.model.DateFormat;
 import com.oscargabriel.financeapp.compartido.domain.model.NumberFormat;
 import com.oscargabriel.financeapp.compartido.support.TextosReales;
 import com.oscargabriel.financeapp.telegram.domain.model.RespuestaDelAsistente;
+import com.oscargabriel.financeapp.telegram.domain.model.RespuestaDelBot;
 import com.oscargabriel.financeapp.telegram.domain.model.TecladoDelBot;
 
 class TextosDelBotTest {
@@ -30,6 +32,21 @@ class TextosDelBotTest {
 
     private final TextosDelBot es = new TextosDelBot(TextosReales.puerto(), Locale.of("es"));
     private final TextosDelBot en = new TextosDelBot(TextosReales.puerto(), Locale.of("en"));
+
+    @Test
+    void elAvisoDeCupoAgotadoIndicaLaEsperaEnAmbosIdiomas() {
+        assertThat(es.cupoAgotado(13)).isEqualTo(new RespuestaDelBot(
+                "Alcanzaste el límite de mensajes del asistente. Intenta de nuevo en 13 segundos.",
+                TecladoDelBot.NINGUNO));
+        assertThat(en.cupoAgotado(13)).isEqualTo(new RespuestaDelBot(
+                "You reached the assistant message limit. Try again in 13 seconds.", TecladoDelBot.NINGUNO));
+    }
+
+    @Test
+    void elAvisoUsaSingularParaUnSegundo() {
+        assertThat(es.cupoAgotado(1).texto()).endsWith("Intenta de nuevo en 1 segundo.");
+        assertThat(en.cupoAgotado(1).texto()).endsWith("Try again in 1 second.");
+    }
 
     private static RespuestaDelAsistente.Movimientos consulta(List<RespuestaDelAsistente.Movimiento> lista) {
         return new RespuestaDelAsistente.Movimientos(DESDE, HASTA, "COP", BigDecimal.ZERO, new BigDecimal("45000"),
@@ -101,13 +118,73 @@ class TextosDelBotTest {
 
     @Test
     void unIngresoSinDescripcionNoLlevaEsaLinea() {
-        RespuestaDelAsistente.Movimiento ingreso = new RespuestaDelAsistente.Movimiento("INCOME", "Billetera", null,
-                "Salario", new BigDecimal("1000000"), "COP", null, gasto("x").fecha());
+        RespuestaDelAsistente.Movimiento ingreso = new RespuestaDelAsistente.Movimiento(1, "INCOME", "Billetera",
+                null, "Salario", new BigDecimal("1000000"), "COP", null, gasto("x").fecha(), null);
 
         String texto = es.registro(new RespuestaDelAsistente.Registro(GRUPO, List.of(ingreso)), BOGOTA);
 
         assertThat(texto).contains("1. Ingreso\nCuenta: Billetera\nCategoría: Salario\nMonto: 1.000.000 COP\nFecha: ")
                 .doesNotContain("Descripción");
+    }
+
+    @Test
+    void cadaMovimientoLlevaElNumeroQueLeDioElAsistente() {
+        RespuestaDelAsistente.Movimiento tercero = new RespuestaDelAsistente.Movimiento(3, "EXPENSE", "Billetera",
+                null, "Mercado", new BigDecimal("45000"), "COP", "Pan", gasto("x").fecha(), null);
+        RespuestaDelAsistente.Movimiento quinto = new RespuestaDelAsistente.Movimiento(5, "EXPENSE", "Billetera",
+                null, "Mercado", new BigDecimal("45000"), "COP", "Leche", gasto("x").fecha(), null);
+
+        String texto = es.registro(new RespuestaDelAsistente.Registro(GRUPO, List.of(tercero, quinto)), BOGOTA);
+
+        assertThat(texto).contains("3. Gasto\n", "5. Gasto\n").doesNotContain("1. Gasto", "2. Gasto");
+    }
+
+    @Test
+    void unaCorreccionAbreConElMensajeSigueConLosBloquesNumeradosYCierraConElAvisoDeLaWeb() {
+        RespuestaDelAsistente.Movimiento segundo = new RespuestaDelAsistente.Movimiento(2, "EXPENSE", "Billetera",
+                null, "Mercado", new BigDecimal("45000"), "COP", "Pan", gasto("x").fecha(), null);
+        RespuestaDelAsistente.Movimiento tercero = new RespuestaDelAsistente.Movimiento(3, "EXPENSE", "Billetera",
+                null, "Mercado", new BigDecimal("45000"), "COP", "Leche", gasto("x").fecha(), null);
+
+        String texto = es.correccion(new RespuestaDelAsistente.Correccion("Corregí los movimientos 2, 3.", GRUPO,
+                List.of(segundo, tercero)), BOGOTA);
+
+        assertThat(texto).startsWith("Corregí los movimientos 2, 3.\n\n2. Gasto\n")
+                .contains("\n\n3. Gasto\n")
+                .endsWith("\n\nSi no los confirmas aquí, quedan en Pendientes de la web.");
+    }
+
+    @Test
+    void unaCorreccionSinMovimientosEsSoloElMensaje() {
+        String texto = es.correccion(new RespuestaDelAsistente.Correccion("Corregí el movimiento 1.", GRUPO, List.of()),
+                BOGOTA);
+
+        assertThat(texto).isEqualTo("Corregí el movimiento 1.");
+    }
+
+    @Test
+    void unGastoEnCuotasLlevaLaLineaDeCuotasDespuesDelMontoYElOtroNo() {
+        String texto = es.registro(new RespuestaDelAsistente.Registro(GRUPO,
+                List.of(gastoEnCuotas("Zapatos", 3), gasto("Almuerzo"))), BOGOTA);
+
+        assertThat(texto).contains("Monto: 45.000 COP\nCuotas: 3\nDescripción: Zapatos");
+        assertThat(texto.split("Cuotas:", -1)).hasSize(2);
+    }
+
+    @Test
+    void unGastoEnCuotasEnInglesDiceInstallments() {
+        String texto = en.registro(new RespuestaDelAsistente.Registro(GRUPO,
+                List.of(gastoEnCuotas("Shoes", 3))), BOGOTA);
+
+        assertThat(texto).contains("Amount: 45,000 COP\nInstallments: 3\nDescription: Shoes");
+    }
+
+    @Test
+    void unaSolaCuotaNoLlevaLaLinea() {
+        String texto = es.registro(new RespuestaDelAsistente.Registro(GRUPO,
+                List.of(gastoEnCuotas("Zapatos", 1))), BOGOTA);
+
+        assertThat(texto).doesNotContain("Cuotas");
     }
 
     @Test
@@ -196,8 +273,8 @@ class TextosDelBotTest {
 
     @Test
     void unGastoRegistradoEnInglesMuestraSusRotulosYElMontoEnFormatoUs() {
-        RespuestaDelAsistente.Movimiento gasto = new RespuestaDelAsistente.Movimiento("EXPENSE", "Billetera", null,
-                "Mercado", new BigDecimal("45000.5"), "COP", "Almuerzo", gasto("x").fecha());
+        RespuestaDelAsistente.Movimiento gasto = new RespuestaDelAsistente.Movimiento(1, "EXPENSE", "Billetera",
+                null, "Mercado", new BigDecimal("45000.5"), "COP", "Almuerzo", gasto("x").fecha(), null);
         RespuestaDelAsistente.Registro registro = new RespuestaDelAsistente.Registro(GRUPO, List.of(gasto));
 
         assertThat(en.registro(registro, BOGOTA)).isEqualTo("""
@@ -225,8 +302,8 @@ class TextosDelBotTest {
 
     @Test
     void unIngresoEnInglesSeLlamaIncome() {
-        RespuestaDelAsistente.Movimiento ingreso = new RespuestaDelAsistente.Movimiento("INCOME", "Billetera", null,
-                "Salario", new BigDecimal("1000000"), "COP", null, gasto("x").fecha());
+        RespuestaDelAsistente.Movimiento ingreso = new RespuestaDelAsistente.Movimiento(1, "INCOME", "Billetera",
+                null, "Salario", new BigDecimal("1000000"), "COP", null, gasto("x").fecha(), null);
 
         assertThat(en.registro(new RespuestaDelAsistente.Registro(GRUPO, List.of(ingreso)), BOGOTA))
                 .contains("1. Income\nAccount: Billetera\nCategory: Salario\nAmount: 1,000,000 COP\nDate: ")
@@ -294,8 +371,17 @@ class TextosDelBotTest {
         assertThat(es.soloPrivados().texto()).isEqualTo("Este bot solo atiende chats privados.");
         assertThat(es.soloPrivados().teclado()).isEqualTo(TecladoDelBot.NINGUNO);
         assertThat(es.sinVincular().texto()).isEqualTo("Este chat todavía no está vinculado a una cuenta de"
-                + " FinanceApp. Comparte tu número con el botón de abajo para vincularlo.");
-        assertThat(es.sinVincular().teclado()).isEqualTo(new TecladoDelBot.PedirContacto("Compartir mi número"));
+                + " FinanceApp. Para vincularlo, pide el enlace desde tu perfil en la web.");
+        assertThat(es.sinVincular().teclado()).isEqualTo(TecladoDelBot.QUITAR);
+        assertThat(es.enlaceAceptado().texto())
+                .isEqualTo("Comparte tu número con el botón de abajo para terminar de vincular este chat.");
+        assertThat(es.enlaceAceptado().teclado()).isEqualTo(new TecladoDelBot.PedirContacto("Compartir mi número"));
+        assertThat(es.enlaceInvalido().texto())
+                .isEqualTo("Este enlace ya no sirve. Pide uno nuevo desde tu perfil en la web.");
+        assertThat(es.enlaceInvalido().teclado()).isEqualTo(TecladoDelBot.QUITAR);
+        assertThat(es.numeroDistinto().texto()).isEqualTo("Ese número no es el celular de la cuenta que pidió el"
+                + " enlace. Revisa el celular de tu perfil y vuelve a compartirlo.");
+        assertThat(es.numeroDistinto().teclado()).isEqualTo(new TecladoDelBot.PedirContacto("Compartir mi número"));
         assertThat(es.contactoAjeno().texto()).isEqualTo(
                 "Solo puedo vincular este chat con tu propio número. Compártelo con el botón de abajo.");
         assertThat(es.contactoAjeno().teclado()).isEqualTo(new TecladoDelBot.PedirContacto("Compartir mi número"));
@@ -312,12 +398,12 @@ class TextosDelBotTest {
                 "No pude guardar los movimientos ahora. Intenta de nuevo o revísalos en Pendientes de la web.");
         assertThat(es.descartados().texto()).isEqualTo("Descarté los movimientos. No se guardó nada.");
         assertThat(es.confirmarDesvincular().texto()).isEqualTo("¿Quieres desvincular este chat de tu cuenta de"
-                + " FinanceApp? Para volver a vincularlo tendrás que compartir tu número otra vez.");
+                + " FinanceApp? Para volver a vincularlo tendrás que pedir el enlace desde tu perfil.");
         assertThat(es.confirmarDesvincular().teclado())
                 .isEqualTo(new TecladoDelBot.ConfirmarDesvinculacion("Desvincular", "Cancelar"));
         assertThat(es.sigueVinculado().texto()).isEqualTo("Listo, este chat sigue vinculado a tu cuenta de FinanceApp.");
         assertThat(es.desvinculado().texto()).isEqualTo("Este chat se desvinculó de tu cuenta de FinanceApp. Para"
-                + " volver a vincularlo, escríbeme y comparte tu número.");
+                + " volver a vincularlo, pide el enlace desde tu perfil en la web.");
         assertThat(es.yaVinculado("Ana").texto())
                 .isEqualTo("Hola, Ana. Este chat ya está vinculado a tu cuenta de FinanceApp.");
         assertThat(es.yaVinculado("Ana").teclado()).isEqualTo(TecladoDelBot.NINGUNO);
@@ -331,9 +417,18 @@ class TextosDelBotTest {
     @Test
     void lasRespuestasFijasEnInglesLlevanSuTextoYSuTeclado() {
         assertThat(en.soloPrivados().texto()).isEqualTo("This bot only works in private chats.");
-        assertThat(en.sinVincular().texto()).isEqualTo("This chat is not linked to a FinanceApp account yet. Share"
-                + " your number with the button below to link it.");
-        assertThat(en.sinVincular().teclado()).isEqualTo(new TecladoDelBot.PedirContacto("Share my number"));
+        assertThat(en.sinVincular().texto()).isEqualTo("This chat is not linked to a FinanceApp account yet. To"
+                + " link it, request the link from your profile on the web.");
+        assertThat(en.sinVincular().teclado()).isEqualTo(TecladoDelBot.QUITAR);
+        assertThat(en.enlaceAceptado().texto())
+                .isEqualTo("Share your number with the button below to finish linking this chat.");
+        assertThat(en.enlaceAceptado().teclado()).isEqualTo(new TecladoDelBot.PedirContacto("Share my number"));
+        assertThat(en.enlaceInvalido().texto())
+                .isEqualTo("This link no longer works. Request a new one from your profile on the web.");
+        assertThat(en.enlaceInvalido().teclado()).isEqualTo(TecladoDelBot.QUITAR);
+        assertThat(en.numeroDistinto().texto()).isEqualTo("That number is not the phone of the account that"
+                + " requested the link. Check the phone in your profile and share it again.");
+        assertThat(en.numeroDistinto().teclado()).isEqualTo(new TecladoDelBot.PedirContacto("Share my number"));
         assertThat(en.contactoAjeno().texto()).isEqualTo(
                 "I can only link this chat with your own number. Share it with the button below.");
         assertThat(en.contactoAjeno().teclado()).isEqualTo(new TecladoDelBot.PedirContacto("Share my number"));
@@ -349,12 +444,12 @@ class TextosDelBotTest {
                 "I could not save the transactions now. Try again or review them in Pending on the web.");
         assertThat(en.descartados().texto()).isEqualTo("I discarded the transactions. Nothing was saved.");
         assertThat(en.confirmarDesvincular().texto()).isEqualTo("Do you want to unlink this chat from your"
-                + " FinanceApp account? To link it again you will have to share your number again.");
+                + " FinanceApp account? To link it again you will have to request the link from your profile.");
         assertThat(en.confirmarDesvincular().teclado())
                 .isEqualTo(new TecladoDelBot.ConfirmarDesvinculacion("Unlink", "Cancel"));
         assertThat(en.sigueVinculado().texto()).isEqualTo("Done, this chat is still linked to your FinanceApp account.");
         assertThat(en.desvinculado().texto()).isEqualTo("This chat was unlinked from your FinanceApp account. To"
-                + " link it again, write to me and share your number.");
+                + " link it again, request the link from your profile on the web.");
         assertThat(en.yaVinculado("Ana").texto())
                 .isEqualTo("Hi, Ana. This chat is already linked to your FinanceApp account.");
         assertThat(en.recienVinculado("Ana").texto())
@@ -404,8 +499,8 @@ class TextosDelBotTest {
 
     @Test
     void unRegistroEnInglesConDotCommaUsaLosSeparadoresDelUsuario() {
-        RespuestaDelAsistente.Movimiento gasto = new RespuestaDelAsistente.Movimiento("EXPENSE", "Billetera", null,
-                "Mercado", new BigDecimal("45000.5"), "COP", "Almuerzo", gasto("x").fecha());
+        RespuestaDelAsistente.Movimiento gasto = new RespuestaDelAsistente.Movimiento(1, "EXPENSE", "Billetera",
+                null, "Mercado", new BigDecimal("45000.5"), "COP", "Almuerzo", gasto("x").fecha(), null);
 
         String texto = de("en", DateFormat.DMY, NumberFormat.DOT_COMMA)
                 .registro(new RespuestaDelAsistente.Registro(GRUPO, List.of(gasto)), BOGOTA);

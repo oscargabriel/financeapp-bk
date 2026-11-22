@@ -1,7 +1,7 @@
 info:
   name: Modificar el nombre sin tener contrasena
   type: http
-  seq: 29
+  seq: 31
 
 http:
   method: PATCH

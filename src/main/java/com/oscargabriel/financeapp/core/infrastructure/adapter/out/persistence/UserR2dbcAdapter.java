@@ -27,9 +27,6 @@ import reactor.core.publisher.Mono;
 @Component
 public class UserR2dbcAdapter implements UserRepositoryPort {
 
-    /** Nombre del unico de phone en docs/database/schema.sql: renombrarlo alli manda el 409 a email. */
-    private static final String INDICE_CELULAR = "ux_users_phone";
-
     /**
      * El renombre de las de respaldo choca con este unico solo si otra peticion crea la categoria entre
      * el NOT EXISTS y el UPDATE: reintentar el parche la ve y conserva el nombre.
@@ -464,16 +461,11 @@ public class UserR2dbcAdapter implements UserRepositoryPort {
 
     /**
      * Traduce al 409 la violacion de un unico de users en el INSERT del alta o el UPDATE del perfil.
-     * El celular siempre llega por aqui: nadie pregunta antes si esta libre, y ux_users_phone es el que
-     * responde (FIN-147). El correo solo en la carrera: el caso de uso ya pregunto, pero entre esa
-     * consulta y la escritura cabe otro registro, y ux_users_email lo corta. Se reconoce el indice por
-     * su nombre en el mensaje, nunca por el valor, que va en el detalle de PostgreSQL.
+     * El correo solo en la carrera: el caso de uso ya pregunto, pero entre esa consulta y la escritura
+     * cabe otro registro, y ux_users_email lo corta. Se reconoce el indice por su nombre en el mensaje,
+     * nunca por el valor, que va en el detalle de PostgreSQL.
      */
     private DomainException comoConflicto(DataIntegrityViolationException e) {
-        if (e.getMessage() != null && e.getMessage().contains(INDICE_CELULAR)) {
-            return new DomainException(ErrorCategory.CONFLICT, ErrorCodes.DUPLICATE_RESOURCE,
-                    "error.usuario.celular-registrado", "phone", e);
-        }
         if (e.getMessage() != null && e.getMessage().contains(INDICE_NOMBRE_CATEGORIA)) {
             return new DomainException(ErrorCategory.CONFLICT, ErrorCodes.DUPLICATE_RESOURCE,
                     "error.usuario.categoria-cambio-con-idioma", "language", e);

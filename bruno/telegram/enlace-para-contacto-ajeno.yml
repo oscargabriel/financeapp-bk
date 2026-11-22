@@ -1,0 +1,36 @@
+info:
+  name: Pedir el enlace antes del contacto ajeno
+  type: http
+  seq: 19
+
+http:
+  method: POST
+  url: "{{baseUrl}}/users/me/telegram/link"
+  auth:
+    type: bearer
+    token: "{{tokenTelegram}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.url
+      operator: contains
+      value: "?start="
+  scripts:
+    - type: tests
+      code: |-
+        bru.setVar("tokenEnlaceTelegram", res.getBody().url.split("?start=")[1]);
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Ana pide el enlace (FIN-206)
+
+  Sin un enlace abierto el contacto ajeno no tendría nada que rechazar: el bot ya respondería el
+  texto de chat sin vincular. El token va a `tokenEnlaceTelegram`, y el `/start` siguiente lo abre.

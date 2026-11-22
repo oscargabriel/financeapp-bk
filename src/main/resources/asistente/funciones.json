@@ -53,9 +53,92 @@
         "categoria_recibo": {
           "type": "string",
           "description": "Nombre exacto de la categoría de gasto que tendría el recibo entero."
+        },
+        "cuotas": {
+          "type": "integer",
+          "description": "Número de cuotas de un gasto en tarjeta de crédito, solo si el usuario lo dice («a 3 cuotas»). Si no dice a cuál movimiento aplica, va en todos sus gastos en tarjetas de crédito y en ninguno más. Omitir si no lo dice."
         }
       },
       "required": ["tipo", "monto", "cuenta", "cuenta_dicha", "descripcion"]
+    }
+  },
+  {
+    "name": "corregir_movimiento",
+    "description": "Corrige un movimiento del último registro, que sigue sin confirmar: solo los datos que el usuario cambia. Sin numero solo para las cuotas de todos los gastos en tarjeta de crédito, o si queda un solo movimiento.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "numero": {
+          "type": "integer",
+          "description": "Número del movimiento en la lista del último registro. Omitir solo en las cuotas de todos los gastos en tarjeta de crédito, o si queda un solo movimiento."
+        },
+        "cuenta": {
+          "type": "string",
+          "description": "Nombre de la cuenta a la que pasa el movimiento, como en crear_movimiento. Omitir si no cambia."
+        },
+        "cuenta_dicha": {
+          "type": "string",
+          "description": "Las palabras con que el usuario nombró la cuenta nueva, copiadas tal cual, sin traducirlas ni completarlas. Omitir si no cambia."
+        },
+        "categoria": {
+          "type": "string",
+          "description": "Nombre exacto de la categoría nueva, de la lista de categorías. Omitir si no cambia."
+        },
+        "monto": {
+          "type": "number",
+          "description": "Monto nuevo, positivo, sin separadores de miles ni símbolo de moneda. Omitir si no cambia."
+        },
+        "descripcion": {
+          "type": "string",
+          "description": "Descripción nueva, corta. Omitir si no cambia."
+        },
+        "fecha": {
+          "type": "string",
+          "description": "Día nuevo del movimiento como AAAA-MM-DD. Omitir si no cambia."
+        },
+        "cuotas": {
+          "type": "integer",
+          "description": "Número de cuotas nuevo de un gasto en tarjeta de crédito; 1 lo devuelve a una sola cuota. Omitir si no cambia."
+        }
+      }
+    }
+  },
+  {
+    "name": "confirmar_movimientos",
+    "description": "Confirma (guarda) movimientos del último registro, que siguen sin confirmar. Sin argumentos confirma todos los que siguen pendientes.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "numeros": {
+          "type": "array",
+          "items": { "type": "integer" },
+          "description": "Números de los movimientos a confirmar, de la lista del último registro. Omitir para confirmar todos los que siguen pendientes."
+        },
+        "excepto": {
+          "type": "array",
+          "items": { "type": "integer" },
+          "description": "Números que no se confirman, para «todos menos el 2». Omitir si no hay excepciones."
+        }
+      }
+    }
+  },
+  {
+    "name": "descartar_movimientos",
+    "description": "Descarta (borra) movimientos del último registro, que siguen sin confirmar. Sin argumentos descarta todos los que siguen pendientes.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "numeros": {
+          "type": "array",
+          "items": { "type": "integer" },
+          "description": "Números de los movimientos a descartar, de la lista del último registro. Omitir para descartar todos los que siguen pendientes."
+        },
+        "excepto": {
+          "type": "array",
+          "items": { "type": "integer" },
+          "description": "Números que no se descartan, para «todos menos el 2». Omitir si no hay excepciones."
+        }
+      }
     }
   },
   {

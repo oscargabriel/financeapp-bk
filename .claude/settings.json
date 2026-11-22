@@ -12,6 +12,19 @@
   },
   "disableClaudeAiConnectors": true,
   "enableArtifact": false,
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell|Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "pwsh -NoProfile -File \"$CLAUDE_PROJECT_DIR/.claude/scripts/guardia.ps1\""
+          }
+        ]
+      }
+    ]
+  },
   "permissions": {
     "allow": [
       "mcp__notion__notion-search",
@@ -32,6 +45,8 @@
       "PowerShell(pwsh -NoProfile -File .claude/scripts/servidores.ps1 *)",
       "Bash(pwsh -NoProfile -File .claude/scripts/token-dev.ps1)",
       "PowerShell(pwsh -NoProfile -File .claude/scripts/token-dev.ps1)",
+      "Bash(pwsh -NoProfile -File .claude/scripts/asistente.ps1 *)",
+      "PowerShell(pwsh -NoProfile -File .claude/scripts/asistente.ps1 *)",
       "Bash(pwsh -NoProfile -File ../.claude/scripts/jira.ps1 *)",
       "PowerShell(pwsh -NoProfile -File ../.claude/scripts/jira.ps1 *)",
       "Bash(pwsh -NoProfile -File ../.claude/scripts/entregar.ps1 *)",

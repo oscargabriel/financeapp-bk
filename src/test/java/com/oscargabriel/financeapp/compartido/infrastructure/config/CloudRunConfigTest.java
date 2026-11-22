@@ -38,6 +38,7 @@ class CloudRunConfigTest {
         variables.put("GOOGLE_CLIENT_ID", "cliente.apps.googleusercontent.com");
         variables.put("TELEGRAM_BOT_TOKEN", "123456:token-del-bot");
         variables.put("TELEGRAM_WEBHOOK_SECRET", "secreto-del-webhook-de-32-caracteres");
+        variables.put("TELEGRAM_BOT_USERNAME", "financeapp_bot");
         return variables;
     }
 
@@ -122,6 +123,28 @@ class CloudRunConfigTest {
         assertThat(cambiado.getRequiredProperty("asistente.gemini.timeout-intento")).isEqualTo("20s");
     }
 
+    /** Cada tope se cambia en el servicio sin redesplegar y sin tocar el otro (FIN-290). */
+    @Test
+    void losTopesDeLaBaseSon5Y30SegundosSinVariable() throws IOException {
+        StandardEnvironment entorno = configuracion(variablesDelServicio());
+
+        assertThat(entorno.getRequiredProperty("spring.r2dbc.pool.max-acquire-time")).isEqualTo("5s");
+        assertThat(entorno.getRequiredProperty("spring.r2dbc.pool.acquire-retry")).isEqualTo("0");
+        assertThat(entorno.getRequiredProperty("db.statement-timeout")).isEqualTo("30s");
+    }
+
+    @Test
+    void lasVariablesCambianLosTopesDeLaBase() throws IOException {
+        Map<String, Object> variables = variablesDelServicio();
+        variables.put("DB_POOL_MAX_ACQUIRE_TIME", "2s");
+        variables.put("DB_STATEMENT_TIMEOUT", "10s");
+
+        StandardEnvironment entorno = configuracion(variables);
+
+        assertThat(entorno.getRequiredProperty("spring.r2dbc.pool.max-acquire-time")).isEqualTo("2s");
+        assertThat(entorno.getRequiredProperty("db.statement-timeout")).isEqualTo("10s");
+    }
+
     /** N se ajusta en el servicio tras probar con el usuario, sin recompilar (FIN-113). */
     @Test
     void elMaximoDeImagenesEsTresYLoCambiaLaVariable() throws IOException {
@@ -131,6 +154,20 @@ class CloudRunConfigTest {
         variables.put("ASISTENTE_MAX_IMAGENES", "5");
 
         assertThat(configuracion(variables).getRequiredProperty("asistente.max-imagenes", Integer.class)).isEqualTo(5);
+    }
+
+    @Test
+    void elCupoDelAsistenteTieneTopesConfigurables() throws IOException {
+        Map<String, Object> variables = variablesDelServicio();
+        var porDefecto = configuracion(variables);
+        assertThat(porDefecto.getRequiredProperty("asistente.mensajes-por-minuto", Integer.class)).isEqualTo(10);
+        assertThat(porDefecto.getRequiredProperty("asistente.mensajes-por-24-horas", Integer.class)).isEqualTo(200);
+
+        variables.put("ASISTENTE_MENSAJES_POR_MINUTO", "15");
+        variables.put("ASISTENTE_MENSAJES_POR_24_HORAS", "250");
+        var ajustado = configuracion(variables);
+        assertThat(ajustado.getRequiredProperty("asistente.mensajes-por-minuto", Integer.class)).isEqualTo(15);
+        assertThat(ajustado.getRequiredProperty("asistente.mensajes-por-24-horas", Integer.class)).isEqualTo(250);
     }
 
     /** La aclaracion se recuerda 10 minutos salvo que el servicio diga otra cosa (FIN-136). */
@@ -169,6 +206,25 @@ class CloudRunConfigTest {
         assertThat(entorno.getRequiredProperty("telegram.timeout")).isEqualTo("5s");
     }
 
+    /** El enlace de vinculacion usa el bot de la variable y vence a los 10 minutos sin otra (FIN-206). */
+    @Test
+    void elEnlaceDeTelegramUsaElBotDeLaVariableYVenceA10MinutosSinVariable() throws IOException {
+        StandardEnvironment entorno = configuracion(variablesDelServicio());
+
+        assertThat(entorno.getRequiredProperty("telegram.enlace.bot-username")).isEqualTo("financeapp_bot");
+        assertThat(entorno.getRequiredProperty("telegram.enlace.vigencia")).isEqualTo("10m");
+    }
+
+    @Test
+    void laVigenciaDelEnlaceDeTelegramSeCambiaPorVariable() throws IOException {
+        Map<String, Object> variables = variablesDelServicio();
+        variables.put("TELEGRAM_ENLACE_VIGENCIA", "5m");
+
+        StandardEnvironment entorno = configuracion(variables);
+
+        assertThat(entorno.getRequiredProperty("telegram.enlace.vigencia")).isEqualTo("5m");
+    }
+
     /** Tras un fallo de ExchangeRate-API no se le vuelve a consultar en una hora (FA-121). */
     @Test
     void elReintentoDeLasTasasTrasUnFalloEsDeUnaHoraSinVariable() throws IOException {
@@ -182,6 +238,30 @@ class CloudRunConfigTest {
         StandardEnvironment entorno = configuracion(variablesDelServicio());
 
         assertThat(entorno.getRequiredProperty("status.check-timeout")).isEqualTo("2s");
+    }
+
+    /** El limite de intentos de login arranca con 5 fallos, 15 minutos y 10 000 entradas (FIN-291). */
+    @Test
+    void elLimiteDeIntentosDeLoginTraeSusDefaultsSinVariable() throws IOException {
+        StandardEnvironment entorno = configuracion(variablesDelServicio());
+
+        assertThat(entorno.getRequiredProperty("login.intentos.max-fallos", Integer.class)).isEqualTo(5);
+        assertThat(entorno.getRequiredProperty("login.intentos.ventana")).isEqualTo("15m");
+        assertThat(entorno.getRequiredProperty("login.intentos.max-entradas", Integer.class)).isEqualTo(10_000);
+    }
+
+    @Test
+    void elLimiteDeIntentosDeLoginSeCambiaPorVariable() throws IOException {
+        Map<String, Object> variables = variablesDelServicio();
+        variables.put("LOGIN_INTENTOS_MAX_FALLOS", "3");
+        variables.put("LOGIN_INTENTOS_VENTANA", "5m");
+        variables.put("LOGIN_INTENTOS_MAX_ENTRADAS", "500");
+
+        StandardEnvironment entorno = configuracion(variables);
+
+        assertThat(entorno.getRequiredProperty("login.intentos.max-fallos", Integer.class)).isEqualTo(3);
+        assertThat(entorno.getRequiredProperty("login.intentos.ventana")).isEqualTo("5m");
+        assertThat(entorno.getRequiredProperty("login.intentos.max-entradas", Integer.class)).isEqualTo(500);
     }
 
     /** La sesion dura 24 horas desde el login sin tocar el servicio (FIN-47). */
@@ -237,7 +317,8 @@ class CloudRunConfigTest {
             "GEMINI_MODEL, asistente.gemini.model",
             "GOOGLE_CLIENT_ID, google.client-id",
             "TELEGRAM_BOT_TOKEN, telegram.bot-token",
-            "TELEGRAM_WEBHOOK_SECRET, telegram.webhook-secret"
+            "TELEGRAM_WEBHOOK_SECRET, telegram.webhook-secret",
+            "TELEGRAM_BOT_USERNAME, telegram.enlace.bot-username"
     })
     void noResuelveUnSecretoSinSuVariable(String variable, String propiedad) throws IOException {
         Map<String, Object> variables = variablesDelServicio();

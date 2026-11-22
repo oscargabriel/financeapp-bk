@@ -44,3 +44,25 @@ docs: |
   Del `seq` 126 al 129 se ejercen los formatos del usuario en el `message` (FIN-236): el usuario en inglés cambia a
   `dmy-text` y `dot-comma`, y el saldo, el alta y el rango invertido salen con `02/Nov/2026` y `20.000,5 COP`. Van
   después de `en-saldo` y `en-consultar-movimientos`, que esperan `dmy`.
+
+  Del `seq` 130 al 137 se ejercen las cuotas desde el asistente (FIN-267), con `Visa` (corte y pago), `Tarjeta sin
+  cupo` (sin días) y `Efectivo`: `cuotas` 3 deja el pendiente con `plannedInstallmentCount` 3, 1 lo deja en `null`,
+  y 49, una cuenta que no es tarjeta o una tarjeta sin días piden aclarar. `cuotas-completar` usa la aclaración que
+  deja `cuotas-tarjeta-sin-dias`, y `cuotas-confirmar` aprueba el grupo de `cuotas-recibo`.
+
+  Del `seq` 139 al 166 se ejerce corregir por número el último grupo registrado (FIN-269), con
+  `corregir_movimiento <json>` del stub. `corregir-registro` deja un grupo de dos gastos (el 1 en la Visa, el 2 en
+  Efectivo y en Mercado) y los requests siguientes lo corrigen en orden: categoría, monto, fecha, descripción, cuenta,
+  cuotas (con `corregir-cuotas-a-medias` probando que el lote se revierte entero), las aclaraciones, una consulta
+  en medio, dos correcciones en un mensaje, y los números que no cambian al confirmar el 1 desde la web. Los últimos
+  prueban que un alta nueva, o un alta que pide aclaración, olvida el grupo. Dependen del orden: cada uno parte de lo
+  que dejó el anterior.
+
+  Del `seq` 167 al 185 se ejerce confirmar y descartar por número el último grupo registrado (FIN-270), con
+  `confirmar_movimientos <json>` y `descartar_movimientos <json>` del stub. `confirmar-registro` deja cuatro gastos
+  (el 3 en la Visa a 3 cuotas y el 4 con un monto que no cabe en Efectivo) y los requests siguientes los resuelven en
+  orden: confirmar el 1 y el 3, los números que no se pueden confirmar, el saldo insuficiente, descartar el 4 y
+  corregir y confirmar el 2 en un mensaje. `confirmar-sin-grupo` prueba que el grupo se olvidó al quedar sin
+  pendientes. Después van «todos menos el 2» y «descartar todos» con un grupo nuevo, y la categoría que se borra
+  antes de confirmar. El 401 de confirmar por el chat lo cubren `sin-credenciales` y `con-basic`, que no dependen de
+  la función. Dependen del orden: cada uno parte de lo que dejó el anterior.

@@ -71,7 +71,8 @@ cualquier otro vigente de la misma sesión.
 ### Requirement: Cerrar sesión
 `POST /api/auth/logout` SHALL recibir `{refreshToken}`, revocar ese refresh y todos los de su misma
 sesión, y responder 204 sin cuerpo. SHALL responder 204 también si el refresh no existe, ya venció o
-ya estaba revocado. El access de esa sesión no se revoca: sigue sirviendo hasta vencer.
+ya estaba revocado. Desde que responde, todo access de esa sesión SHALL dejar de servir, también el
+que entregó un refresco; las otras sesiones del mismo usuario SHALL seguir sirviendo.
 
 #### Scenario: Logout correcto
 - **WHEN** se envía el `refreshToken` vigente de una sesión
@@ -84,6 +85,18 @@ ya estaba revocado. El access de esa sesión no se revoca: sigue sirviendo hasta
 #### Scenario: Logout de un refresh desconocido
 - **WHEN** se envía un `refreshToken` que el API nunca emitió
 - **THEN** la respuesta es 204 sin cuerpo
+
+#### Scenario: El access no sirve después del logout
+- **WHEN** después del logout se pide `GET /api/users/me` con el access que entregó el login de esa sesión
+- **THEN** la respuesta es 401 con un error `UNAUTHENTICATED` en el campo `authorization`
+
+#### Scenario: El access de un refresco tampoco sirve después del logout
+- **WHEN** una sesión se refresca, se cierra con el refresh nuevo y después se pide `GET /api/users/me` con el access que entregó el refresco
+- **THEN** la respuesta es 401 con un error `UNAUTHENTICATED` en el campo `authorization`
+
+#### Scenario: Otra sesión del mismo usuario sigue sirviendo
+- **WHEN** un usuario con dos sesiones abiertas con dos logins cierra una y después pide `GET /api/users/me` con el access de la otra
+- **THEN** la respuesta es 200 con su perfil
 
 ### Requirement: Cuerpo del refresco y del logout
 `POST /api/auth/refresh` y `POST /api/auth/logout` SHALL exigir `refreshToken` no vacío. Sin él
@@ -121,7 +134,9 @@ no permita reconstruirlo.
 ### Requirement: Un access solo sirve mientras su sesión siga abierta
 Toda ruta Bearer SHALL responder 401 `UNAUTHENTICATED` en `authorization` a un access con firma,
 emisor y vencimiento válidos si su usuario está desactivado o borrado, si el usuario cambió la
-contraseña después de emitirlo, o si el token no trae la marca de sesión que emite el login.
+contraseña después de emitirlo, si su sesión se cerró con logout o quedó revocada por el reuso de un
+refresh, o si el token no trae la marca de sesión del usuario o no dice a qué sesión pertenece. El
+cuerpo SHALL ser el de cualquier otro 401, sin decir cuál de esos casos fue.
 
 #### Scenario: Access de antes del cambio de contraseña
 - **WHEN** un usuario cambia su contraseña y después pide `GET /api/accounts` con el access que tenía antes del cambio
@@ -133,6 +148,14 @@ contraseña después de emitirlo, o si el token no trae la marca de sesión que 
 
 #### Scenario: Access sin marca de sesión
 - **WHEN** se pide una ruta Bearer con un token firmado con la clave y el emisor del API, sin vencer, pero sin la marca de sesión
+- **THEN** la respuesta es 401 con un error `UNAUTHENTICATED` en el campo `authorization`
+
+#### Scenario: Access que no dice a qué sesión pertenece
+- **WHEN** se pide una ruta Bearer con un access firmado por el API, sin vencer y con la marca de sesión del usuario, pero sin la sesión a la que pertenece, como los emitidos antes de este cambio
+- **THEN** la respuesta es 401 con un error `UNAUTHENTICATED` en el campo `authorization`, y el refresh de esa sesión sigue sirviendo para refrescar
+
+#### Scenario: Access de una sesión revocada por reuso
+- **WHEN** un refresh ya usado se vuelve a enviar y después se pide `GET /api/users/me` con el último access de esa sesión
 - **THEN** la respuesta es 401 con un error `UNAUTHENTICATED` en el campo `authorization`
 
 ### Requirement: El cambio de contraseña cierra las sesiones
@@ -334,3 +357,220 @@ una sesión vencida hace 7 días o menos.
 #### Scenario: Sesión vigente con filas usadas y revocadas
 - **WHEN** un usuario tiene una sesión vigente con una fila usada y otra revocada y otro usuario hace login
 - **THEN** las dos filas siguen en `finance.refresh_tokens`
+
+### Requirement: El login fallido paga la verificación de la contraseña en todos los caminos
+`POST /api/auth/login` SHALL verificar la contraseña recibida contra un hash en todo intento que pase la
+validación del cuerpo. Si el correo no tiene un usuario que pueda autenticarse, o el usuario no tiene
+contraseña, SHALL verificarla contra un hash señuelo del mismo algoritmo y costo. El resultado de esa
+verificación MUST NOT abrir una sesión: la respuesta SHALL ser el 401 `INVALID_CREDENTIALS` en
+`credentials` de una contraseña incorrecta.
+
+#### Scenario: Login correcto
+- **WHEN** el usuario del escenario hace login con su correo y su contraseña
+- **THEN** la respuesta es 200 con su sesión, y la contraseña se verificó una sola vez, contra el hash guardado
+
+#### Scenario: Correo sin cuenta
+- **WHEN** se hace login con un correo que no está registrado
+- **THEN** la respuesta es 401 con un error `INVALID_CREDENTIALS` en el campo `credentials`, y la contraseña se verificó una vez contra el señuelo
+
+#### Scenario: Usuario inactivo o borrado
+- **WHEN** se hace login con el correo de un usuario inactivo o borrado y su contraseña
+- **THEN** la respuesta es 401 con un error `INVALID_CREDENTIALS` en el campo `credentials`, y la contraseña se verificó una vez contra el señuelo
+
+#### Scenario: Usuario sin contraseña
+- **WHEN** un usuario registrado solo con Google hace login con su correo y cualquier contraseña
+- **THEN** la respuesta es 401 con un error `INVALID_CREDENTIALS` en el campo `credentials`, y la contraseña se verificó una vez contra el señuelo
+
+#### Scenario: El señuelo no abre sesión
+- **WHEN** se hace login con un correo sin cuenta y la verificación contra el señuelo resulta verdadera
+- **THEN** la respuesta es 401 con un error `INVALID_CREDENTIALS` en el campo `credentials` y no se emite ningún token
+
+#### Scenario: Cuerpo sin correo o sin contraseña
+- **WHEN** se pide `POST /api/auth/login` sin `email` o sin `password`
+- **THEN** la respuesta es 400 con un error `VALIDATION_ERROR` en el campo que falta, y no se verifica ninguna contraseña
+
+#### Scenario: Sin la credencial Basic
+- **WHEN** se pide `POST /api/auth/login` sin cabecera `Authorization`, o con un `Authorization: Bearer` válido
+- **THEN** la respuesta es 401 con un error `UNAUTHENTICATED` en el campo `authorization` y la cabecera `WWW-Authenticate: Basic`, y no se verifica ninguna contraseña
+
+### Requirement: La cadena Basic acepta solo el usuario y la clave configurados
+Las rutas de la cadena Basic (`/api/auth/*` y `GET /api/status`) SHALL aceptar solo el usuario y la
+clave configurados, los dos a la vez, comparados en tiempo constante y sin calcular un hash de
+contraseña por petición. Con cualquiera de los dos distinto SHALL responder el mismo 401
+`UNAUTHENTICATED` en `authorization`, con `WWW-Authenticate: Basic`, de una petición sin credencial.
+
+#### Scenario: Credencial correcta
+- **WHEN** se pide `GET /api/status` con el usuario y la clave configurados
+- **THEN** la petición llega al endpoint: la respuesta no es 401
+
+#### Scenario: Clave incorrecta
+- **WHEN** se pide `GET /api/status` con el usuario configurado y otra clave
+- **THEN** la respuesta es 401 con un error `UNAUTHENTICATED` en el campo `authorization` y la cabecera `WWW-Authenticate: Basic`
+
+#### Scenario: Usuario incorrecto con la clave correcta
+- **WHEN** se pide `GET /api/status` con otro usuario y la clave configurada
+- **THEN** la respuesta es 401 con un error `UNAUTHENTICATED` en el campo `authorization` y la cabecera `WWW-Authenticate: Basic`
+
+#### Scenario: Sin credencial
+- **WHEN** se pide `GET /api/status` sin cabecera `Authorization`
+- **THEN** la respuesta es 401 con un error `UNAUTHENTICATED` en el campo `authorization` y la cabecera `WWW-Authenticate: Basic`
+
+#### Scenario: Con la credencial de otra cadena
+- **WHEN** se pide `GET /api/status` con un `Authorization: Bearer` válido, o con el secreto del webhook de Telegram en su cabecera
+- **THEN** la respuesta es 401 con un error `UNAUTHENTICATED` en el campo `authorization` y la cabecera `WWW-Authenticate: Basic`
+
+#### Scenario: El rechazo no dice qué parte falló
+- **WHEN** se compara la respuesta a un usuario incorrecto con la respuesta a una clave incorrecta
+- **THEN** las dos tienen el mismo status, el mismo cuerpo y las mismas cabeceras de autenticación
+
+### Requirement: El hash de contraseñas no ocupa los hilos que atienden peticiones
+El sistema SHALL calcular y verificar los hashes de contraseña fuera de los hilos no bloqueables que
+atienden las peticiones: en el login, el alta, el cambio de contraseña, la primera contraseña y la
+confirmación con la clave actual al cambiar el correo. Las respuestas de esos endpoints y los hashes ya
+guardados MUST NOT cambiar.
+
+#### Scenario: Verificar desde un hilo que atiende peticiones
+- **WHEN** se verifica una contraseña contra un hash desde un hilo no bloqueable
+- **THEN** el cálculo corre en otro hilo, que admite bloqueo, y el resultado es el mismo
+
+#### Scenario: Hashear desde un hilo que atiende peticiones
+- **WHEN** se hashea una contraseña desde un hilo no bloqueable
+- **THEN** el cálculo corre en otro hilo, que admite bloqueo, y el hash verifica contra esa contraseña
+
+#### Scenario: Login con un hash guardado antes de este cambio
+- **WHEN** el usuario del escenario, cuyo hash ya estaba en la base, hace login con su correo y su contraseña
+- **THEN** la respuesta es 200 con su sesión
+
+#### Scenario: Login con la contraseña incorrecta
+- **WHEN** el usuario del escenario hace login con su correo y otra contraseña
+- **THEN** la respuesta es 401 con un error `INVALID_CREDENTIALS` en el campo `credentials`
+
+#### Scenario: Cambio de contraseña con la actual equivocada
+- **WHEN** se pide `PUT /api/users/me/password` con un `currentPassword` que no es el del usuario
+- **THEN** la respuesta es 400 con un error `INVALID_CREDENTIALS` en el campo `currentPassword`, y la nueva contraseña no llega a hashearse
+
+#### Scenario: Sin credencial
+- **WHEN** se pide `POST /api/auth/login` sin cabecera `Authorization`
+- **THEN** la respuesta es 401 con un error `UNAUTHENTICATED` en el campo `authorization`, y no se verifica ninguna contraseña
+
+### Requirement: El login se bloquea tras cinco fallos del mismo correo e IP
+`POST /api/auth/login` SHALL responder 429 `TOO_MANY_REQUESTS` en `credentials`, con la cabecera
+`Retry-After` en segundos, cuando el par correo normalizado e IP del cliente acumula cinco fallos en
+quince minutos. El 429 SHALL salir antes de verificar la contraseña, aunque sea la correcta, y MUST NOT
+abrir una sesión.
+
+#### Scenario: El sexto intento
+- **WHEN** un correo falla cinco veces la contraseña desde una IP en menos de quince minutos y vuelve a intentar desde esa IP
+- **THEN** la respuesta es 429 con un error `TOO_MANY_REQUESTS` en el campo `credentials` y una cabecera `Retry-After` entre 1 y 900
+
+#### Scenario: Bloqueado con la contraseña correcta
+- **WHEN** el par está bloqueado y se envía la contraseña correcta
+- **THEN** la respuesta es 429 con un error `TOO_MANY_REQUESTS` en el campo `credentials`, no se verifica la contraseña y no se emite ningún token
+
+#### Scenario: El quinto intento todavía se verifica
+- **WHEN** un correo lleva cuatro fallos y envía la contraseña correcta desde la misma IP
+- **THEN** la respuesta es 200 con su sesión
+
+#### Scenario: Los cinco primeros fallos
+- **WHEN** un correo falla la contraseña por primera, segunda, tercera, cuarta o quinta vez
+- **THEN** la respuesta es 401 con un error `INVALID_CREDENTIALS` en el campo `credentials`
+
+#### Scenario: Intentos simultáneos
+- **WHEN** llegan a la vez más de cinco intentos del mismo correo y la misma IP
+- **THEN** se verifica la contraseña de cinco como máximo y el resto recibe 429
+
+#### Scenario: Sin la credencial Basic
+- **WHEN** se pide `POST /api/auth/login` sin cabecera `Authorization`, o con un `Authorization: Bearer` válido
+- **THEN** la respuesta es 401 con un error `UNAUTHENTICATED` en el campo `authorization`, y el intento no cuenta
+
+### Requirement: El bloqueo del login es del par correo e IP
+El conteo SHALL llevarse por el correo normalizado (sin espacios alrededor y en minúsculas) y la IP del
+cliente, juntos. El mismo correo desde otra IP, y otro correo desde la misma IP, MUST NOT quedar
+bloqueados. Un correo sin cuenta SHALL contar igual que uno registrado: ni el 401 ni el 429 dicen si el
+correo existe.
+
+#### Scenario: El mismo correo desde otra IP
+- **WHEN** un correo está bloqueado desde una IP y hace login con su contraseña desde otra
+- **THEN** la respuesta es 200 con su sesión
+
+#### Scenario: Otro correo desde la misma IP
+- **WHEN** un correo está bloqueado desde una IP y otro correo falla la contraseña desde esa misma IP
+- **THEN** la respuesta es 401 con un error `INVALID_CREDENTIALS` en el campo `credentials`
+
+#### Scenario: Mayúsculas y espacios
+- **WHEN** los cinco fallos llegan con el mismo correo escrito con distintas mayúsculas o con espacios alrededor
+- **THEN** cuentan para el mismo par y el sexto intento recibe 429
+
+#### Scenario: Correo sin cuenta
+- **WHEN** un correo que no está registrado falla cinco veces desde una IP y vuelve a intentar
+- **THEN** la respuesta es 429 con un error `TOO_MANY_REQUESTS` en el campo `credentials`, igual que la de un correo registrado
+
+### Requirement: Un login correcto borra los fallos del par
+Un login correcto SHALL borrar los fallos acumulados de su par correo e IP.
+
+#### Scenario: Acierto tras cuatro fallos
+- **WHEN** un correo falla cuatro veces, entra con la contraseña correcta y después falla otras cuatro
+- **THEN** ninguno de esos intentos recibe 429
+
+### Requirement: El bloqueo del login vence
+El bloqueo SHALL durar quince minutos desde el último fallo contado. Un intento rechazado con 429 MUST
+NOT contar ni alargar el bloqueo. Un fallo de más de quince minutos SHALL dejar de contar.
+
+#### Scenario: Pasados los quince minutos
+- **WHEN** pasan quince minutos desde el quinto fallo y el correo hace login con su contraseña desde la misma IP
+- **THEN** la respuesta es 200 con su sesión
+
+#### Scenario: Insistir no alarga el bloqueo
+- **WHEN** un par bloqueado sigue intentando durante los quince minutos
+- **THEN** cada intento recibe 429 con un `Retry-After` cada vez menor, y a los quince minutos del quinto fallo vuelve a poder intentar
+
+#### Scenario: Fallos espaciados
+- **WHEN** un correo falla cuatro veces, espera más de quince minutos y vuelve a fallar
+- **THEN** la respuesta es 401 con un error `INVALID_CREDENTIALS` en el campo `credentials`, y ese fallo es el primero de la ventana nueva
+
+### Requirement: Solo cuentan las contraseñas fallidas del login
+Para el límite SHALL contar solo un `POST /api/auth/login` que termina en 401 `INVALID_CREDENTIALS`. Un
+cuerpo inválido, un error del servidor, el login con Google, el registro, el refresco y el logout MUST
+NOT contar, y ninguno de ellos SHALL recibir el 429 de este límite.
+
+#### Scenario: Cuerpo inválido
+- **WHEN** se pide el login sin `email` o sin `password` seis veces seguidas
+- **THEN** cada respuesta es 400 con un error `VALIDATION_ERROR` en el campo que falta, y ninguna es 429
+
+#### Scenario: Error del servidor
+- **WHEN** un intento de login termina en un error que no es `INVALID_CREDENTIALS`
+- **THEN** ese intento no cuenta como fallo
+
+#### Scenario: Petición cortada por el cliente
+- **WHEN** el cliente corta la conexión antes de recibir la respuesta del login
+- **THEN** ese intento no cuenta como fallo
+
+#### Scenario: Las otras rutas de la cadena Basic
+- **WHEN** un correo está bloqueado desde una IP y desde esa IP se pide el registro, el refresco, el logout o el login con Google
+- **THEN** ninguna de esas respuestas es 429
+
+### Requirement: La IP del límite es la que ve la plataforma
+La IP del cliente SHALL ser el último valor de la cabecera `X-Forwarded-For`, que es el que agrega la
+plataforma, y la dirección remota de la conexión si la cabecera no viene. Los valores anteriores de la
+cabecera, que el cliente puede escribir, MUST NOT cambiar el par.
+
+#### Scenario: Cabecera con valores del cliente
+- **WHEN** llegan cinco fallos del mismo correo con `X-Forwarded-For` de primer valor distinto cada vez y el mismo último valor, y un sexto intento
+- **THEN** el sexto recibe 429
+
+#### Scenario: Sin la cabecera
+- **WHEN** llegan cinco fallos del mismo correo sin `X-Forwarded-For` desde la misma conexión, y un sexto intento
+- **THEN** el sexto recibe 429
+
+### Requirement: El conteo de intentos tiene un tope de memoria
+El conteo SHALL guardar como máximo el número de pares configurado. Al llegar al tope SHALL descartar
+primero los pares vencidos y, si no alcanza, el par con el fallo más antiguo. El tamaño de cada entrada
+MUST NOT depender del largo del correo recibido.
+
+#### Scenario: Ráfaga de correos distintos
+- **WHEN** fallan más correos distintos que el tope configurado
+- **THEN** el conteo no guarda más pares que el tope
+
+#### Scenario: Los vencidos salen primero
+- **WHEN** el conteo está en el tope, con pares vencidos y pares vigentes, y falla un par nuevo
+- **THEN** se descartan los vencidos y los vigentes conservan sus fallos

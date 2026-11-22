@@ -19,6 +19,7 @@ public final class AsistenteMother {
     public static final UUID EFECTIVO_ID = UUID.fromString("10000000-0000-7000-8000-000000000001");
     public static final UUID AHORROS_ID = UUID.fromString("10000000-0000-7000-8000-000000000002");
     public static final UUID AHORROS_USD_ID = UUID.fromString("10000000-0000-7000-8000-000000000003");
+    public static final UUID VISA_ID = UUID.fromString("10000000-0000-7000-8000-000000000004");
     public static final UUID MERCADO_ID = UUID.fromString("20000000-0000-7000-8000-000000000001");
     public static final UUID SALARIO_ID = UUID.fromString("20000000-0000-7000-8000-000000000002");
     public static final UUID REINTEGROS_ID = UUID.fromString("20000000-0000-7000-8000-000000000003");
@@ -30,9 +31,16 @@ public final class AsistenteMother {
 
     public static List<UserAccount> cuentas() {
         return List.of(
-                new UserAccount(EFECTIVO_ID, "Efectivo", "COP"),
-                new UserAccount(AHORROS_ID, "Ahorros", "COP"),
-                new UserAccount(AHORROS_USD_ID, "Ahorros USD", "USD"));
+                new UserAccount(EFECTIVO_ID, "Efectivo", "COP", false),
+                new UserAccount(AHORROS_ID, "Ahorros", "COP", false),
+                new UserAccount(AHORROS_USD_ID, "Ahorros USD", "USD", false));
+    }
+
+    /** Las tres de siempre y una tarjeta de credito (FIN-267). */
+    public static List<UserAccount> cuentasConTarjeta() {
+        List<UserAccount> todas = new java.util.ArrayList<>(cuentas());
+        todas.add(new UserAccount(VISA_ID, "Visa", "COP", true));
+        return List.copyOf(todas);
     }
 
     public static List<UserCategory> categorias() {

@@ -1,0 +1,35 @@
+info:
+  name: Cuotas en null conserva las cuotas
+  type: http
+  seq: 9
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/transactions/{{idPTres}}"
+  body:
+    type: json
+    data: |-
+      {"description": "Pendiente a tres cuotas, editado", "plannedInstallmentCount": null}
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        test("cambia la descripcion y las cuotas siguen en 3", function() {
+          expect(res.getBody().description).to.equal("Pendiente a tres cuotas, editado");
+          expect(res.getBody().plannedInstallmentCount).to.equal(3);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  Un campo en null conserva su valor, tambien plannedInstallmentCount.

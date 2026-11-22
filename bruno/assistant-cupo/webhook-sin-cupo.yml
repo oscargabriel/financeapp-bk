@@ -1,0 +1,31 @@
+info:
+  name: Telegram reconoce un mensaje nuevo con el cupo agotado
+  type: http
+  seq: 7
+
+http:
+  method: POST
+  url: "{{baseUrl}}/telegram/webhook"
+  headers:
+    - name: X-Telegram-Bot-Api-Secret-Token
+      value: "{{telegramSecret}}"
+  body:
+    type: json
+    data: |-
+      {
+        "update_id": 10994,
+        "message": {
+          "message_id": 994,
+          "date": 1791590407,
+          "from": {"id": 777099, "is_bot": false, "first_name": "Cupo"},
+          "chat": {"id": 777099, "type": "private", "first_name": "Cupo"},
+          "text": "consultar_saldo"
+        }
+      }
+  auth: none
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"

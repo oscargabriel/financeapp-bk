@@ -1,0 +1,39 @@
+info:
+  name: Corregir y descartar el mismo número
+  type: http
+  seq: 186
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "corregir_movimiento {\"numero\":1,\"categoria\":\"Mercado\"}\ndescartar_movimientos {\"numeros\":[1]}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: NEEDS_CLARIFICATION
+    - expression: res.body.message
+      operator: eq
+      value: El movimiento 1 no puede descartarse y a la vez corregirse o confirmarse.
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  Escenario «Corregir y descartar el mismo número» (FIN-270). Corre sobre el grupo que dejó la carpeta de la categoría
+  borrada, con el 1 pendiente. No cambia nada: el siguiente request lo comprueba.

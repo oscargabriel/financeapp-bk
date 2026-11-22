@@ -1,0 +1,38 @@
+info:
+  name: Pedir el enlace antes del contacto propio
+  type: http
+  seq: 25
+
+http:
+  method: POST
+  url: "{{baseUrl}}/users/me/telegram/link"
+  auth:
+    type: bearer
+    token: "{{tokenTelegram}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.url
+      operator: contains
+      value: "?start="
+  scripts:
+    - type: tests
+      code: |-
+        bru.setVar("tokenEnlaceTelegram", res.getBody().url.split("?start=")[1]);
+        bru.setVar("tokenEnlaceUsado", bru.getVar("tokenEnlaceTelegram"));
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Ana pide un enlace nuevo (FIN-206)
+
+  Reemplaza el del contacto ajeno: el pedido es uno por usuario. Este token se vincula en
+  `Webhook con el contacto propio`, así que también va a `tokenEnlaceUsado`: más adelante se reintenta
+  y el bot ya no lo acepta.

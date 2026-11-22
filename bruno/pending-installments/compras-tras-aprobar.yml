@@ -1,0 +1,47 @@
+info:
+  name: La compra que nacio del pendiente
+  type: http
+  seq: 27
+
+http:
+  method: GET
+  url: "{{baseUrl}}/installment-purchases"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body
+      operator: length
+      value: "1"
+  scripts:
+    - type: tests
+      code: |-
+        const p = res.getBody().find(function (c) { return c.id === bru.getVar("idCompraPTres"); });
+
+        test("es una compra de 300000 a tres cuotas con la tasa de la tarjeta y la fecha del pendiente", function() {
+          expect(p.accountId).to.equal(bru.getVar("idVisaPC"));
+          expect(p.amount).to.equal(300000);
+          expect(p.currencyCode).to.equal("COP");
+          expect(p.installmentCount).to.equal(3);
+          expect(p.monthlyInterestRate).to.equal(2);
+          expect(p.purchaseDate).to.equal(bru.getVar("ayerPC"));
+        });
+
+        test("ninguna cuota ha llegado y la proxima es el pendiente", function() {
+          expect(p.paidCount).to.equal(0);
+          expect(p.remainingPrincipal).to.equal(300000);
+          expect(p.remainingAmount).to.equal(312000);
+          expect(p.nextInstallment.number).to.equal(1);
+          expect(p.nextInstallment.transactionId).to.equal(bru.getVar("idPTres"));
+          expect(p.nextInstallment.dueAt).to.equal(bru.getVar("ayerVence1") + "T05:00:00Z");
+          expect(p.nextInstallment.amount).to.equal(106000);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

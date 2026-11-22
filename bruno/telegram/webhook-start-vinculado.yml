@@ -1,7 +1,7 @@
 info:
   name: Webhook con /start de un chat vinculado
   type: http
-  seq: 24
+  seq: 29
 
 http:
   method: POST

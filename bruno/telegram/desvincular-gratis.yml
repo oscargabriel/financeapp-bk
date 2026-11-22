@@ -1,7 +1,7 @@
 info:
   name: Desvincular Telegram siendo gratis
   type: http
-  seq: 85
+  seq: 105
 
 http:
   method: DELETE

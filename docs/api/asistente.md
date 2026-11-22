@@ -7,7 +7,8 @@ autenticación y errores— está en [generalidades.md](generalidades.md).
 
 Recibe un mensaje en lenguaje natural ("gasté 20 mil en almuerzo con la Nequi", "¿cuánto gasté este
 mes?") y lo resuelve con un modelo de IA (FA-77). **Bearer.** Registra uno o varios movimientos,
-consulta los movimientos o consulta el saldo, siempre del usuario del token. El mensaje puede ser un
+corrige por número lo que acaba de registrar, consulta los movimientos o consulta el saldo, siempre del
+usuario del token. El mensaje puede ser un
 texto, una nota de voz o la foto de un recibo (FIN-57).
 
 **Cuerpo — solo texto**, en `application/json`:
@@ -101,6 +102,7 @@ Con `curl`: `curl -H "Authorization: Bearer $TOKEN" -F "file=@recibo.jpg;type=im
     "id": "0199a1d1-...",
     "transactions": [
       {
+        "number": 1,
         "id": "0199a1d0-...",
         "type": "EXPENSE",
         "status": "PENDING",
@@ -108,11 +110,13 @@ Con `curl`: `curl -H "Authorization: Bearer $TOKEN" -F "file=@recibo.jpg;type=im
         "currencyCode": "COP",
         "description": "Almuerzo",
         "occurredAt": "2026-10-10T17:30:12.345Z",
+        "plannedInstallmentCount": null,
         "account": "Nequi",
         "destinationAccount": null,
         "category": "Restaurantes"
       },
       {
+        "number": 2,
         "id": "0199a1d0-...",
         "type": "EXPENSE",
         "status": "PENDING",
@@ -120,6 +124,7 @@ Con `curl`: `curl -H "Authorization: Bearer $TOKEN" -F "file=@recibo.jpg;type=im
         "currencyCode": "COP",
         "description": "Taxi",
         "occurredAt": "2026-10-10T17:30:12.345Z",
+        "plannedInstallmentCount": null,
         "account": "Nequi",
         "destinationAccount": null,
         "category": "Transporte"
@@ -133,11 +138,63 @@ Con `curl`: `curl -H "Authorization: Bearer $TOKEN" -F "file=@recibo.jpg;type=im
 
 | `intent` | Qué hizo | Objeto que trae |
 |---|---|---|
-| `CREATE_TRANSACTION` | Registró uno o varios gastos, ingresos o transferencias **sin confirmar**, en un grupo | `group`: el `id` del grupo y `transactions`, lo registrado en el orden del mensaje. Cada elemento trae solo `id`, `type`, `status`, `amount`, `currencyCode`, `description`, `occurredAt` y los nombres `account`, `destinationAccount` y `category` |
+| `CREATE_TRANSACTION` | Registró uno o varios gastos, ingresos o transferencias **sin confirmar**, en un grupo | `group`: el `id` del grupo y `transactions`, lo registrado en el orden del mensaje. Cada elemento trae solo `number` (su posición en el mensaje, desde 1; es el que el bot de Telegram muestra), `id`, `type`, `status`, `amount`, `currencyCode`, `description`, `occurredAt`, `plannedInstallmentCount` (las cuotas de un gasto de tarjeta, `null` si no tiene) y los nombres `account`, `destinationAccount` y `category` |
+| `UPDATE_TRANSACTIONS` | Corrigió, confirmó o descartó pendientes del último grupo registrado (FIN-269, FIN-270) | `group`: su `id` y en `transactions` lo que sigue pendiente de ese grupo, en el orden del registro y con el mismo formato y el mismo `number` de `CREATE_TRANSACTION`; `[]` si ya no queda ninguno. `message` dice qué corrigió, qué descartó, qué guardó, qué no pudo guardar y por qué, y qué sigue pendiente. El chat web lo muestra desde FIN-271 |
 | `LIST_TRANSACTIONS` | Consultó los movimientos | `report`: el rango, los totales en la moneda base y la lista de movimientos, cada uno con las cuentas y la categoría por nombre (ver [`report`](#report)) |
 | `GET_BALANCE` | Consultó ingresos, gastos y cuentas | `balance`: los totales del rango, el neto desde siempre y las cuentas activas con su saldo y, las tarjetas con cupo, su cupo disponible (ver [`balance`](#balance)) |
 | `NEEDS_CLARIFICATION` | Nada: le falta o no reconoce un dato, y `message` dice cuál | Ninguno |
-| `UNSUPPORTED` | Nada: lo pedido no es ninguna de las tres acciones | Ninguno |
+| `UNSUPPORTED` | Nada: lo pedido no es ninguna de las acciones del asistente | Ninguno |
+
+Una corrección («el 1 en Mercado» tras registrar dos gastos) responde con el mismo grupo, el
+`number` de cada uno intacto y la corrección ya aplicada:
+
+```json
+{
+  "intent": "UPDATE_TRANSACTIONS",
+  "message": "Corregí el movimiento 1.",
+  "group": {
+    "id": "0199a1d1-...",
+    "transactions": [
+      { "number": 1, "id": "0199a1d0-...", "type": "EXPENSE", "status": "PENDING", "amount": 20000,
+        "currencyCode": "COP", "description": "Almuerzo", "occurredAt": "2026-10-10T17:30:12.345Z",
+        "plannedInstallmentCount": null, "account": "Nequi", "destinationAccount": null,
+        "category": "Mercado" },
+      { "number": 2, "id": "0199a1d0-...", "type": "EXPENSE", "status": "PENDING", "amount": 15000,
+        "currencyCode": "COP", "description": "Taxi", "occurredAt": "2026-10-10T17:30:12.345Z",
+        "plannedInstallmentCount": null, "account": "Nequi", "destinationAccount": null,
+        "category": "Transporte" }
+    ]
+  },
+  "report": null,
+  "balance": null
+}
+```
+
+Confirmar una parte («confirma el 1 y el 3» tras registrar tres gastos, donde el 3 no cabe en el saldo)
+responde con lo que sigue pendiente. Confirmar no es todo o nada: guarda los que se pueden y el
+`message` dice por qué no pudo guardar el resto:
+
+```json
+{
+  "intent": "UPDATE_TRANSACTIONS",
+  "message": "Guardé el movimiento 1. No pude guardar el movimiento 3: Saldo insuficiente en Nequi: quedaría en -885.000 COP. Siguen pendientes: 2, 3.",
+  "group": {
+    "id": "0199a1d1-...",
+    "transactions": [
+      { "number": 2, "id": "0199a1d0-...", "type": "EXPENSE", "status": "PENDING", "amount": 15000,
+        "currencyCode": "COP", "description": "Taxi", "occurredAt": "2026-10-10T17:30:12.345Z",
+        "plannedInstallmentCount": null, "account": "Nequi", "destinationAccount": null,
+        "category": "Transporte" },
+      { "number": 3, "id": "0199a1d0-...", "type": "EXPENSE", "status": "PENDING", "amount": 900000,
+        "currencyCode": "COP", "description": "Nevera", "occurredAt": "2026-10-10T17:30:12.345Z",
+        "plannedInstallmentCount": null, "account": "Nequi", "destinationAccount": null,
+        "category": "Hogar" }
+    ]
+  },
+  "report": null,
+  "balance": null
+}
+```
 
 Solo viene el objeto del `intent`; los otros dos salen en `null`. `message` es un texto para
 mostrar al usuario, escrito siempre por el servidor y nunca por el modelo. Como toda `description`,
@@ -334,6 +391,17 @@ cuenta no vienen `id`, `type` ni `creditLimit`.
 - **Fechas.** Un movimiento sin fecha, o con la de hoy, queda en el instante de la petición; con otro
   día, a las 12:00 de ese día. Una consulta sin rango usa el mes en curso; con una sola de las dos
   fechas es `NEEDS_CLARIFICATION`.
+- **Cuotas de un gasto de tarjeta** (FIN-267). `crear_movimiento` acepta el argumento opcional
+  `cuotas`, un entero de 1 a 48; el modelo sabe cuáles de las cuentas del usuario son tarjetas de
+  crédito (sin ids, saldos ni días) y lo pone solo en gastos de tarjeta. Con 2 o más, el gasto queda
+  pendiente con `plannedInstallmentCount` y `message` dice «a N cuotas» junto a ese movimiento; con 1
+  o sin `cuotas`, queda en `null` como un gasto normal. En un recibo, el «Otros» que agrega el asistente
+  queda sin cuotas. Al confirmar el grupo nace la compra en cuotas, como al
+  aprobar un pendiente con cuotas (ver [Cuotas de un pendiente](transacciones.md#cuotas-de-un-pendiente)).
+  Si las cuotas no son un entero de 1 a 48, o con 2 o más el movimiento no es un gasto, su cuenta no es
+  una tarjeta `CREDIT` con día de corte y de pago, su fecha es futura o su monto no alcanza para la
+  unidad mínima de la moneda por cuota, es `NEEDS_CLARIFICATION` con el motivo en `message` (una sola
+  vez aunque se repita), no se crea nada y la aclaración se recuerda como la de cualquier alta.
 - Lo que el alta o los reportes rechazarían (una cuenta en otra moneda, una categoría que no aplica
   al tipo, un monto inválido) no es un 400: es `NEEDS_CLARIFICATION`, con los motivos en `message`.
 - **La aclaración de un alta se recuerda** (FIN-136). Cuando un alta termina en
@@ -342,9 +410,88 @@ cuenta no vienen `id`, `type` ni `creditLimit`.
   al modelo con ellos: «de Nequi» tras «Falta la cuenta» registra el gasto del mensaje anterior. Se
   olvida al registrar, al responder una consulta, con un mensaje que no la responde (`UNSUPPORTED`,
   otro gasto completo, la aclaración de una consulta) y a los 10 minutos. Un 502 del modelo la deja
-  como estaba. Nunca se guarda el texto, la foto ni el audio del usuario, y la aclaración de una
+  como estaba. Registrar olvida la aclaración pero recuerda el grupo registrado (ver la viñeta
+  siguiente). Nunca se guarda el texto, la foto ni el audio del usuario, y la aclaración de una
   consulta no se recuerda. El hilo del chat web sigue sin guardarse: fuera de una aclaración de alta
-  pendiente, cada mensaje es independiente.
+  pendiente y del grupo recién registrado, cada mensaje es independiente.
+- **El grupo registrado se recuerda y se corrige, confirma o descarta por número** (FIN-269, FIN-270). Tras un `CREATE_TRANSACTION`
+  el asistente recuerda ese grupo por usuario y canal (chat web o bot), con el id del grupo y el de
+  sus movimientos en el orden de la lista; un solo grupo por usuario y canal, y nunca el texto, la foto
+  ni el audio. El mensaje siguiente por ese canal llega al modelo con los pendientes numerados (tipo,
+  monto, cuenta, categoría, descripción, fecha y cuotas, sin ids ni saldos) y el modelo puede llamar
+  `corregir_movimiento` una vez por movimiento, con `numero` y solo lo que cambia: `cuenta` (y
+  `cuenta_dicha`, con el control de la viñeta de la cuenta), `categoria`, `monto`, `descripcion`,
+  `fecha` y `cuotas`. Valen las reglas de `PATCH /api/transactions/{id}`; la cuenta y la categoría se
+  buscan por nombre como en el alta y la fecha como ahí (hoy, el instante de la petición; otro día, a
+  las 12:00). Se olvida cuando al grupo no le queda ningún pendiente (se confirmó o se descartó, por
+  botón o desde la web), con un alta nueva por ese canal (registre o pida aclaración) y a los 10
+  minutos, o el plazo de `ASISTENTE_CONVERSACION_VENCE`, desde la última respuesta sobre él, que
+  renueva el plazo (el registro, o una corrección aplicada o no). Una consulta, un `UNSUPPORTED` o una
+  falla del modelo ni lo olvidan ni cuentan.
+  - **Una foto o un audio no reciben el grupo**: un mensaje con imágenes o audio llega al modelo sin
+    los pendientes y sin `corregir_movimiento`, así que siempre registra o consulta; el grupo sigue
+    recordado para el siguiente mensaje de texto. Reenviar la misma foto da un registro nuevo, no una
+    corrección.
+  - **Un dato igual al actual no es un cambio**: el campo de una corrección que coincide con el del
+    pendiente (cuenta, categoría, monto, descripción, día en la zona del usuario, y las cuotas con
+    «sin cuotas» igual a 1) se quita; el movimiento que se queda sin campos no se escribe, y si no
+    queda ninguno el mensaje se interpreta otra vez sin el grupo (FIN-274): si así el modelo registra,
+    es un alta con un grupo nuevo y el anterior no cambia (repetir un registro con un grupo recordado);
+    si no, es `NEEDS_CLARIFICATION` pidiendo qué cambiar. El `message` nombra solo los números que
+    cambiaron.
+  - **Un registro que el modelo lee como corrección**: si una corrección cambia algo, el asistente
+    vuelve a interpretar el mensaje sin el grupo (FIN-277); solo si entonces el modelo registra gastos
+    cuya descripción coincide con la de un pendiente del grupo (sin tildes, mayúsculas ni espacios de
+    más), la respuesta es `NEEDS_CLARIFICATION` con la pregunta de si se registran como nuevos, sin
+    `group` y sin escribir nada, tampoco las confirmaciones o descartes del mismo mensaje. Si no
+    coincide, o si esa segunda lectura falla, se atiende la corrección como siempre. El grupo sigue
+    recordado. «Sí» registra un grupo nuevo y el anterior no cambia; el número y el dato («el 2 por
+    300.000») corrigen el grupo recordado. Si el modelo lee el «sí» como una confirmación del grupo
+    (una `ActuarSobreElGrupo` con solo confirmaciones, con la pregunta pendiente), se toma igual como el
+    «sí»: registra un grupo nuevo con los gastos de la pregunta y no confirma nada del anterior. Un
+    descarte o una corrección siguen su camino. Cada corrección que cambia algo cuesta dos llamadas al
+    modelo.
+  - **Los números no cambian**: el `number` es la posición en la lista del registro, aunque otro del
+    grupo se confirme o se descarte. Nombrar uno que ya no está pendiente es `NEEDS_CLARIFICATION` con
+    los que siguen pendientes, y no cambia nada.
+  - **Las cuotas** son un entero de 1 a 48. Con número aplican a ese pendiente; sin número y con solo
+    `cuotas` («a 3 cuotas»), a todos los gastos pendientes del grupo en tarjeta de crédito, aunque
+    quede uno solo. 1 devuelve el gasto a una cuota (`plannedInstallmentCount` `null`). Sin ninguna
+    tarjeta pendiente es `NEEDS_CLARIFICATION`.
+  - **Sin número y con otra cosa que cuotas** pide el número con los que siguen pendientes, salvo que
+    el grupo tenga un solo pendiente: ese se corrige.
+  - **Varias correcciones en un mensaje** se aplican juntas y `message` lista los números distintos,
+    de menor a mayor.
+  - **Todo o nada**: una corrección que no se puede aplicar (una categoría o cuenta que no existe, un
+    monto o unas cuotas inválidas, un número que no está pendiente, sin grupo recordado) es
+    `NEEDS_CLARIFICATION` con el motivo, no cambia ningún movimiento del mensaje, y el grupo sigue
+    recordado. Si la corrección es de un solo movimiento, el motivo lleva «Movimiento N:» antes; las
+    cuotas sin número que van a varias tarjetas no lo llevan. Sin grupo recordado, `message` dice que no
+    hay movimientos recientes que corregir y que se corrigen en Pendientes de la web.
+  - **Lo corregido sigue `PENDING`**, sin mover saldos, y se ve en
+    [`GET /api/transactions/pending`](transacciones.md#movimientos-pendientes). Si el modelo llama
+    `crear_movimiento` y `corregir_movimiento` en la misma respuesta, solo se registra.
+  - **Confirmar y descartar por número** (FIN-270): el modelo puede llamar `confirmar_movimientos` y
+    `descartar_movimientos`, cada una con `numeros` (los que nombra el usuario) o con `excepto` («guarda
+    todos menos el 2»), y sin ninguno de los dos para todos los pendientes del grupo. Confirmar tiene el
+    efecto de `POST /api/transactions/{id}/approve` (un gasto pendiente en tarjeta con cuotas nace como
+    compra en cuotas) y descartar, el de `/reject`. En un mismo mensaje se aplica en orden: primero se
+    corrige, después se descarta y al final se confirma, con lo corregido ya aplicado. Estas funciones
+    solo se ofrecen con el grupo recordado y un mensaje de texto, igual que `corregir_movimiento`.
+  - **Confirmar no es todo o nada; corregir y descartar sí.** Confirmar guarda los que se pueden y deja
+    pendientes los demás (saldo insuficiente, cuenta desactivada, categoría borrada), con el saldo validado
+    en el orden del registro como en `POST /api/transactions/pending/approve`; `message` nombra cada uno que
+    no se guardó con su motivo, y la respuesta es `UPDATE_TRANSACTIONS` aunque no se guarde ninguno. Una
+    corrección o un descarte que no se puede aplicar es `NEEDS_CLARIFICATION` y no cambia nada, tampoco
+    lo que se iba a confirmar.
+  - **Aclaraciones nuevas** (`NEEDS_CLARIFICATION`, nada cambia y el grupo sigue recordado): nombrar un
+    número que no está pendiente (con los que siguen), el mismo número para descartar y a la vez corregir o
+    confirmar, una
+    elección que no deja ningún pendiente («guarda todos menos el 1» con uno solo), números que no se
+    leen como enteros, o no tener grupo recordado («no tengo movimientos recientes por confirmar o
+    descartar»; se encuentran en Pendientes de la web). Si otra petición confirma o descarta uno de los
+    pendientes mientras responde, dice que algo cambió y no aplica nada del mensaje. Si el modelo llama
+    `crear_movimiento` y `confirmar_movimientos` en la misma respuesta, solo se registra.
 
 **Errores**
 
@@ -354,15 +501,24 @@ cuenta no vienen `id`, `type` ni `creditLimit`.
 | 400 | `VALIDATION_ERROR` | `file` | Un archivo vacío, por encima de 5 MB, de un tipo que no está en la tabla o con un contenido que no corresponde a su `Content-Type`; más de N imágenes, más de un audio, o más de 10 MB entre todos. Sale un error por vez, el primero que se encuentra. Con más de un archivo, la descripción dice cuál falló, contado desde 1 en el orden de las partes: `Archivo 2: el archivo tiene que ser…` |
 | 400 | `VALIDATION_ERROR` | el nombre de la parte | Una parte que no es `data` ni `file` |
 | 401 | `UNAUTHENTICATED` | `authorization` | Sin token, token inválido o la credencial Basic |
+| 413 | `PAYLOAD_TOO_LARGE` | `body` | El cuerpo JSON excede el límite de lectura |
 | 415 | `VALIDATION_ERROR` | `request` | El cuerpo no es `application/json` ni `multipart/form-data` |
+| 429 | `TOO_MANY_REQUESTS` | `data` | El usuario agotó su cupo de mensajes válidos en la instancia. `Retry-After` indica cuántos segundos debe esperar |
 | 502 | `EXTERNAL_SERVICE_ERROR` | `server` | El modelo falló o no respondió a tiempo aun después de un reintento que hace el back; la respuesta llega como mucho a los 30 s. No se registró nada: se puede reintentar |
+
+Cada usuario comparte el cupo del chat web y de Telegram en la instancia que recibe el mensaje. Los
+topes por defecto son 10 mensajes en el último minuto y 200 en las últimas 24 horas. Si se agota
+alguno, se rechaza el mensaje antes de consultar al modelo. `Retry-After` indica la espera hasta que
+ambas ventanas tengan cupo, redondeada hacia arriba a segundos enteros. Un mensaje inválido o
+rechazado queda fuera del conteo. Un mensaje admitido consume un turno aunque el modelo falle o
+necesite interpretar el mensaje varias veces.
 
 ### `GET /api/assistant/limits`
 
 Los límites que `POST /api/assistant/messages` aplica a un mensaje en multipart (FIN-114), para que el
-chat no ofrezca adjuntar lo que el API rechaza. **Bearer.** No llama al modelo. Los valores son los
-mismos con los que valida el mensaje: si el servicio cambia `ASISTENTE_MAX_IMAGENES`, cambian a la vez
-lo publicado y lo que se rechaza.
+chat no ofrezca adjuntar lo que el API rechaza. **Bearer.** No llama al modelo y se puede consultar con
+el cupo de mensajes agotado. Los valores son los mismos con los que valida el mensaje: si el servicio
+cambia `ASISTENTE_MAX_IMAGENES`, cambian a la vez lo publicado y lo que se rechaza.
 
 **Respuesta 200**
 

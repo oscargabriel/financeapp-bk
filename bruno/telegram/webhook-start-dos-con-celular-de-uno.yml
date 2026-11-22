@@ -1,0 +1,41 @@
+info:
+  name: Webhook con /start del enlace de Dos con el celular de Uno
+  type: http
+  seq: 140
+
+http:
+  method: POST
+  url: "{{baseUrl}}/telegram/webhook"
+  headers:
+    - name: X-Telegram-Bot-Api-Secret-Token
+      value: "{{telegramSecret}}"
+  body:
+    type: json
+    data: |-
+      {
+        "update_id": 10525,
+        "message": {
+          "message_id": 525,
+          "date": 1791590401,
+          "from": {"id": 777042, "is_bot": false, "first_name": "Dos"},
+          "chat": {"id": 777042, "type": "private", "first_name": "Dos"},
+          "text": "/start {{tokenEnlaceDos}}"
+        }
+      }
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # El chat 777042 abre el enlace de Dos (FIN-206)
+
+  Es otro chat, sin vincular: el bot le pide el contacto.

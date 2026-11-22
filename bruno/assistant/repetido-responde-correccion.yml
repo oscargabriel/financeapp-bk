@@ -1,0 +1,45 @@
+info:
+  name: Repetido — responder con el número y el dato corrige el grupo recordado
+  type: http
+  seq: 202
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "corregir_movimiento {\"numero\":2,\"monto\":30000}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: UPDATE_TRANSACTIONS
+  scripts:
+    - type: tests
+      code: |-
+        const grupo = res.getBody().group;
+
+        test("corrige el grupo recordado, con el 2 en 30.000", function() {
+          expect(grupo.id).to.equal(bru.getVar("grupoRepetidoNuevo"));
+          expect(grupo.transactions[1].id).to.equal(bru.getVar("idRepetidoNuevo2"));
+          expect(grupo.transactions[1].amount).to.equal(30000);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  Tras la pregunta del request anterior, la respuesta «el 2 por 30.000» corrige el grupo recordado y no registra nada.

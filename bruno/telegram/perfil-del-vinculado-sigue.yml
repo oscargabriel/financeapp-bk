@@ -1,0 +1,31 @@
+info:
+  name: Perfil del usuario vinculado tras el celular repetido
+  type: http
+  seq: 121
+
+http:
+  method: GET
+  url: "{{baseUrl}}/users/me"
+  auth:
+    type: bearer
+    token: "{{tokenTelegram}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.telegramLinked
+      operator: eq
+      value: "true"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Ana sigue vinculada (FIN-206)
+
+  Que otro usuario guarde el celular de Ana no le quita el chat: `telegramLinked` sigue en `true`.

@@ -4,6 +4,7 @@ package com.oscargabriel.financeapp.compartido.infrastructure.adapter.in.web;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.TimeoutException;
 import java.util.stream.Stream;
 
 import org.springframework.boot.autoconfigure.context.MessageSourceAutoConfiguration;
@@ -15,6 +16,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.core.MethodParameter;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
@@ -36,6 +38,7 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.server.ServerWebInputException;
 
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ArgumentoInvalidoException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DemasiadasPeticionesException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
@@ -46,6 +49,8 @@ import com.oscargabriel.financeapp.compartido.infrastructure.adapter.out.TextoTr
 import com.oscargabriel.financeapp.compartido.infrastructure.config.IdiomaConfig;
 import com.oscargabriel.financeapp.compartido.infrastructure.config.ResourcesWebPropertiesConfig;
 
+import io.r2dbc.spi.R2dbcException;
+import io.r2dbc.spi.R2dbcTimeoutException;
 import lombok.extern.slf4j.Slf4j;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
@@ -97,6 +102,10 @@ public class WebExceptionHandler extends AbstractErrorWebExceptionHandler {
         Locale idioma = request.exchange().getLocaleContext().getLocale();
 
         return switch (ex) {
+            // Debe ir antes de DomainException, que es su supertipo.
+            case DemasiadasPeticionesException dpe -> respond(cuerpoDe(dpe, idioma),
+                    statusDe(dpe.getCategory()), idioma, dpe.segundosDeEspera());
+
             case DomainException de -> respond(cuerpoDe(de, idioma), statusDe(de.getCategory()), idioma);
 
             case WebExchangeBindException bindEx -> {
@@ -149,11 +158,33 @@ public class WebExceptionHandler extends AbstractErrorWebExceptionHandler {
 
             // Agregar casos nuevos arriba de este default.
             default -> {
-                log.error("Excepcion no manejada: {}", ex.getMessage(), ex);
+                String motivo = motivoDeLaBase(ex);
+                if (motivo != null) {
+                    log.error("La base no respondio a tiempo ({}): {}", motivo, ex.getMessage(), ex);
+                } else {
+                    log.error("Excepcion no manejada: {}", ex.getMessage(), ex);
+                }
                 yield respond(single(ErrorCodes.INTERNAL_SERVER_ERROR,
                         "error.servidor.inesperado", "server", idioma), HttpStatus.INTERNAL_SERVER_ERROR, idioma);
             }
         };
+    }
+
+    /**
+     * Cual de los dos topes de la base cortó la peticion (FIN-290), o null si ninguno. Se mira la
+     * cadena de causas y no el tipo que llega, porque Spring envuelve la excepcion de R2DBC distinto
+     * segun el camino (con o sin transaccion). Solo afecta al log: la respuesta es la misma.
+     */
+    private static String motivoDeLaBase(Throwable ex) {
+        for (Throwable causa = ex; causa != null; causa = causa.getCause()) {
+            if (causa instanceof R2dbcException r2dbc && "57014".equals(r2dbc.getSqlState())) {
+                return "sentencia cortada por statement_timeout";
+            }
+            if (causa instanceof R2dbcTimeoutException && causa.getCause() instanceof TimeoutException) {
+                return "sin conexion libre del pool en max-acquire-time";
+            }
+        }
+        return null;
     }
 
     /**
@@ -181,6 +212,7 @@ public class WebExceptionHandler extends AbstractErrorWebExceptionHandler {
             case FORBIDDEN -> HttpStatus.FORBIDDEN;
             case NOT_FOUND -> HttpStatus.NOT_FOUND;
             case CONFLICT -> HttpStatus.CONFLICT;
+            case TOO_MANY_REQUESTS -> HttpStatus.TOO_MANY_REQUESTS;
             case UPSTREAM_FAILURE -> HttpStatus.BAD_GATEWAY;
         };
     }
@@ -238,11 +270,21 @@ public class WebExceptionHandler extends AbstractErrorWebExceptionHandler {
     }
 
     private Mono<ServerResponse> respond(ErrorResponse errorResponse, HttpStatus status, Locale idioma) {
+        return respond(errorResponse, status, idioma, null);
+    }
+
+    private Mono<ServerResponse> respond(ErrorResponse errorResponse, HttpStatus status, Locale idioma,
+            Long retryAfter) {
         return Mono.fromCallable(() -> objectMapper.writeValueAsString(errorResponse))
                 .subscribeOn(Schedulers.boundedElastic())
-                .flatMap(body -> ServerResponse.status(status)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .body(BodyInserters.fromValue(body)))
+                .flatMap(body -> {
+                    ServerResponse.BodyBuilder respuesta = ServerResponse.status(status)
+                            .contentType(MediaType.APPLICATION_JSON);
+                    if (retryAfter != null) {
+                        respuesta.header(HttpHeaders.RETRY_AFTER, String.valueOf(retryAfter));
+                    }
+                    return respuesta.body(BodyInserters.fromValue(body));
+                })
                 .onErrorResume(e -> {
                     log.error("Error serializando la respuesta de error", e);
                     return ServerResponse.status(HttpStatus.INTERNAL_SERVER_ERROR)

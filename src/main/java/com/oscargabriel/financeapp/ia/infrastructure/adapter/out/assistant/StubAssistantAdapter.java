@@ -30,6 +30,10 @@ import tools.jackson.databind.node.ObjectNode;
  * los movimientos guardados con los campos del json sobrescritos en cada uno, con los nombres de funciones.json. Sin
  * aclaracion pendiente es una respuesta sin funcion. No es una funcion del modelo: va sola, sin otras lineas.
  *
+ * Una linea "--- sin grupo ---" parte el texto en dos respuestas (design.md de FIN-274, decision 5): lo de antes responde
+ * cuando el contexto trae un grupo recordado y lo de despues cuando no lo trae. Sin la linea responde lo mismo en los dos
+ * casos.
+ *
  * El archivo de un mensaje no lo mira (design.md de FIN-57, decision 6): solo el texto, y sin texto no hay funcion. Lo
  * que el modelo real hace con un audio o una imagen esta en docs/verificaciones-manuales.md.
  */
@@ -40,6 +44,7 @@ import tools.jackson.databind.node.ObjectNode;
 public class StubAssistantAdapter implements AssistantModelPort {
 
     private static final String COMPLETAR = "completar";
+    private static final String SIN_GRUPO = "--- sin grupo ---";
 
     private final ObjectMapper json;
 
@@ -52,7 +57,8 @@ public class StubAssistantAdapter implements AssistantModelPort {
                 "error.asistente.no-disponible", "server", e));
     }
 
-    private AssistantDecision decision(String texto, AssistantContext contexto) {
+    private AssistantDecision decision(String textoCompleto, AssistantContext contexto) {
+        String texto = segunElGrupo(textoCompleto, contexto);
         if (!texto.startsWith(COMPLETAR)) {
             return FuncionesDelAsistente.decision(llamadas(texto));
         }
@@ -68,6 +74,15 @@ public class StubAssistantAdapter implements AssistantModelPort {
                     return FuncionesDelAsistente.movimiento(completo);
                 })
                 .toList());
+    }
+
+    /** Con la linea separadora, lo de antes responde si el contexto trae grupo y lo de despues si no (FIN-274). */
+    private static String segunElGrupo(String texto, AssistantContext contexto) {
+        String[] partes = texto.split("(?m)^\\s*" + SIN_GRUPO + "\\s*$", 2);
+        if (partes.length < 2) {
+            return texto;
+        }
+        return (contexto.grupo().isEmpty() ? partes[1] : partes[0]).strip();
     }
 
     /** Una linea que empieza por una funcion abre una llamada; las demas siguen el json de la anterior. */

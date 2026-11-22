@@ -3,6 +3,8 @@ package com.oscargabriel.financeapp.compartido.infrastructure.adapter.in.web;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.web.reactive.function.server.RequestPredicates.GET;
 import static org.springframework.web.reactive.function.server.RouterFunctions.route;
@@ -14,18 +16,24 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.http.HttpHeaders;
+import org.springframework.security.authentication.ReactiveAuthenticationManager;
 import org.springframework.security.core.context.ReactiveSecurityContextHolder;
+import org.springframework.security.core.userdetails.ReactiveUserDetailsService;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.web.reactive.function.server.RouterFunction;
 import org.springframework.web.reactive.function.server.ServerResponse;
 
+import com.oscargabriel.financeapp.compartido.domain.model.PreferenciasDeLaPeticion;
+import com.oscargabriel.financeapp.compartido.domain.model.SesionAbierta;
 import com.oscargabriel.financeapp.compartido.domain.port.out.SesionDelTokenPort;
 import com.oscargabriel.financeapp.compartido.support.BasicMother;
 import com.oscargabriel.financeapp.compartido.support.TokenMother;
@@ -50,6 +58,9 @@ class JwtSecurityIT {
     @Value("${local.server.port}")
     private int port;
 
+    @Autowired
+    private ApplicationContext contexto;
+
     private WebTestClient webTestClient;
 
     /**
@@ -65,6 +76,14 @@ class JwtSecurityIT {
                     .map(contexto -> (Jwt) contexto.getAuthentication().getPrincipal())
                     .flatMap(jwt -> ServerResponse.ok().bodyValue(jwt.getSubject())));
         }
+
+        /** Lo que un caso de uso veria de la peticion: zona y moneda leidas del contexto de Reactor. */
+        @Bean
+        RouterFunction<ServerResponse> ecoDePreferencias() {
+            return route(GET("/eco-de-preferencias"), request -> PreferenciasDeLaPeticion.de(TokenMother.USUARIO)
+                    .flatMap(preferencias -> ServerResponse.ok()
+                            .bodyValue(preferencias.zona() + "|" + preferencias.monedaBase())));
+        }
     }
 
     /** Reemplaza al adapter R2DBC: la suite no tiene base, y aqui hay que poder cerrar la sesion. */
@@ -77,7 +96,8 @@ class JwtSecurityIT {
                 .baseUrl("http://localhost:" + port)
                 .responseTimeout(Duration.ofSeconds(10))
                 .build();
-        when(sesiones.idiomaDeLaSesion(any(), anyLong())).thenReturn(Mono.just("es"));
+        when(sesiones.sesionAbierta(any(), anyLong(), any()))
+                .thenReturn(Mono.just(new SesionAbierta("es", "America/Bogota", "COP")));
     }
 
     @Test
@@ -87,6 +107,19 @@ class JwtSecurityIT {
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody(String.class).isEqualTo(TokenMother.USUARIO.toString());
+    }
+
+    /** FIN-292: la zona y la moneda que respondio el puerto llegan a los casos de uso por el contexto. */
+    @Test
+    void laPeticionBearerLlevaLaZonaYLaMonedaQueRespondioElPuerto() {
+        when(sesiones.sesionAbierta(any(), anyLong(), any()))
+                .thenReturn(Mono.just(new SesionAbierta("es", "Europe/Madrid", "EUR")));
+
+        webTestClient.get().uri("/api/eco-de-preferencias")
+                .headers(headers -> headers.setBearerAuth(TokenMother.valido()))
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody(String.class).isEqualTo("Europe/Madrid|EUR");
     }
 
     @Test
@@ -175,7 +208,7 @@ class JwtSecurityIT {
      */
     @Test
     void devuelve401ConUnTokenDeUnaSesionCerrada() {
-        when(sesiones.idiomaDeLaSesion(TokenMother.USUARIO, TokenMother.VERSION_DE_SESION))
+        when(sesiones.sesionAbierta(TokenMother.USUARIO, TokenMother.VERSION_DE_SESION, TokenMother.SESION))
                 .thenReturn(Mono.empty());
 
         esperaUn401Identico(TokenMother.valido());
@@ -186,6 +219,17 @@ class JwtSecurityIT {
     @Test
     void devuelve401ConUnTokenSinVersionDeSesion() {
         esperaUn401Identico(TokenMother.sinVersionDeSesion());
+    }
+
+    /**
+     * FIN-286: un access de antes del cambio trae la version de sesion pero no la sesion. Mismo 401,
+     * con su reto, y sin llegar al puerto.
+     */
+    @Test
+    void devuelve401ConUnTokenSinSesion() {
+        esperaUn401Identico(TokenMother.sinSesion());
+        assertThat(retoCon(TokenMother.sinSesion())).isEqualTo("Bearer");
+        verify(sesiones, never()).sesionAbierta(any(), anyLong(), any());
     }
 
     /**
@@ -346,6 +390,38 @@ class JwtSecurityIT {
                 .headers(BasicMother.cabecera())
                 .exchange()
                 .expectStatus().isEqualTo(503);
+    }
+
+    /** El usuario se compara igual que la clave: con la clave correcta y otro usuario, el mismo 401 y el mismo reto. */
+    @Test
+    void devuelve401ConElUsuarioBasicEquivocadoYLaClaveCorrecta() {
+        webTestClient.get().uri("/api/status")
+                .headers(BasicMother.cabeceraConUsuarioIncorrecto())
+                .exchange()
+                .expectStatus().isUnauthorized()
+                .expectHeader().valueEquals(HttpHeaders.WWW_AUTHENTICATE, "Basic")
+                .expectBody()
+                .jsonPath("$.errors[0].code").isEqualTo("UNAUTHENTICATED")
+                .jsonPath("$.errors[0].description").isEqualTo("Autenticacion requerida")
+                .jsonPath("$.errors[0].field").isEqualTo("authorization");
+    }
+
+    /**
+     * La credencial Basic se compara en AutenticacionBasic, que no es un bean: ningun usuario en
+     * memoria ni autenticador en el contexto, para que ninguna otra cadena los tome por defecto.
+     */
+    @Test
+    void noHayUnUsuarioEnMemoriaQueAutentique() {
+        assertThat(contexto.getBeanNamesForType(ReactiveUserDetailsService.class))
+                .as("un ReactiveUserDetailsService seria el usuario por defecto de cualquier cadena "
+                        + "que no declare su autenticador, y la credencial Basic dejaria de compararse "
+                        + "solo en AutenticacionBasic")
+                .isEmpty();
+        assertThat(contexto.getBeanNamesForType(ReactiveAuthenticationManager.class))
+                .as("un ReactiveAuthenticationManager seria el autenticador por defecto de cualquier "
+                        + "cadena que no declare el suyo, y aceptaria credenciales fuera de la cadena "
+                        + "que corresponde")
+                .isEmpty();
     }
 
     /** El Bearer no sirve en la cadena del Basic, aunque el token sea impecable. */

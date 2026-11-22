@@ -19,11 +19,13 @@ import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
 import com.oscargabriel.financeapp.core.domain.model.Account;
 import com.oscargabriel.financeapp.core.domain.model.Category;
 import com.oscargabriel.financeapp.core.domain.model.CategoryScope;
+import com.oscargabriel.financeapp.core.domain.model.Currency;
 import com.oscargabriel.financeapp.core.domain.model.Transaction;
 import com.oscargabriel.financeapp.core.domain.model.TransactionStatus;
 import com.oscargabriel.financeapp.core.domain.model.TransactionType;
 import com.oscargabriel.financeapp.core.domain.port.out.AccountRepositoryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.CategoryRepositoryPort;
+import com.oscargabriel.financeapp.core.domain.port.out.CurrencyQueryPort;
 
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -37,20 +39,24 @@ final class AprobacionDePendientes {
 
     private final Map<UUID, Account> cuentas;
     private final Map<UUID, Category> categorias;
+    private final Map<String, Currency> monedas;
     private final Instant ahora;
 
-    AprobacionDePendientes(Map<UUID, Account> cuentas, Map<UUID, Category> categorias, Instant ahora) {
+    AprobacionDePendientes(Map<UUID, Account> cuentas, Map<UUID, Category> categorias,
+            Map<String, Currency> monedas, Instant ahora) {
         this.cuentas = cuentas;
         this.categorias = categorias;
+        this.monedas = monedas;
         this.ahora = ahora;
     }
 
     /**
      * Las cuentas y las categorias vivas que nombran los pendientes. Una cuenta ausente solo seria una borrada, y esas
-     * ya no tienen pendientes; una categoria ausente es una borrada.
+     * ya no tienen pendientes; una categoria ausente es una borrada. Las monedas activas se leen solo si algun
+     * pendiente va a convertirse en compra en cuotas (FIN-266).
      */
     static Mono<AprobacionDePendientes> de(List<Transaction> pendientes, UUID userId, AccountRepositoryPort cuentas,
-            CategoryRepositoryPort categorias, Instant ahora) {
+            CategoryRepositoryPort categorias, CurrencyQueryPort monedas, Instant ahora) {
         Mono<Map<UUID, Account>> suyas = Flux.fromStream(pendientes.stream()
                         .flatMap(t -> Stream.of(t.accountId(), t.destinationAccountId()))
                         .filter(Objects::nonNull).distinct())
@@ -60,7 +66,11 @@ final class AprobacionDePendientes {
                         .map(Transaction::categoryId).filter(Objects::nonNull).distinct())
                 .concatMap(id -> categorias.findActiveByIdAndUser(id, userId))
                 .collectMap(Category::id);
-        return Mono.zip(suyas, vivas).map(t -> new AprobacionDePendientes(t.getT1(), t.getT2(), ahora));
+        Mono<Map<String, Currency>> activas = pendientes.stream().anyMatch(AprobacionDePendientes::conCuotas)
+                ? monedas.findActive().collectMap(Currency::code)
+                : Mono.just(Map.of());
+        return Mono.zip(suyas, vivas, activas)
+                .map(t -> new AprobacionDePendientes(t.getT1(), t.getT2(), t.getT3(), ahora));
     }
 
     void exigir(Transaction pendiente) {
@@ -108,7 +118,7 @@ final class AprobacionDePendientes {
         return new Transaction(t.id(), t.userId(), t.type(), t.accountId(), t.destinationAccountId(),
                 t.categoryId(), t.amount(), t.currencyCode(), t.description(), t.notes(), t.occurredAt(),
                 TransactionStatus.CONFIRMED, t.origin(), t.recurrenceId(), t.installment(), t.destinationAmount(),
-                t.original(), t.groupId(), t.sharedByUserId(), t.shareId());
+                t.original(), t.groupId(), t.sharedByUserId(), t.shareId(), t.plannedInstallmentCount());
     }
 
     private List<DomainError> deEstado(Transaction t, String prefijo) {
@@ -121,6 +131,14 @@ final class AprobacionDePendientes {
         }
         if (desactivada(t.accountId())) {
             errores.add(invalido("error.aprobacion.cuenta-desactivada", prefijo + "accountId"));
+        }
+        if (conCuotas(t)) {
+            Account tarjeta = cuentas.get(t.accountId());
+            if (sinDiasDeTarjeta(tarjeta)) {
+                errores.add(invalido("error.cuotas-planeadas.tarjeta-sin-dias", prefijo + "plannedInstallmentCount"));
+            } else if (monedaInactiva(tarjeta)) {
+                errores.add(invalido("error.cuenta.moneda-inactiva", prefijo + "plannedInstallmentCount"));
+            }
         }
         if (desactivada(t.destinationAccountId())) {
             errores.add(invalido("error.aprobacion.destino-desactivado", prefijo + "destinationAccountId"));
@@ -135,6 +153,31 @@ final class AprobacionDePendientes {
             }
         }
         return errores;
+    }
+
+    /** Se convierte en una compra en cuotas al aprobarse (FIN-266). */
+    static boolean conCuotas(Transaction t) {
+        return t.plannedInstallmentCount() != null && t.plannedInstallmentCount() >= 2;
+    }
+
+    /** La cuenta viva que nombra un pendiente, que cargo {@code de}. */
+    Account cuenta(UUID id) {
+        return cuentas.get(id);
+    }
+
+    /** Sin el corte o el pago no hay fechas que calcular; una cuenta ausente o desactivada ya tiene su propio error. */
+    private static boolean sinDiasDeTarjeta(Account cuenta) {
+        return cuenta != null && cuenta.active() && (cuenta.statementDay() == null || cuenta.paymentDueDay() == null);
+    }
+
+    /** La moneda de la tarjeta se desactivo despues de planear las cuotas: el plan no tiene sus decimales. */
+    private boolean monedaInactiva(Account cuenta) {
+        return cuenta != null && cuenta.active() && !monedas.containsKey(cuenta.currencyCode());
+    }
+
+    /** La moneda activa de una cuenta viva, para armar el plan de la compra. */
+    Currency moneda(String codigo) {
+        return monedas.get(codigo);
     }
 
     private boolean desactivada(UUID cuenta) {

@@ -1,0 +1,44 @@
+info:
+  name: Confirmar con la categoría borrada — confirmar todos
+  type: http
+  seq: 185
+
+http:
+  method: POST
+  url: "{{baseUrl}}/assistant/messages"
+  body:
+    type: json
+    data: |-
+      {
+        "data": "confirmar_movimientos {}"
+      }
+  auth:
+    type: bearer
+    token: "{{tokenAsistente}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.intent
+      operator: eq
+      value: UPDATE_TRANSACTIONS
+  scripts:
+    - type: tests
+      code: |-
+        const cuerpo = res.getBody();
+
+        test("el gasto sigue pendiente y el mensaje dice por qué no se guardó", function() {
+          expect(cuerpo.group.transactions.map(function (t) { return t.id; })).to.eql([bru.getVar("idGastoProvisorio")]);
+          expect(cuerpo.message).to.equal("No pude guardar el movimiento 1: La categoria esta borrada. Siguen pendientes: 1.");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  Escenario «Una categoría borrada»: el gasto sigue pendiente, sin mover saldos.

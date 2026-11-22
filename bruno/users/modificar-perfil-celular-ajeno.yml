@@ -1,5 +1,5 @@
 info:
-  name: Modificar perfil con el celular de otro usuario
+  name: Modificar perfil con el celular de otro usuario (se acepta)
   type: http
   seq: 8
 
@@ -10,7 +10,7 @@ http:
     type: json
     data: |-
       {
-        "firstName": "Otro",
+        "firstName": "Ana Maria",
         "phone": "+573001234567"
       }
   auth:
@@ -21,15 +21,13 @@ runtime:
   assertions:
     - expression: res.status
       operator: eq
-      value: "409"
+      value: "200"
   scripts:
     - type: tests
       code: |-
-        test("un unico error DUPLICATE_RESOURCE en phone", function() {
-          const errores = res.getBody().errors;
-          expect(errores).to.have.lengthOf(1);
-          expect(errores[0].code).to.equal("DUPLICATE_RESOURCE");
-          expect(errores[0].field).to.equal("phone");
+        // El celular va en un test y no en una assertion: Bruno convierte "+573001234567" en numero.
+        test("guarda el celular de otro usuario", function() {
+          expect(res.getBody().phone).to.equal("+573001234567");
         });
 
 settings:
@@ -39,7 +37,9 @@ settings:
   maxRedirects: 5
 
 docs: |
-  # Celular de otro usuario (FIN-147)
+  # Celular de otro usuario (FIN-206)
 
-  `+573001234567` es el `phone` de `prueba@`. El 409 sale del índice `ux_users_phone` al escribir, no
-  de una consulta previa: es el mismo camino que dos parches simultáneos con el mismo celular.
+  `+573001234567` es el `phone` de `prueba@`. Desde FIN-206 el perfil acepta un celular repetido
+  (antes, FIN-147, daba 409): `ux_users_phone` solo cuenta a quien tiene el chat guardado, y el parche
+  que cambia el celular lo deja en nulo. El `firstName` sigue el de `Modificar perfil` para no mover lo
+  que esperan los requests de la carpeta.

@@ -1,0 +1,39 @@
+info:
+  name: Webhook con /start del enlace de Dos
+  type: http
+  seq: 132
+
+http:
+  method: POST
+  url: "{{baseUrl}}/telegram/webhook"
+  headers:
+    - name: X-Telegram-Bot-Api-Secret-Token
+      value: "{{telegramSecret}}"
+  body:
+    type: json
+    data: |-
+      {
+        "update_id": 10521,
+        "message": {
+          "message_id": 521,
+          "date": 1791590401,
+          "from": {"id": 777041, "is_bot": false, "first_name": "Uno"},
+          "chat": {"id": 777041, "type": "private", "first_name": "Uno"},
+          "text": "/start {{tokenEnlaceDos}}"
+        }
+      }
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # El chat 777041 abre primero el enlace de Dos (FIN-206)

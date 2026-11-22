@@ -1,7 +1,7 @@
 info:
   name: Volver a poner el celular
   type: http
-  seq: 66
+  seq: 78
 
 http:
   method: PATCH

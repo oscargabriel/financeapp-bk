@@ -1,0 +1,36 @@
+info:
+  name: Uno pide su enlace
+  type: http
+  seq: 130
+
+http:
+  method: POST
+  url: "{{baseUrl}}/users/me/telegram/link"
+  auth:
+    type: bearer
+    token: "{{tokenTelegramUno}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.url
+      operator: contains
+      value: "?start="
+  scripts:
+    - type: tests
+      code: |-
+        bru.setVar("tokenEnlaceUno", res.getBody().url.split("?start=")[1]);
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Un chat, un pedido abierto (FIN-206)
+
+  Uno pide su enlace primero, y Dos el suyo después: el de Dos vence más tarde. El chat 777041 los
+  abre en el orden contrario, y manda el último que abrió.

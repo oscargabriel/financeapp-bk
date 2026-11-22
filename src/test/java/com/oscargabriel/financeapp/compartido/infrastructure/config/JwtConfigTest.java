@@ -3,8 +3,13 @@ package com.oscargabriel.financeapp.compartido.infrastructure.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import javax.crypto.SecretKey;
@@ -13,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.ReactiveJwtDecoder;
 
+import com.oscargabriel.financeapp.compartido.domain.model.SesionAbierta;
 import com.oscargabriel.financeapp.compartido.domain.port.out.SesionDelTokenPort;
 import com.oscargabriel.financeapp.compartido.support.TokenMother;
 
@@ -51,8 +57,7 @@ class JwtConfigTest {
 
     @Test
     void elDecoderAceptaUnTokenPropioConLaSesionAbierta() {
-        when(sesiones.idiomaDeLaSesion(TokenMother.USUARIO, TokenMother.VERSION_DE_SESION))
-                .thenReturn(Mono.just("es"));
+        cuandoLaSesionEstaAbierta(Mono.just(abierta("es")));
 
         StepVerifier.create(decoder().decode(TokenMother.valido()))
                 .assertNext(jwt -> assertThat(jwt.getSubject())
@@ -62,8 +67,7 @@ class JwtConfigTest {
 
     @Test
     void elDecoderEntregaElIdiomaGuardadoDelUsuarioComoClaim() {
-        when(sesiones.idiomaDeLaSesion(TokenMother.USUARIO, TokenMother.VERSION_DE_SESION))
-                .thenReturn(Mono.just("en"));
+        cuandoLaSesionEstaAbierta(Mono.just(abierta("en")));
 
         StepVerifier.create(decoder().decode(TokenMother.valido()))
                 .assertNext(jwt -> {
@@ -78,11 +82,59 @@ class JwtConfigTest {
     /** Un cliente no elige su idioma metiendolo en un token firmado: manda lo que dice la base. */
     @Test
     void elIdiomaDeLaBasePisaElClaimQueTraigaElToken() {
-        when(sesiones.idiomaDeLaSesion(TokenMother.USUARIO, TokenMother.VERSION_DE_SESION))
-                .thenReturn(Mono.just("es"));
+        cuandoLaSesionEstaAbierta(Mono.just(abierta("es")));
 
         StepVerifier.create(decoder().decode(TokenMother.conIdiomaPropio("en")))
                 .assertNext(jwt -> assertThat(jwt.getClaimAsString(JwtConfig.CLAIM_IDIOMA)).isEqualTo("es"))
+                .verifyComplete();
+    }
+
+    /** FIN-292: la zona y la moneda base viajan en la misma lectura que el idioma. */
+    @Test
+    void elDecoderEntregaLaZonaYLaMonedaBaseDelUsuarioComoClaims() {
+        cuandoLaSesionEstaAbierta(Mono.just(new SesionAbierta("es", "Europe/Madrid", "EUR")));
+
+        StepVerifier.create(decoder().decode(TokenMother.valido()))
+                .assertNext(jwt -> {
+                    assertThat(jwt.getClaimAsString(JwtConfig.CLAIM_ZONA)).isEqualTo("Europe/Madrid");
+                    assertThat(jwt.getClaimAsString(JwtConfig.CLAIM_MONEDA_BASE)).isEqualTo("EUR");
+                    assertThat(jwt.getClaimAsString(JwtConfig.CLAIM_IDIOMA)).isEqualTo("es");
+                })
+                .verifyComplete();
+    }
+
+    /** Un cliente no elige su zona ni su moneda metiendolas en un token firmado: manda la base. */
+    @Test
+    void laZonaYLaMonedaDeLaBasePisanLasQueTraigaElToken() {
+        cuandoLaSesionEstaAbierta(Mono.just(new SesionAbierta("es", "America/Bogota", "COP")));
+
+        StepVerifier.create(decoder().decode(TokenMother.conPreferenciasPropias("Asia/Tokyo", "JPY")))
+                .assertNext(jwt -> {
+                    assertThat(jwt.getClaimAsString(JwtConfig.CLAIM_ZONA)).isEqualTo("America/Bogota");
+                    assertThat(jwt.getClaimAsString(JwtConfig.CLAIM_MONEDA_BASE)).isEqualTo("COP");
+                })
+                .verifyComplete();
+    }
+
+    /** El cambio de zona o de moneda base vale desde la peticion siguiente: nada se guarda entre tokens. */
+    @Test
+    void dosDecodificacionesSeguidasEntregaCadaUnaLoQueDijoElPuertoEnSuMomento() {
+        when(sesiones.sesionAbierta(TokenMother.USUARIO, TokenMother.VERSION_DE_SESION, TokenMother.SESION))
+                .thenReturn(Mono.just(new SesionAbierta("es", "America/Bogota", "COP")),
+                        Mono.just(new SesionAbierta("es", "Europe/Madrid", "EUR")));
+        ReactiveJwtDecoder decoder = decoder();
+
+        StepVerifier.create(decoder.decode(TokenMother.valido()))
+                .assertNext(jwt -> {
+                    assertThat(jwt.getClaimAsString(JwtConfig.CLAIM_ZONA)).isEqualTo("America/Bogota");
+                    assertThat(jwt.getClaimAsString(JwtConfig.CLAIM_MONEDA_BASE)).isEqualTo("COP");
+                })
+                .verifyComplete();
+        StepVerifier.create(decoder.decode(TokenMother.valido()))
+                .assertNext(jwt -> {
+                    assertThat(jwt.getClaimAsString(JwtConfig.CLAIM_ZONA)).isEqualTo("Europe/Madrid");
+                    assertThat(jwt.getClaimAsString(JwtConfig.CLAIM_MONEDA_BASE)).isEqualTo("EUR");
+                })
                 .verifyComplete();
     }
 
@@ -112,8 +164,7 @@ class JwtConfigTest {
      */
     @Test
     void elDecoderRechazaUnTokenDeUnaSesionCerrada() {
-        when(sesiones.idiomaDeLaSesion(TokenMother.USUARIO, TokenMother.VERSION_DE_SESION))
-                .thenReturn(Mono.empty());
+        cuandoLaSesionEstaAbierta(Mono.empty());
 
         StepVerifier.create(decoder().decode(TokenMother.valido()))
                 .verifyError(BadJwtException.class);
@@ -126,11 +177,56 @@ class JwtConfigTest {
         verifyNoInteractions(sesiones);
     }
 
+    /** FIN-286: un access de antes del cambio no dice a que sesion pertenece. */
+    @Test
+    void elDecoderRechazaUnTokenSinSesionSinConsultarLaBase() {
+        StepVerifier.create(decoder().decode(TokenMother.sinSesion()))
+                .verifyError(BadJwtException.class);
+        verifyNoInteractions(sesiones);
+    }
+
+    @Test
+    void elDecoderRechazaUnaSesionQueNoEsUuidSinConsultarLaBase() {
+        StepVerifier.create(decoder().decode(TokenMother.conSesionQueNoEsUuid()))
+                .verifyError(BadJwtException.class);
+        verifyNoInteractions(sesiones);
+    }
+
+    @Test
+    void elDecoderPreguntaPorElUsuarioLaVersionYLaSesionDelToken() {
+        cuandoLaSesionEstaAbierta(Mono.just(abierta("es")));
+
+        StepVerifier.create(decoder().decode(TokenMother.valido()))
+                .assertNext(jwt -> assertThat(jwt.getClaimAsString(JwtConfig.CLAIM_SESION))
+                        .isEqualTo(TokenMother.SESION.toString()))
+                .verifyComplete();
+    }
+
+    /** Una sola sentencia por request Bearer: el decoder no consulta dos veces por el mismo token. */
+    @Test
+    void elDecoderConsultaElPuertoUnaSolaVezPorToken() {
+        cuandoLaSesionEstaAbierta(Mono.just(abierta("es")));
+
+        StepVerifier.create(decoder().decode(TokenMother.valido())).expectNextCount(1).verifyComplete();
+
+        verify(sesiones, times(1)).sesionAbierta(any(), anyLong(), any());
+        verifyNoMoreInteractions(sesiones);
+    }
+
     @Test
     void elDecoderRechazaUnSujetoQueNoEsUuidSinConsultarLaBase() {
         StepVerifier.create(decoder().decode(TokenMother.conSujetoQueNoEsUuid()))
                 .verifyError(BadJwtException.class);
         verifyNoInteractions(sesiones);
+    }
+
+    private void cuandoLaSesionEstaAbierta(Mono<SesionAbierta> respuesta) {
+        when(sesiones.sesionAbierta(TokenMother.USUARIO, TokenMother.VERSION_DE_SESION, TokenMother.SESION))
+                .thenReturn(respuesta);
+    }
+
+    private static SesionAbierta abierta(String idioma) {
+        return new SesionAbierta(idioma, "America/Bogota", "COP");
     }
 
     private ReactiveJwtDecoder decoder() {
