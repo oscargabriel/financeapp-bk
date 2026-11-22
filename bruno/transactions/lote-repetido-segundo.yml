@@ -1,0 +1,56 @@
+info:
+  name: Lote repetido, segundo envío
+  type: http
+  seq: 76
+
+http:
+  method: POST
+  url: "{{baseUrl}}/transactions"
+  body:
+    type: json
+    data: |-
+      [
+        {
+          "type": "INCOME",
+          "accountId": "{{idOrigen}}",
+          "categoryId": "{{idSalario}}",
+          "amount": 20000,
+          "currencyCode": "COP",
+          "description": "Ingreso repetido",
+          "occurredAt": "2026-09-22T09:00:00-05:00"
+        }
+      ]
+  auth:
+    type: bearer
+    token: "{{tokenTransacciones}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+    - expression: res.body
+      operator: length
+      value: "1"
+  scripts:
+    - type: tests
+      code: |-
+        const cuerpo = res.getBody();
+
+        test("crea otro movimiento con el mismo cuerpo", function() {
+          expect(cuerpo[0].id).to.be.a("string");
+          expect(cuerpo[0].id).to.not.equal(bru.getVar("idLoteRepetido"));
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Segundo envío del mismo lote
+
+  El alta en lote no es idempotente: el mismo cuerpo enviado dos veces crea dos movimientos con ids
+  distintos. Un reintento por timeout puede duplicar el lote. El duplicado se borra con
+  `DELETE /api/transactions/{id}` y el trigger corrige el saldo solo.
