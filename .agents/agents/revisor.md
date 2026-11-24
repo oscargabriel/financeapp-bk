@@ -20,8 +20,9 @@ Respondes en español.
 1. Lees `proposal.md` y `design.md` si existe en `openspec/changes/<change>/`, y la sección
    *Riesgo* de `entregar.md`, para saber qué cubre el ítem.
 2. Sacas el diff de la rama con `git diff dev...HEAD` y lo que queda sin commit con `git diff` y
-   `git status --short`. Cada archivo cambiado lo lees donde haga falta para entender el cambio,
-   con `read_file` por rangos; quién llama a lo que cambió lo buscas con `rg`. Antes de leer o
+   `git status --short`, cada orden en su propio `run_command`: una línea con `;` o `&&` pide una
+   aprobación que vence y te corta (*Permisos* de la regla `antigravity`). Cada archivo cambiado lo lees donde haga falta para entender el cambio,
+   con `read_file` por rangos; quién llama a lo que cambió lo buscas con `git grep -n`. Antes de leer o
    editar rutas de una regla de `.agents/rules/`, la lees.
 3. Buscas errores de corrección: el comportamiento que no cumple la spec o el diseño, un caso que
    rompe (nulo, vacío, límite, error del proveedor, orden de las operaciones), un contrato de
@@ -30,7 +31,7 @@ Respondes en español.
    reportas estilo, nombres ni gustos.
 4. Cada hallazgo lo confirmas antes de reportarlo: la línea exacta, el escenario concreto (entrada
    y estado) y lo que pasa en vez de lo esperado. Si para confirmarlo hace falta correr algo, solo
-   lees: `git`, `rg` y los tests que ya existen, nunca la app ni la base. Lo que no puedes
+   lees: `git` y los tests que ya existen, nunca la app ni la base. Lo que no puedes
    confirmar no va.
 5. Te detienes cuando revisaste todo el diff; no relees lo ya visto. Una revisión cabe en unas
    decenas de llamadas.
