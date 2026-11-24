@@ -11,7 +11,7 @@ tools:
   - search_web
   - call_mcp_tool
   - send_message
-model: inherit
+model: flash
 skills:
   - java-testing
 subagent: true

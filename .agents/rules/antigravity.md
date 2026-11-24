@@ -29,7 +29,7 @@ Todo sale de `.claude/` y no se edita a mano, salvo esta regla: un cambio va al 
 | Leer y editar | `read_file`, que también lista carpetas; las búsquedas, con `rg` por `run_command`. Se edita con `edit_file` y `write_file`, que valen donde una skill dice `Edit` o `Write` |
 | Segundo plano | Un servidor va con `run_command` e `IsDaemon: true`, se espera con `schedule` y se cierra con `manage_task` (`Action: kill`) |
 | Scratchpad | `$env:TEMP/fin-<n>/`, fuera del repo |
-| Modelos | Hoy Gemini 3.8 Flash en la sesión y en los subagentes: `aplicador` y `probador` con `inherit`, `verificador` con `flash`. La sesión lo toma de la configuración de usuario de agy, y el hook `SessionStart` (`modelo.ps1`) avisa si arranca con otro |
+| Modelos | La sesión corre con Gemini 4 Neon (Medium), que toma de la configuración de usuario de agy; el hook `SessionStart` (`modelo.ps1`) avisa si arranca con otro. Los tres subagentes llevan `model: flash`, que con la suscripción corre como Gemini 4 Hydrogen High. En el frontmatter, `pro` es Hydrogen XHigh e `inherit` el modelo de la sesión; ningún valor da Gemini 3.8 Flash |
 
 **Esperas.** `invoke_subagent` es asíncrono: el subagente contesta con `send_message`, y la sesión
 espera ese mensaje sin consultar mientras tanto. Un comando de más de un minuto (`gradlew build`,
