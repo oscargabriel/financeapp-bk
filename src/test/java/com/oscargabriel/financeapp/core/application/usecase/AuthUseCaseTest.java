@@ -397,7 +397,7 @@ class AuthUseCaseTest {
                     });
 
             verifyNoInteractions(usuarios, hasher, emisor, generador, sesiones);
-            verify(intentos, never()).acierto(anyString(), anyString());
+            verify(intentos, never()).acierto(anyString(), anyString(), any());
             verify(intentos, never()).devolver(anyString(), anyString(), any());
         }
 
@@ -421,7 +421,7 @@ class AuthUseCaseTest {
                     .expectNext(SESION)
                     .verifyComplete();
 
-            verify(intentos).acierto(UserMother.EMAIL, IP);
+            verify(intentos).acierto(UserMother.EMAIL, IP, INTENTO);
             verify(intentos, never()).devolver(anyString(), anyString(), any());
         }
 
@@ -433,7 +433,7 @@ class AuthUseCaseTest {
             StepVerifier.create(useCaseConAperturaReal().login(new LoginCommand(UserMother.EMAIL, "otraClave", IP)))
                     .verifyErrorSatisfies(error -> assertThat(unaCredencialInvalida(error)).isTrue());
 
-            verify(intentos, never()).acierto(anyString(), anyString());
+            verify(intentos, never()).acierto(anyString(), anyString(), any());
             verify(intentos, never()).devolver(anyString(), anyString(), any());
         }
 
@@ -446,7 +446,7 @@ class AuthUseCaseTest {
             StepVerifier.create(useCaseConAperturaReal().login(new LoginCommand(UserMother.EMAIL, UserMother.PASSWORD, IP)))
                     .verifyErrorSatisfies(error -> assertThat(unaCredencialInvalida(error)).isTrue());
 
-            verify(intentos, never()).acierto(anyString(), anyString());
+            verify(intentos, never()).acierto(anyString(), anyString(), any());
             verify(intentos, never()).devolver(anyString(), anyString(), any());
         }
 
@@ -460,7 +460,7 @@ class AuthUseCaseTest {
             StepVerifier.create(useCaseConAperturaReal().login(new LoginCommand(UserMother.EMAIL, UserMother.PASSWORD, IP)))
                     .verifyErrorSatisfies(error -> assertThat(unaCredencialInvalida(error)).isTrue());
 
-            verify(intentos, never()).acierto(anyString(), anyString());
+            verify(intentos, never()).acierto(anyString(), anyString(), any());
             verify(intentos, never()).devolver(anyString(), anyString(), any());
         }
 
@@ -473,7 +473,7 @@ class AuthUseCaseTest {
                     .verifyError(IllegalStateException.class);
 
             verify(intentos).devolver(UserMother.EMAIL, IP, INTENTO);
-            verify(intentos, never()).acierto(anyString(), anyString());
+            verify(intentos, never()).acierto(anyString(), anyString(), any());
         }
 
         @Test
@@ -485,7 +485,7 @@ class AuthUseCaseTest {
                     .verifyError(IllegalStateException.class);
 
             verify(intentos).devolver(UserMother.EMAIL, IP, INTENTO);
-            verify(intentos, never()).acierto(anyString(), anyString());
+            verify(intentos, never()).acierto(anyString(), anyString(), any());
         }
 
         /** Quien corta la conexion mientras se verifica no recibe el veredicto: no gana ni pierde intentos. */
@@ -502,7 +502,7 @@ class AuthUseCaseTest {
 
             verify(hasher).matches(anyString(), anyString());
             verify(intentos).devolver(UserMother.EMAIL, IP, INTENTO);
-            verify(intentos, never()).acierto(anyString(), anyString());
+            verify(intentos, never()).acierto(anyString(), anyString(), any());
         }
 
         /** El warn del bloqueo no es un registro de correos ni de IP (OWASP A09): el requestId ya enlaza la peticion. */
