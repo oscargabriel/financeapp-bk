@@ -9,9 +9,9 @@ números del usuario (FIN-233, FIN-236, FIN-237), los parches solapados del perf
 `PATCH /api/users/me/preferences` (FIN-255, que saca el idioma, los formatos y la moneda base de
 `PATCH /api/users/me`). Antes corrieron el del PR #53 (`816b3cd`, build `f1beafa3`, revisión
 `00025-ttx`, 01-11-2026) y el del PR #49 (`957a89b`, revisión `00024-dfd`, 31-10-2026). Neon se
-recreó por última vez el 31-10-2026 y desde entonces recibe los `update/`: tiene hasta
-`20261102_01` (ver el registro), con la demo de `demo@financeapp.local` cargada ese día (ver *La
-demo en Neon*). Desde FIN-134 el servicio tiene login con Google y el bot de Telegram (ver *Webhook
+recreó por última vez el 24-11-2026 con la línea base de FIN-312 y
+desde ahí recibe los `update/` (ver el registro), con la demo de `demo@financeapp.local` cargada
+ese día (ver *La demo en Neon*). Desde FIN-134 el servicio tiene login con Google y el bot de Telegram (ver *Webhook
 de Telegram*).
 
 ## Base de datos (Neon)
@@ -53,7 +53,9 @@ Para inspeccionar, se deja puesto. Al terminar, `Remove-Item env:PGPASSWORD`.
 **La base de producción ya no se recrea** (decisión del usuario, 02-11-2026): cada promoción aplica
 los `update/` pendientes con *Aplicar un `update/` nuevo* y los datos se conservan. Reemplaza a la
 decisión del epic FIN-13, por la que las promociones hasta el 31-10-2026 borraban el esquema y lo
-cargaban de nuevo. Esta sección queda solo para un proyecto de Neon nuevo.
+cargaban de nuevo. El usuario hizo una excepción el 24-11-2026 (FIN-312), como las de FIN-134,
+FIN-142 y la del 31-10-2026, con el procedimiento de *Recrear la base*; la regla para las
+promociones siguientes no cambia. Esta sección queda solo para un proyecto de Neon nuevo.
 
 En la consola de Neon, **New project**, con PostgreSQL 18. De **Connect**, con *Connection pooling*
 apagado, se toman host, base, rol y contraseña. Después:
@@ -67,7 +69,7 @@ psql -X -v ON_ERROR_STOP=1 -f docs/database/seed.sql
   registro de usuario falla, porque las copia dentro de su transacción.
 - **`test-data.sql` no se carga nunca.** Es el escenario de Bruno, con usuarios y movimientos falsos.
 - El `schema.sql` del día ya incluye todos los `update/` emitidos hasta entonces: **no se
-  aplican**. El registro de abajo se reinicia, con el commit del `schema.sql` cargado.
+  aplican**. El registro de abajo se reinicia, con la línea base cargada, no con un commit.
 - La demo va después: ver *La demo en Neon*.
 - Actualizar las variables `DB_*` y el secreto `db-password`, que cambiaron (ver *Variables en
   texto plano* y *Rotar un secreto*).
@@ -87,6 +89,62 @@ editor, `demo-data.sql` se pasa a SQL plano corriéndolo en una base local desec
 `psql -e -o NUL`, que imprime cada sentencia con las variables ya resueltas, y quitando el
 `SELECT … AS dominio` del `\gset` (FIN-134). `check-saldos.sql` se reemplaza por su consulta sin
 el `DO`, que cuenta las cuentas cuyo `current_balance` difiere del saldo esperado.
+
+### Recrear la base
+
+Excepción a la regla de arriba, solo por decisión del usuario (la última, FIN-312, el 24-11-2026).
+Borra el esquema `finance` y lo carga de nuevo desde el archivo de línea base de `update/`
+(`docs/database/update/20261122_01_linea_base.sql`: el `schema.sql` y el `seed.sql` de entonces en un
+solo archivo). Que Neon quede igual a `schema.sql` lo comprueba la comparación del paso 7; la
+recreación de FIN-312 no la corrió (ver el registro).
+
+**Qué se pierde:** todos los datos, incluida la cuenta real, sus sesiones, su vinculación de Telegram
+y `registration_allowlist`. Hay que registrarse, volver a vincular el bot y volver a agregar los
+correos admitidos. **El servicio falla mientras corre**, entre `drop.sql` y la línea base (segundos):
+con un solo usuario y escala a 0 se acepta, y Telegram reintenta lo que recibe con error.
+
+1. **Snapshot.** En la consola de Neon, en el branch de producción, **Backup & Restore → Create
+   snapshot**. Las recreaciones anteriores no lo tuvieron; es la única forma de recuperar la cuenta
+   real si algo sale mal.
+2. **Conectarse** como en *Conectarse* y quitar la solo lectura:
+
+   ```powershell
+   Remove-Item env:PGOPTIONS
+   ```
+
+3. **Borrar** lo que `schema.sql` crea:
+
+   ```powershell
+   psql -X -v ON_ERROR_STOP=1 -f docs/database/drop.sql
+   ```
+
+   Va dentro de su transacción. Si falla, no borró nada: el error dice qué objeto hay en Neon que
+   `schema.sql` no crea (FIN-78). Se lee antes de decidir; `DROP SCHEMA finance CASCADE` queda como
+   salida, no como primer paso.
+4. **Cargar la línea base**, que trae el esquema y la semilla:
+
+   ```powershell
+   psql -X -v ON_ERROR_STOP=1 -f docs/database/update/20261122_01_linea_base.sql
+   ```
+
+5. **La tasa, la demo y los saldos**, con los comandos de *La demo en Neon* (sin la solo lectura).
+6. **Comprobar los datos de prueba**: con la solo lectura de vuelta
+   (`$env:PGOPTIONS = '-c default_transaction_read_only=on'`), la consulta de *Crear la base desde
+   cero* tiene que dar `0`.
+7. **Comparar** con *Comparar Neon con el esquema esperado* y `$hasta = '20261122_01'`:
+   `sin diferencias`.
+8. **Contar para el registro**, en solo lectura:
+
+   ```powershell
+   psql -X -A -t -c "SELECT (SELECT count(*) FROM finance.users), (SELECT count(*) FROM finance.exchange_rates), (SELECT count(*) FROM finance.accounts), (SELECT count(*) FROM finance.transactions)"
+   ```
+
+   Usuarios, tasas, cuentas y movimientos van a la segunda fila del *Registro de updates aplicados*.
+
+Desde el editor SQL de Neon (así se hizo en FIN-312): `drop.sql` sin sus líneas `\set` y `\echo`, la
+línea base tal cual (no trae comandos de psql), la demo pasada a SQL plano como dice *Crear la base
+desde cero* y las comprobaciones de los pasos 5, 6 y 8 como un solo `SELECT`. La comparación del
+paso 7 necesita `pg_dump`: se corre desde la terminal, en solo lectura.
 
 ### La demo en Neon
 
@@ -124,19 +182,24 @@ psql -X -v ON_ERROR_STOP=1 -f docs/database/check-saldos.sql
 
 ### Comparar Neon con el esquema esperado
 
-Construye en un `postgres:18` desechable la línea base más los `update/` hasta el último aplicado,
-y compara su estructura con la de Neon. Con `$hasta` en el último update del registro, el
+Construye en un `postgres:18` desechable el archivo de línea base de `update/` más los `update/`
+posteriores hasta el último aplicado, y compara su estructura con la de Neon. Con `$hasta` en el último update del registro, el
 resultado es el `schema.sql` que Neon debería tener. Necesita Docker y la conexión de arriba. Sin
 Docker, el esperado se arma igual en una base desechable del PostgreSQL 18 local, como en FIN-43 y
 FIN-134.
 
 ```powershell
-$hasta = '20261102_01'   # AAAAMMDD_NN del último update aplicado en Neon, según el registro
-$base = '69d92e1'        # línea base de FA-5, la misma de modelo-datos.md; no cambia
-# Sin esto, con la consola en 437 u 850, PowerShell decodifica git show y pg_dump con esa página y
-# los COMMENT ON con tildes salen como diferencias falsas (FIN-43).
+$hasta = '20261122_01'   # AAAAMMDD_NN del último update aplicado en Neon, según el registro
+# Sin esto, con la consola en 437 u 850, PowerShell decodifica pg_dump con esa página y los
+# COMMENT ON con tildes salen como diferencias falsas (FIN-43).
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 $env:PGCLIENTENCODING = 'UTF8'
+
+# La línea base es el único archivo *_linea_base.sql de update/ (FIN-312); sin uno solo no hay
+# con qué construir el esperado, y se sale antes de levantar el contenedor.
+$lb = @(Get-ChildItem docs/database/update/*_linea_base.sql)
+if ($lb.Count -ne 1) { 'SIN COMPARACIÓN: no hay un único archivo de línea base' } else {
+
 $ruido = 'restrict |Dumped from database version'   # cambia en cada volcado o según el build del servidor
 function Volcar($db) {
     pg_dump --schema-only --no-owner --no-privileges -n finance $db |
@@ -152,13 +215,11 @@ $env:PGHOST = '127.0.0.1'; $env:PGPORT = '55432'; $env:PGUSER = 'postgres'; $env
 Remove-Item env:PGSSLMODE, env:PGOPTIONS, env:PGDATABASE -ErrorAction SilentlyContinue
 do { Start-Sleep 1; psql -X -q -d postgres -c 'SELECT 1' *> $null } until ($LASTEXITCODE -eq 0)
 
-$tmp = New-Item -ItemType Directory -Path (Join-Path $env:TEMP "neon-$(Get-Random)")
-git show "${base}:docs/database/schema.sql" | Set-Content "$tmp\b.sql"
-git show "${base}:docs/database/seed.sql"   | Set-Content "$tmp\s.sql"
 psql -X -q -d postgres -c 'CREATE DATABASE esperado'
-$fallos = @("$tmp\b.sql", "$tmp\s.sql") + (Get-ChildItem docs/database/update/*.sql |
-    Where-Object { $_.Name -notlike '*baseline*' -and $_.Name.Substring(0, 11) -le $hasta } |
-    Sort-Object Name).FullName | Where-Object {
+# La línea base, más cada update de nombre mayor que ella y hasta $hasta, en orden
+$fallos = @($lb[0].FullName) + @(Get-ChildItem docs/database/update/*.sql |
+    Where-Object { $_.Name -gt $lb[0].Name -and $_.Name.Substring(0, 11) -le $hasta } |
+    Sort-Object Name | ForEach-Object FullName) | Where-Object {
         psql -X -q -v ON_ERROR_STOP=1 -d esperado -f $_ | Out-Null; $LASTEXITCODE -ne 0 }
 $esperado = Volcar esperado
 
@@ -169,13 +230,16 @@ $guardadas | ForEach-Object { [Environment]::SetEnvironmentVariable($_.n, $_.v) 
 if ($fallos -or -not $neon -or -not $esperado) { 'SIN COMPARACIÓN: falló un script o un lado quedó vacío'; $fallos }
 elseif ($dif = Compare-Object $esperado $neon) { 'HAY DIFERENCIAS (=> solo en Neon)'; $dif }
 else { 'sin diferencias' }
+
+}
 ```
 
-La línea base es `69d92e1`, la misma de la comprobación de `modelo-datos.md`. Si sale una
-diferencia, hay un update aplicado que no está en el registro, o uno del registro que no se aplicó.
-`SIN COMPARACIÓN` no dice nada de Neon: hasta el 04-11-2026 el bloque partía de `00c3b63`, que no
-existe en el repo; la base esperada quedaba vacía, `Compare-Object` fallaba y el bloque imprimía
-`sin diferencias` igual.
+La línea base es el archivo `*_linea_base.sql` de `update/`, el mismo de la comprobación de
+`modelo-datos.md`. Si sale una diferencia, hay un update aplicado que no está en el registro, o uno
+del registro que no se aplicó. `SIN COMPARACIÓN` no dice nada de Neon: hasta el 04-11-2026 el bloque
+partía de `00c3b63`, que no existe en el repo; la base esperada quedaba vacía, `Compare-Object`
+fallaba y el bloque imprimía `sin diferencias` igual. Si no hay un único archivo de línea base, el
+bloque lo dice antes de levantar el contenedor.
 
 ### Aplicar un `update/` nuevo
 
@@ -190,7 +254,8 @@ sobre una base que ya se apartó.
      `gcloud run revisions list --service financeapp-bk-git --region europe-west1` muestra la
      etiqueta `commit-sha` de cada revisión.
    - Si el encabezado pide un paso previo, ese paso va aquí. Por ejemplo (los dos casos que
-     siguen ya no están pendientes: la base recreada en FA-128 los incluye),
+     siguen ya no están pendientes: la base recreada en FA-128 los incluye, y esos archivos están
+     en el historial de git desde FIN-312, que los reemplazó por la línea base),
      `20261010_01_moneda_del_servicio.sql` (FA-122) va **inmediatamente después** del despliegue y
      necesita que antes exista una tasa `USD→COP`. Se obtiene pidiendo
      `GET /api/exchange-rates?from=USD&to=COP&date=<hoy>` al servicio con un token. Sin esa tasa,
@@ -232,19 +297,14 @@ verdad.
 
 | Update | Aplicado en Neon | Notas |
 |---|---|---|
-| Base recreada: `schema.sql` y `seed.sql` de `083c0f1`, más una tasa USD→COP y la demo de `demo@` | 31-10-2026: esquema, semilla y tasa antes del merge del PR #49; la demo después del despliegue | Decisión del epic FIN-13: se recrea en vez de aplicar `20261026_01` y `20261027_01`, que ese `schema.sql` ya incluye. Los dos modifican tablas y van antes de la app nueva, que lee `finance.users.plan` y `finance.users.language`; entre la recreación y el despliegue, la app anterior (`cf9bdca`) no funcionó, porque lee `finance.courtesies`. La demo se cargó después desde el editor SQL de Neon, con `demo-data.sql` pasado a SQL plano. **Sin snapshot previo**, como en las recreaciones anteriores. Comprobación: 4 usuarios (`demo@` y sus tres personas), 1 tasa USD→COP, 11 cuentas con 395 movimientos, 0 descuadradas. Sin comparación de esquemas |
-| `20261102_01_formatos_del_usuario.sql` (FIN-233) | 02-11-2026, antes del merge del PR #61, desde el editor SQL de Neon | Primer update aplicado en vez de recrear. Aditivo: los 5 usuarios (la demo y una cuenta real) quedaron en `dmy` y `dot-comma`, con `ck_users_date_format` y `ck_users_number_format`. **Sin snapshot previo.** Ensayado antes en una base local con `schema.sql` y `seed.sql` de `083c0f1` y la demo: sin cambios en los conteos, saldos cuadrados. Comparación de esquemas después de aplicarlo, con `$hasta = '20261102_01'`: 1424 líneas por lado, `sin diferencias` frente a la línea base más los 30 updates y frente al `schema.sql` de `dev`. No se comparó antes de aplicar |
+| `20261106_01`, `20261107_01`, `20261113_01` y `20261113_02` (promoción del PR #72) | 22-11-2026, desde el editor SQL de Neon | Sin snapshot ni comparación de esquemas |
+| Base recreada con `20261122_01_linea_base.sql` (FIN-312) | 24-11-2026, desde el editor SQL de Neon con los scripts en SQL plano | Sin snapshot ni comparación de esquemas. Saldos cuadrados, `0` datos de prueba; 4 usuarios, 1 tasa, 11 cuentas, 393 movimientos |
 
 Esa es la última recreación: desde ahí, cada update aplicado lleva su fila.
 
-Los registros anteriores (el de la promoción del PR #19, con `schema.sql` de `3397d9a` del
-25-10-2026; el del PR #7, que el PR describe con `schema.sql` de `b187726` del
-21-10-2026 y no se anotó aquí; el de FIN-142, con `schema.sql` de `d4f93fa` del 18-10-2026; el de
-FIN-134, con `schema.sql` de `0ab5e6f` del 17-10-2026; el de FIN-43, con `schema.sql` de `970844c` del 12-10-2026; el de FA-128, con `schema.sql` de `de1f996`
-del 10-10-2026, y antes la línea base de `00c3b63` más `20261005_01` y `20261005_02`, 05-10-2026)
-quedaron sin efecto con las recreaciones; están en la historia de git de este archivo. El script de
-comparación parte de `69d92e1` más los updates: con `$hasta = '20261027_01'` reproduce el
-`schema.sql` cargado el 31-10-2026.
+Los registros anteriores y los 35 updates que la línea base reemplazó están en la historia de git de
+este archivo y de `docs/database/update/`. Desde FIN-312 la comparación parte del archivo de línea
+base.
 
 ### Correos admitidos
 
@@ -614,16 +674,13 @@ archivos se cortan seguido.
 asistente la respuesta a una aclaración de alta antes de olvidarla (FIN-136). Se ajusta en el
 servicio sin desplegar, con el formato de `Duration` de Spring (`30m`, `90s`). Un valor de cero o
 negativo impide que la revisión arranque. La tabla que la guarda,
-`finance.assistant_conversations`, la crea `update/20261018_01_conversaciones_del_asistente.sql`,
-que se aplica en Neon **antes** de desplegar: sin ella, cada mensaje al asistente falla.
+`finance.assistant_conversations`, la crea `schema.sql`.
 
 `TELEGRAM_ENLACE_VIGENCIA` tampoco se define: vale `10m` por defecto, y es cuánto sirve el enlace
 que pide `POST /api/users/me/telegram/link` (FIN-206). Se ajusta en el servicio sin desplegar, con
 el formato de `Duration` de Spring (`15m`, `90s`). Un valor de cero o negativo impide que la
 revisión arranque. La tabla que guarda los pedidos, `finance.telegram_link_requests`, y el índice
-parcial de `users.phone` los crea `update/20261113_01_enlace_de_telegram.sql`, que se aplica en
-Neon **antes** de desplegar: la app vieja no lee la tabla y el índice nuevo es más laxo que el
-viejo, así que no la rompe; sin ella, la nueva falla en cada pedido del enlace.
+parcial de `users.phone` los crea `schema.sql`.
 
 El resto de propiedades (`DB_SSL_MODE`, `DB_POOL_MAX_ACQUIRE_TIME`, `DB_STATEMENT_TIMEOUT`, `JWT_EXPIRATION`, `APP_TIMEZONE`, `STARTUP_DB_CHECK_*`,
 `GEMINI_BASE_URL`, `GOOGLE_JWKS_URI`, `GOOGLE_TIMEOUT`, `TELEGRAM_BASE_URL`,

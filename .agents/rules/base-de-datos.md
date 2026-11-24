@@ -9,7 +9,8 @@ description: "Base de datos. Leer antes de leer o editar: docs/database/**, src/
 No hay Flyway ni `schema.sql` en el arranque: el esquema se crea a mano desde `docs/database/`.
 **Es una decisión, no una pendiente** ([por qué](../../docs/database/modelo-datos.md#por-qué-no-hay-flyway)).
 Su precio es el doble apunte: cada cambio va en `schema.sql` **y** como update en
-`docs/database/update/`, y después se corre la comparación de esquemas de ese documento. **Un cambio
+`docs/database/update/`, que empieza en el archivo de línea base (`*_linea_base.sql`, FIN-312), y
+después se corre la comparación de esquemas de ese documento. **Un cambio
 en `schema.sql` o `seed.sql` no rompe la suite: rompe `bru run`.** El escenario de la colección es
 `docs/database/test-data.sql`, con fechas relativas al mes en curso. Toda la base local se carga con:
 
@@ -36,4 +37,5 @@ En Neon no aplica.
 **En Neon no se carga el escenario de Bruno y la base no se recrea**: cada promoción aplica los
 `update/` pendientes, con un snapshot antes, y sus datos se conservan. Por eso un `update/` se
 escribe pensando en las filas que ya existen. Su encabezado dice si va antes o después del despliegue
-de su app. Procedimiento: [docs/despliegue.md](../../docs/despliegue.md#base-de-datos-neon).
+de su app. La recreación del 24-11-2026 (FIN-312) fue una excepción del usuario y la regla sigue.
+Procedimiento: [docs/despliegue.md](../../docs/despliegue.md#base-de-datos-neon).
