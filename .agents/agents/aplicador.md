@@ -9,7 +9,6 @@ tools:
   - manage_task
   - schedule
   - search_web
-  - call_mcp_tool
   - send_message
 model: flash
 skills:
