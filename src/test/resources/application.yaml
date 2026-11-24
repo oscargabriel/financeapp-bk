@@ -55,6 +55,8 @@ login:
     max-fallos: 5
     ventana: 15m
     max-entradas: 10000
+    max-fallos-ip: 30
+    ventana-ip: 15m
 
 # Encendida, como en Cloud Run. La lista vive detras de un puerto que los tests mockean.
 registro:

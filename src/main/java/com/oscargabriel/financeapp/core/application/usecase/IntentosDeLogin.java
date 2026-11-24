@@ -17,110 +17,196 @@ import org.springframework.stereotype.Component;
 
 import com.oscargabriel.financeapp.core.application.config.IntentosDeLoginProperties;
 
-import lombok.AllArgsConstructor;
-
 /**
- * Cuenta los intentos de login por par correo e IP, en la memoria de la instancia (design.md de
- * FIN-291). El intento se reserva antes de verificar la contrasena: entre mirar y anotar pasaria un
- * BCrypt, y las peticiones lanzadas a la vez pasarian todas. El correo llega ya normalizado.
+ * Cuenta los intentos de login por par correo e IP y por IP global, en la memoria de la instancia
+ * (design.md de FIN-291 y FIN-306). El intento se reserva antes de verificar la contrasena para
+ * frenar rafagas concurrentes antes de ejecutar BCrypt. El correo llega ya normalizado.
  */
 @Component
-@AllArgsConstructor
 public class IntentosDeLogin {
 
-    private static final byte SEPARADOR = 0;
+    private static final byte[] SEPARADOR = {0};
 
     private final Clock clock;
-    private final IntentosDeLoginProperties propiedades;
-    private final Map<String, Entrada> entradas = new ConcurrentHashMap<>();
-    /** Solo se insertan pares nuevos con este candado: asi el tope se mide y se respeta sin carreras. */
-    private final Object altas = new Object();
+    private final ConteoAcotado pares;
+    private final ConteoAcotado ips;
+
+    public IntentosDeLogin(Clock clock, IntentosDeLoginProperties propiedades) {
+        this.clock = clock;
+        this.pares = new ConteoAcotado(propiedades.maxFallos(), propiedades.ventana(), propiedades.maxEntradas());
+        this.ips = new ConteoAcotado(propiedades.maxFallosIp(), propiedades.ventanaIp(), propiedades.maxEntradas());
+    }
 
     /**
-     * Cuenta un intento del par y devuelve cuanto falta para poder reintentar: cero si puede seguir.
-     * Bloqueado no reserva nada, asi que insistir no alarga la espera.
+     * Comprueba el limite por IP y por par, reserva un intento si ninguno esta bloqueado y devuelve
+     * cuanto falta para reintentar (cero si puede seguir). Si alguno ya estaba bloqueado, no reserva
+     * ni alarga la espera; una IP bloqueada tampoco inserta correos nuevos en {@code pares}.
      */
     public Reserva reservar(String correo, String ip) {
-        String clave = clave(correo, ip);
         Instant ahora = clock.instant();
-        Duration[] espera = {Duration.ZERO};
-        if (entradas.computeIfPresent(clave, (k, actual) -> reservarEn(actual, ahora, espera)) == null) {
-            synchronized (altas) {
-                if (!entradas.containsKey(clave) && entradas.size() >= propiedades.maxEntradas()) {
-                    liberarLugar(ahora);
-                }
-                entradas.compute(clave, (k, actual) -> reservarEn(actual, ahora, espera));
-            }
+        String claveIp = clave(ip);
+        String clavePar = clave(correo, ip);
+        Duration esperaIp = ips.esperaActual(claveIp, ahora);
+        if (!esperaIp.isZero()) {
+            Duration esperaPar = pares.esperaActual(clavePar, ahora);
+            return new Reserva(maxima(esperaIp, esperaPar), null);
         }
-        return new Reserva(espera[0], espera[0].isZero() ? ahora : null);
+        Duration esperaPar = pares.reservar(clavePar, ahora);
+        if (!esperaPar.isZero()) {
+            return new Reserva(esperaPar, null);
+        }
+        Duration esperaIpTrasReservar = ips.reservar(claveIp, ahora);
+        if (!esperaIpTrasReservar.isZero()) {
+            pares.devolver(clavePar, ahora);
+            return new Reserva(esperaIpTrasReservar, null);
+        }
+        return new Reserva(Duration.ZERO, ahora);
     }
 
-    /** La sesion se abrio: el par empieza de cero. */
-    public void acierto(String correo, String ip) {
-        entradas.remove(clave(correo, ip));
+    /** La sesion se abrio: el par empieza de cero y la IP recupera solo el intento reservado. */
+    public void acierto(String correo, String ip, Instant intento) {
+        pares.borrar(clave(correo, ip));
+        ips.devolver(clave(ip), intento);
     }
 
     /**
-     * El login no llego a decidir si la contrasena era buena: se quita el intento que esa peticion
-     * reservo, una sola ocurrencia de ese instante. Si ya no esta (la entrada se borro con un acierto,
-     * vencio o el tope la descarto) no se quita nada.
+     * El login no llego a decidir si la contrasena era buena: se quita el intento reservado de ambos
+     * conteos, una sola ocurrencia de ese instante.
      */
     public void devolver(String correo, String ip, Instant intento) {
-        entradas.computeIfPresent(clave(correo, ip), (k, actual) -> {
-            List<Instant> restantes = new ArrayList<>(actual.intentos());
-            if (!restantes.remove(intento)) {
-                return actual;
-            }
-            return restantes.isEmpty() ? null : new Entrada(List.copyOf(restantes));
-        });
+        pares.devolver(clave(correo, ip), intento);
+        ips.devolver(clave(ip), intento);
     }
 
     /** Los pares que se recuerdan ahora. */
     int tamano() {
-        return entradas.size();
+        return pares.tamano();
     }
 
-    private Entrada reservarEn(Entrada actual, Instant ahora, Duration[] espera) {
-        List<Instant> vigentes = actual == null ? List.of() : actual.intentos();
-        if (vigentes.size() >= propiedades.maxFallos()) {
-            Instant libre = actual.ultimo().plus(propiedades.ventana());
-            if (ahora.isBefore(libre)) {
-                espera[0] = Duration.between(ahora, libre);
-                return actual;
-            }
-            vigentes = List.of();
-        } else {
-            vigentes = vigentes.stream().filter(intento -> !vencido(intento, ahora)).toList();
-        }
-        List<Instant> intentos = new ArrayList<>(vigentes);
-        intentos.add(ahora);
-        return new Entrada(List.copyOf(intentos));
+    /** Las IPs que se recuerdan ahora. */
+    int tamanoIps() {
+        return ips.tamano();
     }
 
-    /** Con el mapa en el tope: primero los pares vencidos y, si ninguno lo estaba, el del intento mas antiguo. */
-    private void liberarLugar(Instant ahora) {
-        entradas.entrySet().removeIf(par -> vencido(par.getValue().ultimo(), ahora));
-        if (entradas.size() >= propiedades.maxEntradas()) {
-            entradas.entrySet().stream()
-                    .min(Comparator.comparing(par -> par.getValue().ultimo()))
-                    .ifPresent(par -> entradas.remove(par.getKey()));
-        }
+    private static Duration maxima(Duration a, Duration b) {
+        return a.compareTo(b) >= 0 ? a : b;
     }
 
-    private boolean vencido(Instant intento, Instant ahora) {
-        return !intento.plus(propiedades.ventana()).isAfter(ahora);
-    }
-
-    /** El SHA-256 del par: cada entrada pesa lo mismo, mida lo que mida el correo, y el mapa no retiene correos. */
+    /** El SHA-256 del par: tamaño fijo y sin retener correos en memoria. */
     private static String clave(String correo, String ip) {
+        return sha256(correo.getBytes(StandardCharsets.UTF_8), SEPARADOR, ip.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** El SHA-256 de la IP: tamaño fijo aunque X-Forwarded-For traiga una cadena larga. */
+    private static String clave(String ip) {
+        return sha256(ip.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static String sha256(byte[]... partes) {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            digest.update(correo.getBytes(StandardCharsets.UTF_8));
-            digest.update(SEPARADOR);
-            digest.update(ip.getBytes(StandardCharsets.UTF_8));
+            for (byte[] parte : partes) {
+                digest.update(parte);
+            }
             return HexFormat.of().formatHex(digest.digest());
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("El JDK no trae SHA-256", e);
+        }
+    }
+
+    /**
+     * Conteo de intentos en ventana deslizante acotado en memoria: descarta primero entradas
+     * vencidas y, si no alcanza, la del fallo mas antiguo.
+     */
+    private static final class ConteoAcotado {
+
+        private final int maxFallos;
+        private final Duration ventana;
+        private final int maxEntradas;
+        private final Map<String, Entrada> entradas = new ConcurrentHashMap<>();
+        /** Solo se insertan claves nuevas con este candado: asi el tope se mide y se respeta sin carreras. */
+        private final Object altas = new Object();
+
+        ConteoAcotado(int maxFallos, Duration ventana, int maxEntradas) {
+            this.maxFallos = maxFallos;
+            this.ventana = ventana;
+            this.maxEntradas = maxEntradas;
+        }
+
+        Duration esperaActual(String clave, Instant ahora) {
+            Entrada actual = entradas.get(clave);
+            if (actual != null && actual.intentos().size() >= maxFallos) {
+                Instant libre = actual.ultimo().plus(ventana);
+                if (ahora.isBefore(libre)) {
+                    return Duration.between(ahora, libre);
+                }
+            }
+            return Duration.ZERO;
+        }
+
+        Duration reservar(String clave, Instant ahora) {
+            Duration[] espera = {Duration.ZERO};
+            if (entradas.computeIfPresent(clave, (k, actual) -> reservarEn(actual, ahora, espera)) == null) {
+                synchronized (altas) {
+                    if (!entradas.containsKey(clave) && entradas.size() >= maxEntradas) {
+                        liberarLugar(ahora);
+                    }
+                    entradas.compute(clave, (k, actual) -> reservarEn(actual, ahora, espera));
+                }
+            }
+            return espera[0];
+        }
+
+        void borrar(String clave) {
+            entradas.remove(clave);
+        }
+
+        void devolver(String clave, Instant intento) {
+            entradas.computeIfPresent(clave, (k, actual) -> {
+                List<Instant> restantes = new ArrayList<>(actual.intentos());
+                if (!restantes.remove(intento)) {
+                    return actual;
+                }
+                return restantes.isEmpty() ? null : new Entrada(List.copyOf(restantes));
+            });
+        }
+
+        int tamano() {
+            return entradas.size();
+        }
+
+        private Entrada reservarEn(Entrada actual, Instant ahora, Duration[] espera) {
+            List<Instant> vigentes = actual == null ? List.of() : actual.intentos();
+            if (vigentes.size() >= maxFallos) {
+                Instant libre = actual.ultimo().plus(ventana);
+                if (ahora.isBefore(libre)) {
+                    espera[0] = Duration.between(ahora, libre);
+                    return actual;
+                }
+                vigentes = List.of();
+            } else {
+                vigentes = vigentes.stream().filter(intento -> !vencido(intento, ahora)).toList();
+            }
+            List<Instant> intentos = new ArrayList<>(vigentes);
+            intentos.add(ahora);
+            return new Entrada(List.copyOf(intentos));
+        }
+
+        private void liberarLugar(Instant ahora) {
+            for (Map.Entry<String, Entrada> entrada : entradas.entrySet()) {
+                if (vencido(entrada.getValue().ultimo(), ahora)) {
+                    entradas.remove(entrada.getKey(), entrada.getValue());
+                }
+            }
+            if (entradas.size() >= maxEntradas) {
+                entradas.entrySet().stream()
+                        .min(Comparator.comparing(entrada -> entrada.getValue().ultimo()))
+                        .ifPresent(entrada -> entradas.remove(entrada.getKey(), entrada.getValue()));
+            }
+        }
+
+        private boolean vencido(Instant intento, Instant ahora) {
+            return !intento.plus(ventana).isAfter(ahora);
         }
     }
 

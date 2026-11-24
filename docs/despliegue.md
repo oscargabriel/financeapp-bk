@@ -655,12 +655,15 @@ existe con el perfil `prod` aunque se pida (FIN-89).
 restringido a la lista de *Correos admitidos* (FA-103). Para abrirlo a cualquiera, se define en
 `false` en el servicio, sin desplegar.
 
-`LOGIN_INTENTOS_MAX_FALLOS`, `LOGIN_INTENTOS_VENTANA` y `LOGIN_INTENTOS_MAX_ENTRADAS` tampoco se
-definen: valen `5`, `15m` y `10000` por defecto, y fijan el límite de intentos del login: cuántos
-fallos del mismo correo e IP bloquean, en cuánto tiempo se cuentan (y cuánto dura el bloqueo desde el
-último) y cuántos pares recuerda el conteo en memoria. Se ajustan en el servicio, sin desplegar; la
-ventana lleva el formato de `Duration` de Spring (`15m`, `900s`). Un valor menor que 1 en los dos
-números, o una ventana de cero o negativa, impide que la revisión arranque.
+`LOGIN_INTENTOS_MAX_FALLOS`, `LOGIN_INTENTOS_VENTANA`, `LOGIN_INTENTOS_MAX_ENTRADAS`,
+`LOGIN_INTENTOS_MAX_FALLOS_IP` y `LOGIN_INTENTOS_VENTANA_IP` tampoco se definen: valen `5`, `15m`,
+`10000`, `30` y `15m` por defecto, y fijan los límites de intentos del login: cuántos fallos del
+mismo correo e IP bloquean, en cuánto tiempo se cuentan (y cuánto dura el bloqueo desde el último),
+cuántas entradas recuerda cada uno de los dos mapas en memoria (el de pares correo+IP y el de IPs),
+cuántos fallos desde la misma IP bloquean sin importar el correo y en qué ventana se cuentan. Se
+ajustan en el servicio, sin desplegar; las ventanas llevan el formato de `Duration` de Spring
+(`15m`, `900s`). Un valor menor que 1 en cualquiera de los límites numéricos, o una ventana de cero o
+negativa, impide que la revisión arranque.
 
 `ASISTENTE_MAX_IMAGENES` tampoco se define: vale `3` por defecto, y es cuántas imágenes admite un
 mensaje del chat web, además de un audio (FIN-113). Se ajusta en el servicio tras probar con el

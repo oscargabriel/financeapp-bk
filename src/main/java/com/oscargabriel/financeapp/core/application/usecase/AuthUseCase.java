@@ -95,7 +95,7 @@ public class AuthUseCase implements AuthPort {
                         "error.auth.demasiados-intentos", "credentials", reserva.espera()));
             }
             return verificarCredenciales(email, command.password())
-                    .doOnNext(sesion -> intentos.acierto(email, ip))
+                    .doOnNext(sesion -> intentos.acierto(email, ip, reserva.intento()))
                     .doOnError(error -> !esCredencialesInvalidas(error),
                             error -> intentos.devolver(email, ip, reserva.intento()))
                     .doOnCancel(() -> intentos.devolver(email, ip, reserva.intento()));
