@@ -85,15 +85,18 @@ Bruno: R/R requests, T/T tests, A/A aserciones
 Build: SUCCESS | FAILURE
 ```
 
-Si la salida de Gradle no trae el conteo, leer `build/test-results/test/*.xml` (atributos `tests`,
-`failures`, `errors`, `skipped`). La cobertura está en `build/reports/jacoco/test/`.
+Las tres primeras líneas salen de `pwsh -NoProfile -File .claude/scripts/conteo-tests.ps1`, después
+del build: suma los XML de `build/test-results/test/` y lee la cobertura del XML de JaCoCo, con las
+mismas clases que mide el umbral. Los umbrales se agregan a mano. No se cuenta con otro script, ni
+con `node -e`, `pwsh -Command` o una tubería sobre los XML. Las líneas de Bruno salen de la tabla
+resumen de `verificar-bruno.ps1`.
 
 ## 4. Si falla
 
 Igual se reporta en el formato del paso 3, con lo que haya corrido, y además:
 
-- Los tests fallidos, con su clase, método y aserción o stacktrace resumido (de
-  `build/test-results/test/*.xml` si la salida no alcanza).
+- Los tests fallidos, con su clase, método y la primera línea del mensaje, como los lista
+  `conteo-tests.ps1`; el stacktrace, si hace falta, del XML de su clase en `build/test-results/test/`.
 - Los requests de Bruno que fallaron, con la aserción.
 - El código de salida de `verificar-bruno.ps1` y, para 3, 4, 5 o 6, lo que el script mostró: el
   final del log, las cuentas descuadradas, los archivos omitidos con su error o las filas de

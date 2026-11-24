@@ -23,11 +23,13 @@ Todo sale de `.claude/` y no se edita a mano, salvo esta regla: un cambio va al 
 | Pieza | En Antigravity |
 |---|---|
 | Skill | `.claude/skills/<s>/`, por `.agents/skills.json`; se carga leyendo su `SKILL.md` |
-| Subagente (`aplicador`, `probador`, `verificador`) | `invoke_subagent` con el agente `<x>` y el prompt completo que lleva en Claude: el change, el rango, la línea «Skills:» y las reglas de `.agents/rules/` que tocan los archivos del tramo. Nace sin el historial de la sesión |
+| Subagente (`aplicador`, `probador`, `verificador`, `revisor`) | `invoke_subagent` con el agente `<x>` y el prompt completo que lleva en Claude: el change, el rango, la línea «Skills:» y las reglas de `.agents/rules/` que tocan los archivos del tramo. Nace sin el historial de la sesión |
 | `verificar` | La sesión lanza `verificador` con el pedido de seguir `.claude/skills/verificar/SKILL.md` y devolver su reporte |
+| `code-review` | Donde `aplicar.md` pide `code-review high` (*Revisar antes de archivar*), la sesión lanza `revisor` (`model: flash`) con el change y la línea `Riesgo: ítem <N> (<motivo>)`, y sigue con sus hallazgos como con los de `code-review`. Con un ítem nombrado la revisión no se salta; si `revisor` falla, la sesión para y lo dice. No se reemplaza con la investigación integrada de agy: en bk, el 24-11-2026, costó 5M en XHigh. `revisor` con flash, sobre el mismo diff de FIN-306 (20 archivos, +929/−133), usó 153k tokens nuevos y 811k de caché en 2,5 min |
 | Comandos de OpenSpec | Skill `openspec-<x>` o workflow `opsx-<x>` |
+| Archivar | El `mkdir -p` y el `mv` de `openspec-archive-change` van como una sola orden, `Move-Item openspec/changes/<change> openspec/changes/archive/<fecha>-<change>`, con `/` y sin `New-Item` (`archive/` ya existe): así coincide con el permiso |
 | Leer y editar | `read_file`, que también lista carpetas; las búsquedas, con `rg` por `run_command`. Se edita con `edit_file` y `write_file`, que valen donde una skill dice `Edit` o `Write` |
-| Segundo plano | Un servidor va con `run_command` e `IsDaemon: true`, se espera con `schedule` y se cierra con `manage_task` (`Action: kill`) |
+| Segundo plano | `run_command` cierra al terminar los procesos que lanzó, también los que un script lanza con `Start-Process`. Lo que debe seguir vivo va con `IsDaemon: true`, se espera con `schedule` y se cierra con `manage_task` (`Action: kill`). La app del `probador` va así con `servidores.ps1 -Levantar -Quedarse`: `-Esperar` sale cuando responde y `-Detener` la cierra y termina la tarea (los pasos están en el `probador`). `verificar-bruno.ps1` levanta y apaga la app en el mismo comando: va sin `IsDaemon` |
 | Scratchpad | `$env:TEMP/fin-<n>/`, fuera del repo |
 | Modelos | La sesión corre con Gemini 4 Neon (Medium), que toma de la configuración de usuario de agy; el hook `SessionStart` (`modelo.ps1`) avisa si arranca con otro. Los tres subagentes llevan `model: flash`, que con la suscripción corre como Gemini 4 Hydrogen High. En el frontmatter, `pro` es Hydrogen XHigh e `inherit` el modelo de la sesión; ningún valor da Gemini 3.8 Flash |
 
@@ -42,10 +44,20 @@ todo el contexto.
 - Se trabaja sin `--sandbox`: dentro no hay red, no está `java` y no se puede escribir en el repo.
   Nunca `--dangerously-skip-permissions`.
 - El modo es `accept-edits`. La configuración de usuario deja correr sin preguntar `git`, `bru`,
-  `openspec`, `node`, `npx`, `ng`, `npm`, `gradlew` y los scripts del proyecto; lo demás pide
-  aprobación. Un script se llama siempre `pwsh -NoProfile -File .claude/scripts/<x>.ps1 …` (o
+  `openspec`, `node`, `npx`, `ng`, `npm`, `rg`, `gradlew` y los scripts del proyecto; consultas de
+  una línea con `Get-ChildItem`, `Select-String`, `Get-NetTCPConnection` o `Test-Path`, con
+  tuberías a `Select-String`, `Where-Object`, `Measure-Object`, `Select-Object`, `Sort-Object` o
+  `Format-Table` y sin llaves, paréntesis, `$`, `;`, `&` ni redirecciones; el `Move-Item` de
+  *Archivar*; las herramientas de Jira que usa el ciclo y las de Playwright del `probador`. Lo demás
+  pide aprobación. Un script se llama siempre `pwsh -NoProfile -File .claude/scripts/<x>.ps1 …` (o
   `../.claude/scripts/` para `jira.ps1` y `entregar.ps1`), con `/` y la ruta relativa: así coincide
   con el permiso.
+- **Una aprobación que pide un subagente vence a los 60 s y lo corta**, y una de la sesión la deja
+  esperando hasta que alguien conteste. Por eso una orden va sola y en la forma permitida: nada de
+  `pwsh -Command`, `node -e` de varias líneas ni tuberías con bloques `{ }`. Los tests se cuentan con
+  `conteo-tests.ps1`, como dice `verificar`; un puerto se mira con `Get-NetTCPConnection -LocalPort
+  <n>`; las búsquedas van con `rg`. Si lo que hace falta no cabe en el permiso, el subagente lo
+  reporta como bloqueo en vez de improvisar.
 - `guardia.ps1` es el hook `PreToolUse` de `run_command`, `read_file`, `write_file` y `edit_file`:
   niega lo mismo que en Claude y además leer un archivo de secretos.
 - El MCP `atlassian` se autentica una vez por máquina desde la TUI de `agy`, al primer uso. Sin eso,

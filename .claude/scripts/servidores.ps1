@@ -1,4 +1,4 @@
-# Uso: servidores.ps1 -Levantar [-Ref <commit o rama>] [NOMBRE=valor ...] | -Detener
+# Uso: servidores.ps1 -Levantar [-Ref <commit o rama>] [-Quedarse] [NOMBRE=valor ...] | -Esperar | -Detener
 # Levanta la app de esta rama en el 8081 con el perfil local, para las verificaciones manuales del
 # probador, y la detiene. Los puertos son fijos por quien levanta: 8080 del usuario (IDE o bootRun a
 # mano), 8081 de los agentes de este repo, 8082 y 4201 del probador del front.
@@ -11,11 +11,18 @@
 # Las que la app exige sin default y nadie trae toman su valor de prueba de entorno-local.ps1.
 # Anota el PID que escucha en build\servidores\estado.json, y -Detener cierra solo ese, con su arbol:
 # los agentes no tienen permiso para taskkill ni Stop-Process y este script no cierra procesos ajenos.
+# Con -Quedarse, despues de levantar sigue vivo hasta que -Detener borra el estado. Es para Antigravity,
+# cuyo run_command cierra al terminar los procesos que lanzo: ahi se corre como tarea (IsDaemon), y
+# -Esperar, en otra llamada, sale cuando la app responde (0) o cuando el -Quedarse termino sin
+# levantarla, con su codigo y su mensaje. Cerrar la tarea con manage_task tambien cierra la app y deja
+# el estado anotado: -Detener lo limpia.
 # Codigos: 0 bien, 2 validacion (puerto ocupado, ya levantada, nada anotado), 3 arranque o apagado.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory, ParameterSetName = 'Levantar')][switch]$Levantar,
+    [Parameter(Mandatory, ParameterSetName = 'Esperar')][switch]$Esperar,
     [Parameter(Mandatory, ParameterSetName = 'Detener')][switch]$Detener,
+    [Parameter(ParameterSetName = 'Levantar')][switch]$Quedarse,
     [Parameter(ParameterSetName = 'Levantar')][string]$Ref,
     [Parameter(ParameterSetName = 'Levantar')][int]$TiempoArranque = 180,
     [Parameter(ParameterSetName = 'Levantar', ValueFromRemainingArguments)][string[]]$Variables
@@ -27,9 +34,12 @@ $worktree = Join-Path (Split-Path $repo) 'financeapp-bk-control'
 $puerto = 8081
 $carpeta = Join-Path $repo 'build\servidores'
 $estado = Join-Path $carpeta 'estado.json'
+# El PID del -Levantar -Quedarse mientras corre, o el codigo y el mensaje con que salio: lo lee -Esperar.
+$vigilante = Join-Path $carpeta 'quedarse.json'
 
 function Salir([int]$codigo, [string]$mensaje) {
     Write-Host $mensaje -ForegroundColor Red
+    if ($Quedarse) { ConvertTo-Json @{ codigo = $codigo; mensaje = $mensaje } | Set-Content $vigilante }
     exit $codigo
 }
 
@@ -98,6 +108,34 @@ function EnGit([string]$directorio) {
     if ($LASTEXITCODE) { Salir 3 "git -C $directorio $($args -join ' ') fallo." }
 }
 
+if ($Esperar) {
+    # Unos segundos de gracia: el -Quedarse recien lanzado puede no haber escrito aun su PID.
+    $gracia = (Get-Date).AddSeconds(30)
+    while ($true) {
+        if (-not (Test-Path $vigilante)) {
+            if ((Get-Date) -gt $gracia) { Salir 2 "No hay un -Levantar -Quedarse en marcha: falta $vigilante." }
+            Start-Sleep -Seconds 1
+            continue
+        }
+        # Si lo lee mientras el -Quedarse lo escribe, vuelve a leerlo.
+        $v = try { Get-Content $vigilante -Raw | ConvertFrom-Json } catch { $null }
+        if ($null -ne $v.codigo) {
+            Remove-Item $vigilante
+            Salir $v.codigo "El -Levantar -Quedarse salio con $($v.codigo): $($v.mensaje)"
+        }
+        if ($v.pid) {
+            if (-not (Get-Process -Id $v.pid -ErrorAction SilentlyContinue)) {
+                Salir 3 "El -Levantar -Quedarse (PID $($v.pid)) termino sin anotar la app ni dejar su codigo: lo cerraron desde fuera o fallo sin aviso."
+            }
+            if (Test-Path $estado) {
+                foreach ($s in @(Get-Content $estado -Raw | ConvertFrom-Json)) { Write-Host "$($s.servidor)  $($s.puerto)  PID $($s.pid)  arriba" }
+                exit 0
+            }
+        }
+        Start-Sleep -Seconds 1
+    }
+}
+
 if ($Detener) {
     if (-not (Test-Path $estado)) { Salir 2 "No hay nada anotado en ${estado}: este script no levanto nada." }
     $codigo = 0
@@ -115,10 +153,16 @@ if ($Detener) {
             Write-Host "$($s.servidor)  $($s.puerto)  PID $($s.pid)  detenido, puerto libre"
         }
     }
-    if ($codigo -eq 0) { Remove-Item $estado }
+    # Sin el estado, un -Quedarse vivo termina solo; el archivo de uno cerrado con manage_task se limpia.
+    if ($codigo -eq 0) { Remove-Item $estado, $vigilante -ErrorAction SilentlyContinue }
     exit $codigo
 }
 
+# Lo primero, para que -Esperar, lanzado justo despues, no lo de por ausente.
+if ($Quedarse) {
+    New-Item -ItemType Directory -Force $carpeta | Out-Null
+    ConvertTo-Json @{ pid = $PID } | Set-Content $vigilante
+}
 if (Test-Path $estado) { Salir 2 "Ya hay una app anotada en ${estado}: corre -Detener antes." }
 foreach ($v in $Variables) {
     if ($v -notmatch '^([A-Za-z_][A-Za-z0-9_]*)=(.*)$') { Salir 2 "'$v' no es NOMBRE=valor." }
@@ -179,3 +223,8 @@ ConvertTo-Json -InputObject @([ordered]@{ servidor = 'back'; puerto = $puerto; p
     Set-Content $estado
 $origen = if ($Ref) { "worktree $worktree en $Ref $($commit.Substring(0, 7)), " }
 Write-Host "back  $puerto  PID $app  arriba (${origen}log en $log)"
+if ($Quedarse) {
+    while (Test-Path $estado) { Start-Sleep -Seconds 2 }
+    Remove-Item $vigilante -ErrorAction SilentlyContinue
+    Write-Host '-Detener borro el estado: termina el -Quedarse.'
+}

@@ -1,7 +1,7 @@
 # Uso: verificar-bruno.ps1 [-Objetivo carpeta] [-RecargarDatos] [-Puerto n] [nombre=valor ...]
 # Cada nombre=valor se pasa a bru como --env-var, por ejemplo para sobrescribir una variable del entorno.
 # -Puerto levanta la app en otro puerto que el de local.yml, para convivir con otra app en ese (FA-99).
-# Corrido por un agente de Claude Code (CLAUDECODE=1), el puerto por defecto es 8081: el 8080 es del usuario.
+# Corrido por un agente de Claude Code (CLAUDECODE=1) o de Antigravity (ANTIGRAVITY_AGENT=1), el puerto por defecto es 8081: el 8080 es del usuario.
 [CmdletBinding(PositionalBinding = $false)]
 param(
     [string]$Objetivo = '.',
@@ -77,7 +77,7 @@ $entornoBruno = Get-Content (Join-Path $repo 'bruno\environments\local.yml') -Ra
 $hostBruno = VariableBruno $entornoBruno 'host'
 $variablesPuerto = @()
 $conPuerto = $PSBoundParameters.ContainsKey('Puerto')
-if (-not $conPuerto -and $env:CLAUDECODE -eq '1') {
+if (-not $conPuerto -and ($env:CLAUDECODE -eq '1' -or $env:ANTIGRAVITY_AGENT -eq '1')) {
     $Puerto = 8081
     $conPuerto = $true
 }
