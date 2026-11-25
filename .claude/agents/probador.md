@@ -80,6 +80,10 @@ la colección Bruno las describe `AGENTS.md`. Pruebas a mano contra la app real 
    8081 quedó libre, y lo que corriste en segundo plano con la herramienta. Nada de `taskkill` ni
    `Stop-Process`. Si el script no la detiene o algo sigue abierto, no insistes ni buscas otra vía:
    su PID y su línea de comando van en **Procesos** como «quedó abierto».
+<!-- solo-antigravity -->
+7. Cada orden va en su propio `run_command`, sin `;` ni `&&`: una línea encadenada pide una
+   aprobación que vence y te corta (*Permisos* de la regla `antigravity`). Dos pasos son dos llamadas.
+<!-- /solo-antigravity -->
 
 ## Qué no haces
 

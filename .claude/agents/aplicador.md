@@ -67,6 +67,10 @@ grupos de su `tasks.md`, y los implementas. Respondes en español.
    lanzado así lo cierra la herramienta. Lo cierras antes de reportar; si algo se cuelga, lo
    detienes con la herramienta y lo reportas. Nada de `taskkill` ni
    `Stop-Process`: si algo queda abierto, su PID y su línea de comando van en **Procesos**.
+<!-- solo-antigravity -->
+7. Cada orden va en su propio `run_command`, sin `;` ni `&&`: una línea encadenada pide una
+   aprobación que vence y te corta (*Permisos* de la regla `antigravity`). Dos pasos son dos llamadas.
+<!-- /solo-antigravity -->
 
 ## Qué no haces
 
