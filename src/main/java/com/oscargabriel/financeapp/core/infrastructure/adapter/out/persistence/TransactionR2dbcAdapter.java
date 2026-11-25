@@ -12,6 +12,7 @@ import org.springframework.transaction.ReactiveTransactionManager;
 import org.springframework.transaction.reactive.TransactionalOperator;
 
 import com.oscargabriel.financeapp.core.domain.model.ExpenseShare;
+import com.oscargabriel.financeapp.core.domain.model.InstallmentPurchase;
 import com.oscargabriel.financeapp.core.domain.model.OriginalAmount;
 import com.oscargabriel.financeapp.core.domain.model.PendingInstallmentPurchase;
 import com.oscargabriel.financeapp.core.domain.model.Transaction;
@@ -270,28 +271,34 @@ public class TransactionR2dbcAdapter implements TransactionRepositoryPort {
             """;
 
     /**
-     * El pendiente con cuotas pasa a ser la cuota 1 de su compra (FIN-266): amount y occurred_at son los de la
-     * cuota; original_amount queda en NULL porque describia el total. El trigger aplica la fila como en cualquier
-     * aprobacion. El WHERE exige que monto, fecha y cuotas sigan siendo los del pendiente leido: un PATCH en medio
-     * deja cero filas y el plan calculado ya no vale.
+     * Los pendientes con cuotas pasan a ser la cuota 1 de su compra (FIN-266, FIN-307): amount y occurred_at son los
+     * de la cuota; original_amount queda en NULL porque describia el total. El trigger aplica cada fila como en
+     * cualquier aprobacion. El WHERE exige que monto, fecha y cuotas sigan siendo los del pendiente leido: un PATCH
+     * en medio deja menos filas actualizadas y el plan calculado ya no vale.
      */
-    private static final String CONVERTIR_EN_CUOTA = """
-            UPDATE finance.transactions
+    private static final String CONVERTIR_EN_CUOTAS = """
+            UPDATE finance.transactions t
                SET status = 'CONFIRMED',
-                   amount = :amount,
-                   occurred_at = :occurredAt,
-                   installment_purchase_id = :purchaseId,
+                   amount = f.amount,
+                   occurred_at = f.occurred_at,
+                   installment_purchase_id = f.purchase_id,
                    installment_number = 1,
-                   installment_principal = :principal,
+                   installment_principal = f.principal,
                    planned_installment_count = NULL,
                    original_amount = NULL,
                    original_currency_code = NULL
-             WHERE id = :id
-               AND user_id = :userId
-               AND status = 'PENDING'
-               AND amount = :pendingAmount
-               AND occurred_at = :pendingOccurredAt
-               AND planned_installment_count = :pendingCount
+              FROM unnest(CAST(:id AS uuid[]), CAST(:amount AS numeric[]), CAST(:occurredAt AS timestamptz[]),
+                          CAST(:purchaseId AS uuid[]), CAST(:principal AS numeric[]),
+                          CAST(:pendingAmount AS numeric[]), CAST(:pendingOccurredAt AS timestamptz[]),
+                          CAST(:pendingCount AS smallint[]))
+                   AS f(id, amount, occurred_at, purchase_id, principal,
+                        pending_amount, pending_occurred_at, pending_count)
+             WHERE t.id = f.id
+               AND t.user_id = :userId
+               AND t.status = 'PENDING'
+               AND t.amount = f.pending_amount
+               AND t.occurred_at = f.pending_occurred_at
+               AND t.planned_installment_count = f.pending_count
             """;
 
     private static final String CONFIRMAR_PENDIENTES = """
@@ -483,8 +490,8 @@ public class TransactionR2dbcAdapter implements TransactionRepositoryPort {
     @Override
     public Mono<Boolean> confirmAll(List<UUID> ids, List<PendingInstallmentPurchase> compras, UUID userId) {
         return confirmarVarios(ids, userId)
-                .thenMany(Flux.fromIterable(compras).concatMap(compra -> convertir(compra, userId)))
-                .then(Mono.just(true))
+                .then(convertirTodas(compras, userId))
+                .thenReturn(true)
                 .as(transaccion::transactional)
                 .onErrorMap(SinTasaDeCambio::traducir)
                 .onErrorResume(GrupoCambiado.class, e -> Mono.just(false));
@@ -503,28 +510,23 @@ public class TransactionR2dbcAdapter implements TransactionRepositoryPort {
     }
 
     /**
-     * Inserta la compra, convierte el pendiente en su cuota 1 y agrega las demas. La compra va primero: las cuotas
-     * la referencian. Si el pendiente ya no estaba pendiente con cuotas, cero filas deshace tambien la compra.
+     * Inserta todas las compras, convierte los pendientes en su cuota 1 y agrega las demas cuotas en tres sentencias
+     * fijas (FIN-307). Las compras van primero: las cuotas las referencian. Si algun pendiente ya no estaba pendiente
+     * con cuotas, exigir menos filas deshace la transaccion entera.
      */
-    private Mono<Void> convertir(PendingInstallmentPurchase convertido, UUID userId) {
-        Transaction cuotaUno = convertido.cuotaUno();
-        return FilaDeCompra.insertar(databaseClient, convertido.compra())
-                .flatMap(filas -> exigir(filas, 1))
-                .then(Mono.defer(() -> databaseClient.sql(CONVERTIR_EN_CUOTA)
-                        .bind("id", cuotaUno.id())
-                        .bind("userId", userId)
-                        .bind("amount", cuotaUno.amount())
-                        .bind("occurredAt", OffsetDateTime.ofInstant(cuotaUno.occurredAt(), ZoneOffset.UTC))
-                        .bind("purchaseId", cuotaUno.installment().purchaseId())
-                        .bind("principal", cuotaUno.installment().principal())
-                        .bind("pendingAmount", convertido.compra().amount())
-                        .bind("pendingOccurredAt",
-                                OffsetDateTime.ofInstant(convertido.occurredAtDelPendiente(), ZoneOffset.UTC))
-                        .bind("pendingCount", convertido.compra().installmentCount())
+    private Mono<Void> convertirTodas(List<PendingInstallmentPurchase> compras, UUID userId) {
+        if (compras.isEmpty()) {
+            return Mono.empty();
+        }
+        List<InstallmentPurchase> cabeceras = compras.stream().map(PendingInstallmentPurchase::compra).toList();
+        List<Transaction> todasLasDemas = compras.stream().flatMap(c -> c.demas().stream()).toList();
+        return FilaDeCompra.insertarVarios(databaseClient, cabeceras)
+                .flatMap(filas -> exigir(filas, compras.size()))
+                .then(Mono.defer(() -> ColumnasDeCompras.bindearConversiones(
+                                databaseClient.sql(CONVERTIR_EN_CUOTAS), compras, userId)
                         .fetch().rowsUpdated()))
-                .flatMap(filas -> exigir(filas, 1))
-                .thenMany(Flux.defer(() -> saveAll(convertido.demas())))
-                .then();
+                .flatMap(filas -> exigir(filas, compras.size()))
+                .then(insertarVarios(todasLasDemas));
     }
 
     private static Mono<Long> exigir(Long filas, long esperadas) {

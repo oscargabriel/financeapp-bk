@@ -22,9 +22,11 @@ import static com.oscargabriel.financeapp.core.support.TransactionMother.unaTran
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -1321,6 +1323,7 @@ class PendingApprovalUseCaseTest {
     class ConCuotas {
 
         private static final UUID CUOTAS_ID = UUID.fromString("50000000-0000-7000-8000-0000000000c1");
+        private static final UUID CUOTAS_2_ID = UUID.fromString("50000000-0000-7000-8000-0000000000c2");
 
         @BeforeEach
         void escenario() {
@@ -1526,6 +1529,85 @@ class PendingApprovalUseCaseTest {
         }
 
         @Test
+        void elLoteConVariasComprasLasConfirmaEnUnaSolaLlamadaAConfirmAll() {
+            List<UUID> ids = List.of(CUOTAS_ID, CUOTAS_2_ID);
+            when(repositorio.findByIdsAndUser(ids, USER_ID))
+                    .thenReturn(Flux.just(conCuotas(CUOTAS_ID), conCuotas(CUOTAS_2_ID)));
+            ArgumentCaptor<List<PendingInstallmentPurchase>> compras = comprasCapturadas();
+            when(repositorio.confirmAll(eq(List.of()), compras.capture(), eq(USER_ID))).thenReturn(Mono.just(true));
+
+            StepVerifier.create(useCase().approveBatch(USER_ID, ids))
+                    .assertNext(resultado -> {
+                        assertThat(resultado.failed()).isEmpty();
+                        assertThat(resultado.approved()).extracting(Transaction::id)
+                                .containsExactly(CUOTAS_ID, CUOTAS_2_ID);
+                        assertThat(resultado.approved()).allSatisfy(t -> assertThat(t.installment().number()).isEqualTo(1));
+                    })
+                    .verifyComplete();
+
+            verify(repositorio, times(1)).confirmAll(eq(List.of()), any(), eq(USER_ID));
+            assertThat(compras.getValue()).extracting(c -> c.cuotaUno().id()).containsExactly(CUOTAS_ID, CUOTAS_2_ID);
+        }
+
+        @Test
+        void siElLoteDeVariasComprasDevuelveFalseHaceFallbackCompraACompra() {
+            List<UUID> ids = List.of(CUOTAS_ID, CUOTAS_2_ID);
+            when(repositorio.findByIdsAndUser(ids, USER_ID))
+                    .thenReturn(Flux.just(conCuotas(CUOTAS_ID), conCuotas(CUOTAS_2_ID)));
+            when(repositorio.confirmAll(eq(List.of()), argThat(l -> l != null && l.size() == 2), eq(USER_ID)))
+                    .thenReturn(Mono.just(false));
+            when(repositorio.confirmAll(eq(List.of()),
+                    argThat(l -> l != null && l.size() == 1 && l.getFirst().cuotaUno().id().equals(CUOTAS_ID)),
+                    eq(USER_ID))).thenReturn(Mono.just(true));
+            when(repositorio.confirmAll(eq(List.of()),
+                    argThat(l -> l != null && l.size() == 1 && l.getFirst().cuotaUno().id().equals(CUOTAS_2_ID)),
+                    eq(USER_ID))).thenReturn(Mono.just(false));
+
+            StepVerifier.create(useCase().approveBatch(USER_ID, ids))
+                    .assertNext(resultado -> {
+                        assertThat(resultado.approved()).extracting(Transaction::id).containsExactly(CUOTAS_ID);
+                        assertThat(resultado.failed()).hasSize(1);
+                        assertThat(resultado.failed().getFirst().id()).isEqualTo(CUOTAS_2_ID);
+                        assertThat(resultado.failed().getFirst().errors())
+                                .extracting(DomainError::code, DomainError::field)
+                                .containsExactly(tuple(ErrorCodes.NOT_FOUND.getCode(), "id"));
+                    })
+                    .verifyComplete();
+
+            verify(repositorio).confirmAll(eq(List.of()), argThat(l -> l != null && l.size() == 2), eq(USER_ID));
+        }
+
+        @Test
+        void siElLoteDeVariasComprasLanzaDomainExceptionHaceFallbackCompraACompra() {
+            List<UUID> ids = List.of(CUOTAS_ID, CUOTAS_2_ID);
+            when(repositorio.findByIdsAndUser(ids, USER_ID))
+                    .thenReturn(Flux.just(conCuotas(CUOTAS_ID), conCuotas(CUOTAS_2_ID)));
+            DomainException sinTasa = new DomainException(ErrorCategory.UPSTREAM_FAILURE,
+                    ErrorCodes.EXTERNAL_SERVICE_ERROR, "error.tasa.sin-tasa-para-registrar", "server");
+            when(repositorio.confirmAll(eq(List.of()), argThat(l -> l != null && l.size() == 2), eq(USER_ID)))
+                    .thenReturn(Mono.error(sinTasa));
+            when(repositorio.confirmAll(eq(List.of()),
+                    argThat(l -> l != null && l.size() == 1 && l.getFirst().cuotaUno().id().equals(CUOTAS_ID)),
+                    eq(USER_ID))).thenReturn(Mono.just(true));
+            when(repositorio.confirmAll(eq(List.of()),
+                    argThat(l -> l != null && l.size() == 1 && l.getFirst().cuotaUno().id().equals(CUOTAS_2_ID)),
+                    eq(USER_ID))).thenReturn(Mono.error(sinTasa));
+
+            StepVerifier.create(useCase().approveBatch(USER_ID, ids))
+                    .assertNext(resultado -> {
+                        assertThat(resultado.approved()).extracting(Transaction::id).containsExactly(CUOTAS_ID);
+                        assertThat(resultado.failed()).hasSize(1);
+                        assertThat(resultado.failed().getFirst().id()).isEqualTo(CUOTAS_2_ID);
+                        assertThat(resultado.failed().getFirst().errors())
+                                .extracting(DomainError::code, DomainError::field)
+                                .containsExactly(tuple(ErrorCodes.EXTERNAL_SERVICE_ERROR.getCode(), "server"));
+                    })
+                    .verifyComplete();
+
+            verify(repositorio).confirmAll(eq(List.of()), argThat(l -> l != null && l.size() == 2), eq(USER_ID));
+        }
+
+        @Test
         void rechazarUnoConCuotasLoBorraSinTocarCompras() {
             when(repositorio.findByIdAndUser(CUOTAS_ID, USER_ID)).thenReturn(Mono.just(conCuotas()));
             when(repositorio.deletePending(CUOTAS_ID, USER_ID)).thenReturn(Mono.just(true));
@@ -1538,8 +1620,12 @@ class PendingApprovalUseCaseTest {
         }
 
         private static Transaction conCuotas() {
+            return conCuotas(CUOTAS_ID);
+        }
+
+        private static Transaction conCuotas(UUID id) {
             return TransactionMother.conId(TransactionMother.conCuotasPlaneadas(
-                    en(TransactionMother.unGastoPendiente(), InstallmentMother.VISA_ID, null, "300000"), 3), CUOTAS_ID);
+                    en(TransactionMother.unGastoPendiente(), InstallmentMother.VISA_ID, null, "300000"), 3), id);
         }
 
         @SuppressWarnings("unchecked")
