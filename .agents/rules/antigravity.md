@@ -44,7 +44,10 @@ todo el contexto.
 - Se trabaja sin `--sandbox`: dentro no hay red, no está `java` y no se puede escribir en el repo.
   Nunca `--dangerously-skip-permissions`.
 - El modo es `accept-edits`. La configuración de usuario deja correr sin preguntar `git`, `bru`,
-  `openspec`, `node`, `npx`, `ng`, `npm`, `gradlew` y los scripts del proyecto; consultas con
+  `openspec`, `node`, `npx`, `ng`, `npm`, `gradlew` y los scripts del proyecto;
+  `psql -w -U postgres -d financeapp`, en ese orden, con `-h localhost` como único host, opciones
+  de salida (`-At`, `-q`, `-X`, `-v ON_ERROR_STOP=1`) y `-c "…"` sin `\` o `-f docs/database/<x>.sql`
+  (la guardia niega en psql lo que ejecuta comandos o toca archivos); consultas con
   `Get-ChildItem`, `Select-String`, `Get-NetTCPConnection` o `Test-Path`; el `Move-Item` de
   *Archivar*; las herramientas de Jira que usa el ciclo y las de Playwright del `probador`. Lo demás
   pide aprobación. Un script se llama siempre `pwsh -NoProfile -File .claude/scripts/<x>.ps1 …` (o

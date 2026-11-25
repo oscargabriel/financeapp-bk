@@ -7,6 +7,8 @@
 #   los leen por dentro (verificar-bruno.ps1, token-dev.ps1) no los nombran en la orden y pasan;
 # - niega la edición cuyo archivo o contenido nombra un archivo de secretos. Los .md quedan fuera
 #   del chequeo de contenido: los artefactos de OpenSpec pueden nombrar el archivo sin leerlo;
+# - niega en psql lo que ejecuta comandos o toca archivos (`\!`, `COPY`, `pg_read_file`…), también
+#   dentro de los `-f` y de lo que incluyen;
 # - en Antigravity, niega además leer un archivo de secretos: allí no hay `deny` por patrón.
 # En Antigravity la entrada llega en `toolCall` (`name` y `args`) y se lleva a los mismos campos. Para
 # dejar pasar no se escribe nada: cualquier salida, incluso `{}`, la toma como respuesta.
@@ -51,6 +53,40 @@ function Revisar-Edicion([string]$ruta, [string]$contenido) {
     }
 }
 
+# psql corre como `postgres`, superusuario de la base local: un `\!`, un `COPY … PROGRAM` o un
+# `pg_read_file` ejecutan comandos o leen cualquier archivo, fuera de la guardia y del permiso. Se
+# revisan el comando y los `-f`, con los `\i` y `\ir` que incluyen, relativos a la raíz del repo.
+$psqlPeligro = '(?i)\\(!|(o|out|w|write|copy|setenv)\b|gx?\s*\|)|\b(program|pg_read_file|pg_read_binary_file|pg_ls_dir|pg_stat_file|lo_import|lo_export|copy|dblink\w*)\b|\balter\s+system\b'
+
+function Revisar-Psql([string]$comando) {
+    if ($comando -notmatch '(?i)\bpsql(\.exe)?\b') { return }
+    $raiz = Split-Path (Split-Path $PSScriptRoot)
+    $pendientes = [Collections.Generic.Queue[string]]::new()
+    $textos = @($comando)
+    foreach ($m in [regex]::Matches($comando, '(?:^|\s)(?:-f\s*|--file=)(["'']?)([^\s"'']+)\1')) {
+        $pendientes.Enqueue([IO.Path]::GetFullPath($m.Groups[2].Value, $raiz))
+    }
+    $vistos = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    while ($pendientes.Count -gt 0 -and $vistos.Count -lt 50) {
+        $archivo = $pendientes.Dequeue()
+        if (-not $vistos.Add($archivo) -or -not (Test-Path -LiteralPath $archivo -PathType Leaf)) { continue }
+        $texto = [IO.File]::ReadAllText($archivo)
+        $textos += $texto
+        foreach ($m in [regex]::Matches($texto, '(?im)^\s*\\(i|include|ir|include_relative)\s+(["'']?)([^\s"'']+)\2')) {
+            $base = if ($m.Groups[1].Value -in 'ir', 'include_relative') { Split-Path $archivo } else { $raiz }
+            $pendientes.Enqueue([IO.Path]::GetFullPath($m.Groups[3].Value, $base))
+        }
+    }
+    foreach ($t in $textos) {
+        if ($t -match $psqlPeligro) {
+            Negar ("psql con ``$($Matches[0])``: en la base local corre como superusuario, y eso ejecuta comandos " +
+                'o lee y escribe archivos fuera de la guardia (`\!`, `\o`, `\w`, `\copy`, `\g |`, `COPY`, ' +
+                '`PROGRAM`, `pg_read_file`, `lo_import`, `ALTER SYSTEM`). Se consulta con SQL normal; si la ' +
+                'tarea lo necesita, es un bloqueo para el usuario.')
+        }
+    }
+}
+
 $e = $entrada.tool_input
 $comando = "$($e.command)"
 if ($entrada.tool_name -eq 'apply_patch' -or $comando -match '^\s*\*\*\* Begin Patch') {
@@ -83,6 +119,7 @@ switch ($entrada.tool_name) {
             Negar ('La shell no toca `bruno-personal/`: sus requests se leen y se editan con las ' +
                 'herramientas de archivo, y `bru` no corre contra esa colección.')
         }
+        Revisar-Psql $comando
     }
     { $_ -in 'Write', 'Edit' } { Revisar-Edicion "$($e.file_path)" "$($e.content)$($e.new_string)" }
     'Read' {
