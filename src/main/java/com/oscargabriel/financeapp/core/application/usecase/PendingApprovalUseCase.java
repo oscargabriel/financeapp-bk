@@ -318,9 +318,9 @@ public class PendingApprovalUseCase implements PendingApprovalPort {
     }
 
     /**
-     * Los que no tienen cuotas, en una sola sentencia; cada uno con cuotas, en su propia transaccion con su compra
-     * (FIN-266). Un false de confirmAll deja al pendiente fuera, como la carrera de arriba; un error de dominio de la
-     * compra lo deja en fallidos y el lote sigue con las demas.
+     * Los que no tienen cuotas, en una sola sentencia; los que tienen cuotas, en una sola llamada a confirmAll cuando
+     * todo el bloque pasa y con fallback compra a compra unicamente si hay varias compras y el bloque falla por carrera
+     * o error de dominio (FIN-266, FIN-307).
      */
     private Mono<Confirmados> confirmarAprobables(List<Transaction> aprobables,
             Map<UUID, PendingInstallmentPurchase> compras, UUID userId) {
@@ -333,19 +333,51 @@ public class PendingApprovalUseCase implements PendingApprovalPort {
         return sinCuotas.flatMap(confirmados -> Mono.defer(() -> {
             Set<UUID> ids = new HashSet<>(confirmados);
             Map<UUID, List<DomainError>> fallidos = new HashMap<>();
-            return Flux.fromIterable(compras.entrySet())
-                    .concatMap(compra -> repositorio.confirmAll(List.of(), List.of(compra.getValue()), userId)
-                            .doOnNext(escrito -> {
-                                if (escrito) {
-                                    ids.add(compra.getKey());
-                                }
-                            })
-                            .onErrorResume(DomainException.class, e -> {
-                                fallidos.put(compra.getKey(), e.getErrors());
-                                return Mono.empty();
-                            }))
+            return confirmarCompras(compras, userId, ids, fallidos)
                     .then(Mono.fromSupplier(() -> new Confirmados(ids, fallidos)));
         }));
+    }
+
+    private Mono<Void> confirmarCompras(Map<UUID, PendingInstallmentPurchase> compras, UUID userId,
+            Set<UUID> ids, Map<UUID, List<DomainError>> fallidos) {
+        if (compras.isEmpty()) {
+            return Mono.empty();
+        }
+        if (compras.size() == 1) {
+            Map.Entry<UUID, PendingInstallmentPurchase> unica = compras.entrySet().iterator().next();
+            return confirmarUnaCompra(unica.getKey(), unica.getValue(), userId, ids, fallidos);
+        }
+        return repositorio.confirmAll(List.of(), List.copyOf(compras.values()), userId)
+                .flatMap(escrito -> {
+                    if (escrito) {
+                        ids.addAll(compras.keySet());
+                        return Mono.empty();
+                    }
+                    return confirmarComprasUnaAUna(compras, userId, ids, fallidos);
+                })
+                .onErrorResume(DomainException.class, e -> confirmarComprasUnaAUna(compras, userId, ids, fallidos));
+    }
+
+    private Mono<Void> confirmarComprasUnaAUna(Map<UUID, PendingInstallmentPurchase> compras, UUID userId,
+            Set<UUID> ids, Map<UUID, List<DomainError>> fallidos) {
+        return Flux.fromIterable(compras.entrySet())
+                .concatMap(compra -> confirmarUnaCompra(compra.getKey(), compra.getValue(), userId, ids, fallidos))
+                .then();
+    }
+
+    private Mono<Void> confirmarUnaCompra(UUID id, PendingInstallmentPurchase compra, UUID userId,
+            Set<UUID> ids, Map<UUID, List<DomainError>> fallidos) {
+        return repositorio.confirmAll(List.of(), List.of(compra), userId)
+                .doOnNext(escrito -> {
+                    if (escrito) {
+                        ids.add(id);
+                    }
+                })
+                .onErrorResume(DomainException.class, e -> {
+                    fallidos.put(id, e.getErrors());
+                    return Mono.empty();
+                })
+                .then();
     }
 
     private static PendingBatchApproval resultadoDelLote(List<UUID> ids, Map<UUID, Transaction> suyos,
