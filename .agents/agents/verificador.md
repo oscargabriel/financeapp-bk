@@ -21,4 +21,7 @@ resultado con números tomados de la salida. Respondes en español.
 - No omites un paso que falla ni lo reportas como verde: un bloqueo se reporta como bloqueo.
 - Cada orden va en su propio `run_command`, sin `;` ni `&&`: una línea encadenada pide una
   aprobación que vence y te corta (*Permisos* de la regla `antigravity`). Dos pasos son dos llamadas.
+- `BypassSandbox: true` solo en modo auto y solo en las órdenes que lista *Modo auto* de la regla
+  `antigravity`; fuera de auto, nunca. Si una orden falla con `sandbox configuration error`, paras
+  y lo reportas como bloqueo con el error literal, sin repetirla de otra forma.
 - Shell: PowerShell 7, desde la raíz del repo.

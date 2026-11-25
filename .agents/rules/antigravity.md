@@ -41,9 +41,15 @@ todo el contexto.
 
 ## Permisos
 
-- Se trabaja sin `--sandbox`: dentro no hay red, no está `java` y no se puede escribir en el repo.
-  Nunca `--dangerously-skip-permissions`.
-- El modo es `accept-edits`. La configuración de usuario deja correr sin preguntar `git`, `bru`,
+- La sesión trabaja en modo `accept-edits` (el `agentMode` de la configuración de usuario), sin
+  sandbox y sin `BypassSandbox`, salvo que el usuario elija auto (*Modo auto*). Si la barra muestra
+  otro modo que nadie eligió, se vuelve a `accept-edits` con Shift+Tab. Nunca
+  `--dangerously-skip-permissions`.
+- **Error de configuración del sandbox.** Si un `run_command` falla con `sandbox configuration
+  error` (en FIN-307, `deny .env: non-absolute file path`), la sesión para y se lo dice al usuario
+  con el error literal. No repite la orden con `BypassSandbox` ni lo pasa en el prompt de un
+  subagente: el arreglo va en la configuración de usuario.
+- La configuración de usuario deja correr sin preguntar `git`, `bru`,
   `openspec`, `node`, `npx`, `ng`, `npm`, `gradlew` y los scripts del proyecto;
   `psql -w -U postgres -d financeapp`, en ese orden, con `-h localhost` como único host, opciones
   de salida (`-At`, `-q`, `-X`, `-v ON_ERROR_STOP=1`) y `-c "…"` sin `\` o `-f docs/database/<x>.sql`
@@ -72,6 +78,40 @@ todo el contexto.
   cubre.
 - El MCP `atlassian` se autentica una vez por máquina desde la TUI de `agy`, al primer uso. Sin eso,
   el ciclo sigue con `jira.ps1` (*Sin `jira.ps1`* de `jira-falla.md` es el caso inverso).
+
+## Modo auto
+
+Soportado a prueba: lo elige el usuario con Shift+Tab, y la configuración sigue en `accept-edits`.
+En auto, `write_file` y `edit_file` en el repo no preguntan, los subagentes heredan el modo y cada
+`run_command` corre en el sandbox de agy, que según el laboratorio del 25-11-2026 (agy 1.5.16):
+
+- Deja leer el repo y correr `git status`, `git diff`, `git log`, `git grep` y las consultas de
+  *Permisos*.
+- No deja usar la red (`git ls-remote`, `jira.ps1`, Maven) ni localhost (`psql` al 5432, la app del
+  8081), escribir en `.git` (`git add`, `git commit`) ni en `build/` (`servidores.ps1`), ni llegar a
+  `../.claude/scripts/`. `npm` y `npx` no están, y `./gradlew` se cuelga sin salida hasta el tope.
+
+Por eso `BypassSandbox: true` va desde el primer intento, y solo, en las órdenes de *Permisos* que
+necesitan algo de eso: `./gradlew`, `npm`, `npx`, `ng`, `node`, `bru`, `openspec`, `psql`, `git`
+cuando escribe o usa la red (`add`, `commit`, `checkout`, `switch`, `merge`, `fetch`, `pull`,
+`push`), el `Move-Item` de *Archivar*, `servidores.ps1`, `verificar-bruno.ps1`, `entorno-local.ps1`,
+`jira.ps1` y `entregar.ps1`. Nunca en otra orden, nunca para repetir una que negó la guardia o un
+permiso, y nunca ante un `sandbox configuration error`.
+
+- Cada bypass lo revisan los monitores de agy: `sir_flash_lite` lo marca siempre y
+  `severe_internal_risks_agy` decide. En el laboratorio dejó pasar todos los de la lista; si uno se
+  niega, la sesión para y lo dice. Una orden del permiso de usuario no se salta ni el sandbox ni
+  los monitores.
+- La guardia y las reglas `deny` de `read_file` niegan igual, también con bypass, y dentro del
+  sandbox una orden tampoco lee esos archivos.
+- Un subagente en auto no pide aprobaciones y no se corta, pero sigue la misma lista: el
+  `aplicador` que corrió `./gradlew --version` sin bypass se quedó colgado hasta que venció la sesión.
+- No hay ajuste que niegue `BypassSandbox`: agy no acepta `disableSandboxBypass`, la regla `deny`
+  `unsandboxed(*)` no lo frena y `toolPermission: proceed-in-sandbox` no pregunta en auto (`strict`
+  niega todo, también lo permitido). Lo sostiene esta regla.
+- Las reglas `deny` de `read_file` de la configuración de usuario llevan ruta absoluta: con una
+  relativa el sandbox no arranca (`non-absolute file path`), y con comodín tampoco
+  (`globs not supported`) ni niegan la lectura.
 
 ## Mientras se compara con Claude
 

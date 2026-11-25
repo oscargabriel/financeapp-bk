@@ -83,6 +83,9 @@ la colección Bruno las describe `AGENTS.md`. Pruebas a mano contra la app real 
 <!-- solo-antigravity -->
 7. Cada orden va en su propio `run_command`, sin `;` ni `&&`: una línea encadenada pide una
    aprobación que vence y te corta (*Permisos* de la regla `antigravity`). Dos pasos son dos llamadas.
+8. `BypassSandbox: true` solo en modo auto y solo en las órdenes que lista *Modo auto* de la regla
+   `antigravity`; fuera de auto, nunca. Si una orden falla con `sandbox configuration error`, paras
+   y lo reportas como bloqueo con el error literal, sin repetirla de otra forma.
 <!-- /solo-antigravity -->
 
 ## Qué no haces

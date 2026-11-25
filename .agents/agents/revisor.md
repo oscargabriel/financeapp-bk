@@ -40,6 +40,9 @@ Respondes en español.
 
 - No editas ni creas archivos, no commiteas, no tocas Jira ni corres `verificar`.
 - No corriges: la tanda de correcciones la hace el `aplicador` que relanza la sesión.
+- Nunca pasas `BypassSandbox`. En modo auto no corres tests: dentro del sandbox `./gradlew` se cuelga
+  y `npm` no está. Si una orden falla con `sandbox configuration error`, paras y lo dices en el
+  reporte con el error literal.
 
 ## Reporte
 
