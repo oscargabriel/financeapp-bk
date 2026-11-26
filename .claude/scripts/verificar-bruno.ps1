@@ -1,4 +1,4 @@
-# Uso: verificar-bruno.ps1 [-Objetivo carpeta] [-RecargarDatos] [-Puerto n] [nombre=valor ...]
+﻿# Uso: verificar-bruno.ps1 [-Objetivo carpeta] [-RecargarDatos] [-Puerto n] [nombre=valor ...]
 # Cada nombre=valor se pasa a bru como --env-var, por ejemplo para sobrescribir una variable del entorno.
 # -Puerto levanta la app en otro puerto que el de local.yml, para convivir con otra app en ese (FA-99).
 # Corrido por un agente de Claude Code (CLAUDECODE=1) o de Antigravity (ANTIGRAVITY_AGENT=1), el puerto por defecto es 8081: el 8080 es del usuario.
@@ -280,7 +280,14 @@ try {
     try {
         $extra = @(@($variablesPuerto) + @($Variables) + "asistenteCupo=$topeAsistente" |
             Where-Object { $_ } | ForEach-Object { '--env-var', $_ })
-        & $bru.Source run $Objetivo -r --env local --reporter-json $reporte --reporter-skip-all-headers `
+        $objetivoNormalizado = ($Objetivo -replace '^(\.[\\/])+', '') -replace '[\\/]+$', ''
+        $esColeccionEntera = $objetivoNormalizado -eq '.' -or $objetivoNormalizado -eq ''
+        [string[]]$objetivos = if ($esColeccionEntera -or $objetivoNormalizado -match '^auth([\\/]|$)') {
+            @($Objetivo)
+        } else {
+            @('auth/login.yml', $Objetivo)
+        }
+        & $bru.Source run @objetivos -r --env local --reporter-json $reporte --reporter-skip-all-headers `
             --reporter-skip-body @extra 2>&1 | ForEach-Object { "$_" } | Set-Content -LiteralPath $bruLog
         $codigo = $LASTEXITCODE
     } finally {
@@ -316,7 +323,7 @@ try {
     # y una carpeta sin login dejaria la fila vencida que siembra test-data.sql y daria un falso rojo.
     # Y solo con los datos recien cargados: sin la fila de 8 dias, un DELETE roto pasaria en verde, y
     # con una carga de hace dias las filas que deben quedar ya vencieron de verdad.
-    if ($RecargarDatos -and ($Objetivo -replace '[\\/]+$', '') -eq '.' -and
+    if ($RecargarDatos -and $esColeccionEntera -and
             (PsqlLocal 'check-refresh-tokens.sql') -ne 0) {
         Write-Host 'La limpieza de refresh tokens no hizo lo esperado (check-refresh-tokens.sql).' -ForegroundColor Red
         if ($codigo -eq 0) { $codigo = 6 }
