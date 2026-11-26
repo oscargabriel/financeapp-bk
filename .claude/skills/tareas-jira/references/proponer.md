@@ -25,9 +25,10 @@ anterior si no hay una regla de uso, y `High` con la regla escrita ya cubre el c
 primero". Si la mayoría de los issues tomables acaba en `High`, la prioridad dejó de discriminar: se
 recalibra, no se agregan niveles.
 
-`getJiraIssue` del elegido, con `responseContentFormat: "markdown"` y
-`fields: ["summary", "description", "parent", "issuelinks", "components"]`, para leer `## Contexto`,
-`## Criterios de aceptación`, sus enlaces y su componente.
+`jira.ps1 leer FIN-n` del elegido, para leer `## Contexto`, `## Criterios de aceptación`, sus
+enlaces, su componente y sus comentarios. `getJiraIssue` (en markdown, con
+`fields: ["summary", "description", "parent", "issuelinks", "components"]`) queda solo como respaldo,
+cuando el script no puede correr (*Sin `jira.ps1`* de `jira-falla.md`).
 
 **Si los criterios no permiten decidir cuándo el issue está hecho, no lo tomes.** Deja la duda en un
 comentario (`jira.ps1 comentar`), mantén el estado en `Por hacer` y dilo en chat.
@@ -39,9 +40,8 @@ usuario; el change los implementa.
 
 ### El epic de la tarea
 
-Después, `getJiraIssue` del epic (`parent`), también en markdown y con
-`fields: ["description", "labels"]`, para leer sus `## Decisiones`,
-`## Fuera de alcance`, `## Flujo` y `## Pedidos`. Ahí está lo acordado con el usuario para todo el
+Después, `jira.ps1 leer FIN-e -Campos description,labels` del epic (`parent`), para leer sus
+`## Decisiones`, `## Fuera de alcance`, `## Flujo` y `## Pedidos`. Ahí está lo acordado con el usuario para todo el
 tema, y la tarea no lo repite. El flujo dice qué otras tareas del tema hay, en los dos repos, y en qué
 orden; los pedidos, lo que dijo el usuario con sus palabras.
 
@@ -64,7 +64,7 @@ lo que tiene que estar cerrado antes con enlaces `is blocked by`, y lo repite co
 ```
 
 **Antes de tomar un issue, revisar los dos.** El estado de los que lo bloquean se pide en una sola
-llamada, `jira.ps1 estado FIN-a FIN-b`, no con un `getJiraIssue` por cada uno. Si alguno no está en
+llamada, `jira.ps1 estado FIN-a FIN-b`, no con un `leer` por cada uno. Si alguno no está en
 `Por revisar` o `Listo`, no lo tomes: dilo en chat y ofrece el que lo desbloquea. Una dependencia
 escrita como "FA-n (entregada, queda en Notion)" ya está cumplida.
 

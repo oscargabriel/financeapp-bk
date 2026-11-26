@@ -76,8 +76,13 @@ todo el contexto.
   niega lo mismo que en Claude, además leer un archivo de secretos, y nombrar en la shell o leer
   las credenciales de usuario de Claude, Codex y Antigravity, que en agy ninguna guardia de usuario
   cubre.
-- El MCP `atlassian` se autentica una vez por máquina desde la TUI de `agy`, al primer uso. Sin eso,
-  el ciclo sigue con `jira.ps1` (*Sin `jira.ps1`* de `jira-falla.md` es el caso inverso).
+- El MCP `atlassian` se autentica una vez por máquina desde la TUI de `agy`, al primer uso, pero
+  agy arranca sin él en cada sesión: carga los MCP de plugins antes de terminar su login (en su log,
+  `Not reloading plugin MCP servers: … not logged into Antigravity`; pasó en FIN-294, FIN-295 y de FIN-305 a FIN-308). El
+  ciclo no lo necesita: Jira se lee y se escribe con `jira.ps1`, y el MCP es el respaldo de
+  `jira-falla.md`. Si hace falta y falta, el paso para el usuario es abrir `/mcp`, que lo carga en
+  la misma sesión, comprobar que el modo sigue en `accept-edits` y pedir que se reintente. No se
+  reinicia la sesión.
 
 ## Modo auto
 

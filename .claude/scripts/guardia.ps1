@@ -30,9 +30,10 @@ if ($agy) {
 }
 if (-not $entrada.tool_name) { throw 'entrada sin tool_name' }
 
-$secretos = 'application-(local|prod)\.ya?ml|bruno[\\/]+\.env(?![\w.-])|bruno[\\/]+environments[\\/]+local-|bruno-personal[\\/]+environments|\.credentials\.json|[\\/]\.codex[\\/]+auth\.json|credential-user-scope'
+$secretos = 'application-(local|prod)\.ya?ml|bruno[\\/]+\.env(?![\w.-])|bruno[\\/]+environments[\\/]+local-|bruno-personal[\\/]+environments|\.credentials\.json|[\\/]\.codex[\\/]+auth\.json|credential-user-scope|mcp_oauth_tokens\.json'
 $lista = 'application-local/prod.yaml, bruno/.env, bruno/environments/local-*, bruno-personal/environments, ' +
-    'el .credentials.json de Claude, el auth.json de Codex o el credential-user-scope de Antigravity'
+    'el .credentials.json de Claude, el auth.json de Codex, el credential-user-scope de Antigravity o ' +
+    'el mcp_oauth_tokens.json de agy'
 
 function Negar([string]$motivo) {
     if ($agy) { @{ decision = 'deny'; reason = $motivo } | ConvertTo-Json -Compress; exit 0 }

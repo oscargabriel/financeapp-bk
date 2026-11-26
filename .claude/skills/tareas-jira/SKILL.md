@@ -83,8 +83,8 @@ dejan como están.
 Cada campo de Jira llega con todo su objeto REST (URLs, íconos, el issue enlazado completo): se
 piden solo los campos que dice cada paso. `createJiraIssue`, `editJiraIssue`,
 `transitionJiraIssue` y `addCommentToJiraIssue` del MCP devuelven el issue o el comentario enteros:
-toda escritura va con `jira.ps1`, y el MCP queda para leer descripciones en markdown
-(`getJiraIssue`).
+toda lectura y escritura va con `jira.ps1` (un issue entero en markdown, con `jira.ps1 leer`), y el
+MCP queda de respaldo (`references/jira-falla.md`).
 
 ### `jira.ps1`
 
