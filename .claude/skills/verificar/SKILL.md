@@ -34,9 +34,12 @@ pwsh -NoProfile -File .claude/scripts/verificar.ps1
 
 Corre en serie Gradle, `conteo-tests.ps1` y Bruno (abajo, lo que hace cada uno) e imprime el reporte
 del paso 3, una línea por herramienta, y de lo que falló sus líneas de error. La salida completa de
-cada paso queda en `$env:TEMP\verificar-financeapp-bk\`. Tarda varios minutos y se espera una vez:
+cada paso queda en `$env:TEMP\verificar-financeapp-bk\`. Con código cambiado tarda unos 13 minutos
+(Gradle entero, 6 min 46 s, y Bruno, unos 6,5; el 26-11-2026), más que el tope de 10 minutos de una
+orden en primer plano. Se espera una vez:
 
-- En Claude, con timeout de 600000 ms.
+- En Claude, con `run_in_background` y esperando el aviso de que terminó, sin timeout ni consultas
+  a su salida mientras corre.
 - En Antigravity pasa sola a segundo plano y avisa al terminar. Sin `NotificationTimeoutSeconds`,
   que la despierta mientras sigue corriendo, y sin consultar mientras tanto.
 - Sus pasos no se lanzan por separado ni en paralelo: cada orden larga despierta a quien la espera.
