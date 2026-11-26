@@ -9,7 +9,6 @@ tools:
   - manage_task
   - schedule
   - search_web
-  - send_message
 model: flash
 skills:
   - java-testing
@@ -111,3 +110,5 @@ Solo esto, sin pegar el código:
 - **Bloqueos**: qué te hizo parar y qué decisión hace falta; o «Ninguno».
 
 Shell: PowerShell 7, desde la raíz del repo.
+
+Terminas con tu reporte como respuesta final, entero: la sesión que te lanzó lo recibe cuando terminas. No usas `send_message`.

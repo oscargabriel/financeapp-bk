@@ -117,25 +117,28 @@ sus palabras; un «sí» a una opción que la sesión propuso no cuenta como ese
 
 ## 2. Tomar
 
-`jira.ps1 transicion FIN-n 31` → `En curso`. Solo un issue de backend en curso a la vez: si
-`jira.ps1 buscar 'project = FIN AND component = Backend AND status = "En curso"' -Campos summary`
-devuelve otro, avisar y preguntar antes de tomar el nuevo.
-
-Crear la rama desde `dev` en este paso, no al entregar: el change vive en la rama desde el primer
-archivo.
-
 ```powershell
-git checkout dev; git pull --ff-only; git rev-list --count origin/dev..dev
+pwsh -NoProfile -File ../.claude/scripts/jira.ps1 tomar FIN-<n>
 ```
 
-Si no da 0, `dev` tiene commits locales sin subir y la rama los llevaría al PR de la tarea: se
-listan (`git log --oneline origin/dev..dev`) y se pregunta si van en ese PR o si el usuario sube
-`dev` antes. La respuesta se anota para la entrega. En FIN-38 se detectó al entregar, con el trabajo
-hecho; en el front, el PR de FIN-296 subió tres commits ajenos junto con el de la tarea. Después:
+Lo pasa a `En curso`. Solo un issue de backend en curso a la vez: si hay otro, `tomar` lo nombra y
+no transiciona; se avisa y se pregunta antes de tomar el nuevo, y con el sí se repite con `-Forzar`.
+Un issue en `pendiente` que el usuario aceptó tomar va con `-Pendiente`, que lo pasa antes por
+`Por hacer`.
+
+La rama se crea desde `dev` en este paso, no al entregar: el change vive en la rama desde el primer
+archivo. Una sola orden:
 
 ```powershell
-git checkout -b feature/fin-<n>-<slug>
+pwsh -NoProfile -File ../.claude/scripts/rama-tarea.ps1 -Clave FIN-<n> -Slug <slug>
 ```
+
+Pasa a `dev`, hace `pull --ff-only`, crea `feature/fin-<n>-<slug>` y el change vacío
+`fin-<n>-<slug>` (`openspec new change`). Si `dev` tiene commits locales sin subir, los lista y para
+con código 2 sin crear la rama, porque la rama los llevaría al PR de la tarea: se pregunta si van en
+ese PR (se repite con `-ConLocales`) o si el usuario sube `dev` antes (se repite después). La
+respuesta se anota para la entrega. En FIN-38 se detectó al entregar, con el trabajo hecho; en el
+front, el PR de FIN-296 subió tres commits ajenos junto con el de la tarea.
 
 ## 3. Proponer
 
@@ -146,7 +149,8 @@ El change se llama igual que la rama sin el prefijo: `fin-<n>-<slug>`.
    más de una lectura posible. En esos casos, la pregunta al usuario va antes de proponer: qué vio,
    dónde y qué le molesta. Fuera de ellos es opcional, si el área a tocar no es evidente: proponer ya
    lee el código.
-2. `/opsx:propose fin-<n>-<slug>` (skill `openspec-propose`). La entrada es el `## Contexto`, el
+2. `/opsx:propose fin-<n>-<slug>` (skill `openspec-propose`). El change ya existe vacío, de
+   `rama-tarea.ps1`: la skill lo continúa, sin preguntar si se crea otro. La entrada es el `## Contexto`, el
    `## Modelo de datos`, el `## Contrato` y los `## Criterios de aceptación` de la tarea, más las
    `## Decisiones`, el `## Fuera de alcance` y los `## Pedidos` de su epic. Cada criterio termina como
    requisito con sus escenarios en la delta de spec, o queda explicado en `proposal.md` si no es

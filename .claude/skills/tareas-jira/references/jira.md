@@ -17,6 +17,7 @@ escritura. Se llama con
 | El enlace de un issue, para el chat | `url FIN-60`. No se escribe de memoria |
 | Buscar, o revisar dependencias | `buscar '<JQL>' -Campos summary,status -Max 5`, solo con los campos del propósito; sin `-Campos` trae `summary`, `status`, `components`, `parent` e `issuelinks` |
 | Transicionar | `transicion FIN-60 21` |
+| Tomar un issue | `tomar FIN-60`: lo pasa a `En curso` (31) si nadie más tiene en curso uno de su componente; si lo hay, lo nombra y no transiciona. Desde `pendiente`, `-Pendiente`, que pasa antes por `Por hacer` (21); con otro del componente en curso y el sí del usuario, `-Forzar` |
 | Agregar o quitar etiquetas, conservando las demás | `etiquetas FIN-60 -Agregar descartada` / `-Quitar descartada` |
 | Reescribir una descripción | `descripcion FIN-60 -Archivo <carpeta>/FIN-60.md` |
 | Comentar | `comentar FIN-60 -Archivo <carpeta>/comentario.md` |

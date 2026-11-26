@@ -112,12 +112,15 @@ pasa de los 2 min que corta una llamada por defecto.
 
 `-Archivos` lleva **solo** los archivos y carpetas del issue, incluido todo `openspec/` que tocó: el
 working tree suele tener cambios del usuario que no son de la entrega. Van separadas por comas, en
-una variable array o sueltas. Primero con `-Simular`, que valida la rama, que el stage no tenga
-nada fuera de `-Archivos` (un `git mv` que pidió `tasks.md` entra si van su origen y su destino, o
-una carpeta que los contenga) y que cada ruta tenga cambios, y lista lo que va a entrar. Un change
-archivado va por su ruta de `archive/`: si se nombra la de `openspec/changes/`, el script dice cuál.
+una variable array o sueltas. Se corre una vez, sin `-Simular`: antes de escribir nada valida lo
+mismo que la simulación (los archivos de mensaje, cuerpo y notas, el `## Fuera de alcance`, la
+rama, que el stage no tenga nada fuera de `-Archivos` y que cada ruta tenga cambios) y si algo falla
+para sin tocar nada. Un `git mv` que pidió `tasks.md` entra si van su origen y su destino, o una
+carpeta que los contenga. Un change archivado va por su ruta de `archive/`: si se nombra la de
+`openspec/changes/`, el script dice cuál. Lo que entra se mira antes, con `git status --short` de
+esas rutas, si una carpeta puede llevar cambios del usuario.
 
-Sin `-Simular`, en este orden: `git add` de esas rutas, commit, push, `gh pr create --base dev`,
+Después de validar, en este orden: `git add` de esas rutas, commit, push, `gh pr create --base dev`,
 `merge-pr-dev.ps1` (espera hasta 8 min a que el check del PR termine y no mergea si no pasa o no
 termina a tiempo; después, merge con merge commit, vuelta a `dev` con `pull --ff-only`, apartando y
 reponiendo los cambios locales, y borrado en el remoto y en local de las `feature/*` que ya llegaron

@@ -9,7 +9,6 @@ tools:
   - manage_task
   - schedule
   - search_web
-  - send_message
 model: flash
 subagent: true
 mainAgent: false
@@ -107,3 +106,5 @@ Solo esto, sin pegar salidas largas:
 - **Bloqueos**: qué te hizo parar; o «Ninguno».
 
 Shell: PowerShell 7, desde la raíz del repo.
+
+Terminas con tu reporte como respuesta final, entero: la sesión que te lanzó lo recibe cuando terminas. No usas `send_message`.

@@ -27,17 +27,23 @@ Todo sale de `.claude/` y no se edita a mano, salvo esta regla: un cambio va al 
 | `verificar` | La sesión lanza `verificador` con el pedido de seguir `.claude/skills/verificar/SKILL.md` y devolver su reporte |
 | `code-review` | Donde `aplicar.md` pide `code-review high` (*Revisar antes de archivar*), la sesión lanza `revisor` (`model: flash`) con el change y la línea `Riesgo: ítem <N> (<motivo>)`, y sigue con sus hallazgos como con los de `code-review`. Con un ítem nombrado la revisión no se salta; si `revisor` falla, la sesión para y lo dice. No se reemplaza con la investigación integrada de agy: en bk, el 24-11-2026, costó 5M en XHigh. `revisor` con flash, sobre FIN-306 con las cuatro correcciones de su *Riesgo* deshechas (19 archivos, +915/−127), encontró el desalojo no atómico de `liberarLugar` (media) y no las tres menores (la aserción de rollback del test, las variables nuevas en `docs/despliegue.md` y la IP sintética de Bruno), con 166k tokens nuevos y 1,2M de caché en 3,5 min |
 | Comandos de OpenSpec | Skill `openspec-<x>` o workflow `opsx-<x>` |
-| Archivar | El `mkdir -p` y el `mv` de `openspec-archive-change` van como una sola orden, `Move-Item openspec/changes/<change> openspec/changes/archive/<fecha>-<change>`, con `/` y sin `New-Item` (`archive/` ya existe): así coincide con el permiso |
+| Archivar | `openspec archive <change> --yes`, como dice el paso 7 de `aplicar.md`. Si se cae a la skill `openspec-archive-change`, su `mkdir -p` y su `mv` van como una sola orden, `Move-Item openspec/changes/<change> openspec/changes/archive/<fecha>-<change>`, con `/` y sin `New-Item` (`archive/` ya existe): así coincide con el permiso |
 | Leer y editar | `read_file`, que también lista carpetas; las búsquedas, con `git grep -n` por `run_command` (`rg` no está instalado). Se edita con `edit_file` y `write_file`, que valen donde una skill dice `Edit` o `Write` |
-| Segundo plano | `run_command` cierra al terminar los procesos que lanzó, también los que un script lanza con `Start-Process`. Lo que debe seguir vivo va con `IsDaemon: true`, se espera con `schedule` y se cierra con `manage_task` (`Action: kill`). La app del `probador` va así con `servidores.ps1 -Levantar -Quedarse`: `-Esperar` sale cuando responde y `-Detener` la cierra y termina la tarea (los pasos están en el `probador`). `verificar-bruno.ps1` levanta y apaga la app en el mismo comando: va sin `IsDaemon` |
+| Segundo plano | `run_command` cierra al terminar los procesos que lanzó, también los que un script lanza con `Start-Process`. Lo que debe seguir vivo va con `IsDaemon: true`, se espera con `schedule` y se cierra con `manage_task` (`Action: kill`). La app del `probador` va así con `servidores.ps1 -Levantar -Quedarse`: `-Esperar` sale cuando responde y `-Detener` la cierra y termina la tarea (los pasos están en el `probador`). `verificar.ps1` y `verificar-bruno.ps1` levantan y apagan la app en el mismo comando: van sin `IsDaemon` |
 | Scratchpad | `$env:TEMP/fin-<n>/`, fuera del repo |
 | Modelos | La sesión corre con Gemini 4 Neon (Medium), que toma de la configuración de usuario de agy; el hook `SessionStart` (`modelo.ps1`) avisa si arranca con otro. Los tres subagentes llevan `model: flash`, que con la suscripción corre como Gemini 4 Hydrogen High. En el frontmatter, `pro` es Hydrogen XHigh e `inherit` el modelo de la sesión; ningún valor da Gemini 3.8 Flash |
 
-**Esperas.** `invoke_subagent` es asíncrono: el subagente contesta con `send_message`, y la sesión
-espera ese mensaje sin consultar mientras tanto. Un comando de más de un minuto (`gradlew build`,
-`verificar-bruno.ps1`, `entregar.ps1`) pasa solo a segundo plano al vencer su `WaitMsBeforeAsync`, y
-la sesión recibe un aviso cuando termina: no se sigue con esperas cortas, porque cada consulta relee
-todo el contexto.
+**Esperas.** Cada turno relee todo el contexto, así que no se espera con turnos:
+
+- `invoke_subagent` es asíncrono. El subagente termina con su reporte como respuesta final, sin
+  `send_message`, y agy despierta a la sesión con el aviso de que quedó inactivo y ese texto. La
+  sesión no consulta mientras tanto.
+- Un comando de más de 10 s (`verificar.ps1`, `entregar.ps1`) pasa solo a segundo plano al vencer
+  su `WaitMsBeforeAsync`, que no admite más, y la sesión recibe un aviso cuando termina.
+- No se lanzan en paralelo órdenes largas que se esperan juntas: cada una despierta por separado.
+  Van en serie en un solo comando; para verificar, `verificar.ps1`.
+- `NotificationTimeoutSeconds` no se fija por debajo de lo que dura la orden: despierta a la sesión
+  mientras sigue corriendo. Sin él, el aviso llega al terminar.
 
 ## Permisos
 
@@ -57,8 +63,8 @@ todo el contexto.
   `Get-ChildItem`, `Select-String`, `Get-NetTCPConnection` o `Test-Path`; el `Move-Item` de
   *Archivar*; las herramientas de Jira que usa el ciclo y las de Playwright del `probador`. Lo demás
   pide aprobación. Un script se llama siempre `pwsh -NoProfile -File .claude/scripts/<x>.ps1 …` (o
-  `../.claude/scripts/` para `jira.ps1` y `entregar.ps1`), con `/` y la ruta relativa: así coincide
-  con el permiso.
+  `../.claude/scripts/` para `jira.ps1`, `rama-tarea.ps1` y `entregar.ps1`), con `/` y la ruta
+  relativa: así coincide con el permiso.
 - **Una orden por `run_command`.** El permiso se compara con la línea entera: pide aprobación lo que
   lleve fuera de comillas `;`, `&`, `|`, `>`, `$`, paréntesis, llaves o un salto de línea. Se
   admiten al final `2>&1` y una tubería a `Select-String`, `Where-Object`, `Measure-Object`,
@@ -69,7 +75,7 @@ todo el contexto.
 - **Una aprobación que pide un subagente vence a los 60 s y lo corta**, y una de la sesión la deja
   esperando hasta que alguien conteste. Por eso una orden va en la forma permitida: nada de
   `pwsh -Command` ni `node -e` de varias líneas. Los tests se cuentan con
-  `conteo-tests.ps1`, como dice `verificar`; un puerto se mira con `Get-NetTCPConnection -LocalPort
+  `verificar.ps1`, como dice `verificar`; un puerto se mira con `Get-NetTCPConnection -LocalPort
   <n>`; las búsquedas van con `git grep -n`, o con `Select-String` fuera de lo versionado. Si lo que hace falta no cabe en el permiso, el subagente lo
   reporta como bloqueo en vez de improvisar.
 - `guardia.ps1` es el hook `PreToolUse` de `run_command`, `read_file`, `write_file` y `edit_file`:
@@ -99,8 +105,8 @@ En auto, `write_file` y `edit_file` en el repo no preguntan, los subagentes here
 Por eso `BypassSandbox: true` va desde el primer intento, y solo, en las órdenes de *Permisos* que
 necesitan algo de eso: `./gradlew`, `npm`, `npx`, `ng`, `node`, `bru`, `openspec`, `psql`, `git`
 cuando escribe o usa la red (`add`, `commit`, `checkout`, `switch`, `merge`, `fetch`, `pull`,
-`push`), el `Move-Item` de *Archivar*, `servidores.ps1`, `verificar-bruno.ps1`, `entorno-local.ps1`,
-`jira.ps1` y `entregar.ps1`. Nunca en otra orden, nunca para repetir una que negó la guardia o un
+`push`), el `Move-Item` de *Archivar*, `servidores.ps1`, `verificar.ps1`, `verificar-bruno.ps1`,
+`entorno-local.ps1`, `jira.ps1`, `rama-tarea.ps1` y `entregar.ps1`. Nunca en otra orden, nunca para repetir una que negó la guardia o un
 permiso, y nunca ante un `sandbox configuration error`.
 
 - Cada bypass lo revisan los monitores de agy: `sir_flash_lite` lo marca siempre y

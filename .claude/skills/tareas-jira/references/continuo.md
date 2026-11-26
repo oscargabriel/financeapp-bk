@@ -34,7 +34,8 @@ revisión; el flujo normal arranca la implementación con 60-80k.
 
 Se dice en chat la lista y el orden, con lo que quedó fuera y por qué, y se hace la comprobación de
 `dev` de *2. Tomar* (`git rev-list --count origin/dev..dev`). Es la única pregunta previsible: se
-hace aquí y no a mitad del lote. Si la sesión retoma tras un corte (un límite de uso, una
+hace aquí y no a mitad del lote. Si los commits van en el PR, `rama-tarea.ps1` va con `-ConLocales`
+en la primera tarea. Si la sesión retoma tras un corte (un límite de uso, una
 interrupción) sin haber dicho la lista, la dice al retomar, antes de seguir: las dos primeras
 corridas arrancaron cortadas, retomaron con «continua» y ninguna la dijo.
 

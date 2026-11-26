@@ -4,7 +4,6 @@ description: "Revisa la rama de un issue antes de archivar, en lugar del code-re
 tools:
   - read_file
   - run_command
-  - send_message
 model: flash
 subagent: true
 mainAgent: false
@@ -46,7 +45,8 @@ Respondes en español.
 
 ## Reporte
 
-Solo esto, con `send_message` a la sesión:
+Solo esto, como respuesta final y entero: la sesión lo recibe cuando terminas. No usas
+`send_message`.
 
 - **Hallazgos**: cada uno con `ruta:línea`, qué falla, el escenario que lo reproduce y su gravedad
   (`alta` si rompe un caso real del issue o del ítem, `media` si rompe otro llamador o un borde,
