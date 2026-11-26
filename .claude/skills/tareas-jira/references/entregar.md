@@ -220,9 +220,9 @@ a FIN-295 tocó cinco. Al cerrar un issue que tiene la sección, se lee su etiqu
 1. `jira.ps1 buscar 'labels = "<etiqueta>" AND status in ("pendiente", "Por hacer", "En curso") AND text ~ "\"Validación del usuario\""' -Campos summary,components`.
    Si devuelve alguno, el lote no terminó y no se hace nada más. Entra `pendiente` porque un lote
    también deja ahí issues que esperan una decisión.
-2. Si no, `labels = "<etiqueta>" AND status = "Por revisar" AND text ~ "\"Validación del usuario\""`, y
-   de cada uno `getJiraIssue` en markdown con `fields: ["description"]`, para leer su
-   `## Validación del usuario`. La frase va entre comillas escapadas para que Jira la busque
+2. Si no, `jira.ps1 buscar 'labels = "<etiqueta>" AND status = "Por revisar" AND text ~ "\"Validación del usuario\""' -Campos summary`,
+   y de todos los que devuelva, en una llamada, `jira.ps1 leer FIN-a FIN-b -Campos description`,
+   para leer su `## Validación del usuario`. La frase va entre comillas escapadas para que Jira la busque
    exacta: con palabras sueltas entraría un issue de agente que las mencione.
 3. Una viñeta de **Pendiente para ti** junta las listas `Antes del pase`, por issue, y le recuerda
    al usuario que las pruebe en local antes de tomar los issues en `pendiente` que dejaron los
