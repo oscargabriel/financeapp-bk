@@ -43,6 +43,9 @@ application-prod.yaml
 ### Claude Code (config por usuario, no versionada) ###
 .claude/settings.local.json
 
+### Exportes e informes (facturación, movimientos): datos reales, no se versionan ###
+*.csv
+
 ### Coleccion Bruno personal: datos financieros reales contra Neon (no versionada) ###
 bruno-personal/
 
