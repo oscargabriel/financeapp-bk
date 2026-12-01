@@ -43,7 +43,10 @@ issue que abrió un agente queda en `pendiente` hasta esa revisión (paso 10 de
 
 Proyecto `FIN`.
 
-Todas las llamadas al MCP `atlassian` llevan `cloudId` = `d1af94ae-8a43-4c17-b205-f6376c06f68d`.
+Todas las llamadas al MCP `atlassian` llevan el `cloudId` del sitio, que no se versiona: sale de la
+variable de entorno de usuario `JIRA_CLOUD_ID`, junto a `JIRA_EMAIL` y `JIRA_API_TOKEN`
+(`[Environment]::GetEnvironmentVariable('JIRA_CLOUD_ID', 'User')`). Si está vacía, lo devuelve
+`getAccessibleAtlassianResources` del mismo MCP; se pide una vez por sesión.
 Cada issue tiene una clave `FIN-n`. Úsala al referirte a una tarea en el chat, en la rama y en los
 mensajes de commit.
 
