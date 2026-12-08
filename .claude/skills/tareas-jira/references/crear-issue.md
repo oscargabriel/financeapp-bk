@@ -139,8 +139,10 @@ Los epics vigentes salen de `project = FIN AND issuetype = Epic AND statusCatego
 Antes de redactar un issue, se cruza con las tareas abiertas de su epic
 (`parent = FIN-x AND statusCategory != Done`) y con las de otros epics que toquen lo mismo
 (`project = FIN AND issuetype != Epic AND statusCategory != Done AND text ~ "<palabra clave>"`, una
-consulta por palabra clave: la ruta, la tabla, el archivo), con `summary`, `status` y `components`; los `issuelinks` se piden después, con
-`key in (...)`, solo de las coincidencias. Las dos consultas incluyen los issues del otro repo.
+consulta por palabra clave: la ruta, la tabla, el archivo), con `summary`, `status` y `components`.
+Las coincidencias se leen antes de decidir, todas en una llamada, con
+`jira.ps1 leer FIN-a FIN-b -Campos description,issuelinks`, que trae su texto y sus enlaces. Las
+dos consultas incluyen los issues del otro repo.
 
 **Es dependencia** —enlace `Blocks` y línea en `## Depende de`— cuando el issue:
 

@@ -58,7 +58,7 @@ sesiones. Un agente no usa ni cierra lo que esté en un puerto ajeno:
 | Puerto | De quién | Cómo se levanta |
 |---|---|---|
 | 8080 y 4200 | El usuario (IntelliJ, `bootRun` o `ng serve` a mano) | A mano; ningún agente los usa |
-| 8081 | Los agentes de este repo | `verificar-bruno.ps1`, que corrido por un agente (`CLAUDECODE=1`) usa el 8081 si no recibe `-Puerto`; y `servidores.ps1 -Levantar` / `-Detener` para el `probador` |
+| 8081 | Los agentes de este repo | `verificar-bruno.ps1`, que corrido por un agente (`CLAUDECODE=1` o `ANTIGRAVITY_AGENT=1`) usa el 8081 si no recibe `-Puerto`; y `servidores.ps1 -Levantar` / `-Detener` para el `probador` |
 | 8082 y 4201 | El `probador` de financeapp-fr | Su `servidores.ps1`, con el back desde el worktree `../financeapp-bk-probador` en `origin/dev`, nunca desde este working tree |
 
 `servidores.ps1` anota el PID que escucha en `build/servidores/estado.json` y `-Detener` cierra

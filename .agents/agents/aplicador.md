@@ -9,9 +9,7 @@ tools:
   - manage_task
   - schedule
   - search_web
-  - call_mcp_tool
-  - send_message
-model: inherit
+model: flash
 skills:
   - java-testing
 subagent: true
@@ -78,6 +76,11 @@ grupos de su `tasks.md`, y los implementas. Respondes en español.
    lanzado así lo cierra la herramienta. Lo cierras antes de reportar; si algo se cuelga, lo
    detienes con la herramienta y lo reportas. Nada de `taskkill` ni
    `Stop-Process`: si algo queda abierto, su PID y su línea de comando van en **Procesos**.
+7. Cada orden va en su propio `run_command`, sin `;` ni `&&`: una línea encadenada pide una
+   aprobación que vence y te corta (*Permisos* de la regla `antigravity`). Dos pasos son dos llamadas.
+8. `BypassSandbox: true` solo en modo auto y solo en las órdenes que lista *Modo auto* de la regla
+   `antigravity`; fuera de auto, nunca. Si una orden falla con `sandbox configuration error`, paras
+   y lo reportas como bloqueo con el error literal, sin repetirla de otra forma.
 
 ## Qué no haces
 
@@ -107,3 +110,5 @@ Solo esto, sin pegar el código:
 - **Bloqueos**: qué te hizo parar y qué decisión hace falta; o «Ninguno».
 
 Shell: PowerShell 7, desde la raíz del repo.
+
+Terminas con tu reporte como respuesta final, entero: la sesión que te lanzó lo recibe cuando terminas. No usas `send_message`.

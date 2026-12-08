@@ -248,6 +248,8 @@ class CloudRunConfigTest {
         assertThat(entorno.getRequiredProperty("login.intentos.max-fallos", Integer.class)).isEqualTo(5);
         assertThat(entorno.getRequiredProperty("login.intentos.ventana")).isEqualTo("15m");
         assertThat(entorno.getRequiredProperty("login.intentos.max-entradas", Integer.class)).isEqualTo(10_000);
+        assertThat(entorno.getRequiredProperty("login.intentos.max-fallos-ip", Integer.class)).isEqualTo(30);
+        assertThat(entorno.getRequiredProperty("login.intentos.ventana-ip")).isEqualTo("15m");
     }
 
     @Test
@@ -256,12 +258,16 @@ class CloudRunConfigTest {
         variables.put("LOGIN_INTENTOS_MAX_FALLOS", "3");
         variables.put("LOGIN_INTENTOS_VENTANA", "5m");
         variables.put("LOGIN_INTENTOS_MAX_ENTRADAS", "500");
+        variables.put("LOGIN_INTENTOS_MAX_FALLOS_IP", "20");
+        variables.put("LOGIN_INTENTOS_VENTANA_IP", "10m");
 
         StandardEnvironment entorno = configuracion(variables);
 
         assertThat(entorno.getRequiredProperty("login.intentos.max-fallos", Integer.class)).isEqualTo(3);
         assertThat(entorno.getRequiredProperty("login.intentos.ventana")).isEqualTo("5m");
         assertThat(entorno.getRequiredProperty("login.intentos.max-entradas", Integer.class)).isEqualTo(500);
+        assertThat(entorno.getRequiredProperty("login.intentos.max-fallos-ip", Integer.class)).isEqualTo(20);
+        assertThat(entorno.getRequiredProperty("login.intentos.ventana-ip")).isEqualTo("10m");
     }
 
     /** La sesion dura 24 horas desde el login sin tocar el servicio (FIN-47). */

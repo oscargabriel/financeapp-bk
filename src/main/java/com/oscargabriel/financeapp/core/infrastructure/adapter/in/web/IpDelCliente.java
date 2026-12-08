@@ -5,16 +5,22 @@ import java.net.InetSocketAddress;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.regex.Pattern;
 
 import org.springframework.http.server.reactive.ServerHttpRequest;
 
 /**
- * La IP con la que el login cuenta los intentos: el ultimo valor de {@code X-Forwarded-For}, que es el
- * que agrega la plataforma; lo que el cliente escriba queda a la izquierda y no cambia el par. Sin la
- * cabecera, la direccion remota de la conexion. Es a proposito el ultimo y no el primero, que es lo
- * que toma {@code server.forward-headers-strategy} (design.md de FIN-291, decision 6).
+ * Identificador del cliente para el limite de intentos del login: primero {@code X-Financeapp-Cliente}
+ * si llega una sola vez con 43 caracteres base64url sin relleno ({@code [A-Za-z0-9_-]}); si falta,
+ * viene repetida o esta mal formada, cae al ultimo valor de {@code X-Forwarded-For}, que es el que
+ * agrega la plataforma (lo que el cliente escriba queda a la izquierda y no cambia el par;
+ * design.md de FIN-291, decision 6), o a la direccion remota de la conexion.
  */
 final class IpDelCliente {
+
+    private static final String CABECERA_CLIENTE = "X-Financeapp-Cliente";
+
+    private static final Pattern FORMATO_CLIENTE = Pattern.compile("[A-Za-z0-9_-]{43}");
 
     private static final String CABECERA = "X-Forwarded-For";
 
@@ -25,9 +31,20 @@ final class IpDelCliente {
     }
 
     static String de(ServerHttpRequest request) {
-        return delUltimoValorDeLaCabecera(request.getHeaders().get(CABECERA))
+        return deLaCabeceraDeCliente(request.getHeaders().get(CABECERA_CLIENTE))
+                .or(() -> delUltimoValorDeLaCabecera(request.getHeaders().get(CABECERA)))
                 .or(() -> deLaConexion(request.getRemoteAddress()))
                 .orElse(DESCONOCIDA);
+    }
+
+    private static Optional<String> deLaCabeceraDeCliente(List<String> lineas) {
+        if (lineas == null || lineas.size() != 1) {
+            return Optional.empty();
+        }
+        String valor = lineas.getFirst();
+        return FORMATO_CLIENTE.matcher(valor).matches()
+                ? Optional.of(valor)
+                : Optional.empty();
     }
 
     private static Optional<String> delUltimoValorDeLaCabecera(List<String> lineas) {

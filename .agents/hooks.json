@@ -17,7 +17,7 @@
     "SessionStart": [
       {
         "type": "command",
-        "command": "pwsh -NoProfile -File ..\\.claude\\scripts\\modelo.ps1 -Esperado \"gemini-3.8-flash-medium\"",
+        "command": "pwsh -NoProfile -File ..\\.claude\\scripts\\modelo.ps1 -Esperado \"gemini-4-neon-medium\"",
         "timeout": 30
       }
     ]

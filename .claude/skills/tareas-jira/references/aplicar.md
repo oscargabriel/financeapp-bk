@@ -218,13 +218,21 @@ principal, la delta archivada, su `design.md` y `docs/api/`: en FIN-266 esa tand
 
 ## 7. Archivar
 
-`/opsx:archive fin-<n>-<slug>` (skill `openspec-archive-change`) **en la misma rama**, antes del PR:
-la delta se fusiona en `openspec/specs/` y el change pasa a
-`openspec/changes/archive/<fecha>-fin-<n>-<slug>/`. Se archiva dentro del PR porque aquí el merge a
-`dev` es inmediato; esperar al merge, como recomienda OpenSpec, no protegería nada.
+Se archiva **en la misma rama**, antes del PR: la delta se fusiona en `openspec/specs/` y el change
+pasa a `openspec/changes/archive/<fecha>-fin-<n>-<slug>/`. Se archiva dentro del PR porque aquí el
+merge a `dev` es inmediato; esperar al merge, como recomienda OpenSpec, no protegería nada.
 
-La fusión la hace la skill de archivo. Si para hacerla se escribe un programa propio (en TEMP),
-se acepta, pero se dice en el resumen para el usuario y ese diff se revisa requisito por requisito.
+```powershell
+openspec archive fin-<n>-<slug> --yes
+```
+
+Fusiona la delta en las specs principales, mueve el change y valida, en una orden. Un change con
+`skip_specs: true` en su `.openspec.yaml` va con `--skip-specs`. No se lee la skill
+`openspec-archive-change` ni se fusiona a mano: con seis changes ya archivados de bk y fr (ADDED,
+MODIFIED, los dos juntos, una spec nueva y uno sin specs) la CLI dejó las mismas specs que el
+archivado real, salvo que pone un requisito ADDED al final de la spec. Si la CLI falla, se archiva
+con `/opsx:archive fin-<n>-<slug>` (skill `openspec-archive-change`) y se dice en el resumen para
+el usuario.
 
 Revisar el diff de `openspec/specs/`: es lo que va a leer el siguiente. Si la delta toca una
 capacidad que describía una memoria del agente (`contrato-alta-lote`, por ejemplo), esa memoria se

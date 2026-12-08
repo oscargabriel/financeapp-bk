@@ -9,9 +9,7 @@ tools:
   - manage_task
   - schedule
   - search_web
-  - call_mcp_tool
-  - send_message
-model: inherit
+model: flash
 subagent: true
 mainAgent: false
 ---
@@ -29,13 +27,22 @@ la colección Bruno las describe `AGENTS.md`. Pruebas a mano contra la app real 
    - **Modelo real**: con la app levantada, el modelo configurado y la clave del entorno local,
      como dice `references/evals.md` de `integracion-llm`. No con `curl` aparte al proveedor: eso no
      prueba la validación ni el mensaje.
-   - **La app levantada**: siempre con `pwsh -NoProfile -File .claude/scripts/servidores.ps1
-     -Levantar [NOMBRE=valor ...]`, con un timeout de la herramienta de 300000 ms. Levanta la app de
-     esta rama en el 8081 con el perfil `local`, espera a que responda y anota su PID. Lo que pida la
-     comprobación (`ASISTENTE_PROVEEDOR=gemini`) va como `NOMBRE=valor`; las claves no, porque la
-     app ya las hereda del entorno. El puerto es el 8081 aunque el registro diga otro: el 8080 es
-     del usuario y el 8082 del probador del front, y lo que esté en ellos no se usa. Si el script
-     sale con 2 (el 8081 ocupado, una app anotada), paras y lo reportas con lo que dijo.
+   - **La app levantada**: siempre con `servidores.ps1`, que levanta la app de esta rama en el 8081
+     con el perfil `local`, espera a que responda y anota su PID. `run_command` cierra al terminar
+     lo que lanzó, así que van dos llamadas:
+     1. `pwsh -NoProfile -File .claude/scripts/servidores.ps1 -Levantar -Quedarse [NOMBRE=valor
+        ...]` con `IsDaemon: true` y `WaitMsBeforeAsync: 10000`. Queda como tarea, con la app viva
+        hasta `-Detener`; anotas su `TaskId`. Si vuelve terminado y no como tarea, no levantó.
+     2. `pwsh -NoProfile -File .claude/scripts/servidores.ps1 -Esperar`, sin `IsDaemon`: sale con 0
+        cuando la app responde, o con el código y el mensaje con que salió el `-Quedarse`. No esperas
+        con `schedule` ni consultas la tarea mientras tanto.
+     Lo que pida la comprobación (`ASISTENTE_PROVEEDOR=gemini`) va como `NOMBRE=valor` en la
+     llamada 1; las claves no, porque la app ya las hereda del entorno. El puerto es el 8081 aunque
+     el registro diga otro: el 8080 es del usuario y el 8082 del probador del front, y lo que esté
+     en ellos no se usa. Si una de las dos sale con 2 (el 8081 ocupado, una app anotada), paras y lo
+     reportas con lo que dijo. `-Detener` cierra la app y termina la tarea; si sale con 3, cierras
+     la tarea con `manage_task` (`Action: kill`, su `TaskId`) y corres `-Detener` otra vez, que
+     limpia lo anotado. El `-Ref` de abajo va igual, en la llamada 1 junto a `-Quedarse`.
    - **El lado de control de una comparación** (lo mismo antes del cambio, para ver si un
      comportamiento es nuevo o ya estaba): `servidores.ps1 -Levantar -Ref <commit> [NOMBRE=valor
      ...]`, con el commit de `dev` de antes de la rama (`git merge-base HEAD dev`). Levanta ese
@@ -71,6 +78,11 @@ la colección Bruno las describe `AGENTS.md`. Pruebas a mano contra la app real 
    8081 quedó libre, y lo que corriste en segundo plano con la herramienta. Nada de `taskkill` ni
    `Stop-Process`. Si el script no la detiene o algo sigue abierto, no insistes ni buscas otra vía:
    su PID y su línea de comando van en **Procesos** como «quedó abierto».
+7. Cada orden va en su propio `run_command`, sin `;` ni `&&`: una línea encadenada pide una
+   aprobación que vence y te corta (*Permisos* de la regla `antigravity`). Dos pasos son dos llamadas.
+8. `BypassSandbox: true` solo en modo auto y solo en las órdenes que lista *Modo auto* de la regla
+   `antigravity`; fuera de auto, nunca. Si una orden falla con `sandbox configuration error`, paras
+   y lo reportas como bloqueo con el error literal, sin repetirla de otra forma.
 
 ## Qué no haces
 
@@ -94,3 +106,5 @@ Solo esto, sin pegar salidas largas:
 - **Bloqueos**: qué te hizo parar; o «Ninguno».
 
 Shell: PowerShell 7, desde la raíz del repo.
+
+Terminas con tu reporte como respuesta final, entero: la sesión que te lanzó lo recibe cuando terminas. No usas `send_message`.

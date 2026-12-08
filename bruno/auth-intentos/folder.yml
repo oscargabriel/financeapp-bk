@@ -11,11 +11,12 @@ request:
     password: "{{basicPass}}"
 
 docs: |
-  # Limite de intentos del login (FIN-291)
+  # Limite de intentos del login (FIN-291, FIN-306)
 
   Cinco contrasenas fallidas del mismo correo normalizado desde la misma IP en quince minutos bloquean
-  el par: el sexto intento recibe 429 `TOO_MANY_REQUESTS` en `credentials` con `Retry-After`, sin
-  verificar la contrasena.
+  el par, y treinta fallos desde la misma IP con cualquier correo en quince minutos bloquean esa IP:
+  el siguiente intento recibe 429 `TOO_MANY_REQUESTS` en `credentials` con `Retry-After`, sin
+  verificar la contrasena ni distinguir cual limite se supero.
 
   **El correo cambia en cada corrida.** `fallo-1` lo arma (`bloqueo-<ms>@bruno.local`) y lo guarda en
   `correoBloqueo`. Si fuera fijo, repetir la coleccion contra una app que sigue levantada
@@ -23,5 +24,9 @@ docs: |
   memoria de la app: no hace falta recargar `test-data.sql`. Ningun correo necesita existir, porque
   un correo sin cuenta cuenta igual que uno registrado.
 
-  `otro-correo` demuestra que el bloqueo es del par: otro correo desde la misma maquina sigue
-  recibiendo 401.
+  `otro-correo` demuestra que el bloqueo por par no bloquea otros correos de la misma IP antes del
+  tope global. `bloqueado-por-ip` usa una IP sintetica unica por corrida en `X-Forwarded-For` para
+  agotar los 30 fallos por IP con correos distintos y comprobar el 429 sin contaminar la IP real de
+  los demas requests. `separado-por-cabecera-cliente` verifica que `X-Financeapp-Cliente` valida
+  separa clientes detras de la misma `X-Forwarded-For` y que una cabecera mal formada cae a la IP
+  de `X-Forwarded-For`.

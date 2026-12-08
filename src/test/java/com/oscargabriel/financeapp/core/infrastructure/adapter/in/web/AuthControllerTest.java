@@ -370,6 +370,41 @@ class AuthControllerTest {
     }
 
     @Test
+    void trasladaLaCabeceraDeClienteValidaPorEncimaDeXForwardedForAlCasoDeUso() {
+        String clienteValido = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcde0123456789-_";
+        when(autenticacion.login(any()))
+                .thenReturn(Mono.just(SESION));
+
+        webTestClient.post().uri(URI_LOGIN)
+                .headers(BasicMother.cabecera())
+                .header("X-Financeapp-Cliente", clienteValido)
+                .header("X-Forwarded-For", "6.6.6.6, 203.0.113.7")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(unasCredenciales())
+                .exchange()
+                .expectStatus().isOk();
+
+        verify(autenticacion).login(new LoginCommand(UserMother.EMAIL, UserMother.PASSWORD, clienteValido));
+    }
+
+    @Test
+    void siLaCabeceraDeClienteEstaMalFormadaTrasladaElUltimoValorDeXForwardedFor() {
+        when(autenticacion.login(any()))
+                .thenReturn(Mono.just(SESION));
+
+        webTestClient.post().uri(URI_LOGIN)
+                .headers(BasicMother.cabecera())
+                .header("X-Financeapp-Cliente", "valor-invalido")
+                .header("X-Forwarded-For", "6.6.6.6, 203.0.113.7")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(unasCredenciales())
+                .exchange()
+                .expectStatus().isOk();
+
+        verify(autenticacion).login(new LoginCommand(UserMother.EMAIL, UserMother.PASSWORD, "203.0.113.7"));
+    }
+
+    @Test
     void devuelve429ConRetryAfterCuandoElParEstaBloqueado() {
         when(autenticacion.login(any())).thenReturn(Mono.error(new DemasiadasPeticionesException(
                 "error.auth.demasiados-intentos", "credentials", Duration.ofSeconds(120))));
