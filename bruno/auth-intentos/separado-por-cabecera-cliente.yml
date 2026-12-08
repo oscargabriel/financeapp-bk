@@ -1,0 +1,152 @@
+info:
+  name: Separado por cabecera X-Financeapp-Cliente
+  type: http
+  seq: 9
+
+http:
+  method: POST
+  url: "{{baseUrl}}/auth/login"
+  headers:
+    - name: X-Forwarded-For
+      value: "{{ipCaida}}"
+  body:
+    type: json
+    data: |-
+      {
+        "email": "{{correoCaida}}",
+        "password": "estaNoEsLaClave"
+      }
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "429"
+    - expression: res.body.errors[0].code
+      operator: eq
+      value: TOO_MANY_REQUESTS
+    - expression: res.body.errors[0].field
+      operator: eq
+      value: credentials
+  scripts:
+    - type: before-request
+      code: |-
+        const ts = Date.now();
+        const hexTs = ts.toString(16).padStart(12, "0");
+        const rndA = Math.floor(Math.random() * 0x10000).toString(16).padStart(4, "0");
+        const rndB = Math.floor(Math.random() * 0x10000).toString(16).padStart(4, "0");
+        const ipClientes = "2001:db8:1::" + hexTs.slice(0, 4) + ":" + hexTs.slice(4, 8) + ":" + hexTs.slice(8, 12) + ":" + rndA;
+        const ipCaida = "2001:db8:2::" + hexTs.slice(0, 4) + ":" + hexTs.slice(4, 8) + ":" + hexTs.slice(8, 12) + ":" + rndB;
+
+        const clienteDe = (prefijo) => Buffer.from((prefijo + ts + "-" + rndA).padEnd(32, "0").slice(0, 32), "utf8")
+          .toString("base64")
+          .replace(/\+/g, "-")
+          .replace(/\//g, "_")
+          .replace(/=+$/, "");
+
+        const cliente1 = clienteDe("c1-");
+        const cliente2 = clienteDe("c2-");
+        const correoClientes = "cliente-" + ts + "-" + rndA + "@bruno.local";
+        const correoCaida = "caida-" + ts + "-" + rndB + "@bruno.local";
+
+        bru.setVar("ipCaida", ipCaida);
+        bru.setVar("correoCaida", correoCaida);
+
+        const user = bru.interpolate("{{basicUser}}");
+        const pass = bru.interpolate("{{basicPass}}");
+        const basic = "Basic " + Buffer.from(user + ":" + pass, "utf8").toString("base64");
+        const url = bru.interpolate("{{baseUrl}}/auth/login");
+
+        const enviarLogin = async (headers, email) => {
+          try {
+            const respuesta = await bru.sendRequest({
+              method: "POST",
+              url: url,
+              headers: {
+                Authorization: basic,
+                ...headers
+              },
+              data: {
+                email: email,
+                password: "estaNoEsLaClave"
+              }
+            });
+            return { status: respuesta.status, code: respuesta.data?.errors?.[0]?.code };
+          } catch (err) {
+            const errorMsg = String(err && err.message ? err.message : err);
+            const match = errorMsg.match(/status code (\d{3})/);
+            return {
+              status: err?.response?.status ?? (match ? Number(match[1]) : null),
+              code: err?.response?.data?.errors?.[0]?.code
+            };
+          }
+        };
+
+        for (let i = 1; i <= 5; i++) {
+          const res = await enviarLogin({
+            "X-Forwarded-For": ipClientes,
+            "X-Financeapp-Cliente": cliente1
+          }, correoClientes);
+          if (res.status !== 401) {
+            throw new Error("(a) Se esperaba 401 en el fallo " + i + " de cliente1, llego " + res.status);
+          }
+        }
+
+        const sextoCliente1 = await enviarLogin({
+          "X-Forwarded-For": ipClientes,
+          "X-Financeapp-Cliente": cliente1
+        }, correoClientes);
+        if (sextoCliente1.status !== 429) {
+          throw new Error("(a) Se esperaba 429 en el sexto intento de cliente1, llego " + sextoCliente1.status);
+        }
+        if (sextoCliente1.code !== undefined && sextoCliente1.code !== "TOO_MANY_REQUESTS") {
+          throw new Error("(a) Se esperaba TOO_MANY_REQUESTS en el sexto intento de cliente1, llego " + sextoCliente1.code);
+        }
+
+        const intentoCliente2 = await enviarLogin({
+          "X-Forwarded-For": ipClientes,
+          "X-Financeapp-Cliente": cliente2
+        }, correoClientes);
+        if (intentoCliente2.status !== 401) {
+          throw new Error("(a) Se esperaba 401 para cliente2 en la misma IP, llego " + intentoCliente2.status);
+        }
+        if (intentoCliente2.code !== undefined && intentoCliente2.code !== "INVALID_CREDENTIALS") {
+          throw new Error("(a) Se esperaba INVALID_CREDENTIALS para cliente2, llego " + intentoCliente2.code);
+        }
+
+        for (let i = 1; i <= 5; i++) {
+          const res = await enviarLogin({
+            "X-Forwarded-For": ipCaida,
+            "X-Financeapp-Cliente": "mal-formada-" + i
+          }, correoCaida);
+          if (res.status !== 401) {
+            throw new Error("(b) Se esperaba 401 en el fallo " + i + " con cabecera mal formada, llego " + res.status);
+          }
+        }
+    - type: tests
+      code: |-
+        test("Retry-After en segundos, entre 1 y 900", function() {
+          const espera = Number(res.getHeader("retry-after"));
+          expect(Number.isInteger(espera)).to.equal(true);
+          expect(espera).to.be.within(1, 900);
+        });
+
+        test("no emite ningun token", function() {
+          expect(res.getBody().accessToken).to.be.undefined;
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Separacion por X-Financeapp-Cliente y caida a IP (FIN-306)
+
+  Comprueba dos escenarios contra el servidor real:
+  - Con `X-Financeapp-Cliente` valida, cinco fallos bloquean el sexto intento de ese cliente (429)
+    mientras otro cliente valido con el mismo correo y la misma `X-Forwarded-For` recibe 401.
+  - Con `X-Financeapp-Cliente` mal formada, cinco fallos cuentan sobre `X-Forwarded-For` y un sexto
+    intento sin `X-Financeapp-Cliente` desde esa misma IP recibe 429.
