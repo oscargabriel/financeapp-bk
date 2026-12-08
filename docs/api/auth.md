@@ -181,9 +181,12 @@ Retry-After: 840
 - Solo cuenta un `POST /auth/login` que termina en 401 `INVALID_CREDENTIALS`. Un cuerpo inválido
   (400), un error del servidor o una petición cortada antes de la respuesta no cuentan. El login con
   Google, el registro, el refresco y el logout ni cuentan ni se bloquean.
-- La IP es la que ve el servicio: el último valor de `X-Forwarded-For`, o la de la conexión si la
-  cabecera no viene. Lo que el cliente escriba a la izquierda en la cabecera no cambia la IP
-  contada.
+- El cliente del límite se identifica primero por la cabecera `X-Financeapp-Cliente` (HMAC-SHA256
+  en base64url sin relleno de 43 caracteres `A-Z`, `a-z`, `0-9`, `-`, `_`) cuando llega una sola vez
+  con ese formato exacto, con precedencia sobre la IP para ambos límites. Si falta, viene repetida
+  o está mal formada, se ignora sin error y se usa la IP: el último valor de `X-Forwarded-For`, o la
+  de la conexión si la cabecera no viene. Lo que el cliente escriba a la izquierda en
+  `X-Forwarded-For` no cambia la IP contada.
 - Ambos conteos viven en la memoria del servicio con tamaño acotado (descartando primero entradas
   vencidas y luego la más antigua): un reinicio los borra.
 

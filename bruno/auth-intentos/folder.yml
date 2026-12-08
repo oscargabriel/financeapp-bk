@@ -27,4 +27,6 @@ docs: |
   `otro-correo` demuestra que el bloqueo por par no bloquea otros correos de la misma IP antes del
   tope global. `bloqueado-por-ip` usa una IP sintetica unica por corrida en `X-Forwarded-For` para
   agotar los 30 fallos por IP con correos distintos y comprobar el 429 sin contaminar la IP real de
-  los demas requests.
+  los demas requests. `separado-por-cabecera-cliente` verifica que `X-Financeapp-Cliente` valida
+  separa clientes detras de la misma `X-Forwarded-For` y que una cabecera mal formada cae a la IP
+  de `X-Forwarded-For`.
