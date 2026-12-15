@@ -253,8 +253,10 @@ Un change no agrega historia a `AGENTS.md`: la regla va ahí y el porqué en su 
 ## Agentes
 
 Las tareas se implementan con Claude Code o con Antigravity CLI, y **una tarea se completa entera con
-el mismo agente**, para poder comparar las mediciones. Las piezas de Claude viven en `.claude/`; las
-de Antigravity se generan a partir de ellas en `.agents/` y no se editan a mano, salvo
-`.agents/rules/antigravity.md`. Los scripts viven en `.claude/scripts/` y todos los agentes los llaman
-por esa ruta. Cómo se lanza cada pieza (skills, subagentes, edición, segundo plano, modelos) está en
-`.claude/rules/claude-code.md` para Claude y en `.agents/rules/antigravity.md` para Antigravity.
+el mismo agente**, para poder comparar las mediciones. Las piezas de Claude viven en `.claude/`; las de Antigravity se generan a partir de ellas en
+`.agents/` y no se editan a mano, salvo `.agents/rules/antigravity.md` y las copias en
+`.agents/rules/<tema>.md` de las reglas por área (al editar `.claude/rules/<tema>.md`, se actualiza
+también su copia en `.agents/rules/` en el mismo commit). Los scripts viven en `.claude/scripts/` y
+todos los agentes los llaman por esa ruta. Cómo se lanza cada pieza (skills, subagentes, edición,
+segundo plano, modelos) está en `.claude/rules/claude-code.md` para Claude y en
+`.agents/rules/antigravity.md` para Antigravity.

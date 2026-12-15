@@ -2,7 +2,7 @@
 trigger: model_decision
 description: "Errores. Leer antes de leer o editar: src/main/java/**/domain/exceptions/**, src/main/java/**/adapter/in/web/**, src/main/resources/messages*.properties."
 ---
-<!-- Se genera desde .claude/rules/errores.md: los cambios van allí. -->
+<!-- Espejo de .claude/rules/errores.md: al editar la regla en el repo, actualiza también esta copia en el mismo commit (sync.ps1 estado marca si difieren). -->
 
 # Errores
 

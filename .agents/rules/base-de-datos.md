@@ -2,7 +2,7 @@
 trigger: model_decision
 description: "Base de datos. Leer antes de leer o editar: docs/database/**, src/main/java/**/adapter/out/persistence/**, bruno/**."
 ---
-<!-- Se genera desde .claude/rules/base-de-datos.md: los cambios van allí. -->
+<!-- Espejo de .claude/rules/base-de-datos.md: al editar la regla en el repo, actualiza también esta copia en el mismo commit (sync.ps1 estado marca si difieren). -->
 
 # Base de datos
 

@@ -2,7 +2,7 @@
 trigger: model_decision
 description: "Despliegue. Leer antes de leer o editar: deployment/**, .dockerignore, .github/workflows/**, docs/despliegue.md."
 ---
-<!-- Se genera desde .claude/rules/despliegue.md: los cambios van allí. -->
+<!-- Espejo de .claude/rules/despliegue.md: al editar la regla en el repo, actualiza también esta copia en el mismo commit (sync.ps1 estado marca si difieren). -->
 
 # Despliegue
 

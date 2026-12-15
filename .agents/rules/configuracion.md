@@ -2,7 +2,7 @@
 trigger: model_decision
 description: "Configuración y arranque. Leer antes de leer o editar: src/main/resources/**, src/main/java/**/infrastructure/config/**, src/main/java/**/application/config/**, src/main/java/**/adapter/out/security/**."
 ---
-<!-- Se genera desde .claude/rules/configuracion.md: los cambios van allí. -->
+<!-- Espejo de .claude/rules/configuracion.md: al editar la regla en el repo, actualiza también esta copia en el mismo commit (sync.ps1 estado marca si difieren). -->
 
 # Configuración y arranque
 
