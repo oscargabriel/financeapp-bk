@@ -1,0 +1,37 @@
+info:
+  name: A crea una cuenta en cero para borrar con compartido
+  type: http
+  seq: 93
+
+http:
+  method: POST
+  url: "{{baseUrl}}/accounts"
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Para borrar compartido",
+        "type": "CASH",
+        "currencyCode": "COP",
+        "initialBalance": 0
+      }
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+    - expression: res.body.currentBalance
+      operator: eq
+      value: "0"
+  scripts:
+    - type: tests
+      code: |-
+        bru.setVar("idCuentaBorrarComp", res.getBody().id);
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
