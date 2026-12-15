@@ -1,0 +1,21 @@
+info:
+  name: A borra la cuenta con el gasto compartido pendiente
+  type: http
+  seq: 96
+
+http:
+  method: DELETE
+  url: "{{baseUrl}}/accounts/{{idCuentaBorrarComp}}"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "204"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

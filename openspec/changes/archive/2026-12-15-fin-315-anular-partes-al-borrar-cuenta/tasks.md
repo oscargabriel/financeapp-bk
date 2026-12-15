@@ -1,0 +1,12 @@
+# Tasks
+
+## 1. Anular partes y pendientes de deudores al borrar una cuenta
+
+Skills: `bruno-cli`
+
+- [x] 1.1 (RED — riesgo: integridad de datos en finanzas compartidas) Agregar en `bruno/shares/` el recorrido que reproduce `FIN-315` (seq 93 a 98): `cuenta-borrar-compartido.yml` (`POST /api/accounts` en cero para A), `compartir-pendiente-para-borrar-cuenta.yml` (`POST /api/transactions` con `status: "PENDING"` y parte para B), `pendiente-b-antes-de-borrar-cuenta.yml` (`GET /api/transactions/pending` de B guardando `idParteBorrarCuentaB`), `borrar-cuenta-con-compartido.yml` (`DELETE /api/accounts/{{idCuentaBorrarComp}}` -> 204), `pendientes-b-tras-borrar-cuenta.yml` (`GET /api/transactions/pending` de B sin `idParteBorrarCuentaB`) y `partes-ab-tras-borrar-cuenta.yml` (`GET /api/affiliations/{{idAfAB}}/shares` con la parte en `status: "VOIDED"` y `resolvedAt` no nulo). Verificar en RED corriendo `pwsh -NoProfile -File .claude/scripts/verificar-bruno.ps1 -RecargarDatos -Objetivo shares` y confirmando que fallan `pendientes-b-tras-borrar-cuenta.yml` y `partes-ab-tras-borrar-cuenta.yml`. (No requiere copia en `bruno-personal/`: no crea ni modifica ningún endpoint, solo agrega un escenario de regresión sobre endpoints ya existentes.)
+- [x] 1.2 (GREEN — riesgo: integridad de datos en finanzas compartidas) En `src/main/java/com/oscargabriel/financeapp/core/infrastructure/adapter/out/persistence/AccountR2dbcAdapter.java`: reemplazar `@AllArgsConstructor` por un constructor explícito `(DatabaseClient databaseClient, ReactiveTransactionManager txManager)` que inicialice `TransactionalOperator.create(txManager)`; reemplazar `BORRAR` por `BORRAR_CUENTA`, `ANULAR_PARTES_PENDIENTES` (anula `finance.expense_shares` `PENDING` del pagador cuyos `source_transaction_id` son `PENDING` de la cuenta y elimina los `PENDING` de los deudores por `share_id`) y `BORRAR_PENDIENTES`; y encadenarlos en ese orden dentro de `transaccion.transactional(...)` en `softDelete(UUID accountId, UUID userId)` solo cuando `BORRAR_CUENTA` marque la cuenta. Verificar con `.\gradlew.bat test --tests "*AccountUseCaseTest" --tests "*AccountControllerIT" --tests "*ArquitecturaTest"` y con `pwsh -NoProfile -File .claude/scripts/verificar-bruno.ps1 -RecargarDatos -Objetivo shares` y `-Objetivo accounts` en verde.
+
+## 2. Verificación
+
+- [x] 2.1 Correr la verificación completa (`gradlew build` con cobertura y `bru run . -r --env local` sobre la colección entera con `-RecargarDatos`, más comprobación de saldos y refresh tokens) y confirmar todos los conteos en verde.
