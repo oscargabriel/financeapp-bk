@@ -50,10 +50,12 @@ en `Por revisar`: no pasa por `En curso`.
    o trae varios síntomas, se reproduce y se hace **una sola pregunta** antes de escribir el change:
    qué vio, dónde y qué le molesta. Si no se reproduce, se hace esa misma pregunta: no se corrige a
    ciegas.
-5. Change mínimo `fin-<n>-correccion-<slug>`, sin `design.md`: `proposal.md`, que abre con el reporte
-   tal como llegó y dice la causa raíz, y `tasks.md`, cuyo primer grupo es el test o el request que
-   falla por lo reportado. Lleva delta de spec si falta el escenario o cambia un requisito; si la spec
-   ya lo decía, `skip_specs: true` en `.openspec.yaml`. `openspec validate` en verde.
+5. Change mínimo `fin-<n>-correccion-<slug>`, sin `design.md`: `proposal.md` —con los encabezados
+   estructurales en inglés (`## Why`, `## What Changes`) que exige `openspec/config.yaml` para que
+   `openspec archive` no avise—, abriendo con el reporte tal como llegó y diciendo la causa raíz, y
+   `tasks.md`, cuyo primer grupo es el test o el request que falla por lo reportado. Lleva delta de
+   spec si falta el escenario o cambia un requisito; si la spec ya lo decía, `skip_specs: true` en
+   `.openspec.yaml`. `openspec validate` en verde.
 6. Pasos 5 a 7 con ese change, y después `entregar.md`, con su apartado para correcciones.
 
 ## Validar una tarea
