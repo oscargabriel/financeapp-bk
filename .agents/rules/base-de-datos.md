@@ -39,3 +39,12 @@ En Neon no aplica.
 escribe pensando en las filas que ya existen. Su encabezado dice si va antes o después del despliegue
 de su app. La recreación del 24-11-2026 (FIN-312) fue una excepción del usuario y la regla sigue.
 Procedimiento: [docs/despliegue.md](../../docs/despliegue.md#base-de-datos-neon).
+
+En Bruno, las credenciales de `prod.yml` viven en el almacén cifrado de Bruno (nunca en `.env` ni
+con `{{process.env}}`). **Contra producción nunca se corre la colección entera**: escribe en Neon.
+
+Para Postgres local y Neon, usar `psql -w` con `%APPDATA%\postgresql\pgpass.conf` (no intentar leer
+claves de `application-local.yaml`). Los scripts pensados para el editor SQL de Neon van en SQL
+plano, sin metacomandos (`\set`, `\if`) ni bloques `DO $$`. En scripts de PowerShell que pasen la
+salida de `pg_dump` o `psql` por pipe, forzar UTF-8 (`[Console]::OutputEncoding` y
+`PGCLIENTENCODING=UTF8`).
