@@ -24,6 +24,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -36,7 +37,11 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import org.assertj.core.groups.Tuple;
@@ -47,8 +52,10 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.transaction.reactive.TransactionalOperator;
 
 import com.oscargabriel.financeapp.compartido.support.TextoEnEspanol;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
@@ -124,9 +131,15 @@ class PendingApprovalUseCaseTest {
     @Mock
     private ResolvePlanPort planes;
 
+    @Mock
+    private TransactionalOperator transaccion;
+
+    @SuppressWarnings("unchecked")
     @BeforeEach
     void conAccesoTotal() {
         lenient().when(planes.effective(any())).thenReturn(Mono.just(Plan.PAID));
+        lenient().when(transaccion.transactional(any(Mono.class))).thenAnswer(invocacion -> invocacion.getArgument(0));
+        lenient().when(transaccion.transactional(any(Flux.class))).thenAnswer(invocacion -> invocacion.getArgument(0));
     }
 
     @Nested
@@ -135,9 +148,17 @@ class PendingApprovalUseCaseTest {
         private static final UUID PARTE_PENDIENTE_ID = UUID.fromString("50000000-0000-7000-8000-0000000000aa");
         private static final UUID SHARE_ID = UUID.fromString("72000000-0000-7000-8000-000000000001");
 
+        private final Map<UUID, Account> cuentasBloqueadas = new HashMap<>();
+
         /** Mercado viva para todos; cualquier otra categoria, borrada. */
         @BeforeEach
         void mercadoViva() {
+            cuentasBloqueadas.clear();
+            lenient().when(cuentas.findActiveByIdsAndUserForUpdate(any(), eq(USER_ID)))
+                    .thenAnswer(invocacion -> {
+                        Collection<UUID> ids = invocacion.getArgument(0);
+                        return Flux.fromIterable(ids).mapNotNull(cuentasBloqueadas::get);
+                    });
             lenient().when(categorias.findActiveByIdAndUser(any(), any())).thenReturn(Mono.empty());
             lenient().when(categorias.findActiveByIdAndUser(MERCADO_ID, USER_ID))
                     .thenReturn(Mono.just(TransactionMother.categoriasDelUsuario().getFirst()));
@@ -169,6 +190,8 @@ class PendingApprovalUseCaseTest {
                     .assertNext(t -> assertThat(t).isEqualTo(conEstado(pendiente, TransactionStatus.CONFIRMED)))
                     .verifyComplete();
 
+            verify(transaccion).transactional(any(Mono.class));
+            verify(cuentas).findActiveByIdsAndUserForUpdate(Set.of(pendiente.accountId()), USER_ID);
             verify(repositorio).confirm(GASTO_GUARDADO_ID, USER_ID);
         }
 
@@ -290,7 +313,7 @@ class PendingApprovalUseCaseTest {
         }
 
         private void conCuenta(Account cuenta, UUID id) {
-            when(cuentas.findActiveByIdAndUser(id, USER_ID)).thenReturn(Mono.just(cuenta));
+            cuentasBloqueadas.put(id, cuenta);
         }
 
         @Test
@@ -334,6 +357,7 @@ class PendingApprovalUseCaseTest {
 
         private void conParte(Transaction parte) {
             when(repositorio.findByIdAndUser(PARTE_PENDIENTE_ID, USER_ID)).thenReturn(Mono.just(parte));
+            TransactionMother.cuentasDelUsuario().forEach(c -> cuentasBloqueadas.put(c.id(), c));
             lenient().when(cuentasDelUsuario.findByUser(USER_ID, true))
                     .thenReturn(Flux.fromIterable(TransactionMother.cuentasDelUsuario()));
             lenient().when(categoriasDelUsuario.findActiveByUser(eq(USER_ID), any()))
@@ -543,6 +567,41 @@ class PendingApprovalUseCaseTest {
         }
 
         @Test
+        void conLaEleccionPideTasaDeHoyAntesDeLaTransaccionYValidaContraElSaldoBloqueado() {
+            conParte(conFecha(parte("30000", "COP"), RelojFijo.AHORA));
+            Account conMenosSaldo = new Account(ORIGEN_ID, "Efectivo",
+                    com.oscargabriel.financeapp.core.domain.model.AccountType.CASH, "COP",
+                    new BigDecimal("10000"), new BigDecimal("10000"), null, null, null, null, true);
+            cuentasBloqueadas.put(ORIGEN_ID, conMenosSaldo);
+
+            StepVerifier.create(useCase().approve(USER_ID, PARTE_PENDIENTE_ID, con(ORIGEN_ID, MERCADO_ID)))
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.CONFLICT, "amount",
+                            ErrorCodes.INSUFFICIENT_FUNDS))
+                    .verify();
+
+            InOrder orden = inOrder(tasas, transaccion, cuentas);
+            orden.verify(tasas).refreshToday(Set.of("COP"));
+            orden.verify(transaccion).transactional(any(Mono.class));
+            orden.verify(cuentas).findActiveByIdsAndUserForUpdate(List.of(ORIGEN_ID), USER_ID);
+            verify(repositorio, never()).payShare(any(), any());
+        }
+
+        @Test
+        void conLaEleccionSiLaCuentaDesaparecioAlBloquearNoConfirma() {
+            conParte(conFecha(parte("30000", "COP"), RelojFijo.AHORA));
+            cuentasBloqueadas.remove(ORIGEN_ID);
+
+            StepVerifier.create(useCase().approve(USER_ID, PARTE_PENDIENTE_ID, con(ORIGEN_ID, MERCADO_ID)))
+                    .expectErrorSatisfies(error -> esError(error, ErrorCategory.INVALID_INPUT, "accountId",
+                            ErrorCodes.VALIDATION_ERROR))
+                    .verify();
+
+            verify(cuentas).findActiveByIdsAndUserForUpdate(List.of(ORIGEN_ID), USER_ID);
+            verify(repositorio, never()).payShare(any(), any());
+            verify(repositorio, never()).confirmWith(any());
+        }
+
+        @Test
         void siLaParteYaNoEstaPendienteEsNoEncontrado() {
             conParte(parte("30000", "COP"));
             when(repositorio.payShare(any(), any())).thenReturn(Mono.just(false));
@@ -729,9 +788,12 @@ class PendingApprovalUseCaseTest {
 
         @BeforeEach
         void escenario() {
-            for (Account cuenta : TransactionMother.cuentasDelUsuario()) {
-                lenient().when(cuentas.findActiveByIdAndUser(cuenta.id(), USER_ID)).thenReturn(Mono.just(cuenta));
-            }
+            lenient().when(cuentas.findActiveByIdsAndUserForUpdate(any(), eq(USER_ID)))
+                    .thenAnswer(invocacion -> {
+                        Collection<UUID> ids = invocacion.getArgument(0);
+                        return Flux.fromIterable(TransactionMother.cuentasDelUsuario())
+                                .filter(c -> ids.contains(c.id()));
+                    });
             lenient().when(categorias.findActiveByIdAndUser(MERCADO_ID, USER_ID))
                     .thenReturn(Mono.just(TransactionMother.categoriasDelUsuario().getFirst()));
         }
@@ -883,9 +945,12 @@ class PendingApprovalUseCaseTest {
         /** Las cuentas y las categorias del usuario de TransactionMother, por id. */
         @BeforeEach
         void escenario() {
-            for (Account cuenta : TransactionMother.cuentasDelUsuario()) {
-                lenient().when(cuentas.findActiveByIdAndUser(cuenta.id(), USER_ID)).thenReturn(Mono.just(cuenta));
-            }
+            lenient().when(cuentas.findActiveByIdsAndUserForUpdate(any(), eq(USER_ID)))
+                    .thenAnswer(invocacion -> {
+                        Collection<UUID> ids = invocacion.getArgument(0);
+                        return Flux.fromIterable(TransactionMother.cuentasDelUsuario())
+                                .filter(c -> ids.contains(c.id()));
+                    });
             lenient().when(categorias.findActiveByIdAndUser(MERCADO_ID, USER_ID))
                     .thenReturn(Mono.just(TransactionMother.categoriasDelUsuario().getFirst()));
         }
@@ -902,6 +967,9 @@ class PendingApprovalUseCaseTest {
                     .assertNext(t -> assertThat(t).isEqualTo(conEstado(gasto, TransactionStatus.CONFIRMED)))
                     .assertNext(t -> assertThat(t).isEqualTo(conEstado(transferencia, TransactionStatus.CONFIRMED)))
                     .verifyComplete();
+
+            verify(transaccion).transactional(any(Flux.class));
+            verify(cuentas).findActiveByIdsAndUserForUpdate(Set.of(ORIGEN_ID, DESTINO_ID), USER_ID);
         }
 
         /** FIN-101 y FIN-112 */
@@ -1051,9 +1119,12 @@ class PendingApprovalUseCaseTest {
         @BeforeEach
         void gratis() {
             lenient().when(planes.effective(USER_ID)).thenReturn(Mono.just(Plan.FREE));
-            for (Account cuenta : TransactionMother.cuentasDelUsuario()) {
-                lenient().when(cuentas.findActiveByIdAndUser(cuenta.id(), USER_ID)).thenReturn(Mono.just(cuenta));
-            }
+            lenient().when(cuentas.findActiveByIdsAndUserForUpdate(any(), eq(USER_ID)))
+                    .thenAnswer(invocacion -> {
+                        Collection<UUID> ids = invocacion.getArgument(0);
+                        return Flux.fromIterable(TransactionMother.cuentasDelUsuario())
+                                .filter(c -> ids.contains(c.id()));
+                    });
             lenient().when(categorias.findActiveByIdAndUser(MERCADO_ID, USER_ID))
                     .thenReturn(Mono.just(TransactionMother.categoriasDelUsuario().getFirst()));
         }
@@ -1327,9 +1398,12 @@ class PendingApprovalUseCaseTest {
 
         @BeforeEach
         void escenario() {
-            for (Account cuenta : InstallmentMother.cuentasConTarjetas()) {
-                lenient().when(cuentas.findActiveByIdAndUser(cuenta.id(), USER_ID)).thenReturn(Mono.just(cuenta));
-            }
+            lenient().when(cuentas.findActiveByIdsAndUserForUpdate(any(), eq(USER_ID)))
+                    .thenAnswer(invocacion -> {
+                        Collection<UUID> ids = invocacion.getArgument(0);
+                        return Flux.fromIterable(InstallmentMother.cuentasConTarjetas())
+                                .filter(c -> ids.contains(c.id()));
+                    });
             lenient().when(categorias.findActiveByIdAndUser(MERCADO_ID, USER_ID))
                     .thenReturn(Mono.just(TransactionMother.categoriasDelUsuario().getFirst()));
             lenient().when(monedas.findActive()).thenReturn(Flux.just(CurrencyMother.cop()));
@@ -1378,8 +1452,8 @@ class PendingApprovalUseCaseTest {
         void sinCuotasSigueSiendoUnConfirmSinTocarMonedasNiPerfil() {
             Transaction pendiente = TransactionMother.unGastoPendiente();
             when(repositorio.findByIdAndUser(GASTO_GUARDADO_ID, USER_ID)).thenReturn(Mono.just(pendiente));
-            when(cuentas.findActiveByIdAndUser(pendiente.accountId(), USER_ID))
-                    .thenReturn(Mono.just(AccountMother.efectivo()));
+            when(cuentas.findActiveByIdsAndUserForUpdate(Set.of(pendiente.accountId()), USER_ID))
+                    .thenReturn(Flux.just(AccountMother.efectivo()));
             when(repositorio.confirm(GASTO_GUARDADO_ID, USER_ID)).thenReturn(Mono.just(true));
 
             StepVerifier.create(useCase().approve(USER_ID, GASTO_GUARDADO_ID, ApprovalChoice.NONE))
@@ -1411,6 +1485,10 @@ class PendingApprovalUseCaseTest {
                     .verifyComplete();
 
             assertThat(compras.getValue()).extracting(c -> c.cuotaUno().id()).containsExactly(CUOTAS_ID);
+            InOrder orden = inOrder(transaccion, repositorio);
+            orden.verify(transaccion).transactional(any(Mono.class));
+            orden.verify(repositorio).confirmPendingIn(List.of(GASTO_GUARDADO_ID), USER_ID);
+            orden.verify(repositorio).confirmAll(eq(List.of()), any(), eq(USER_ID));
         }
 
         @Test
@@ -1636,7 +1714,7 @@ class PendingApprovalUseCaseTest {
 
     private PendingApprovalUseCase useCase() {
         return new PendingApprovalUseCase(repositorio, cuentas, categorias, cuentasDelUsuario, categoriasDelUsuario,
-                monedas, usuarios, tasas, planes, RELOJ);
+                monedas, usuarios, tasas, planes, transaccion, RELOJ);
     }
 
     private static Transaction transferenciaPendienteDelGrupo() {

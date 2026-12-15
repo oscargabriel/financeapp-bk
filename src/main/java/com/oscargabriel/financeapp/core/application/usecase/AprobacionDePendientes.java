@@ -8,7 +8,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
@@ -57,10 +59,11 @@ final class AprobacionDePendientes {
      */
     static Mono<AprobacionDePendientes> de(List<Transaction> pendientes, UUID userId, AccountRepositoryPort cuentas,
             CategoryRepositoryPort categorias, CurrencyQueryPort monedas, Instant ahora) {
-        Mono<Map<UUID, Account>> suyas = Flux.fromStream(pendientes.stream()
-                        .flatMap(t -> Stream.of(t.accountId(), t.destinationAccountId()))
-                        .filter(Objects::nonNull).distinct())
-                .concatMap(id -> cuentas.findActiveByIdAndUser(id, userId))
+        Set<UUID> idsDeCuentas = pendientes.stream()
+                .flatMap(t -> Stream.of(t.accountId(), t.destinationAccountId()))
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Mono<Map<UUID, Account>> suyas = cuentas.findActiveByIdsAndUserForUpdate(idsDeCuentas, userId)
                 .collectMap(Account::id);
         Mono<Map<UUID, Category>> vivas = Flux.fromStream(pendientes.stream()
                         .map(Transaction::categoryId).filter(Objects::nonNull).distinct())

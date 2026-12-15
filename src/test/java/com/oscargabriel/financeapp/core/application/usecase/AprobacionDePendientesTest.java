@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -15,6 +16,7 @@ import java.util.stream.Collectors;
 import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 import com.oscargabriel.financeapp.compartido.support.TextoEnEspanol;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
@@ -28,9 +30,16 @@ import com.oscargabriel.financeapp.core.domain.model.Transaction;
 import com.oscargabriel.financeapp.core.domain.model.TransactionOrigin;
 import com.oscargabriel.financeapp.core.domain.model.TransactionStatus;
 import com.oscargabriel.financeapp.core.domain.model.TransactionType;
+import com.oscargabriel.financeapp.core.domain.port.out.AccountRepositoryPort;
+import com.oscargabriel.financeapp.core.domain.port.out.CategoryRepositoryPort;
+import com.oscargabriel.financeapp.core.domain.port.out.CurrencyQueryPort;
 import com.oscargabriel.financeapp.core.support.CurrencyMother;
 import com.oscargabriel.financeapp.core.support.InstallmentMother;
 import com.oscargabriel.financeapp.core.support.TransactionMother;
+
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+import reactor.test.StepVerifier;
 
 class AprobacionDePendientesTest {
 
@@ -313,6 +322,42 @@ class AprobacionDePendientesTest {
             return TransactionMother.conId(TransactionMother.conEstado(TransactionMother.en(
                     TransactionMother.unIngresoGuardado(), TransactionMother.DESTINO_ID, null, monto),
                     TransactionStatus.PENDING), UUID.randomUUID());
+        }
+    }
+
+    @Nested
+    class CargarReferencias {
+
+        @Test
+        void cargaLasCuentasAfectadasEnUnaSolaLlamadaBloqueante() {
+            AccountRepositoryPort cuentas = Mockito.mock(AccountRepositoryPort.class);
+            CategoryRepositoryPort categorias = Mockito.mock(CategoryRepositoryPort.class);
+            CurrencyQueryPort monedas = Mockito.mock(CurrencyQueryPort.class);
+            Account origen = CUENTAS.get(TransactionMother.ORIGEN_ID);
+            Account destino = CUENTAS.get(TransactionMother.DESTINO_ID);
+            Mockito.when(cuentas.findActiveByIdsAndUserForUpdate(
+                            Set.of(TransactionMother.ORIGEN_ID, TransactionMother.DESTINO_ID),
+                            TransactionMother.USER_ID))
+                    .thenReturn(Flux.just(origen, destino));
+            Mockito.when(categorias.findActiveByIdAndUser(TransactionMother.MERCADO_ID, TransactionMother.USER_ID))
+                    .thenReturn(Mono.just(CATEGORIAS.get(TransactionMother.MERCADO_ID)));
+
+            Transaction gasto = gasto(TransactionMother.ORIGEN_ID, "50000");
+            Transaction transferencia = TransactionMother.unaTransferenciaPendienteEntre(
+                    TransactionMother.ORIGEN_ID, TransactionMother.DESTINO_ID);
+
+            StepVerifier.create(AprobacionDePendientes.de(List.of(gasto, transferencia),
+                            TransactionMother.USER_ID, cuentas, categorias, monedas, RelojFijo.AHORA))
+                    .assertNext(cargada -> {
+                        assertThat(cargada.cuenta(TransactionMother.ORIGEN_ID)).isEqualTo(origen);
+                        assertThat(cargada.cuenta(TransactionMother.DESTINO_ID)).isEqualTo(destino);
+                    })
+                    .verifyComplete();
+
+            Mockito.verify(cuentas).findActiveByIdsAndUserForUpdate(
+                    Set.of(TransactionMother.ORIGEN_ID, TransactionMother.DESTINO_ID),
+                    TransactionMother.USER_ID);
+            Mockito.verify(cuentas, Mockito.never()).findActiveByIdAndUser(Mockito.any(), Mockito.any());
         }
     }
 
