@@ -1,10 +1,12 @@
 package com.oscargabriel.financeapp.core.domain.port.out;
 
+import java.util.Collection;
 import java.util.UUID;
 
 import com.oscargabriel.financeapp.core.domain.model.Account;
 import com.oscargabriel.financeapp.core.domain.model.NewAccount;
 
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 public interface AccountRepositoryPort {
@@ -17,6 +19,12 @@ public interface AccountRepositoryPort {
 
     /** La cuenta no borrada del usuario, activa o no, o vacio si no existe, esta borrada o es de otro. */
     Mono<Account> findActiveByIdAndUser(UUID accountId, UUID userId);
+
+    /**
+     * Las cuentas no borradas del usuario indicadas en {@code accountIds}, bloqueadas con
+     * {@code ORDER BY id FOR UPDATE} dentro de la transaccion actual. Vacio si {@code accountIds} esta vacio.
+     */
+    Flux<Account> findActiveByIdsAndUserForUpdate(Collection<UUID> accountIds, UUID userId);
 
     /** Si algun movimiento sale de la cuenta o llega a ella. */
     Mono<Boolean> hasTransactions(UUID accountId);

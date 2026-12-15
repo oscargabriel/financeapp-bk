@@ -18,6 +18,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
@@ -41,6 +42,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.springframework.transaction.reactive.TransactionalOperator;
 import org.assertj.core.groups.Tuple;
 
 import com.oscargabriel.financeapp.compartido.support.TextoEnEspanol;
@@ -69,6 +71,7 @@ import com.oscargabriel.financeapp.core.domain.model.TransactionType;
 import com.oscargabriel.financeapp.core.domain.port.in.ResolveExchangeRatePort;
 import com.oscargabriel.financeapp.core.domain.port.in.ResolvePlanPort;
 import com.oscargabriel.financeapp.core.domain.port.out.AccountQueryPort;
+import com.oscargabriel.financeapp.core.domain.port.out.AccountRepositoryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.AffiliationRepositoryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.CategoryQueryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.CurrencyQueryPort;
@@ -117,6 +120,12 @@ class CreateTransactionsUseCaseTest {
     @Mock
     private UserRepositoryPort usuarios;
 
+    @Mock
+    private AccountRepositoryPort cuentasRepositorio;
+
+    @Mock
+    private TransactionalOperator transaccion;
+
     @Captor
     private ArgumentCaptor<List<Transaction>> guardadas;
 
@@ -126,10 +135,18 @@ class CreateTransactionsUseCaseTest {
     @Captor
     private ArgumentCaptor<List<Transaction>> deOtros;
 
+    @SuppressWarnings("unchecked")
     @BeforeEach
     void escenario() {
+        when(transaccion.transactional(any(Flux.class))).thenAnswer(invocacion -> invocacion.getArgument(0));
         when(cuentas.findByUser(TransactionMother.USER_ID, true))
                 .thenReturn(Flux.fromIterable(TransactionMother.cuentasDelUsuario()));
+        when(cuentasRepositorio.findActiveByIdsAndUserForUpdate(any(), eq(TransactionMother.USER_ID)))
+                .thenAnswer(invocacion -> {
+                    Collection<UUID> ids = invocacion.getArgument(0);
+                    return Flux.fromIterable(TransactionMother.cuentasDelUsuario())
+                            .filter(c -> ids.contains(c.id()));
+                });
         when(categorias.findActiveByUser(eq(TransactionMother.USER_ID), any()))
                 .thenReturn(Flux.fromIterable(TransactionMother.categoriasDelUsuario()));
         when(repositorio.saveAll(anyList(), anyList(), anyList()))
@@ -617,7 +634,7 @@ class CreateTransactionsUseCaseTest {
                 TransactionMother.unIngreso().occurredAt(null).build(),
                 TransactionMother.unGasto().occurredAt(null).build());
 
-        StepVerifier.create(new CreateTransactionsUseCase(cuentas, categorias, monedas, repositorio, tasas, afiliaciones, planes, usuarios, queAvanza)
+        StepVerifier.create(new CreateTransactionsUseCase(cuentas, categorias, monedas, repositorio, tasas, afiliaciones, planes, usuarios, cuentasRepositorio, transaccion, queAvanza)
                         .create(TransactionMother.USER_ID, TransactionOrigin.WEB, TransactionStatus.CONFIRMED, lote).map(Transaction::occurredAt).distinct())
                 .expectNextCount(1)
                 .verifyComplete();
@@ -957,6 +974,98 @@ class CreateTransactionsUseCaseTest {
     }
 
     @Test
+    void usaElSaldoDeLasCuentasBloqueadasDentroDeLaTransaccionYNoElDeLaLecturaInicial() {
+        Account conSaldoReducido = new Account(TransactionMother.ORIGEN_ID, "Efectivo", AccountType.CASH, "COP",
+                new BigDecimal("500000"), new BigDecimal("500000"), null, null, null, null, true);
+        when(cuentasRepositorio.findActiveByIdsAndUserForUpdate(Set.of(TransactionMother.ORIGEN_ID), TransactionMother.USER_ID))
+                .thenReturn(Flux.just(conSaldoReducido));
+        CreateTransactionCommand gasto = TransactionMother.unGasto().amount(new BigDecimal("800000")).build();
+
+        StepVerifier.create(useCase().create(TransactionMother.USER_ID, TransactionOrigin.WEB,
+                        TransactionStatus.CONFIRMED, List.of(gasto)))
+                .expectErrorSatisfies(error -> {
+                    DomainException bre = (DomainException) error;
+                    assertThat(bre.getCategory()).isEqualTo(ErrorCategory.CONFLICT);
+                    assertThat(bre.getErrors())
+                            .extracting(DomainError::code, DomainError::field, TextoEnEspanol::es)
+                            .containsExactly(Tuple.tuple(ErrorCodes.INSUFFICIENT_FUNDS.getCode(), "[0].amount",
+                                    "Saldo insuficiente en Efectivo: quedaría en -300000 COP"));
+                })
+                .verify();
+
+        verify(transaccion).transactional(any(Flux.class));
+        verify(cuentasRepositorio).findActiveByIdsAndUserForUpdate(Set.of(TransactionMother.ORIGEN_ID),
+                TransactionMother.USER_ID);
+        verify(repositorio, never()).saveAll(anyList(), anyList(), anyList());
+    }
+
+    @Test
+    void siLaCuentaDesaparecioAlBloquearRechazaElLoteSinGuardarNada() {
+        when(cuentasRepositorio.findActiveByIdsAndUserForUpdate(Set.of(TransactionMother.ORIGEN_ID),
+                TransactionMother.USER_ID))
+                .thenReturn(Flux.empty());
+        CreateTransactionCommand gasto = TransactionMother.unGasto().amount(new BigDecimal("10000")).build();
+
+        StepVerifier.create(useCase().create(TransactionMother.USER_ID, TransactionOrigin.WEB,
+                        TransactionStatus.CONFIRMED, List.of(gasto)))
+                .expectErrorSatisfies(error -> {
+                    DomainException bre = (DomainException) error;
+                    assertThat(bre.getCategory()).isEqualTo(ErrorCategory.INVALID_INPUT);
+                    assertThat(bre.getErrors())
+                            .extracting(DomainError::code, DomainError::field, TextoEnEspanol::es)
+                            .containsExactly(Tuple.tuple(ErrorCodes.VALIDATION_ERROR.getCode(), "[0].accountId",
+                                    "La cuenta no existe"));
+                })
+                .verify();
+
+        verify(repositorio, never()).saveAll(anyList(), anyList(), anyList());
+    }
+
+    @Test
+    void siLaCuentaDestinoDesaparecioAlBloquearRechazaLaTransferenciaSinGuardarNada() {
+        when(cuentasRepositorio.findActiveByIdsAndUserForUpdate(
+                Set.of(TransactionMother.ORIGEN_ID, TransactionMother.DESTINO_ID), TransactionMother.USER_ID))
+                .thenReturn(Flux.just(TransactionMother.cuentasDelUsuario().getFirst()));
+        CreateTransactionCommand transferencia = TransactionMother.unaTransferencia()
+                .amount(new BigDecimal("10000")).build();
+
+        StepVerifier.create(useCase().create(TransactionMother.USER_ID, TransactionOrigin.WEB,
+                        TransactionStatus.CONFIRMED, List.of(transferencia)))
+                .expectErrorSatisfies(error -> {
+                    DomainException bre = (DomainException) error;
+                    assertThat(bre.getCategory()).isEqualTo(ErrorCategory.INVALID_INPUT);
+                    assertThat(bre.getErrors())
+                            .extracting(DomainError::code, DomainError::field, TextoEnEspanol::es)
+                            .containsExactly(Tuple.tuple(ErrorCodes.VALIDATION_ERROR.getCode(),
+                                    "[0].destinationAccountId", "La cuenta destino no existe"));
+                })
+                .verify();
+
+        verify(repositorio, never()).saveAll(anyList(), anyList(), anyList());
+    }
+
+    @Test
+    void pideLasTasasAntesDeLaTransaccionYBloqueaAntesDeGuardar() {
+        when(tasas.resolve("USD", "COP", DIA)).thenReturn(Mono.just(tasa("USD", "COP", "4100")));
+        List<CreateTransactionCommand> lote = List.of(
+                TransactionMother.unGasto().currencyCode("USD").amount(new BigDecimal("10")).build(),
+                TransactionMother.unGasto().occurredAt(null).amount(new BigDecimal("5000")).build());
+
+        StepVerifier.create(useCase().create(TransactionMother.USER_ID, TransactionOrigin.WEB,
+                        TransactionStatus.CONFIRMED, lote))
+                .expectNextCount(2)
+                .verifyComplete();
+
+        InOrder orden = inOrder(tasas, transaccion, cuentasRepositorio, repositorio);
+        orden.verify(tasas).resolve("USD", "COP", DIA);
+        orden.verify(tasas).refreshToday(Set.of("COP"));
+        orden.verify(transaccion).transactional(any(Flux.class));
+        orden.verify(cuentasRepositorio).findActiveByIdsAndUserForUpdate(Set.of(TransactionMother.ORIGEN_ID),
+                TransactionMother.USER_ID);
+        orden.verify(repositorio).saveAll(anyList(), anyList(), anyList());
+    }
+
+    @Test
     void unGastoMayorQueElSaldoRechazaElLoteSinGuardarNada() {
         List<CreateTransactionCommand> lote = List.of(TransactionMother.unIngreso().build(),
                 TransactionMother.unGasto().amount(new BigDecimal("1300000")).build());
@@ -1013,6 +1122,11 @@ class CreateTransactionsUseCaseTest {
         todas.add(new Account(SIN_CORTE_ID, "Visa sin corte", AccountType.CREDIT, "COP", BigDecimal.ZERO,
                 BigDecimal.ZERO, new BigDecimal("1000000"), null, 5, null, true));
         when(cuentas.findByUser(TransactionMother.USER_ID, true)).thenReturn(Flux.fromIterable(todas));
+        when(cuentasRepositorio.findActiveByIdsAndUserForUpdate(any(), eq(TransactionMother.USER_ID)))
+                .thenAnswer(invocacion -> {
+                    Collection<UUID> ids = invocacion.getArgument(0);
+                    return Flux.fromIterable(todas).filter(c -> ids.contains(c.id()));
+                });
         when(usuarios.findActiveProfile(TransactionMother.USER_ID)).thenReturn(Mono.just(new UserProfile(
                 TransactionMother.USER_ID, "ana@ejemplo.com", "Ana", null, null, "COP", "America/Bogota",
                 Language.ES, DateFormat.DMY, NumberFormat.DOT_COMMA, true, false, false)));
@@ -1116,7 +1230,7 @@ class CreateTransactionsUseCaseTest {
 
     private CreateTransactionsUseCase useCase() {
         return new CreateTransactionsUseCase(cuentas, categorias, monedas, repositorio, tasas, afiliaciones, planes,
-                usuarios, RELOJ);
+                usuarios, cuentasRepositorio, transaccion, RELOJ);
     }
 
     /** Avanza un milisegundo en cada lectura. */

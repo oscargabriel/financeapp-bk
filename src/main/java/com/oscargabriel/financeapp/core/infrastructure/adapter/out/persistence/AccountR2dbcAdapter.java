@@ -1,6 +1,7 @@
 package com.oscargabriel.financeapp.core.infrastructure.adapter.out.persistence;
 
 import java.math.BigDecimal;
+import java.util.Collection;
 import java.util.UUID;
 
 import lombok.AllArgsConstructor;
@@ -67,6 +68,16 @@ public class AccountR2dbcAdapter implements AccountQueryPort, AccountRepositoryP
              WHERE id = :id
                AND user_id = :userId
                AND deleted_at IS NULL
+            """.formatted(COLUMNAS);
+
+    private static final String POR_IDS_BLOQUEADOS = """
+            SELECT %s
+              FROM finance.accounts
+             WHERE id = ANY(:ids)
+               AND user_id = :userId
+               AND deleted_at IS NULL
+             ORDER BY id
+               FOR UPDATE
             """.formatted(COLUMNAS);
 
     private static final String TIENE_MOVIMIENTOS = """
@@ -167,6 +178,18 @@ public class AccountR2dbcAdapter implements AccountQueryPort, AccountRepositoryP
                 .bind("userId", userId)
                 .map((row, metadata) -> toDomain(row))
                 .one();
+    }
+
+    @Override
+    public Flux<Account> findActiveByIdsAndUserForUpdate(Collection<UUID> accountIds, UUID userId) {
+        if (accountIds.isEmpty()) {
+            return Flux.empty();
+        }
+        return databaseClient.sql(POR_IDS_BLOQUEADOS)
+                .bind("ids", accountIds.toArray(UUID[]::new))
+                .bind("userId", userId)
+                .map((row, metadata) -> toDomain(row))
+                .all();
     }
 
     @Override
