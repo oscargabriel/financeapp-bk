@@ -68,6 +68,7 @@ public record CreateTransactionRequest(
         String occurredAt,
 
         /** Opcional: las personas con quienes se comparte un gasto o una transferencia (FIN-66). */
+        @Size(max = 50, message = "error.validacion.partes-max-50")
         List<@NotNull(message = "error.validacion.parte-nula") @Valid ShareRequest> shares) {
 
     public CreateTransactionCommand toCommand() {

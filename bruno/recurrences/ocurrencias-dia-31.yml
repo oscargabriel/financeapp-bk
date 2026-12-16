@@ -5,7 +5,7 @@ info:
 
 http:
   method: GET
-  url: "{{baseUrl}}/reports/transactions?from={{anioSiguiente}}-01-01&to={{anioSiguiente}}-04-30"
+  url: "{{baseUrl}}/reports/transactions?from={{desdeDia31}}&to={{hastaDia31}}"
   auth: inherit
 
 runtime:
@@ -16,20 +16,15 @@ runtime:
   scripts:
     - type: tests
       code: |-
-        const dos = function (n) { return String(n).padStart(2, "0"); };
-        const comoDia = function (f) {
-          return f.getFullYear() + "-" + dos(f.getMonth() + 1) + "-" + dos(f.getDate());
-        };
         const aBogota = function (dia) { return dia + "T05:00:00Z"; };
         const ocurrencias = res.getBody().transactions
             .filter(function (t) { return t.recurrenceId === bru.getVar("idSerieDia31"); })
             .sort(function (a, b) { return a.occurredAt < b.occurredAt ? -1 : 1; });
         const fechas = ocurrencias.map(function (t) { return t.occurredAt; });
-        const anio = bru.getVar("anioSiguiente");
+        const esperadas = [0, 1, 2, 3].map(function (i) { return aBogota(bru.getVar("dia31Fecha" + i)); });
 
         test("en un mes mas corto cae el ultimo dia, sin mover las siguientes", function() {
-          expect(fechas).to.eql([anio + "-01-31", bru.getVar("finFebreroSiguiente"), anio + "-03-31", anio + "-04-30"]
-              .map(aBogota));
+          expect(fechas).to.eql(esperadas);
         });
 
 settings:

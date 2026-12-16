@@ -28,10 +28,13 @@ import static org.springframework.security.test.web.reactive.server.SecurityMock
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -110,6 +113,10 @@ class TransactionReportControllerTest {
 
     private static JwtMutator tokenDelUsuario() {
         return mockJwt().jwt(jwt -> jwt.subject(USER_ID.toString()));
+    }
+
+    private static JwtMutator tokenDelUsuario(String idioma) {
+        return mockJwt().jwt(jwt -> jwt.subject(USER_ID.toString()).claim(JwtConfig.CLAIM_IDIOMA, idioma));
     }
 
     private void respondeVacio() {
@@ -300,6 +307,76 @@ class TransactionReportControllerTest {
                 .jsonPath("$.errors[0].field").isEqualTo(campo);
 
         verifyNoInteractions(reportes);
+    }
+
+    static Stream<Arguments> filtroConMasDeCincuentaValores() {
+        String cincuentaYUnTiposComa = String.join(",", Collections.nCopies(51, "EXPENSE"));
+        String cincuentaYUnTiposRepetidos = String.join("&type=", Collections.nCopies(51, "EXPENSE"));
+        String cincuentaYUnaCategoriasComa = String.join(",", Collections.nCopies(51, MERCADO_ID.toString()));
+        String cincuentaYUnaCategoriasRepetidas = String.join("&categoryId=",
+                Collections.nCopies(51, MERCADO_ID.toString()));
+        String cincuentaYUnaCuentasComa = String.join(",", Collections.nCopies(51, CUENTA_ID.toString()));
+        String cincuentaYUnaCuentasRepetidas = String.join("&accountId=",
+                Collections.nCopies(51, CUENTA_ID.toString()));
+        return Stream.of(
+                Arguments.of(RANGO + "&categoryId=" + cincuentaYUnaCategoriasComa, "categoryId"),
+                Arguments.of(RANGO + "&categoryId=" + cincuentaYUnaCategoriasRepetidas, "categoryId"),
+                Arguments.of(RANGO + "&accountId=" + cincuentaYUnaCuentasComa, "accountId"),
+                Arguments.of(RANGO + "&accountId=" + cincuentaYUnaCuentasRepetidas, "accountId"),
+                Arguments.of(RANGO + "&type=" + cincuentaYUnTiposComa, "type"),
+                Arguments.of(RANGO + "&type=" + cincuentaYUnTiposRepetidos, "type"));
+    }
+
+    @ParameterizedTest(name = "{1}")
+    @MethodSource("filtroConMasDeCincuentaValores")
+    void rechazaMasDeCincuentaValoresEnUnFiltroSinConsultar(String uri, String campo) {
+        webTestClient.mutateWith(tokenDelUsuario()).get().uri(uri)
+                .exchange()
+                .expectStatus().isBadRequest()
+                .expectBody()
+                .jsonPath("$.errors.length()").isEqualTo(1)
+                .jsonPath("$.errors[0].code").isEqualTo("VALIDATION_ERROR")
+                .jsonPath("$.errors[0].field").isEqualTo(campo)
+                .jsonPath("$.errors[0].description").isEqualTo("El filtro admite como maximo 50 valores");
+
+        verifyNoInteractions(reportes);
+    }
+
+    @Test
+    void resuelveEnInglesElMensajeDeFiltroConMasDeCincuentaValores() {
+        String cincuentaYUnTipos = String.join(",", Collections.nCopies(51, "EXPENSE"));
+
+        webTestClient.mutateWith(tokenDelUsuario("en")).get().uri(RANGO + "&type=" + cincuentaYUnTipos)
+                .exchange()
+                .expectStatus().isBadRequest()
+                .expectBody()
+                .jsonPath("$.errors[0].code").isEqualTo("VALIDATION_ERROR")
+                .jsonPath("$.errors[0].field").isEqualTo("type")
+                .jsonPath("$.errors[0].description").isEqualTo("A filter accepts at most 50 values");
+
+        verifyNoInteractions(reportes);
+    }
+
+    @Test
+    void aceptaCincuentaValoresValidosEnLosFiltros() {
+        respondeVacio();
+        List<UUID> cincuentaCategorias = IntStream.range(0, 50)
+                .mapToObj(i -> UUID.fromString(String.format("11111111-0000-7000-8000-%012d", i)))
+                .toList();
+        List<UUID> cincuentaCuentas = IntStream.range(0, 50)
+                .mapToObj(i -> UUID.fromString(String.format("22222222-0000-7000-8000-%012d", i)))
+                .toList();
+        String queryCategorias = cincuentaCategorias.stream().map(UUID::toString).collect(Collectors.joining(","));
+        String queryCuentas = cincuentaCuentas.stream().map(UUID::toString).collect(Collectors.joining(","));
+        String queryTipos = String.join(",", Collections.nCopies(50, "EXPENSE"));
+
+        webTestClient.mutateWith(tokenDelUsuario()).get()
+                .uri(RANGO + "&categoryId=" + queryCategorias + "&accountId=" + queryCuentas + "&type=" + queryTipos)
+                .exchange()
+                .expectStatus().isOk();
+
+        verify(reportes).transactions(USER_ID, DESDE, HASTA, Set.copyOf(cincuentaCategorias),
+                Set.copyOf(cincuentaCuentas), Set.of(TransactionType.EXPENSE));
     }
 
     @Test

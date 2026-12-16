@@ -1,0 +1,32 @@
+info:
+  name: Gasto mensual con mes posterior al maximo
+  type: http
+  seq: 14
+
+http:
+  method: GET
+  url: "{{baseUrl}}/monthly-spending?from=2026-01&to=2099-12"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "400"
+    - expression: res.body.errors[0].code
+      operator: eq
+      value: VALIDATION_ERROR
+    - expression: res.body.errors[0].field
+      operator: eq
+      value: to
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Mes final posterior a hoy + 1 año
+
+  `to` posterior al mes de `hoy + 1 año` en la zona horaria del usuario: el error va sobre `to` sin consultar el gasto mensual ni actualizar series.

@@ -11,6 +11,7 @@ import static com.oscargabriel.financeapp.core.support.ReportMother.USER_ID;
 import static com.oscargabriel.financeapp.core.support.ReportMother.unGasto;
 import static com.oscargabriel.financeapp.core.support.ReportMother.unGastoConvertido;
 import static com.oscargabriel.financeapp.core.support.ReportMother.unaTransferenciaEnDolares;
+import static com.oscargabriel.financeapp.core.support.UserMother.unPerfil;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
@@ -51,6 +52,7 @@ import com.oscargabriel.financeapp.core.domain.model.TransactionType;
 import com.oscargabriel.financeapp.core.domain.port.out.AccountQueryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.BalanceQueryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.TransactionReportQueryPort;
+import com.oscargabriel.financeapp.core.domain.port.out.UserRepositoryPort;
 
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -69,6 +71,9 @@ class TransactionReportUseCaseTest {
     private AccountQueryPort accounts;
 
     @Mock
+    private UserRepositoryPort usuarios;
+
+    @Mock
     private SeriesAlDia alDia;
 
     @Captor
@@ -77,10 +82,23 @@ class TransactionReportUseCaseTest {
     @BeforeEach
     void setUp() {
         lenient().when(alDia.ponerAlDia(any())).thenReturn(Mono.empty());
+        lenient().when(usuarios.findActiveProfile(any())).thenReturn(Mono.just(unPerfil()));
     }
 
     private TransactionReportUseCase useCase(Clock clock) {
-        return new TransactionReportUseCase(reportes, saldos, accounts, clock, alDia);
+        return new TransactionReportUseCase(reportes, saldos, accounts, usuarios, clock, alDia);
+    }
+
+    private static void verificaError(Mono<?> resultado, String campo, String clave) {
+        StepVerifier.create(resultado)
+                .expectErrorSatisfies(error -> {
+                    DomainException bre = (DomainException) error;
+                    assertThat(bre.getCategory()).isEqualTo(ErrorCategory.INVALID_INPUT);
+                    assertThat(bre.getErrors())
+                            .extracting(DomainError::field, DomainError::code, DomainError::clave)
+                            .containsExactly(tuple(campo, ErrorCodes.VALIDATION_ERROR.getCode(), clave));
+                })
+                .verify();
     }
 
     @Nested
@@ -235,6 +253,54 @@ class TransactionReportUseCaseTest {
 
             verifyNoInteractions(reportes);
         }
+
+        @Test
+        void rechazaFromAnteriorAlMinimoSinConsultarNiActualizarSeries() {
+            verificaError(casoDeUso.transactions(USER_ID, LocalDate.of(1999, 12, 31), HASTA, Set.of(), Set.of(),
+                    Set.of()), "from", "error.reporte.fecha-inicial-minima");
+
+            verifyNoInteractions(usuarios, reportes, alDia);
+        }
+
+        @Test
+        void rechazaToPosteriorAlMaximoSinConsultarNiActualizarSeries() {
+            verificaError(casoDeUso.transactions(USER_ID, DESDE, LocalDate.of(2027, 10, 2), Set.of(), Set.of(),
+                    Set.of()), "to", "error.reporte.fecha-final-maxima");
+
+            verifyNoInteractions(reportes, alDia);
+        }
+
+        @Test
+        void enElBordeDeCambioDeDiaUsaLaZonaDelUsuarioParaCalcularElMaximo() {
+            TransactionReportUseCase enBordeUtc = useCase(
+                    Clock.fixed(Instant.parse("2026-10-16T04:30:00Z"), ZoneOffset.UTC));
+
+            verificaError(enBordeUtc.transactions(USER_ID, DESDE, LocalDate.of(2027, 10, 16), Set.of(), Set.of(),
+                    Set.of()), "to", "error.reporte.fecha-final-maxima");
+
+            verifyNoInteractions(reportes, alDia);
+        }
+
+        @Test
+        void aceptaLosExtremosDelRangoAbsolutoEnLaZonaDelUsuario() {
+            TransactionReportUseCase enBordeUtc = useCase(
+                    Clock.fixed(Instant.parse("2026-10-16T04:30:00Z"), ZoneOffset.UTC));
+            LocalDate minimo = LocalDate.of(2000, 1, 1);
+            LocalDate maximo = LocalDate.of(2027, 10, 15);
+            when(reportes.findByUser(eq(USER_ID), any())).thenReturn(Flux.empty());
+
+            StepVerifier.create(enBordeUtc.transactions(USER_ID, minimo, maximo, Set.of(), Set.of(), Set.of())
+                    .contextWrite(new PreferenciasDeLaPeticion(USER_ID, ZoneId.of("America/Bogota"), "COP")::enContexto))
+                    .assertNext(reporte -> {
+                        assertThat(reporte.filter().from()).isEqualTo(minimo);
+                        assertThat(reporte.filter().to()).isEqualTo(maximo);
+                    })
+                    .verifyComplete();
+
+            verify(reportes).findByUser(eq(USER_ID), filtro.capture());
+            assertThat(filtro.getValue().from()).isEqualTo(minimo);
+            assertThat(filtro.getValue().to()).isEqualTo(maximo);
+        }
     }
 
     @Nested
@@ -343,6 +409,50 @@ class TransactionReportUseCaseTest {
             StepVerifier.create(casoDeUso.balance(USER_ID, null, null)).verifyError(IllegalStateException.class);
 
             verifyNoInteractions(saldos, accounts);
+        }
+
+        @Test
+        void rechazaFromAnteriorAlMinimoSinConsultarNiActualizarSeries() {
+            verificaError(casoDeUso.balance(USER_ID, LocalDate.of(1999, 12, 31), ULTIMO), "from",
+                    "error.reporte.fecha-inicial-minima");
+
+            verifyNoInteractions(usuarios, saldos, accounts, alDia);
+        }
+
+        @Test
+        void rechazaToPosteriorAlMaximoSinConsultarNiActualizarSeries() {
+            verificaError(casoDeUso.balance(USER_ID, PRIMERO, LocalDate.of(2027, 10, 7)), "to",
+                    "error.reporte.fecha-final-maxima");
+
+            verifyNoInteractions(saldos, accounts, alDia);
+        }
+
+        @Test
+        void enElBordeDeCambioDeDiaUsaLaZonaDelUsuarioParaCalcularElMaximo() {
+            TransactionReportUseCase enBordeUtc = useCase(
+                    Clock.fixed(Instant.parse("2026-10-16T04:30:00Z"), ZoneOffset.UTC));
+
+            verificaError(enBordeUtc.balance(USER_ID, PRIMERO, LocalDate.of(2027, 10, 16)), "to",
+                    "error.reporte.fecha-final-maxima");
+
+            verifyNoInteractions(saldos, accounts, alDia);
+        }
+
+        @Test
+        void aceptaLosExtremosDelRangoAbsolutoEnLaZonaDelUsuario() {
+            LocalDate minimo = LocalDate.of(2000, 1, 1);
+            LocalDate maximo = LocalDate.of(2027, 10, 6);
+            when(saldos.findSums(USER_ID, minimo, maximo)).thenReturn(Mono.just(sumasDelEscenario()));
+            when(accounts.findByUser(USER_ID, false)).thenReturn(Flux.empty());
+
+            StepVerifier.create(casoDeUso.balance(USER_ID, minimo, maximo))
+                    .assertNext(saldo -> {
+                        assertThat(saldo.from()).isEqualTo(minimo);
+                        assertThat(saldo.to()).isEqualTo(maximo);
+                    })
+                    .verifyComplete();
+
+            verify(saldos).findSums(USER_ID, minimo, maximo);
         }
     }
 }

@@ -19,11 +19,16 @@ public record TransactionReportFilter(
         Set<UUID> accountIds,
         Set<TransactionType> types) {
 
+    public static final LocalDate FECHA_MINIMA = LocalDate.of(2000, 1, 1);
+
     public TransactionReportFilter {
         Objects.requireNonNull(from, "from");
         Objects.requireNonNull(to, "to");
         if (from.isAfter(to)) {
             throw new ArgumentoInvalidoException("error.reporte.fecha-inicial-posterior", from, to);
+        }
+        if (from.isBefore(FECHA_MINIMA)) {
+            throw new ArgumentoInvalidoException("error.reporte.fecha-inicial-minima", from, FECHA_MINIMA);
         }
         categoryIds = categoryIds == null ? Set.of() : Set.copyOf(categoryIds);
         accountIds = accountIds == null ? Set.of() : Set.copyOf(accountIds);
