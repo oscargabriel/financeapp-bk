@@ -415,11 +415,15 @@ Resumen general de un rango de días como PDF descargable, para el usuario del t
 | `from` | `YYYY-MM-DD` | Sí |
 | `to` | `YYYY-MM-DD` | Sí |
 
-El rango incluye los dos extremos y no tiene tope: se arma entero en memoria. Errores 400
-`VALIDATION_ERROR`, en JSON y en el campo del parámetro, sin generar el PDF:
+El rango incluye los dos extremos, con `from >= 2000-01-01` y `to <= hoy + 1 año` en la zona
+horaria del usuario, y no tiene tope de ancho dentro de esos límites: se arma entero en memoria.
+Errores 400 `VALIDATION_ERROR`, en JSON y en el campo del parámetro, sin consultar movimientos ni
+generar el PDF:
 
 - Falta `from` o `to`, o no viene como `YYYY-MM-DD` (`2026-10-1`), o el día no existe (`2026-02-30`).
 - `from` posterior a `to`, en el campo `from`.
+- `from` anterior a `2000-01-01`, en el campo `from`.
+- `to` posterior a `hoy + 1 año` en la zona horaria del usuario, en el campo `to`.
 
 **200 OK** — el cuerpo es el PDF (empieza por `%PDF`) y trae dos cabeceras:
 

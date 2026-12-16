@@ -27,6 +27,10 @@ repositories {
 	}
 }
 
+configurations {
+	jasperCompiler
+}
+
 dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-data-r2dbc'
 	implementation 'org.springframework.boot:spring-boot-starter-security'
@@ -43,13 +47,12 @@ dependencies {
 	//   jasperreports       -> el motor
 	//   jasperreports-pdf   -> el exportador a PDF (OpenPDF)
 	//   jasperreports-fonts -> DejaVu dentro del jar, para no depender de las fuentes del sistema
-	//   jasperreports-jdt   -> el compilador ECJ de las plantillas, que lee el class loader (el de JDK
-	//                          usa java.class.path y no ve las dependencias anidadas del jar de Boot)
+	//   jasperreports-jdt   -> el compilador ECJ de las plantillas: corre solo en build (jasperCompiler)
+	//                          para precompilar .jrxml a .jasper sin entrar en el jar de produccion
 	def jasperreports = '7.1.0'
 	implementation "net.sf.jasperreports:jasperreports:${jasperreports}"
 	implementation "net.sf.jasperreports:jasperreports-pdf:${jasperreports}"
 	implementation "net.sf.jasperreports:jasperreports-fonts:${jasperreports}"
-	implementation "net.sf.jasperreports:jasperreports-jdt:${jasperreports}"
 	// La grafica del resumen en PDF (FIN-210). Version fija, la misma que usa jasperreports-charts 7.1.0; se usa
 	// JFreeChart directo y no ese modulo, que arrastra ademas Batik.
 	implementation 'org.jfree:jfreechart:1.5.6'
@@ -69,6 +72,41 @@ dependencies {
 	// Instala BlockHound al empezar la corrida, para todos los tests.
 	testRuntimeOnly "io.projectreactor.tools:blockhound-junit-platform:${blockhound}"
 	testAnnotationProcessor 'org.projectlombok:lombok'
+	jasperCompiler 'net.sf.jasperreports:jasperreports:7.1.0'
+	jasperCompiler 'net.sf.jasperreports:jasperreports-jdt:7.1.0'
+}
+
+def salidaJasper = layout.buildDirectory.dir('generated/resources/jasper')
+
+def compilarPlantillasJasper = tasks.register('compilarPlantillasJasper') {
+	def entrada = fileTree('src/main/resources/reportes') { include '*.jrxml' }
+	inputs.files(entrada).withPathSensitivity(PathSensitivity.RELATIVE)
+	outputs.dir(salidaJasper)
+	doLast {
+		def carpetaReportes = salidaJasper.get().dir('reportes').asFile
+		carpetaReportes.mkdirs()
+		def urls = configurations.jasperCompiler.files.collect { it.toURI().toURL() } as URL[]
+		def hilo = Thread.currentThread()
+		def anterior = hilo.contextClassLoader
+		new URLClassLoader(urls, ClassLoader.getPlatformClassLoader()).withCloseable { cl ->
+			hilo.contextClassLoader = cl
+			try {
+				def compilar = cl.loadClass('net.sf.jasperreports.engine.JasperCompileManager')
+						.getMethod('compileReportToFile', String, String)
+				entrada.files.sort { it.name }.each { jrxml ->
+					def jasper = new File(carpetaReportes, jrxml.name.replaceFirst(/\.jrxml$/, '.jasper'))
+					compilar.invoke(null, jrxml.absolutePath, jasper.absolutePath)
+				}
+			} finally {
+				hilo.contextClassLoader = anterior
+			}
+		}
+	}
+}
+
+tasks.named('processResources') {
+	dependsOn compilarPlantillasJasper
+	from(salidaJasper)
 }
 
 tasks.named('test') {

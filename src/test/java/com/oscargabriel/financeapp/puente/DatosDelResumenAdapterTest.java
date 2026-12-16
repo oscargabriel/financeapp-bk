@@ -13,6 +13,7 @@ import static com.oscargabriel.financeapp.core.support.ReportMother.unIngreso;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
@@ -57,14 +58,39 @@ class DatosDelResumenAdapterTest {
     private DatosDelResumenAdapter puente;
 
     @Test
-    void pideSoloIngresosYGastosSinFiltrosParaElUsuarioRecibido() {
+    void preferenciasTraeLaZonaYLosFormatosDelPerfilSinConsultarMovimientos() {
+        when(usuarios.get(USER_ID)).thenReturn(Mono.just(UserMother.conPlan(UserMother.unPerfilConFormatos())));
+
+        StepVerifier.create(puente.preferencias(USER_ID))
+                .assertNext(pref -> {
+                    assertThat(pref.zona()).isEqualTo(ZoneId.of("America/Bogota"));
+                    assertThat(pref.fechas()).isEqualTo(DateFormat.ISO);
+                    assertThat(pref.numeros()).isEqualTo(NumberFormat.COMMA_DOT);
+                })
+                .verifyComplete();
+
+        verify(usuarios).get(USER_ID);
+        verifyNoInteractions(reportes);
+    }
+
+    @Test
+    void preferenciasPropagaElErrorDelCore() {
+        when(usuarios.get(USER_ID)).thenReturn(Mono.error(new IllegalStateException("falla del usuario")));
+
+        StepVerifier.create(puente.preferencias(USER_ID))
+                .expectErrorMessage("falla del usuario")
+                .verify();
+    }
+
+    @Test
+    void movimientosPideSoloIngresosYGastosSinFiltrosParaElUsuarioRecibido() {
         dadoElReporte(List.of());
 
-        StepVerifier.create(puente.datos(USER_ID, DESDE, HASTA)).expectNextCount(1).verifyComplete();
+        StepVerifier.create(puente.movimientos(USER_ID, DESDE, HASTA)).expectNextCount(1).verifyComplete();
 
         verify(reportes).transactions(USER_ID, DESDE, HASTA, Set.of(), Set.of(),
                 EnumSet.of(TransactionType.INCOME, TransactionType.EXPENSE));
-        verify(usuarios).get(USER_ID);
+        verifyNoInteractions(usuarios);
     }
 
     @Test
@@ -72,24 +98,23 @@ class DatosDelResumenAdapterTest {
         ReportedTransaction programado = unGasto(MERCADO_ID, "Mercado", "99000.0000", "2026-10-15T15:00:00Z");
         dadoElReporte(List.of(unGasto(MERCADO_ID, "Mercado", "10000.0000", "2026-09-10T15:00:00Z"), programado));
 
-        StepVerifier.create(puente.datos(USER_ID, DESDE, HASTA))
-                .assertNext(datos -> assertThat(datos.movimientos())
+        StepVerifier.create(puente.movimientos(USER_ID, DESDE, HASTA))
+                .assertNext(movs -> assertThat(movs.movimientos())
                         .extracting(MovimientoDelResumen::montoBase)
                         .containsExactly(new BigDecimal("10000.0000")))
                 .verifyComplete();
     }
 
     @Test
-    void traduceCadaCampoYLaZonaDelUsuario() {
+    void traduceCadaCampoYLaMonedaBase() {
         ReportedTransaction ingreso = unIngreso("5300000.0000", "2026-09-05T15:00:00Z");
         ReportedTransaction convertido = unGastoConvertido("2026-09-20T15:00:00Z");
         dadoElReporte(List.of(ingreso, convertido));
 
-        StepVerifier.create(puente.datos(USER_ID, DESDE, HASTA))
-                .assertNext(datos -> {
-                    assertThat(datos.monedaBase()).isEqualTo("COP");
-                    assertThat(datos.zona()).isEqualTo(ZoneId.of("America/Bogota"));
-                    assertThat(datos.movimientos()).containsExactly(
+        StepVerifier.create(puente.movimientos(USER_ID, DESDE, HASTA))
+                .assertNext(movs -> {
+                    assertThat(movs.monedaBase()).isEqualTo("COP");
+                    assertThat(movs.movimientos()).containsExactly(
                             new MovimientoDelResumen(Instant.parse("2026-09-20T15:00:00Z"), TipoDelResumen.GASTO,
                                     "Gasto convertido", MERCADO_ID, "Mercado", "Efectivo",
                                     new BigDecimal("41000.0000"), new BigDecimal("10.0000"), "USD"),
@@ -101,36 +126,18 @@ class DatosDelResumenAdapterTest {
     }
 
     @Test
-    void traeLosFormatosDelPerfil() {
-        dadoElReporte(List.of(), UserMother.unPerfilConFormatos());
-
-        StepVerifier.create(puente.datos(USER_ID, DESDE, HASTA))
-                .assertNext(datos -> {
-                    assertThat(datos.fechas()).isEqualTo(DateFormat.ISO);
-                    assertThat(datos.numeros()).isEqualTo(NumberFormat.COMMA_DOT);
-                })
-                .verifyComplete();
-    }
-
-    @Test
-    void elErrorDelCoreSePropaga() {
+    void movimientosPropagaElErrorDelCore() {
         when(reportes.transactions(any(), any(), any(), any(), any(), any()))
                 .thenReturn(Mono.error(new IllegalStateException("falla del core")));
-        when(usuarios.get(USER_ID)).thenReturn(Mono.just(UserMother.conPlan(UserMother.unPerfil())));
 
-        StepVerifier.create(puente.datos(USER_ID, DESDE, HASTA))
+        StepVerifier.create(puente.movimientos(USER_ID, DESDE, HASTA))
                 .expectErrorMessage("falla del core")
                 .verify();
     }
 
     private void dadoElReporte(List<ReportedTransaction> movimientos) {
-        dadoElReporte(movimientos, UserMother.unPerfil());
-    }
-
-    private void dadoElReporte(List<ReportedTransaction> movimientos, UserProfile perfil) {
         TransactionReport reporte = TransactionReport.of("COP", sinFiltros(), movimientos, AHORA);
         when(reportes.transactions(any(UUID.class), any(), any(), any(), any(), any()))
                 .thenReturn(Mono.just(reporte));
-        when(usuarios.get(USER_ID)).thenReturn(Mono.just(UserMother.conPlan(perfil)));
     }
 }
