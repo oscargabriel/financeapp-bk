@@ -1,0 +1,30 @@
+info:
+  name: Reporte con fecha posterior al maximo
+  type: http
+  seq: 81
+
+http:
+  method: GET
+  url: "{{baseUrl}}/reports/transactions?from={{primerDia}}&to=2099-12-31"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "400"
+    - expression: res.body.errors[0].code
+      operator: eq
+      value: VALIDATION_ERROR
+    - expression: res.body.errors[0].field
+      operator: eq
+      value: to
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  `to` posterior a `hoy + 1 año` en la zona del usuario: el error va sobre `to` sin consultar movimientos ni actualizar series.

@@ -39,7 +39,7 @@ de su recurso en el mismo PR; aquí, solo su fila de la tabla.
 | `GET` | `/api/catalogs/currencies` | Bearer | Monedas activas | [catalogos.md](catalogos.md) |
 | `GET` | `/api/catalogs/categories` | Bearer | Categorías del usuario para elegir `categoryId` | [catalogos.md](catalogos.md) |
 | `GET` | `/api/exchange-rates` | Bearer | Tasa de cambio de un par de monedas en una fecha | [tasas-de-cambio.md](tasas-de-cambio.md) |
-| `POST` | `/api/transactions` | Bearer | Registrar un lote de movimientos, compartidos o no con afiliados; compartir exige acceso total de las dos personas | [transacciones.md](transacciones.md) |
+| `POST` | `/api/transactions` | Bearer | Registrar un lote de movimientos, compartidos o no con afiliados (hasta 50 partes por movimiento); compartir exige acceso total de las dos personas | [transacciones.md](transacciones.md) |
 | `PATCH` | `/api/transactions/{id}` | Bearer | Modificar un movimiento, y las cuotas de un gasto pendiente de tarjeta | [transacciones.md](transacciones.md) |
 | `DELETE` | `/api/transactions/{id}` | Bearer | Eliminar un movimiento | [transacciones.md](transacciones.md) |
 | `GET` | `/api/transactions/pending` | Bearer | Movimientos pendientes de aprobación, o solo los que compartió una persona; sin acceso total no trae los compartidos | [transacciones.md](transacciones.md) |
@@ -58,9 +58,9 @@ de su recurso en el mismo PR; aquí, solo su fila de la tabla.
 | `GET` | `/api/installment-purchases` | Bearer | Compras con cuotas por venir | [cuotas.md](cuotas.md) |
 | `PATCH` | `/api/installment-purchases/{id}` | Bearer | Modificar una compra, en sus cuotas futuras o en todas | [cuotas.md](cuotas.md) |
 | `DELETE` | `/api/installment-purchases/{id}` | Bearer | Cancelar las cuotas que faltan | [cuotas.md](cuotas.md) |
-| `GET` | `/api/monthly-spending` | Bearer | Gasto e ingreso mensual, y el gasto contra la meta | [reportes.md](reportes.md) |
-| `GET` | `/api/reports/transactions` | Bearer | Movimientos y totales de un rango de días | [reportes.md](reportes.md) |
-| `GET` | `/api/reports/balance` | Bearer | Ingresos menos gastos de un rango y de siempre, el saldo débito total en la moneda base y las cuentas | [reportes.md](reportes.md) |
+| `GET` | `/api/monthly-spending` | Bearer | Gasto e ingreso mensual (`from >= 2000-01` y `to <= mes de hoy + 1 año` en la zona del usuario, sin tope de ancho), y el gasto contra la meta | [reportes.md](reportes.md) |
+| `GET` | `/api/reports/transactions` | Bearer | Movimientos y totales de un rango de días (`from >= 2000-01-01` y `to <= hoy + 1 año` en la zona del usuario, sin tope de ancho; hasta 50 valores por filtro) | [reportes.md](reportes.md) |
+| `GET` | `/api/reports/balance` | Bearer | Ingresos menos gastos de un rango (`from >= 2000-01-01` y `to <= hoy + 1 año` en la zona del usuario, sin tope de ancho) y de siempre, el saldo débito total en la moneda base y las cuentas | [reportes.md](reportes.md) |
 | `GET` | `/api/reports/summary/pdf` | Bearer | El resumen general de un rango de días (`from >= 2000-01-01` y `to <= hoy + 1 año` en la zona del usuario, sin tope de ancho) como PDF descargable: totales, categorías y detalle de ingresos y gastos | [reportes.md](reportes.md) |
 | `GET` | `/api/reports/home` | Bearer | Serie de 6 meses, variación del gasto, últimos gastos y más costosos con el UUID de su categoría o `null`, saldo débito y cupo usado | [reportes.md](reportes.md) |
 | `POST` | `/api/assistant/messages` | Bearer | Registrar o consultar con un mensaje en lenguaje natural (registra gastos de tarjeta a N cuotas y corrige, confirma o descarta por número lo que acaba de registrar). El `message` de la respuesta sale en el idioma del usuario y la consulta de saldo trae el cupo disponible de las tarjetas. Si se agota el cupo de mensajes por usuario e instancia, responde 429 `TOO_MANY_REQUESTS` en `data` con la espera en `Retry-After` | [asistente.md](asistente.md) |

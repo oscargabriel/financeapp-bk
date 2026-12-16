@@ -16,11 +16,15 @@ Gasto e ingreso por mes del usuario del token, con el gasto comparado con su met
 | `to` | `YYYY-MM` | El mes actual |
 
 Sin ninguno, la ventana son los **12 meses que terminan en el mes actual**. Con solo `from`, llega
-hasta el mes actual. Con solo `to`, abarca los 12 meses que terminan ahí. El rango incluye los dos
-extremos. Errores 400 `VALIDATION_ERROR`:
+hasta el mes actual. Con solo `to`, abarca los 12 meses que terminan ahí (acotado desde `2000-01`).
+El rango incluye los dos extremos, con `from >= 2000-01` y `to <= mes de hoy + 1 año` en la zona horaria
+del usuario, sin tope de ancho. Errores 400 `VALIDATION_ERROR`, en el campo del parámetro, sin consultar
+gasto mensual ni actualizar series:
 
 - Un mes mal escrito (`2026-9`, `2026-13`), en el campo `from` o `to` según cuál esté mal.
 - `from` posterior a `to`, en el campo `from`.
+- `from` anterior a `2000-01`, en el campo `from`.
+- `to` posterior al mes de `hoy + 1 año` en la zona horaria del usuario, en el campo `to`.
 
 **200 OK** — del mes más reciente al más antiguo:
 
@@ -97,13 +101,16 @@ categoría. Los pendientes no salen hasta aprobarse. Los programados salen marca
 | `type` | `EXPENSE`, `INCOME` o `TRANSFER`, uno o varios, sin distinguir mayúsculas | No |
 
 Los filtros admiten varios valores repitiendo el parámetro (`?type=EXPENSE&type=INCOME`) o
-separados por coma (`?type=EXPENSE,INCOME`). Varios juntos se combinan con Y. El rango incluye los
-dos extremos. Errores 400 `VALIDATION_ERROR`, en el campo del parámetro:
+separados por coma (`?type=EXPENSE,INCOME`), con un máximo de **50 valores** por parámetro. Varios juntos se combinan con Y. El rango incluye los
+dos extremos, con `from >= 2000-01-01` y `to <= hoy + 1 año` en la zona horaria del usuario, sin tope de ancho. Errores 400 `VALIDATION_ERROR`, en el campo del parámetro, sin consultar movimientos ni actualizar series:
 
 - Falta `from` o `to`, o no viene como `YYYY-MM-DD` (`2026-10-1`, `2026/10/01`), o el día no existe
   (`2026-02-30`).
 - `from` posterior a `to`, en el campo `from`.
+- `from` anterior a `2000-01-01`, en el campo `from`.
+- `to` posterior a `hoy + 1 año` en la zona horaria del usuario, en el campo `to`.
 - Un `categoryId` o un `accountId` que no es UUID, o un `type` fuera de los tres valores.
+- Más de 50 valores en `categoryId`, `accountId` o `type` (contando repetidos antes de deduplicar), en el campo del parámetro.
 
 **200 OK** — `transactions` del más reciente al más antiguo:
 
@@ -215,12 +222,14 @@ y las cuentas activas del usuario del token. **Bearer.**
 | `from` | `YYYY-MM-DD` | Junto con `to` |
 | `to` | `YYYY-MM-DD` | Junto con `from` |
 
-Van los dos o ninguno. Sin ninguno, el rango es el mes en curso. Errores 400 `VALIDATION_ERROR`, en
-el campo del parámetro:
+Van los dos o ninguno. Sin ninguno, el rango es el mes en curso. Con rango explícito, `from >= 2000-01-01` y `to <= hoy + 1 año` en la zona horaria del usuario, sin tope de ancho. Errores 400 `VALIDATION_ERROR`, en
+el campo del parámetro, sin consultar movimientos ni actualizar series:
 
 - Viene uno solo: el error va en el que falta.
 - Un día que no viene como `YYYY-MM-DD` o que no existe.
 - `from` posterior a `to`, en el campo `from`.
+- `from` anterior a `2000-01-01`, en el campo `from`.
+- `to` posterior a `hoy + 1 año` en la zona horaria del usuario, en el campo `to`.
 
 **200 OK**
 

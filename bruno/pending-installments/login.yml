@@ -52,21 +52,26 @@ runtime:
 
         const dos = function (n) { return String(n).padStart(2, "0"); };
         const comoDia = function (f) {
-          return f.getFullYear() + "-" + dos(f.getMonth() + 1) + "-" + dos(f.getDate());
+          return f.getUTCFullYear() + "-" + dos(f.getUTCMonth() + 1) + "-" + dos(f.getUTCDate());
         };
-        const ahora = new Date();
-        const hoy = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate());
-        const ayer = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() - 1);
+        const bogota = new Date(Date.now() - 5 * 3600 * 1000);
+        const hoy = new Date(Date.UTC(bogota.getUTCFullYear(), bogota.getUTCMonth(), bogota.getUTCDate()));
+        const ayer = new Date(Date.UTC(hoy.getUTCFullYear(), hoy.getUTCMonth(), hoy.getUTCDate() - 1));
+        const enUnAnio = function (f) {
+          const res = new Date(Date.UTC(f.getUTCFullYear() + 1, f.getUTCMonth(), f.getUTCDate()));
+          if (res.getUTCMonth() !== f.getUTCMonth()) { res.setUTCDate(0); }
+          return res;
+        };
 
         // Visa: corte 20 y pago 5. El primer corte es el del mes de la compra si cae el 20 o antes, y la
         // cuota k vence el 5 del mes k despues del corte. Los pendientes son de ayer.
         const venceVisa = function (compra, k) {
-          const corte = compra.getDate() <= 20 ? 0 : 1;
-          return new Date(compra.getFullYear(), compra.getMonth() + corte + k, 5);
+          const corte = compra.getUTCDate() <= 20 ? 0 : 1;
+          return new Date(Date.UTC(compra.getUTCFullYear(), compra.getUTCMonth() + corte + k, 5));
         };
 
-        bru.setVar("desdePC", comoDia(new Date(hoy.getFullYear() - 2, 0, 1)));
-        bru.setVar("hastaPC", comoDia(new Date(hoy.getFullYear() + 2, 11, 31)));
+        bru.setVar("desdePC", comoDia(new Date(Date.UTC(hoy.getUTCFullYear() - 2, 0, 1))));
+        bru.setVar("hastaPC", comoDia(enUnAnio(hoy)));
         bru.setVar("ayerPC", comoDia(ayer));
         [1, 2, 3].forEach(function (k) { bru.setVar("ayerVence" + k, comoDia(venceVisa(ayer, k))); });
         bru.setVar("pasadoManianaPC", new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString());

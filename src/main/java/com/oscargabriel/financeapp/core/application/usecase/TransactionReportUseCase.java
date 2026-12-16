@@ -3,6 +3,7 @@ package com.oscargabriel.financeapp.core.application.usecase;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -23,6 +24,7 @@ import com.oscargabriel.financeapp.core.domain.port.in.TransactionReportPort;
 import com.oscargabriel.financeapp.core.domain.port.out.AccountQueryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.BalanceQueryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.TransactionReportQueryPort;
+import com.oscargabriel.financeapp.core.domain.port.out.UserRepositoryPort;
 
 import reactor.core.publisher.Mono;
 
@@ -33,6 +35,7 @@ public class TransactionReportUseCase implements TransactionReportPort {
     private final TransactionReportQueryPort reportes;
     private final BalanceQueryPort saldos;
     private final AccountQueryPort accounts;
+    private final UserRepositoryPort usuarios;
     private final Clock clock;
     private final SeriesAlDia alDia;
 
@@ -45,10 +48,16 @@ public class TransactionReportUseCase implements TransactionReportPort {
             Set<UUID> accountIds, Set<TransactionType> types) {
         return Mono.defer(() -> {
             TransactionReportFilter filtro = filtro(from, to, categoryIds, accountIds, types);
-            return alDia.ponerAlDia(userId)
-                    .then(Mono.defer(() -> Mono.zip(MonedaBaseDelUsuario.de(reportes, userId),
-                            reportes.findByUser(userId, filtro).collectList())))
-                    .map(t -> TransactionReport.of(t.getT1(), filtro, t.getT2(), clock.instant()));
+            return ZonaDelUsuario.de(usuarios, userId).flatMap(zona -> {
+                LocalDate maximo = maximoEn(zona);
+                if (filtro.to().isAfter(maximo)) {
+                    return Mono.error(invalido("error.reporte.fecha-final-maxima", "to", filtro.to(), maximo));
+                }
+                return alDia.ponerAlDia(userId)
+                        .then(Mono.defer(() -> Mono.zip(MonedaBaseDelUsuario.de(reportes, userId),
+                                reportes.findByUser(userId, filtro).collectList())))
+                        .map(t -> TransactionReport.of(t.getT1(), filtro, t.getT2(), clock.instant()));
+            });
         });
     }
 
@@ -60,11 +69,21 @@ public class TransactionReportUseCase implements TransactionReportPort {
     public Mono<Balance> balance(UUID userId, LocalDate from, LocalDate to) {
         return Mono.defer(() -> {
             Rango rango = rango(from, to);
-            return alDia.ponerAlDia(userId).then(Mono.defer(() -> Mono.zip(
-                            saldos.findSums(userId, rango.from(), rango.to()),
-                            accounts.findByUser(userId, false).collectList())))
-                    .map(t -> Balance.of(rango.from(), rango.to(), t.getT1(), t.getT2()));
+            return ZonaDelUsuario.de(usuarios, userId).flatMap(zona -> {
+                LocalDate maximo = maximoEn(zona);
+                if (rango.to().isAfter(maximo)) {
+                    return Mono.error(invalido("error.reporte.fecha-final-maxima", "to", rango.to(), maximo));
+                }
+                return alDia.ponerAlDia(userId).then(Mono.defer(() -> Mono.zip(
+                                saldos.findSums(userId, rango.from(), rango.to()),
+                                accounts.findByUser(userId, false).collectList())))
+                        .map(t -> Balance.of(rango.from(), rango.to(), t.getT1(), t.getT2()));
+            });
         });
+    }
+
+    private LocalDate maximoEn(ZoneId zona) {
+        return clock.instant().atZone(zona).toLocalDate().plusYears(1);
     }
 
     private static TransactionReportFilter filtro(LocalDate from, LocalDate to, Set<UUID> categoryIds,
@@ -90,6 +109,9 @@ public class TransactionReportUseCase implements TransactionReportPort {
         }
         if (from.isAfter(to)) {
             throw invalido("error.reporte.fecha-inicial-posterior", "from", from, to);
+        }
+        if (from.isBefore(TransactionReportFilter.FECHA_MINIMA)) {
+            throw invalido("error.reporte.fecha-inicial-minima", "from", from, TransactionReportFilter.FECHA_MINIMA);
         }
         return new Rango(from, to);
     }
