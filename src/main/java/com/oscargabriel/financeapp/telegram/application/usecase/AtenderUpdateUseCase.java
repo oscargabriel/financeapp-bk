@@ -192,6 +192,9 @@ public class AtenderUpdateUseCase implements AtenderUpdatePort {
         if (mensaje.sinContenido()) {
             return Mono.just(textosDelUsuario.noAdmitido());
         }
+        if (mensaje.texto() != null && mensaje.texto().length() > MensajeDeTelegram.TOPE_TEXTO) {
+            return Mono.just(textosDelUsuario.textoDemasiadoLargo());
+        }
         ArchivoDeTelegram archivo = mensaje.archivo();
         if (archivo == null) {
             return asistente.atender(usuario.id(), mensaje.texto(), null, null)
@@ -220,6 +223,7 @@ public class AtenderUpdateUseCase implements AtenderUpdatePort {
             case RespuestaDelAsistente.Saldo saldo -> new RespuestaDelBot(textos.saldo(saldo),
                     TecladoDelBot.NINGUNO);
             case RespuestaDelAsistente.ArchivoNoAdmitido noAdmitido -> textos.archivoNoAdmitido();
+            case RespuestaDelAsistente.TextoDemasiadoLargo demasiadoLargo -> textos.textoDemasiadoLargo();
         };
     }
 

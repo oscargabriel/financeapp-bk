@@ -69,6 +69,7 @@ asistente:
   proveedor: gemini
   mensajes-por-minuto: 10
   mensajes-por-24-horas: 200
+  cupo-max-entradas: 10000
   max-imagenes: 3
   conversacion:
     vence: 10m

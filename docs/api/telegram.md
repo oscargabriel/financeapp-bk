@@ -154,6 +154,7 @@ faltan; los botones de un registro siguen actuando sobre todo el grupo.
 | Mensaje de un chat vinculado | Respuesta del bot |
 |---|---|
 | Sin texto, nota de voz, audio, foto ni contacto (video, documento, sticker, ubicación) | `Solo entiendo texto, notas de voz, audios y fotos.` Sin llamar al asistente |
+| Con un texto o pie de más de 1000 caracteres | `El mensaje es demasiado largo. Escribe hasta 1000 caracteres.` Sin llamar al asistente ni descargar el archivo |
 | Con un archivo de más de 5 MB o de un tipo que el asistente no admite | `No pude leer ese archivo. Manda una foto o una nota de voz de hasta 5 MB.` Sin llamar al modelo |
 | Si el modelo falla, Telegram no entrega el archivo, o no se puede leer el chat o anotar el update | `No pude procesar tu mensaje. Intenta de nuevo en un momento.` Sin crear nada |
 
@@ -231,6 +232,7 @@ En inglés el bot manda estos textos en lugar de los de las tablas de arriba.
 | Alcanzaste el límite de mensajes del asistente. Intenta de nuevo en N segundos. | You reached the assistant message limit. Try again in N seconds. |
 | No pude procesar tu mensaje. Intenta de nuevo en un momento. | I could not process your message. Try again in a moment. |
 | Solo entiendo texto, notas de voz, audios y fotos. | I only understand text, voice notes, audio and photos. |
+| El mensaje es demasiado largo. Escribe hasta 1000 caracteres. | The message is too long. Write up to 1000 characters. |
 | No pude leer ese archivo. Manda una foto o una nota de voz de hasta 5 MB. | I could not read that file. Send a photo or a voice note of up to 5 MB. |
 | Esos movimientos ya no están pendientes. | Those transactions are no longer pending. |
 | No pude guardar los movimientos ahora. Intenta de nuevo o revísalos en Pendientes de la web. | I could not save the transactions now. Try again or review them in Pending on the web. |

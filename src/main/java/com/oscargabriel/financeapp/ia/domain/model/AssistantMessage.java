@@ -11,6 +11,8 @@ import com.oscargabriel.financeapp.compartido.domain.exceptions.ArgumentoInvalid
  */
 public record AssistantMessage(String texto, List<AssistantFile> archivos) {
 
+    public static final int MAX_TEXTO = 1000;
+
     public static final int TOPE_TOTAL_BYTES = 10 * 1024 * 1024;
 
     /** La publica GET /assistant/limits (FIN-114). Los mensajes de error dicen "un audio" sin citarla. */
@@ -23,6 +25,9 @@ public record AssistantMessage(String texto, List<AssistantFile> archivos) {
         }
         if (texto != null && texto.isBlank()) {
             throw new ArgumentoInvalidoException("error.asistente.texto-en-blanco");
+        }
+        if (texto != null && texto.length() > MAX_TEXTO) {
+            throw new ArgumentoInvalidoException("error.asistente.mensaje-max-1000");
         }
         if (archivos.stream().filter(archivo -> archivo.tipo().esAudio()).count() > MAX_AUDIOS) {
             throw new ArgumentoInvalidoException("error.asistente.audio-repetido");

@@ -11,6 +11,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeoutException;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -54,6 +56,8 @@ import tools.jackson.databind.ObjectMapper;
 public class GeminiAssistantAdapter implements AssistantModelPort {
 
     private static final Duration ESPERA_REINTENTO = Duration.ofMillis(500);
+    private static final int MAX_OUTPUT_TOKENS = 8192;
+    private static final Pattern MARCADORES = Pattern.compile("\\{([a-z]+)\\}");
     private static final String NO_DISPONIBLE = "error.asistente.no-disponible";
     private static final Set<String> FUNCIONES_DEL_GRUPO = Set.of("corregir_movimiento", "confirmar_movimientos",
             "descartar_movimientos");
@@ -137,6 +141,7 @@ public class GeminiAssistantAdapter implements AssistantModelPort {
         return Map.of(
                 "systemInstruction", Map.of("parts", List.of(Map.of("text", instruccion(contexto)))),
                 "contents", List.of(Map.of("role", "user", "parts", partes(mensaje))),
+                "generationConfig", Map.of("maxOutputTokens", MAX_OUTPUT_TOKENS),
                 "tools", List.of(Map.of("functionDeclarations",
                         contexto.grupo().isEmpty() ? funcionesSinGrupo : funciones)),
                 // Con AUTO Gemini no hace cumplir required y devuelve llamadas sin tipo (FIN-272, decisión 1).
@@ -162,12 +167,12 @@ public class GeminiAssistantAdapter implements AssistantModelPort {
     }
 
     private String instruccion(AssistantContext contexto) {
-        String base = instrucciones
-                .replace("{hoy}", contexto.hoy().toString())
-                .replace("{cuentas}", lista(contexto.cuentas().stream()))
-                .replace("{tarjetas}", lista(contexto.tarjetas().stream()))
-                .replace("{categorias}", lista(contexto.categorias().stream()
-                        .map(c -> c.nombre() + ": " + c.ambito().name())));
+        String base = plantilla(instrucciones, Map.of(
+                "hoy", contexto.hoy().toString(),
+                "cuentas", lista(contexto.cuentas().stream()),
+                "tarjetas", lista(contexto.tarjetas().stream()),
+                "categorias", lista(contexto.categorias().stream()
+                        .map(c -> c.nombre() + ": " + c.ambito().name()))));
         String conAclaracion = contexto.pendiente() == null ? base : base + aclaracion(contexto.pendiente());
         return contexto.grupo().isEmpty() ? conAclaracion : conAclaracion + grupo(contexto.grupo());
     }
@@ -177,9 +182,9 @@ public class GeminiAssistantAdapter implements AssistantModelPort {
      * linea por pendiente con su numero y sin id.
      */
     private String grupo(List<PendienteDelGrupo> pendientes) {
-        return grupoRecordado.replace("{movimientos}", pendientes.stream()
+        return plantilla(grupoRecordado, Map.of("movimientos", pendientes.stream()
                 .map(GeminiAssistantAdapter::linea)
-                .collect(Collectors.joining("\n")));
+                .collect(Collectors.joining("\n"))));
     }
 
     private static String linea(PendienteDelGrupo p) {
@@ -201,15 +206,22 @@ public class GeminiAssistantAdapter implements AssistantModelPort {
      * decision 3): un movimiento por linea, como la llamada que el modelo tendria que repetir.
      */
     private String aclaracion(AssistantConversation pendiente) {
-        return aclaracionPendiente
-                .replace("{movimientos}", pendiente.movimientos().stream()
+        return plantilla(aclaracionPendiente, Map.of(
+                "movimientos", pendiente.movimientos().stream()
                         .map(m -> "crear_movimiento " + json.writeValueAsString(FuncionesDelAsistente.argumentos(m)))
-                        .collect(Collectors.joining("\n")))
-                .replace("{aclaracion}", pendiente.aclaracion());
+                        .collect(Collectors.joining("\n")),
+                "aclaracion", enUnaLinea(pendiente.aclaracion())));
+    }
+
+    private static String plantilla(String texto, Map<String, String> valores) {
+        return MARCADORES.matcher(texto).replaceAll(match -> {
+            String valor = valores.get(match.group(1));
+            return valor == null ? Matcher.quoteReplacement(match.group()) : Matcher.quoteReplacement(valor);
+        });
     }
 
     private static String lista(java.util.stream.Stream<String> nombres) {
-        String texto = nombres.map(n -> "- " + n).collect(Collectors.joining("\n"));
+        String texto = nombres.map(n -> "- " + enUnaLinea(n)).collect(Collectors.joining("\n"));
         return texto.isEmpty() ? "(ninguna)" : texto;
     }
 

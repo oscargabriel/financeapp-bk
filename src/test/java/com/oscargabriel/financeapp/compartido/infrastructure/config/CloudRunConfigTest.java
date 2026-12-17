@@ -162,12 +162,15 @@ class CloudRunConfigTest {
         var porDefecto = configuracion(variables);
         assertThat(porDefecto.getRequiredProperty("asistente.mensajes-por-minuto", Integer.class)).isEqualTo(10);
         assertThat(porDefecto.getRequiredProperty("asistente.mensajes-por-24-horas", Integer.class)).isEqualTo(200);
+        assertThat(porDefecto.getRequiredProperty("asistente.cupo-max-entradas", Integer.class)).isEqualTo(10_000);
 
         variables.put("ASISTENTE_MENSAJES_POR_MINUTO", "15");
         variables.put("ASISTENTE_MENSAJES_POR_24_HORAS", "250");
+        variables.put("ASISTENTE_CUPO_MAX_ENTRADAS", "500");
         var ajustado = configuracion(variables);
         assertThat(ajustado.getRequiredProperty("asistente.mensajes-por-minuto", Integer.class)).isEqualTo(15);
         assertThat(ajustado.getRequiredProperty("asistente.mensajes-por-24-horas", Integer.class)).isEqualTo(250);
+        assertThat(ajustado.getRequiredProperty("asistente.cupo-max-entradas", Integer.class)).isEqualTo(500);
     }
 
     /** La aclaracion se recuerda 10 minutos salvo que el servicio diga otra cosa (FIN-136). */

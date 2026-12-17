@@ -17,5 +17,5 @@ public interface ReportQueryPort {
      * Los confirmados del rango que ya ocurrieron a asOf, del mas reciente al mas antiguo, con
      * amountBase en la moneda del usuario. Las mismas reglas que GET /api/reports/transactions.
      */
-    Flux<AssistantReport.Item> findMovements(UUID userId, ReportFilter filter, Instant asOf);
+    Flux<AssistantReport.Item> findMovements(UUID userId, ReportFilter filter, Instant asOf, int limit);
 }

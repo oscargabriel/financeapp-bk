@@ -155,6 +155,10 @@ final class TextosDelBot {
         return respuesta("telegram.archivo-no-admitido", TecladoDelBot.NINGUNO);
     }
 
+    RespuestaDelBot textoDemasiadoLargo() {
+        return respuesta("telegram.texto-largo", TecladoDelBot.NINGUNO);
+    }
+
     RespuestaDelBot yaNoPendiente() {
         return respuesta("telegram.ya-no-pendiente", TecladoDelBot.NINGUNO);
     }

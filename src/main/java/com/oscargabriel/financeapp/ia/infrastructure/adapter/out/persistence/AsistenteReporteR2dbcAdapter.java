@@ -54,7 +54,7 @@ public class AsistenteReporteR2dbcAdapter implements ReportQueryPort {
     private static final String FILTRO_CUENTAS =
             "   AND (t.account_id = ANY(:accountIds) OR t.destination_account_id = ANY(:accountIds))\n";
     private static final String FILTRO_TIPOS = "   AND t.type = ANY(:types)\n";
-    private static final String ORDEN = " ORDER BY t.occurred_at DESC, t.id DESC";
+    private static final String ORDEN = " ORDER BY t.occurred_at DESC, t.id DESC LIMIT :limit";
 
     private final DatabaseClient databaseClient;
 
@@ -68,7 +68,7 @@ public class AsistenteReporteR2dbcAdapter implements ReportQueryPort {
 
     /** Los filtros entran como fragmentos fijos solo cuando vienen; los valores siempre por bind. */
     @Override
-    public Flux<AssistantReport.Item> findMovements(UUID userId, ReportFilter filter, Instant asOf) {
+    public Flux<AssistantReport.Item> findMovements(UUID userId, ReportFilter filter, Instant asOf, int limit) {
         StringBuilder sql = new StringBuilder(MOVIMIENTOS);
         if (!filter.categoryIds().isEmpty()) {
             sql.append(FILTRO_CATEGORIAS);
@@ -85,7 +85,8 @@ public class AsistenteReporteR2dbcAdapter implements ReportQueryPort {
                 .bind("userId", userId)
                 .bind("from", filter.from())
                 .bind("to", filter.to())
-                .bind("asOf", OffsetDateTime.ofInstant(asOf, ZoneOffset.UTC));
+                .bind("asOf", OffsetDateTime.ofInstant(asOf, ZoneOffset.UTC))
+                .bind("limit", limit);
         if (!filter.categoryIds().isEmpty()) {
             spec = spec.bind("categoryIds", filter.categoryIds().toArray(UUID[]::new));
         }

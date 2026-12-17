@@ -117,6 +117,9 @@ class AtenderUpdateUseCaseTest {
     private static final RespuestaDelBot ARCHIVO_NO_ADMITIDO = new RespuestaDelBot(
             "No pude leer ese archivo. Manda una foto o una nota de voz de hasta 5 MB.", TecladoDelBot.NINGUNO);
 
+    private static final RespuestaDelBot TEXTO_DEMASIADO_LARGO = new RespuestaDelBot(
+            "El mensaje es demasiado largo. Escribe hasta 1000 caracteres.", TecladoDelBot.NINGUNO);
+
     private static final RespuestaDelBot YA_NO_PENDIENTE = new RespuestaDelBot(
             "Esos movimientos ya no están pendientes.", TecladoDelBot.NINGUNO);
 
@@ -831,6 +834,53 @@ class AtenderUpdateUseCaseTest {
 
             verify(bot).enviar(TelegramMother.CHAT, REINTENTAR);
             verifyNoInteractions(asistente);
+        }
+
+        @Test
+        void unTextoDeMasDeMilCaracteresRespondeEnEspanolSinLlamarAlAsistente() {
+            envioPosible();
+            vinculado();
+
+            atiende(TelegramMother.texto("a".repeat(MensajeDeTelegram.TOPE_TEXTO + 1)));
+
+            verify(bot).enviar(TelegramMother.CHAT, TEXTO_DEMASIADO_LARGO);
+            verifyNoInteractions(asistente);
+        }
+
+        @Test
+        void unPieDeFotoDeMasDeMilCaracteresRespondeEnInglesSinDescargarNiLlamarAlAsistente() {
+            envioPosible();
+            when(chats.usuarioDelChat(TelegramMother.CHAT)).thenReturn(Mono.just(TelegramMother.anaEn()));
+
+            atiende(TelegramMother.conArchivo("a".repeat(MensajeDeTelegram.TOPE_TEXTO + 1), TelegramMother.foto()));
+
+            verify(bot).enviar(TelegramMother.CHAT, new RespuestaDelBot(
+                    "The message is too long. Write up to 1000 characters.", TecladoDelBot.NINGUNO));
+            verify(bot, never()).descargar(anyString());
+            verifyNoInteractions(asistente);
+        }
+
+        @Test
+        void unTextoDeExactamenteMilCaracteresLlegaAlAsistenteCompleto() {
+            String mil = "a".repeat(MensajeDeTelegram.TOPE_TEXTO);
+            envioPosible();
+            vinculado();
+            responde(new RespuestaDelAsistente.Texto("ok"));
+
+            atiende(TelegramMother.texto(mil));
+
+            verify(asistente).atender(ANA, mil, null, null);
+        }
+
+        @Test
+        void siElAsistenteDevuelveTextoDemasiadoLargoRespondeElTextoFijo() {
+            envioPosible();
+            vinculado();
+            responde(new RespuestaDelAsistente.TextoDemasiadoLargo());
+
+            atiende(TelegramMother.texto("hola"));
+
+            verify(bot).enviar(TelegramMother.CHAT, TEXTO_DEMASIADO_LARGO);
         }
     }
 
