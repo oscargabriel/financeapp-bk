@@ -67,7 +67,8 @@ distingue lo probado de lo pendiente. Solo con su palabra: un merge o un silenci
 ## 5. Implementar
 
 Esta sesión no implementa: lanza el subagente `aplicador` (`.claude/agents/aplicador.md`; en
-Antigravity, `.agents/agents/aplicador.md`) un tramo a la vez y verifica con el paso 6 al cerrar cada uno. Los turnos de edición y de
+Antigravity, `.agents/agents/aplicador.md`) un tramo a la vez y verifica con el paso 6 al cerrar el
+último. Los turnos de edición y de
 tests quedan en el subagente; aquí quedan el change y las decisiones sobre lo que reporte. La
 excepción es el *Ciclo reducido* de `proponer.md`, que edita desde esta sesión.
 
@@ -94,8 +95,8 @@ su trabajo. En Antigravity, el lanzamiento, la espera y los comandos largos sigu
      el primer tramo.
 
    Medido en Claude, cada tramo cuesta unos $0,40 fijos (arranque del aplicador, turnos de esta
-   sesión, `verificar`) y un turno con mucho contexto cuesta apenas un 50% más que uno al principio:
-   partir de más cuesta más de lo que ahorra. El corte sirve para verificar temprano y no pasar de ~60 turnos por tramo.
+   sesión) y un turno con mucho contexto cuesta apenas un 50% más que uno al principio:
+   partir de más cuesta más de lo que ahorra. El corte sirve para no pasar de ~60 turnos por tramo.
 2. Por cada tramo, se lanza el subagente `aplicador` con un prompt que abre con las skills de
    dominio que nombran los grupos del rango, sacadas de `tasks.md` por esta sesión («Skills:
    java-architect, bruno-cli», o «Skills: ninguna»), y sigue con el change y el rango
@@ -119,8 +120,12 @@ su trabajo. En Antigravity, el lanzamiento, la espera y los comandos largos sigu
    - **Skills cargadas**: se anotan para el `## Skills cargadas` del PR.
    - **Procesos**: si quedó alguno abierto, se le da al usuario `! taskkill //F //T //PID <pid>`
      por cada uno antes de verificar.
-4. Paso 6 sobre el tramo. Con verde, el tramo siguiente; tras el último, *Revisar antes de
-   archivar* y el paso 7.
+4. En tramos intermedios basta la verificación focalizada que reporta el `aplicador` (los tests de
+   las capas tocadas en verde): con eso se pasa al tramo siguiente, sin correr `verificador`. Al
+   cerrar el último tramo de implementación corre el paso 6 completo (`verificador`), seguido de
+   *Revisar antes de archivar* (donde el `verificador` vuelve a correr solo si el `revisor` dejó
+   correcciones) y el paso 7. `verificar.ps1` tarda ~10 min por corrida: correrlo en cada tramo
+   intermedio llevó FIN-317 a 4 corridas (~40 min) y FIN-319 a 3 (~30 min).
 
 El trabajo queda en el working tree de la rama; no se commitea a medias.
 
@@ -170,8 +175,10 @@ trae procesos que quedaron abiertos, se le da al usuario el comando para cerrarl
 
 ## 6. Verificar
 
-Al cerrar cada tramo, con la skill `verificar`, que corre `.\gradlew.bat build` y
-`verificar-bruno.ps1 -RecargarDatos` en el subagente `verificador` y devuelve los conteos. La
+Al cerrar el último tramo de implementación (y de nuevo solo si el `probador` o el `revisor` dejaron
+correcciones), con la skill `verificar`, que corre `.\gradlew.bat build` y
+`verificar-bruno.ps1 -RecargarDatos` en el subagente `verificador` y devuelve los conteos. En los
+tramos intermedios basta la verificación focalizada del `aplicador` (tests de las capas tocadas). La
 sesión no corre esos comandos por su cuenta: el subagente, con un modelo más barato, le ahorra leer
 sus salidas.
 Bruno va **siempre**, no solo cuando el issue toca endpoints. Es la única capa que ejerce el SQL de
@@ -194,9 +201,9 @@ reporta al usuario, no se omite.
 Los conteos de la última corrida se anotan para el cuerpo del PR del paso 8. Este proyecto **no
 tiene checkstyle ni linter**: no reportes un paso de lint que no corrió.
 
-**Sin verde no se pasa al tramo siguiente ni al paso 7.** No se cierra un issue con tests rojos ni
-con una corrida de `bru` que no se ejecutó. Para el paso 7, además, todas las casillas de `tasks.md`
-tienen que estar marcadas.
+**Sin verde no se pasa al tramo siguiente (tests focalizados del `aplicador`) ni al paso 7 (paso 6
+completo).** No se cierra un issue con tests rojos ni con una corrida de `bru` que no se ejecutó.
+Para el paso 7, además, todas las casillas de `tasks.md` tienen que estar marcadas.
 
 ## Revisar antes de archivar
 
