@@ -148,6 +148,25 @@ class AssistantMessageTest {
         }
 
         @Test
+        void admiteUnTextoDeHastaMilCaracteres() {
+            String mil = "a".repeat(AssistantMessage.MAX_TEXTO);
+
+            AssistantMessage mensaje = AssistantMessage.deTexto(mil);
+
+            assertThat(AssistantMessage.MAX_TEXTO).isEqualTo(1000);
+            assertThat(mensaje.texto()).hasSize(1000);
+        }
+
+        @Test
+        void rechazaUnTextoDeMasDeMilCaracteres() {
+            String largo = "a".repeat(AssistantMessage.MAX_TEXTO + 1);
+
+            assertThatThrownBy(() -> new AssistantMessage(largo, List.of()))
+                    .isInstanceOfSatisfying(ArgumentoInvalidoException.class,
+                            e -> assertThat(e.clave()).isEqualTo("error.asistente.mensaje-max-1000"));
+        }
+
+        @Test
         void laListaEsUnaCopiaInmodificable() {
             AssistantFile archivo = new AssistantFile(AssistantFileType.JPEG, JPEG);
             List<AssistantFile> origen = new ArrayList<>(List.of(archivo));

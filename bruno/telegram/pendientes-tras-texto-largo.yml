@@ -1,0 +1,37 @@
+info:
+  name: Pendientes tras el texto largo
+  type: http
+  seq: 145
+
+http:
+  method: GET
+  url: "{{baseUrl}}/transactions/pending"
+  auth:
+    type: bearer
+    token: "{{tokenTelegram}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        const descripciones = res.getBody().map(function (t) { return t.description; });
+
+        test("el texto de más de 1000 caracteres no registró ningún pendiente", function() {
+          expect(descripciones).to.not.include("Texto largo");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # El texto largo no llegó al asistente (FIN-319)
+
+  Confirma que `Webhook con un texto de más de 1000 caracteres` no creó el movimiento pendiente
+  `Texto largo`.

@@ -167,6 +167,19 @@ class TelegramWebhookIT {
         verify(bot).enviar(eq(TelegramMother.CHAT), argThat(r -> r.teclado() == TecladoDelBot.QUITAR));
     }
 
+    @Test
+    void unTextoDeMasDeMilCaracteresDeUnChatVinculadoResponde200SinLlamarAlAsistente() {
+        when(bot.enviar(anyLong(), any())).thenReturn(Mono.empty());
+        when(chats.usuarioDelChat(TelegramMother.CHAT)).thenReturn(Mono.just(TelegramMother.ana()));
+
+        update(TelegramMother.cabecera(), TelegramMother.mensajeDeTexto("a".repeat(1001)))
+                .expectStatus().isOk();
+
+        verify(bot).enviar(TelegramMother.CHAT, new RespuestaDelBot(
+                "El mensaje es demasiado largo. Escribe hasta 1000 caracteres.", TecladoDelBot.NINGUNO));
+        verifyNoInteractions(asistente);
+    }
+
     /** FIN-236: el saldo del asistente sale en los formatos del usuario vinculado, ya en el hilo de Netty con BlockHound. */
     @Test
     void elSaldoDeUnChatVinculadoSaleConSusFormatosDeFechaYDeNumero() {
