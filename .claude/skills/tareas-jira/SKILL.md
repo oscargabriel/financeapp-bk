@@ -34,7 +34,9 @@ El modo continuo (`references/continuo.md`) entra solo cuando el usuario lo pide
 
 «siguiente tarea» y «qué sigue» solo eligen entre los issues en `Por hacer`. «toma FIN-n» sobre uno
 en `pendiente` no lo toma: muestra sus líneas `Origen:`, `Cuándo le pasa a un usuario:` y
-`Si no se hace:` del `## Contexto` y pregunta si se toma. Si el usuario responde que sí en el chat,
+`Si no se hace:` del `## Contexto` y pregunta si se toma. Si el issue no trae esas líneas (por
+ejemplo, un issue creado desde la raíz para una etapa futura), muestra su `## Contexto` tal cual y
+pregunta si se toma, sin reportarlo como formato incompleto. Si el usuario responde que sí en el chat,
 se sigue con el paso 1, y en el paso 2 se toma con `jira.ps1 tomar FIN-n -Pendiente`, que lo pasa
 por `Por hacer` (21) antes de `En curso`. Un
 issue que abrió un agente queda en `pendiente` hasta esa revisión (paso 10 de

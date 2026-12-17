@@ -48,8 +48,9 @@ Jira escapa `- [ ]` y los criterios quedan como texto), crea, enlaza y verifica 
    - El `## Contexto` **no copia** las decisiones ni los pedidos del epic: los nombra por su clave.
      Una decisión que solo afecta a esta tarea sí va, como criterio.
    - Las líneas `Origen:`, `Reproducido:`, `Cuándo le pasa a un usuario:` y `Si no se hace:` van
-     en todo issue que abre un agente (paso 10 de `aplicar.md`); un encargo suelto del usuario las
-     omite.
+     en todo issue que abre un agente o que nace de un hallazgo técnico diferido durante
+     `aplicar.md` (paso 10), aunque el usuario diga «crea una tarea y luego lo solucionamos»; solo
+     un encargo nuevo del usuario las omite.
    - `## Modelo de datos`, `## Contrato` y `## Contrato que consume` se omiten si el issue no crea
      ni cambia lo que nombran, y van como bullets `- <qué>: <valor>`: tabla y columnas con tipo,
      nulabilidad, default y restricciones, y lo que hace el update; o endpoints, campo, tipo, todos
@@ -58,9 +59,15 @@ Jira escapa `- [ ]` y los criterios quedan como texto), crea, enlaza y verifica 
      escribe el change.
    - `## Depende de` lleva una línea por cada clave de `bloqueada-por`, y se omite si no
      hay dependencias.
-   - `## Riesgo`, `## Validación del usuario` y la etiqueta `lote-…` van en los issues de un
-     encargo del usuario (*Un lote que sale de un pedido*, abajo); los que abre un agente (paso 10)
-     las omiten.
+   - `## Riesgo`, `## Validación del usuario` y la etiqueta `lote-…` van solo en los issues de un
+     encargo nuevo del usuario (*Un lote que sale de un pedido*, abajo), que entran en `Por hacer`;
+     un hallazgo técnico diferido durante `aplicar.md` (paso 10) va en `pendiente`, lleva sus cuatro
+     líneas y omite `## Riesgo`, `## Validación del usuario` y `lote-…`.
+   - **Frontera con `agent-kit`.** Si un hallazgo exige cambiar archivos generados por `agent-kit`
+     (`.agents/rules/antigravity.md`, `.claude/scripts/guardia.ps1`) o configuración de usuario
+     (`~/.gemini/antigravity-cli/settings.json`, `~/.claude/settings.json`), no se edita ni se
+     resuelve en este repo: se anota para `agent-kit` y en Jira del repo solo se registra el trabajo
+     propio del repo.
    - Tamaño: como máximo 6-7 criterios de comportamiento, sin contar el de verificación, y un
      resultado; si pasa, se parte. Es la regla de *Tamaño* de
      `../.claude/skills/crear-tareas/references/partir.md`, en la raíz. Varios arreglos pequeños
@@ -104,9 +111,12 @@ Jira escapa `- [ ]` y los criterios quedan como texto), crea, enlaza y verifica 
 
 ## Un lote que sale de un pedido
 
-Los issues que salen de un mismo pedido del usuario son un lote, aunque sea uno solo, y llevan lo
-que `crear-tareas` le pone a los suyos desde la raíz. Los que abre un agente (paso 10 de
-`aplicar.md`) no son de ningún lote.
+Los issues que salen de un mismo encargo nuevo del usuario son un lote, aunque sea uno solo: van en
+`Por hacer` y llevan lo que `crear-tareas` le pone a los suyos desde la raíz (`lote-…`, `## Riesgo`
+si aplica y `## Validación del usuario`). Un hallazgo técnico diferido durante `aplicar.md` (paso
+10) no es de ningún lote aunque el usuario diga «crea una tarea y luego lo solucionamos»: va en
+`pendiente`, lleva `Origen:`, `Reproducido:`, `Cuándo le pasa a un usuario:` y `Si no se hace:`, y
+no lleva etiqueta `lote-…`.
 
 - **Etiqueta.** Cada issue lleva en la cabecera `etiquetas: lote-AAAA-MM-DD-bk`, con la fecha del
   pedido; en una `Tarea`, junto a la suya (`etiquetas: deuda-tecnica, lote-AAAA-MM-DD-bk`). El lote

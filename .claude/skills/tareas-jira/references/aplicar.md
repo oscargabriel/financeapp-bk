@@ -292,9 +292,17 @@ crea, porque este repo no crea epics: va como viñeta de **Pendiente para ti** (
 resuelven con *Dependencias y orden* antes de crearlo: haber surgido del issue en curso no es una
 dependencia.
 
-**Su estado** es `pendiente` hasta que el usuario lo revise, aunque se haya reproducido. Solo uno de
-seguridad o de integridad de datos va en `Por hacer`. En el lote de FIN-266 seis issues pasaron a
-`Por hacer` porque los reprodujo el probador, y el usuario los tomó sin revisarlos.
+**Su estado** es `pendiente` hasta que el usuario lo revise, aunque se haya reproducido y aunque el
+usuario diga «crea una tarea y luego lo solucionamos» durante `aplicar.md` (sigue siendo un hallazgo
+diferido con sus cuatro líneas y sin etiqueta `lote-…`, no un encargo nuevo). Solo uno de seguridad
+o de integridad de datos va en `Por hacer`. En el lote de FIN-266 seis issues pasaron a `Por hacer`
+porque los reprodujo el probador, y el usuario los tomó sin revisarlos.
+
+**Frontera con `agent-kit`.** Si un hallazgo exige cambiar archivos generados por `agent-kit`
+(`.agents/rules/antigravity.md`, `.claude/scripts/guardia.ps1`) o configuración de usuario
+(`~/.gemini/antigravity-cli/settings.json`, `~/.claude/settings.json`), no se edita ni se resuelve
+en este repo: se anota para `agent-kit` (como viñeta de **Pendiente para ti** en `entregar.md`), y
+en Jira del repo solo se registra el trabajo propio del repo.
 
 Decir siempre en chat qué issues se crearon o qué issue recibió el caso, con el orden de ejecución
 que queda. En **Pendiente para ti** (*En chat* de `entregar.md`) cada issue creado va con sus líneas
