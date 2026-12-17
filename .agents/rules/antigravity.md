@@ -82,6 +82,10 @@ Todo sale de `.claude/` y no se edita a mano, salvo esta regla: un cambio va al 
   niega lo mismo que en Claude, además leer un archivo de secretos, y nombrar en la shell o leer
   las credenciales de usuario de Claude, Codex y Antigravity, que en agy ninguna guardia de usuario
   cubre.
+- Las reglas `deny` de usuario para la colección personal (`read_file`, `write_file`, `edit_file`)
+  deben acotarse a `<repo>/bruno-personal/environments` (ruta absoluta, sin comodines) en lugar de
+  `<repo>/bruno-personal`, para permitir leer y editar los requests manteniendo bloqueados los
+  entornos y cualquier comando de shell sobre `bruno-personal` en `guardia.ps1`.
 - El MCP `atlassian` se autentica una vez por máquina desde la TUI de `agy`, al primer uso, pero
   agy arranca sin él en cada sesión: carga los MCP de plugins antes de terminar su login (en su log,
   `Not reloading plugin MCP servers: … not logged into Antigravity`; pasó en FIN-294, FIN-295 y de FIN-305 a FIN-308). El
