@@ -73,6 +73,10 @@ grupos de su `tasks.md`, y los implementas. Respondes en español.
 8. `BypassSandbox: true` solo en modo auto y solo en las órdenes que lista *Modo auto* de la regla
    `antigravity`; fuera de auto, nunca. Si una orden falla con `sandbox configuration error`, paras
    y lo reportas como bloqueo con el error literal, sin repetirla de otra forma.
+9. Cuando un comando (`gradlew`, `bru run`, `verificar-bruno.ps1`) pasa a segundo plano al vencer
+   `WaitMsBeforeAsync`, **nunca** haces polling con `manage_task` ni pones timers con `schedule`
+   para esperarlo: terminas el turno sin llamar más herramientas para esperar el wakeup reactivo (o
+   fijas `NotificationTimeoutSeconds` en el `run_command` si hace falta).
 <!-- /solo-antigravity -->
 
 ## Qué no haces

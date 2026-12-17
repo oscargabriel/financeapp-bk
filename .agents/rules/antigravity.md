@@ -28,7 +28,7 @@ Todo sale de `.claude/` y no se edita a mano, salvo esta regla: un cambio va al 
 | `code-review` | Donde `aplicar.md` pide `code-review high` (*Revisar antes de archivar*), la sesión lanza `revisor` (`model: flash`) con el change y la línea `Riesgo: ítem <N> (<motivo>)`, y sigue con sus hallazgos como con los de `code-review`. Con un ítem nombrado la revisión no se salta; si `revisor` falla, la sesión para y lo dice. No se reemplaza con la investigación integrada de agy: en bk, el 24-11-2026, costó 5M en XHigh. `revisor` con flash, sobre FIN-306 con las cuatro correcciones de su *Riesgo* deshechas (19 archivos, +915/−127), encontró el desalojo no atómico de `liberarLugar` (media) y no las tres menores (la aserción de rollback del test, las variables nuevas en `docs/despliegue.md` y la IP sintética de Bruno), con 166k tokens nuevos y 1,2M de caché en 3,5 min |
 | Comandos de OpenSpec | Skill `openspec-<x>` o workflow `opsx-<x>` |
 | Archivar | `openspec archive <change> --yes`, como dice el paso 7 de `aplicar.md`. Si se cae a la skill `openspec-archive-change`, su `mkdir -p` y su `mv` van como una sola orden, `Move-Item openspec/changes/<change> openspec/changes/archive/<fecha>-<change>`, con `/` y sin `New-Item` (`archive/` ya existe): así coincide con el permiso |
-| Leer y editar | `read_file`, que también lista carpetas; las búsquedas, con `git grep -n` por `run_command` (`rg` no está instalado). Se edita con `edit_file` y `write_file`, que valen donde una skill dice `Edit` o `Write` |
+| Leer y editar | `read_file` solo sobre archivos —**nunca** llamar `read_file` sobre directorios (usar `Get-ChildItem`)—; las búsquedas, con `git grep -n` por `run_command` (`rg` no está instalado). Se edita con `edit_file` y `write_file`, que valen donde una skill dice `Edit` o `Write` |
 | Segundo plano | `run_command` cierra al terminar los procesos que lanzó, también los que un script lanza con `Start-Process`. Lo que debe seguir vivo va con `IsDaemon: true`, se espera con `schedule` y se cierra con `manage_task` (`Action: kill`). La app del `probador` va así con `servidores.ps1 -Levantar -Quedarse`: `-Esperar` sale cuando responde y `-Detener` la cierra y termina la tarea (los pasos están en el `probador`). `verificar.ps1` y `verificar-bruno.ps1` levantan y apagan la app en el mismo comando: van sin `IsDaemon` |
 | Scratchpad | `$env:TEMP/fin-<n>/`, fuera del repo |
 | Modelos | La sesión corre con Gemini 4 Neon (Medium), que toma de la configuración de usuario de agy; el hook `SessionStart` (`modelo.ps1`) avisa si arranca con otro. Los tres subagentes llevan `model: flash`, que con la suscripción corre como Gemini 4 Hydrogen High. En el frontmatter, `pro` es Hydrogen XHigh e `inherit` el modelo de la sesión; ningún valor da Gemini 3.8 Flash |
@@ -38,8 +38,11 @@ Todo sale de `.claude/` y no se edita a mano, salvo esta regla: un cambio va al 
 - `invoke_subagent` es asíncrono. El subagente termina con su reporte como respuesta final, sin
   `send_message`, y agy despierta a la sesión con el aviso de que quedó inactivo y ese texto. La
   sesión no consulta mientras tanto.
-- Un comando de más de 10 s (`verificar.ps1`, `entregar.ps1`) pasa solo a segundo plano al vencer
-  su `WaitMsBeforeAsync`, que no admite más, y la sesión recibe un aviso cuando termina.
+- Un comando de más de 10 s (`gradlew`, `bru run`, `verificar.ps1`, `entregar.ps1`) pasa solo a
+  segundo plano al vencer su `WaitMsBeforeAsync`, que no admite más, y la sesión recibe un aviso
+  cuando termina. **Nunca** hacer polling con `manage_task` ni poner timers con `schedule` para
+  esperarlo: se termina el turno sin llamar más herramientas para esperar el wakeup reactivo (o se
+  fija `NotificationTimeoutSeconds` en el `run_command` si hace falta).
 - No se lanzan en paralelo órdenes largas que se esperan juntas: cada una despierta por separado.
   Van en serie en un solo comando; para verificar, `verificar.ps1`.
 - `NotificationTimeoutSeconds` no se fija por debajo de lo que dura la orden: despierta a la sesión
