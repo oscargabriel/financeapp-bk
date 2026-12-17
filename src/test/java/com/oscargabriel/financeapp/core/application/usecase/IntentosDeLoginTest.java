@@ -337,6 +337,34 @@ class IntentosDeLoginTest {
             assertThat(intentos.tamano()).isLessThanOrEqualTo(4);
         }
 
+        @Test
+        void altasYActualizacionesConcurrentesEnElTopeNuncaSuperanElTope() throws Exception {
+            int maxEntradas = 4;
+            IntentosDeLogin acotado = new IntentosDeLogin(
+                    reloj,
+                    new IntentosDeLoginProperties(100_000, VENTANA, maxEntradas, 100_000, VENTANA));
+            for (int i = 0; i < maxEntradas; i++) {
+                acotado.reservar("fijo" + i + "@correo.com", "198.51.100." + i);
+            }
+
+            enParalelo(8, hilo -> {
+                for (int i = 0; i < 500; i++) {
+                    if (hilo < 4) {
+                        int clave = (hilo + i) % maxEntradas;
+                        acotado.reservar("fijo" + clave + "@correo.com", "198.51.100." + clave);
+                    } else {
+                        acotado.reservar("nuevo-" + hilo + "-" + i + "@correo.com", "203.0.113." + (hilo * 1000 + i));
+                    }
+                    assertThat(acotado.tamano()).isLessThanOrEqualTo(maxEntradas);
+                    assertThat(acotado.tamanoIps()).isLessThanOrEqualTo(maxEntradas);
+                }
+                return Duration.ZERO;
+            });
+
+            assertThat(acotado.tamano()).isLessThanOrEqualTo(maxEntradas);
+            assertThat(acotado.tamanoIps()).isLessThanOrEqualTo(maxEntradas);
+        }
+
         private List<Duration> enParalelo(int hilos, IntFunction<Duration> tarea) throws Exception {
             ExecutorService pool = Executors.newFixedThreadPool(hilos);
             try {

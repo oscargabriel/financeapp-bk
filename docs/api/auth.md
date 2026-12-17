@@ -106,10 +106,10 @@ compartida va en la cabecera y la del usuario en el cuerpo).
 
 **Cuerpo**
 
-| Campo | Tipo | Obligatorio |
-|---|---|---|
-| `email` | string | sí |
-| `password` | string | sí |
+| Campo | Tipo | Obligatorio | Reglas |
+|---|---|---|---|
+| `email` | string | sí | Hasta 255 caracteres |
+| `password` | string | sí | No más de 72 bytes en UTF-8 |
 
 ```json
 { "email": "ana@correo.com", "password": "unaClaveLarga" }
@@ -138,7 +138,7 @@ Cada login abre una sesión nueva e independiente: las de otros dispositivos sig
 
 **Errores**
 
-- 400 `VALIDATION_ERROR` si falta `email` o `password`.
+- 400 `VALIDATION_ERROR` en el campo correspondiente si falta `email` o `password`, si `email` supera 255 caracteres o si `password` supera 72 bytes en UTF-8.
 - 401 `INVALID_CREDENTIALS`, `field: "credentials"`, "Correo o contrasena incorrectos". Sale igual
   si el correo no existe, si la contraseña está mal o si el usuario está desactivado: así el login
   no sirve para averiguar qué correos están registrados. El cliente debe mostrar un único mensaje

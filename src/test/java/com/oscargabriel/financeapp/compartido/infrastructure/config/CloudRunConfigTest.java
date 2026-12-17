@@ -31,7 +31,7 @@ class CloudRunConfigTest {
         variables.put("DB_PASSWORD", "clave");
         variables.put("JWT_SECRET", "secreto-de-pruebas-de-32-bytes!!");
         variables.put("BASIC_USERNAME", "basic");
-        variables.put("BASIC_PASSWORD", "clave-basic");
+        variables.put("BASIC_PASSWORD", "clave-basic-de-pruebas-32-bytes!");
         variables.put("CORS_ALLOWED_ORIGINS", "*");
         variables.put("GEMINI_API_KEY", "clave-de-gemini");
         variables.put("GEMINI_MODEL", "modelo-de-pruebas");

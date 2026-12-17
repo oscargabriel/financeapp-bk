@@ -21,7 +21,7 @@ Detalle y porqué: [docs/arquitectura.md](../../docs/arquitectura.md#configuraci
   `deployment/Dockerfile`, o el `docker build` falla. `R2dbcCredentialsCheck` hace fallar en el acto a
   `DB_USERNAME` y `DB_PASSWORD`: no lo borres por parecer vacío. `JWT_SECRET` mide 32 bytes o más y
   `TELEGRAM_WEBHOOK_SECRET`, 32 a 256 de `A-Za-z0-9_-`. `BASIC_USERNAME` y `BASIC_PASSWORD` no
-  pueden quedar en blanco: la app no arranca.
+  pueden quedar en blanco: la app no arranca; en `prod`, `BASIC_PASSWORD` exige además al menos 32 bytes en UTF-8.
 - **El esquema `finance` lo fija `R2dbcSearchPathConfig`, no la URL**, y su customizer **reemplaza el
   mapa de opciones completo**: otra opción de arranque de Postgres va ahí, o se pierde
   ([por qué](../../docs/database/modelo-datos.md#configuración-de-la-aplicación)).

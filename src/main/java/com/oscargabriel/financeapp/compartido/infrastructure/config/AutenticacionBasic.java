@@ -21,12 +21,13 @@ import reactor.core.publisher.Mono;
 final class AutenticacionBasic {
 
     private static final String ROL = "ROLE_SERVICE";
+    private static final int BYTES_MINIMOS_CLAVE = 32;
 
     private AutenticacionBasic() {
     }
 
     /** El mensaje de error nombra la propiedad y no lleva ningun valor: se loguea al arrancar. */
-    static ReactiveAuthenticationManager autenticador(String usuario, String clave) {
+    static ReactiveAuthenticationManager autenticador(String usuario, String clave, boolean exigirClaveLarga) {
         if (usuario == null || usuario.isBlank()) {
             throw new IllegalStateException("spring.security.basic.username no puede estar vacio");
         }
@@ -35,10 +36,19 @@ final class AutenticacionBasic {
         }
         byte[] usuarioEsperado = usuario.getBytes(StandardCharsets.UTF_8);
         byte[] claveEsperada = clave.getBytes(StandardCharsets.UTF_8);
+        if (exigirClaveLarga && claveEsperada.length < BYTES_MINIMOS_CLAVE) {
+            throw new IllegalStateException(
+                    "spring.security.basic.password debe tener al menos " + BYTES_MINIMOS_CLAVE + " bytes en prod");
+        }
 
         return autenticacion -> {
-            byte[] usuarioRecibido = String.valueOf(autenticacion.getPrincipal()).getBytes(StandardCharsets.UTF_8);
-            byte[] claveRecibida = String.valueOf(autenticacion.getCredentials()).getBytes(StandardCharsets.UTF_8);
+            Object principal = autenticacion.getPrincipal();
+            Object credenciales = autenticacion.getCredentials();
+            if (principal == null || credenciales == null) {
+                return Mono.error(new BadCredentialsException("Credencial Basic invalida"));
+            }
+            byte[] usuarioRecibido = principal.toString().getBytes(StandardCharsets.UTF_8);
+            byte[] claveRecibida = credenciales.toString().getBytes(StandardCharsets.UTF_8);
             // & y no &&: las dos comparaciones corren siempre, para que el tiempo no delate cual fallo.
             boolean coincide = MessageDigest.isEqual(usuarioEsperado, usuarioRecibido)
                     & MessageDigest.isEqual(claveEsperada, claveRecibida);

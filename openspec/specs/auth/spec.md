@@ -132,11 +132,7 @@ no permita reconstruirlo.
 - **THEN** ninguna columna contiene el `refreshToken` que recibió el cliente
 
 ### Requirement: Un access solo sirve mientras su sesión siga abierta
-Toda ruta Bearer SHALL responder 401 `UNAUTHENTICATED` en `authorization` a un access con firma,
-emisor y vencimiento válidos si su usuario está desactivado o borrado, si el usuario cambió la
-contraseña después de emitirlo, si su sesión se cerró con logout o quedó revocada por el reuso de un
-refresh, o si el token no trae la marca de sesión del usuario o no dice a qué sesión pertenece. El
-cuerpo SHALL ser el de cualquier otro 401, sin decir cuál de esos casos fue.
+Toda ruta Bearer SHALL responder 401 `UNAUTHENTICATED` en `authorization` a un access con firma, emisor y vencimiento válidos si su usuario está desactivado o borrado, cambió la contraseña después de emitirlo, su sesión se cerró, se revocó por reuso o ya venció, o el token no trae marca o identificador de sesión. El cuerpo SHALL ser igual al de cualquier otro 401.
 
 #### Scenario: Access de antes del cambio de contraseña
 - **WHEN** un usuario cambia su contraseña y después pide `GET /api/accounts` con el access que tenía antes del cambio
@@ -156,6 +152,10 @@ cuerpo SHALL ser el de cualquier otro 401, sin decir cuál de esos casos fue.
 
 #### Scenario: Access de una sesión revocada por reuso
 - **WHEN** un refresh ya usado se vuelve a enviar y después se pide `GET /api/users/me` con el último access de esa sesión
+- **THEN** la respuesta es 401 con un error `UNAUTHENTICATED` en el campo `authorization`
+
+#### Scenario: Access de una sesión vencida
+- **WHEN** se pide una ruta Bearer con un access cuya firma y vencimiento propios aún sirven, pero todas las filas vigentes de su sesión en `refresh_tokens` ya superaron `expires_at`
 - **THEN** la respuesta es 401 con un error `UNAUTHENTICATED` en el campo `authorization`
 
 ### Requirement: El cambio de contraseña cierra las sesiones
@@ -394,10 +394,7 @@ verificación MUST NOT abrir una sesión: la respuesta SHALL ser el 401 `INVALID
 - **THEN** la respuesta es 401 con un error `UNAUTHENTICATED` en el campo `authorization` y la cabecera `WWW-Authenticate: Basic`, y no se verifica ninguna contraseña
 
 ### Requirement: La cadena Basic acepta solo el usuario y la clave configurados
-Las rutas de la cadena Basic (`/api/auth/*` y `GET /api/status`) SHALL aceptar solo el usuario y la
-clave configurados, los dos a la vez, comparados en tiempo constante y sin calcular un hash de
-contraseña por petición. Con cualquiera de los dos distinto SHALL responder el mismo 401
-`UNAUTHENTICATED` en `authorization`, con `WWW-Authenticate: Basic`, de una petición sin credencial.
+Las rutas de la cadena Basic (`/api/auth/*` y `GET /api/status`) SHALL aceptar solo el usuario y la clave configurados, los dos a la vez, comparados en tiempo constante y sin calcular un hash de contraseña por petición. Con cualquiera de los dos distinto o nulo SHALL responder el mismo 401 `UNAUTHENTICATED` en `authorization`, con `WWW-Authenticate: Basic`, de una petición sin credencial.
 
 #### Scenario: Credencial correcta
 - **WHEN** se pide `GET /api/status` con el usuario y la clave configurados
@@ -410,6 +407,10 @@ contraseña por petición. Con cualquiera de los dos distinto SHALL responder el
 #### Scenario: Usuario incorrecto con la clave correcta
 - **WHEN** se pide `GET /api/status` con otro usuario y la clave configurada
 - **THEN** la respuesta es 401 con un error `UNAUTHENTICATED` en el campo `authorization` y la cabecera `WWW-Authenticate: Basic`
+
+#### Scenario: Principal o credenciales nulos
+- **WHEN** el autenticador Basic recibe una petición con `principal` o `credentials` en `null`
+- **THEN** la autenticación se rechaza sin compararlos como el texto `"null"`, produciendo el mismo 401 `UNAUTHENTICATED` en `authorization`
 
 #### Scenario: Sin credencial
 - **WHEN** se pide `GET /api/status` sin cabecera `Authorization`
@@ -573,10 +574,7 @@ el identificador.
 - **THEN** el sexto recibe 429
 
 ### Requirement: El conteo de intentos tiene un tope de memoria
-Tanto el conteo por par como el conteo por IP SHALL guardar como máximo el número de entradas
-configurado. Al llegar al tope SHALL descartar primero las entradas vencidas y, si no alcanza, la
-entrada con el fallo más antiguo. El tamaño de cada entrada MUST NOT depender del largo del correo ni
-de la cabecera recibidos.
+Tanto el conteo por par como el conteo por IP SHALL guardar como máximo el número de entradas configurado, incluso bajo concurrencia. Al llegar al tope SHALL descartar primero las entradas vencidas y, si no alcanza, la entrada con el fallo más antiguo. El tamaño de cada entrada MUST NOT depender del largo del correo ni de la cabecera recibidos.
 
 #### Scenario: Ráfaga de correos distintos
 - **WHEN** fallan más correos distintos que el tope configurado
@@ -589,6 +587,10 @@ de la cabecera recibidos.
 #### Scenario: Los vencidos salen primero
 - **WHEN** un conteo está en el tope, con entradas vencidas y entradas vigentes, y falla una entrada nueva
 - **THEN** se descartan las vencidas y las vigentes conservan sus fallos
+
+#### Scenario: Altas y actualizaciones concurrentes en el tope
+- **WHEN** varios hilos insertan claves nuevas en el tope mientras otros actualizan entradas existentes en paralelo
+- **THEN** ni el conteo por par ni el conteo por IP superan el tope configurado
 
 ### Requirement: El login se bloquea cuando una IP acumula demasiados fallos
 `POST /api/auth/login` SHALL responder 429 `TOO_MANY_REQUESTS` en `credentials`, con la cabecera
@@ -650,3 +652,41 @@ aplicación arranque.
 #### Scenario: Valor inválido impide el arranque
 - **WHEN** `login.intentos.max-fallos-ip` es cero o negativo, o `login.intentos.ventana-ip` es cero, negativa o no es una duración válida
 - **THEN** la aplicación falla al arrancar nombrando la propiedad inválida
+
+### Requirement: Cuerpo del login
+`POST /api/auth/login` SHALL rechazar un cuerpo con `email` ausente, en blanco o mayor a 255 caracteres, o con `password` ausente, en blanco o mayor a 72 bytes en UTF-8, con 400 `VALIDATION_ERROR` en el campo correspondiente, sin invocar el caso de uso ni contar intento fallido.
+
+#### Scenario: Credenciales dentro de los topes
+- **WHEN** se pide `POST /api/auth/login` con credencial Basic válida, un `email` de hasta 255 caracteres y una `password` de hasta 72 bytes en UTF-8 de un usuario válido
+- **THEN** la petición llega al caso de uso y responde 200 con la sesión
+
+#### Scenario: Correo mayor a 255 caracteres
+- **WHEN** se pide `POST /api/auth/login` con credencial Basic válida y un `email` de 256 caracteres
+- **THEN** la respuesta es 400 con un error `VALIDATION_ERROR` en el campo `email` y no se invoca el caso de uso
+
+#### Scenario: Contraseña mayor a 72 bytes en UTF-8
+- **WHEN** se pide `POST /api/auth/login` con credencial Basic válida y una `password` de más de 72 bytes en UTF-8 (por ejemplo 73 bytes ASCII o menos de 72 caracteres con tildes o emojis)
+- **THEN** la respuesta es 400 con un error `VALIDATION_ERROR` en el campo `password` y no se invoca el caso de uso
+
+#### Scenario: Campos obligatorios ausentes
+- **WHEN** se pide `POST /api/auth/login` con credencial Basic válida y `email` o `password` en blanco
+- **THEN** la respuesta es 400 con errores `VALIDATION_ERROR` en los campos faltantes y no se invoca el caso de uso
+
+#### Scenario: Sin credencial Basic
+- **WHEN** se pide `POST /api/auth/login` sin cabecera `Authorization`
+- **THEN** la respuesta es 401 con un error `UNAUTHENTICATED` en el campo `authorization`
+
+#### Scenario: Con la credencial de otra cadena
+- **WHEN** se pide `POST /api/auth/login` con un `Authorization: Bearer` válido o con la cabecera del webhook de Telegram
+- **THEN** la respuesta es 401 con un error `UNAUTHENTICATED` en el campo `authorization`
+
+### Requirement: La generación de tokens opacos no ocupa los hilos que atienden peticiones
+El sistema SHALL generar los tokens opacos aleatorios de sesión y de vinculación fuera de los hilos no bloqueables que atienden las peticiones. El formato, el largo y la unicidad de los tokens MUST NOT cambiar.
+
+#### Scenario: Generar token desde un hilo que atiende peticiones
+- **WHEN** se genera un token opaco desde un hilo no bloqueable
+- **THEN** la generación corre en un hilo que admite bloqueo y entrega un valor de 43 caracteres en Base64URL sin relleno
+
+#### Scenario: Login, refresco y vinculación siguen emitiendo tokens
+- **WHEN** un usuario hace login, refresca su sesión o solicita un enlace de Telegram
+- **THEN** cada flujo recibe su token opaco y responde con el mismo contrato de siempre

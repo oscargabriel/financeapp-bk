@@ -678,7 +678,7 @@ class AuthUseCaseTest {
             lenient().when(usuarios.findActiveByEmail(anyString())).thenReturn(Mono.just(credenciales()));
             lenient().when(hasher.matches(anyString(), anyString())).thenReturn(Mono.just(true));
             lenient().when(emisor.issueFor(any(), anyLong(), any())).thenReturn(TOKEN);
-            lenient().when(generador.generar()).thenReturn(REFRESH);
+            lenient().when(generador.generar()).thenReturn(Mono.just(REFRESH));
             lenient().when(generador.hash(REFRESH)).thenReturn(HASH_DEL_REFRESH);
             lenient().when(sesiones.borrarVencidas(any())).thenReturn(Mono.empty());
             lenient().when(sesiones.abrir(any())).thenReturn(Mono.empty());
@@ -991,7 +991,7 @@ class AuthUseCaseTest {
         @BeforeEach
         void setUp() {
             lenient().when(generador.hash("refresh-viejo")).thenReturn("hash-viejo");
-            lenient().when(generador.generar()).thenReturn("refresh-nuevo");
+            lenient().when(generador.generar()).thenReturn(Mono.just("refresh-nuevo"));
             lenient().when(generador.hash("refresh-nuevo")).thenReturn("hash-nuevo");
             lenient().when(emisor.issueFor(ID, VERSION, FAMILIA)).thenReturn(TOKEN);
             lenient().when(sesiones.revocarSesionDe(anyString(), any())).thenReturn(Mono.empty());

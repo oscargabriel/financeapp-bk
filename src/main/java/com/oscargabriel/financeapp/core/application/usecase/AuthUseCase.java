@@ -157,10 +157,9 @@ public class AuthUseCase implements AuthPort {
      */
     @Override
     public Mono<SessionTokens> refresh(String refreshToken) {
-        return Mono.defer(() -> {
+        return generador.generar().flatMap(nuevo -> {
             Instant ahora = clock.instant();
             String hashUsado = generador.hash(refreshToken);
-            String nuevo = generador.generar();
 
             return sesiones.rotar(hashUsado, UuidV7.from(ahora), generador.hash(nuevo), ahora)
                     .map(sesion -> new SessionTokens(
