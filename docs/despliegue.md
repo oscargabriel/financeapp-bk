@@ -605,7 +605,7 @@ nivel gratuito.
 |---|---|---|---|
 | `db-password` | `DB_PASSWORD` | `spring.r2dbc.password` | Contraseña del rol de Neon con el que se conecta la app |
 | `jwt-secret` | `JWT_SECRET` | `spring.security.jwt.secret` | Clave HS256 de los tokens. 32 bytes o más, o `JwtConfig` aborta el arranque |
-| `basic-password` | `BASIC_PASSWORD` | `spring.security.basic.password` | Contraseña de la credencial compartida de `/auth/*` y `/status`. En blanco la app no arranca |
+| `basic-password` | `BASIC_PASSWORD` | `spring.security.basic.password` | Contraseña de la credencial compartida de `/auth/*` y `/status`. En blanco la app no arranca, y en `prod` exige al menos 32 bytes en UTF-8 (o `SecurityConfig` aborta el arranque) |
 | `gemini-api-key` | `GEMINI_API_KEY` | `asistente.gemini.api-key` | Key de Google AI Studio para el asistente (FA-77). Hoy es la misma que la de local (decisión del 10-10-2026, FA-100) |
 | `telegram-bot-token` | `TELEGRAM_BOT_TOKEN` | `telegram.bot-token` | Token del bot que entrega @BotFather (FIN-89). Creado el 17-10-2026 (FIN-134) |
 | `telegram-webhook-secret` | `TELEGRAM_WEBHOOK_SECRET` | `telegram.webhook-secret` | Secreto con el que Telegram autentica cada update del webhook: 32 a 256 caracteres de `A-Z`, `a-z`, `0-9`, `_` y `-`, o `SecurityConfig` aborta el arranque (FIN-89). Creado el 17-10-2026 (FIN-134) |

@@ -11,6 +11,7 @@ import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
 import org.springframework.stereotype.Component;
@@ -198,10 +199,14 @@ public class IntentosDeLogin {
                     entradas.remove(entrada.getKey(), entrada.getValue());
                 }
             }
-            if (entradas.size() >= maxEntradas) {
-                entradas.entrySet().stream()
-                        .min(Comparator.comparing(entrada -> entrada.getValue().ultimo()))
-                        .ifPresent(entrada -> entradas.remove(entrada.getKey(), entrada.getValue()));
+            while (entradas.size() >= maxEntradas) {
+                Optional<Map.Entry<String, Entrada>> candidata = entradas.entrySet().stream()
+                        .min(Comparator.comparing(entrada -> entrada.getValue().ultimo()));
+                if (candidata.isEmpty()) {
+                    break;
+                }
+                Map.Entry<String, Entrada> entrada = candidata.get();
+                entradas.remove(entrada.getKey(), entrada.getValue());
             }
         }
 
