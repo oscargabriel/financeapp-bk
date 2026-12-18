@@ -6,7 +6,7 @@ tools:
   - manage_task
   - schedule
   - read_file
-model: flash
+model: flash_lite
 subagent: true
 mainAgent: false
 ---
