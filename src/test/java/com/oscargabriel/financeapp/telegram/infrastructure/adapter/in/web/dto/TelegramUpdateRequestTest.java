@@ -100,4 +100,63 @@ class TelegramUpdateRequestTest {
     void unUpdateSinMensajeNiBotonNoTraeEvento() {
         assertThat(JSON.readValue(TelegramMother.sinMensaje(), TelegramUpdateRequest.class).evento()).isEmpty();
     }
+
+    @Test
+    void unaFotoConFileIdNuloOEnBlancoSeIgnora() {
+        String conNuloYBlanco = """
+                {"update_id":10030,"message":{"message_id":30,"chat":{"id":123456,"type":"private"},
+                 "photo":[{"file_id":null,"file_size":100},{"file_id":"   ","file_size":200}]}}""";
+
+        MensajeDeTelegram resultado = mensaje(conNuloYBlanco);
+
+        assertThat(resultado.archivo()).isNull();
+        assertThat(resultado.sinContenido()).isTrue();
+    }
+
+    @Test
+    void unaFotoConElementoNuloSeIgnoraSinFallar() {
+        String soloElementoNulo = """
+                {"update_id":10031,"message":{"message_id":31,"chat":{"id":123456,"type":"private"},
+                 "photo":[null]}}""";
+        String conElementoNuloAlFinal = """
+                {"update_id":10032,"message":{"message_id":32,"chat":{"id":123456,"type":"private"},
+                 "photo":[{"file_id":"foto-chica","file_size":1200},null]}}""";
+
+        assertThat(mensaje(soloElementoNulo).archivo()).isNull();
+        assertThat(mensaje(conElementoNuloAlFinal).archivo())
+                .isEqualTo(new ArchivoDeTelegram("foto-chica", "image/jpeg", 1200L));
+    }
+
+    @Test
+    void unaFotoCuyoUltimoTamanoNoTieneFileIdUsaElAnteriorValido() {
+        String cuerpo = """
+                {"update_id":10033,"message":{"message_id":33,"chat":{"id":123456,"type":"private"},
+                 "photo":[{"file_id":"foto-chica","file_size":1200},
+                          {"file_id":"","file_size":90000},
+                          {"file_id":null,"file_size":120000}]}}""";
+
+        assertThat(mensaje(cuerpo).archivo())
+                .isEqualTo(new ArchivoDeTelegram("foto-chica", "image/jpeg", 1200L));
+    }
+
+    @Test
+    void unaNotaDeVozOAudioConFileIdNuloOEnBlancoSeIgnoran() {
+        String vozNula = """
+                {"update_id":10034,"message":{"message_id":34,"chat":{"id":123456,"type":"private"},
+                 "voice":{"file_id":null,"file_size":12000}}}""";
+        String vozEnBlanco = """
+                {"update_id":10035,"message":{"message_id":35,"chat":{"id":123456,"type":"private"},
+                 "voice":{"file_id":"  ","file_size":12000}}}""";
+        String audioNulo = """
+                {"update_id":10036,"message":{"message_id":36,"chat":{"id":123456,"type":"private"},
+                 "audio":{"file_id":null,"file_size":40000,"mime_type":"audio/mpeg"}}}""";
+        String audioEnBlanco = """
+                {"update_id":10037,"message":{"message_id":37,"chat":{"id":123456,"type":"private"},
+                 "audio":{"file_id":"","file_size":40000,"mime_type":"audio/mpeg"}}}""";
+
+        assertThat(mensaje(vozNula).archivo()).isNull();
+        assertThat(mensaje(vozEnBlanco).archivo()).isNull();
+        assertThat(mensaje(audioNulo).archivo()).isNull();
+        assertThat(mensaje(audioEnBlanco).archivo()).isNull();
+    }
 }

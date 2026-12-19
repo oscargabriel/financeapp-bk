@@ -17,8 +17,8 @@ http:
         "message": {
           "message_id": 501,
           "date": 1791590401,
-          "from": {"id": 777001, "is_bot": false, "first_name": "Ana"},
-          "chat": {"id": 777001, "type": "private", "first_name": "Ana"},
+          "from": {"id": 777002, "is_bot": false, "first_name": "Ana"},
+          "chat": {"id": 777002, "type": "private", "first_name": "Ana"},
           "text": "/start tokenQueNoExiste123"
         }
       }
@@ -38,6 +38,6 @@ settings:
 docs: |
   # Un enlace que no existe no abre nada (FIN-206)
 
-  El chat 777001, sin vincular, manda `/start` con un token que ningún usuario pidió. El bot responde
+  El chat 777002, sin vincular, manda `/start` con un token que ningún usuario pidió. El bot responde
   200 y «Este enlace ya no sirve…»; el texto lo fija `AtenderUpdateUseCaseTest`. Lo observable es el
   efecto: el contacto propio del request siguiente no vincula.

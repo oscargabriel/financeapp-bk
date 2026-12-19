@@ -17,9 +17,9 @@ http:
         "message": {
           "message_id": 502,
           "date": 1791590401,
-          "from": {"id": 777001, "is_bot": false, "first_name": "Ana"},
-          "chat": {"id": 777001, "type": "private", "first_name": "Ana"},
-          "contact": {"phone_number": "573009990001", "first_name": "Ana", "user_id": 777001}
+          "from": {"id": 777002, "is_bot": false, "first_name": "Ana"},
+          "chat": {"id": 777002, "type": "private", "first_name": "Ana"},
+          "contact": {"phone_number": "573009990001", "first_name": "Ana", "user_id": 777002}
         }
       }
 
@@ -38,6 +38,6 @@ settings:
 docs: |
   # Sin enlace, el contacto propio no vincula (FIN-206)
 
-  Ana comparte su contacto propio, con el `phone` admitido, desde un chat privado que no abrió ningún
+  Ana comparte su contacto propio, con el `phone` admitido, desde un chat privado (777002) que no abrió ningún
   enlace: el bot responde el texto fijo de chat sin vincular. `Perfil tras contacto sin enlace`
   comprueba que sigue sin chat.
