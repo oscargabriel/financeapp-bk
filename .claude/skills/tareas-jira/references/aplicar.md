@@ -50,10 +50,12 @@ en `Por revisar`: no pasa por `En curso`.
    o trae varios síntomas, se reproduce y se hace **una sola pregunta** antes de escribir el change:
    qué vio, dónde y qué le molesta. Si no se reproduce, se hace esa misma pregunta: no se corrige a
    ciegas.
-5. Change mínimo `fin-<n>-correccion-<slug>`, sin `design.md`: `proposal.md`, que abre con el reporte
-   tal como llegó y dice la causa raíz, y `tasks.md`, cuyo primer grupo es el test o el request que
-   falla por lo reportado. Lleva delta de spec si falta el escenario o cambia un requisito; si la spec
-   ya lo decía, `skip_specs: true` en `.openspec.yaml`. `openspec validate` en verde.
+5. Change mínimo `fin-<n>-correccion-<slug>`, sin `design.md`: `proposal.md` —con los encabezados
+   estructurales en inglés (`## Why`, `## What Changes`) que exige `openspec/config.yaml` para que
+   `openspec archive` no avise—, abriendo con el reporte tal como llegó y diciendo la causa raíz, y
+   `tasks.md`, cuyo primer grupo es el test o el request que falla por lo reportado. Lleva delta de
+   spec si falta el escenario o cambia un requisito; si la spec ya lo decía, `skip_specs: true` en
+   `.openspec.yaml`. `openspec validate` en verde.
 6. Pasos 5 a 7 con ese change, y después `entregar.md`, con su apartado para correcciones.
 
 ## Validar una tarea
@@ -65,7 +67,8 @@ distingue lo probado de lo pendiente. Solo con su palabra: un merge o un silenci
 ## 5. Implementar
 
 Esta sesión no implementa: lanza el subagente `aplicador` (`.claude/agents/aplicador.md`; en
-Antigravity, `.agents/agents/aplicador.md`) un tramo a la vez y verifica con el paso 6 al cerrar cada uno. Los turnos de edición y de
+Antigravity, `.agents/agents/aplicador.md`) un tramo a la vez y verifica con el paso 6 al cerrar el
+último. Los turnos de edición y de
 tests quedan en el subagente; aquí quedan el change y las decisiones sobre lo que reporte. La
 excepción es el *Ciclo reducido* de `proponer.md`, que edita desde esta sesión.
 
@@ -92,8 +95,8 @@ su trabajo. En Antigravity, el lanzamiento, la espera y los comandos largos sigu
      el primer tramo.
 
    Medido en Claude, cada tramo cuesta unos $0,40 fijos (arranque del aplicador, turnos de esta
-   sesión, `verificar`) y un turno con mucho contexto cuesta apenas un 50% más que uno al principio:
-   partir de más cuesta más de lo que ahorra. El corte sirve para verificar temprano y no pasar de ~60 turnos por tramo.
+   sesión) y un turno con mucho contexto cuesta apenas un 50% más que uno al principio:
+   partir de más cuesta más de lo que ahorra. El corte sirve para no pasar de ~60 turnos por tramo.
 2. Por cada tramo, se lanza el subagente `aplicador` con un prompt que abre con las skills de
    dominio que nombran los grupos del rango, sacadas de `tasks.md` por esta sesión («Skills:
    java-architect, bruno-cli», o «Skills: ninguna»), y sigue con el change y el rango
@@ -117,8 +120,12 @@ su trabajo. En Antigravity, el lanzamiento, la espera y los comandos largos sigu
    - **Skills cargadas**: se anotan para el `## Skills cargadas` del PR.
    - **Procesos**: si quedó alguno abierto, se le da al usuario `! taskkill //F //T //PID <pid>`
      por cada uno antes de verificar.
-4. Paso 6 sobre el tramo. Con verde, el tramo siguiente; tras el último, *Revisar antes de
-   archivar* y el paso 7.
+4. En tramos intermedios basta la verificación focalizada que reporta el `aplicador` (los tests de
+   las capas tocadas en verde): con eso se pasa al tramo siguiente, sin correr `verificador`. Al
+   cerrar el último tramo de implementación corre el paso 6 completo (`verificador`), seguido de
+   *Revisar antes de archivar* (donde el `verificador` vuelve a correr solo si el `revisor` dejó
+   correcciones) y el paso 7. `verificar.ps1` tarda ~10 min por corrida: correrlo en cada tramo
+   intermedio llevó FIN-317 a 4 corridas (~40 min) y FIN-319 a 3 (~30 min).
 
 El trabajo queda en el working tree de la rama; no se commitea a medias.
 
@@ -168,8 +175,10 @@ trae procesos que quedaron abiertos, se le da al usuario el comando para cerrarl
 
 ## 6. Verificar
 
-Al cerrar cada tramo, con la skill `verificar`, que corre `.\gradlew.bat build` y
-`verificar-bruno.ps1 -RecargarDatos` en el subagente `verificador` y devuelve los conteos. La
+Al cerrar el último tramo de implementación (y de nuevo solo si el `probador` o el `revisor` dejaron
+correcciones), con la skill `verificar`, que corre `.\gradlew.bat build` y
+`verificar-bruno.ps1 -RecargarDatos` en el subagente `verificador` y devuelve los conteos. En los
+tramos intermedios basta la verificación focalizada del `aplicador` (tests de las capas tocadas). La
 sesión no corre esos comandos por su cuenta: el subagente, con un modelo más barato, le ahorra leer
 sus salidas.
 Bruno va **siempre**, no solo cuando el issue toca endpoints. Es la única capa que ejerce el SQL de
@@ -192,9 +201,9 @@ reporta al usuario, no se omite.
 Los conteos de la última corrida se anotan para el cuerpo del PR del paso 8. Este proyecto **no
 tiene checkstyle ni linter**: no reportes un paso de lint que no corrió.
 
-**Sin verde no se pasa al tramo siguiente ni al paso 7.** No se cierra un issue con tests rojos ni
-con una corrida de `bru` que no se ejecutó. Para el paso 7, además, todas las casillas de `tasks.md`
-tienen que estar marcadas.
+**Sin verde no se pasa al tramo siguiente (tests focalizados del `aplicador`) ni al paso 7 (paso 6
+completo).** No se cierra un issue con tests rojos ni con una corrida de `bru` que no se ejecutó.
+Para el paso 7, además, todas las casillas de `tasks.md` tienen que estar marcadas.
 
 ## Revisar antes de archivar
 
@@ -218,13 +227,21 @@ principal, la delta archivada, su `design.md` y `docs/api/`: en FIN-266 esa tand
 
 ## 7. Archivar
 
-`/opsx:archive fin-<n>-<slug>` (skill `openspec-archive-change`) **en la misma rama**, antes del PR:
-la delta se fusiona en `openspec/specs/` y el change pasa a
-`openspec/changes/archive/<fecha>-fin-<n>-<slug>/`. Se archiva dentro del PR porque aquí el merge a
-`dev` es inmediato; esperar al merge, como recomienda OpenSpec, no protegería nada.
+Se archiva **en la misma rama**, antes del PR: la delta se fusiona en `openspec/specs/` y el change
+pasa a `openspec/changes/archive/<fecha>-fin-<n>-<slug>/`. Se archiva dentro del PR porque aquí el
+merge a `dev` es inmediato; esperar al merge, como recomienda OpenSpec, no protegería nada.
 
-La fusión la hace la skill de archivo. Si para hacerla se escribe un programa propio (en TEMP),
-se acepta, pero se dice en el resumen para el usuario y ese diff se revisa requisito por requisito.
+```powershell
+openspec archive fin-<n>-<slug> --yes
+```
+
+Fusiona la delta en las specs principales, mueve el change y valida, en una orden. Un change con
+`skip_specs: true` en su `.openspec.yaml` va con `--skip-specs`. No se lee la skill
+`openspec-archive-change` ni se fusiona a mano: con seis changes ya archivados de bk y fr (ADDED,
+MODIFIED, los dos juntos, una spec nueva y uno sin specs) la CLI dejó las mismas specs que el
+archivado real, salvo que pone un requisito ADDED al final de la spec. Si la CLI falla, se archiva
+con `/opsx:archive fin-<n>-<slug>` (skill `openspec-archive-change`) y se dice en el resumen para
+el usuario.
 
 Revisar el diff de `openspec/specs/`: es lo que va a leer el siguiente. Si la delta toca una
 capacidad que describía una memoria del agente (`contrato-alta-lote`, por ejemplo), esa memoria se
@@ -282,9 +299,17 @@ crea, porque este repo no crea epics: va como viñeta de **Pendiente para ti** (
 resuelven con *Dependencias y orden* antes de crearlo: haber surgido del issue en curso no es una
 dependencia.
 
-**Su estado** es `pendiente` hasta que el usuario lo revise, aunque se haya reproducido. Solo uno de
-seguridad o de integridad de datos va en `Por hacer`. En el lote de FIN-266 seis issues pasaron a
-`Por hacer` porque los reprodujo el probador, y el usuario los tomó sin revisarlos.
+**Su estado** es `pendiente` hasta que el usuario lo revise, aunque se haya reproducido y aunque el
+usuario diga «crea una tarea y luego lo solucionamos» durante `aplicar.md` (sigue siendo un hallazgo
+diferido con sus cuatro líneas y sin etiqueta `lote-…`, no un encargo nuevo). Solo uno de seguridad
+o de integridad de datos va en `Por hacer`. En el lote de FIN-266 seis issues pasaron a `Por hacer`
+porque los reprodujo el probador, y el usuario los tomó sin revisarlos.
+
+**Frontera con `agent-kit`.** Si un hallazgo exige cambiar archivos generados por `agent-kit`
+(`.agents/rules/antigravity.md`, `.claude/scripts/guardia.ps1`) o configuración de usuario
+(`~/.gemini/antigravity-cli/settings.json`, `~/.claude/settings.json`), no se edita ni se resuelve
+en este repo: se anota para `agent-kit` (como viñeta de **Pendiente para ti** en `entregar.md`), y
+en Jira del repo solo se registra el trabajo propio del repo.
 
 Decir siempre en chat qué issues se crearon o qué issue recibió el caso, con el orden de ejecución
 que queda. En **Pendiente para ti** (*En chat* de `entregar.md`) cada issue creado va con sus líneas

@@ -8,6 +8,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.reactive.EnableWebFluxSecurity;
 import org.springframework.security.config.web.server.SecurityWebFiltersOrder;
@@ -71,12 +73,14 @@ public class SecurityConfig {
     @Order(0)
     public SecurityWebFilterChain basicSecurityFilterChain(ServerHttpSecurity http,
             @Qualifier("basicEntryPoint") UnauthenticatedEntryPoint entryPoint,
+            Environment entorno,
             @Value("${spring.security.basic.username}") String usuario,
             @Value("${spring.security.basic.password}") String clave) {
+        boolean enProd = entorno.acceptsProfiles(Profiles.of("prod"));
         return comun(http)
                 .securityMatcher(RUTAS_BASIC)
                 .httpBasic(basic -> basic
-                        .authenticationManager(AutenticacionBasic.autenticador(usuario, clave))
+                        .authenticationManager(AutenticacionBasic.autenticador(usuario, clave, enProd))
                         .authenticationEntryPoint(entryPoint))
                 .authorizeExchange(exchanges -> exchanges.anyExchange().authenticated())
                 .exceptionHandling(handling -> handling.authenticationEntryPoint(entryPoint))

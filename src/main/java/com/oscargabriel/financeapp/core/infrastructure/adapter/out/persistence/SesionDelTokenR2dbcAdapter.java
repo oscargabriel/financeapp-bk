@@ -14,8 +14,8 @@ import reactor.core.publisher.Mono;
 /**
  * Corre en cada request Bearer, por eso es una sola lectura por clave primaria. El filtro de
  * usuario activo es el mismo del login: un token no sobrevive a la desactivacion de su dueno. La
- * sesion esta abierta mientras le quede alguna fila de refresh sin revocar: el logout y el reuso de
- * un refresh revocan todas las de la familia (FIN-286).
+ * sesion esta abierta mientras le quede alguna fila de refresh sin revocar ni vencer: el logout y
+ * el reuso de un refresh revocan todas las de la familia (FIN-286, FIN-318).
  */
 @Component
 @AllArgsConstructor
@@ -32,7 +32,8 @@ public class SesionDelTokenR2dbcAdapter implements SesionDelTokenPort {
                              FROM finance.refresh_tokens r
                             WHERE r.family_id = :sesion
                               AND r.user_id = u.id
-                              AND r.revoked_at IS NULL)
+                              AND r.revoked_at IS NULL
+                              AND r.expires_at > NOW())
             """;
 
     private final DatabaseClient databaseClient;

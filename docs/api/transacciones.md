@@ -40,7 +40,7 @@ arreglo de un elemento.
 | `notes` | string | no | Hasta 1000 caracteres |
 | `occurredAt` | string | no | ISO-8601 con offset. Sin fecha (ausente, `null` o vacío), el instante en que el servidor atiende la petición, el mismo para todo el lote |
 | `destinationAmount` | number | no | Solo en una `TRANSFER` entre cuentas de monedas distintas: lo que entra al destino, en su moneda. Mayor que cero, hasta 4 decimales |
-| `shares` | array | no | Solo en `EXPENSE` y `TRANSFER`: las personas afiliadas con quienes se comparte, cada una `{affiliationId, amount}`. Ausente, `null` o `[]` es un movimiento sin compartir. Ver [Movimientos compartidos](compartidos.md#movimientos-compartidos) |
+| `shares` | array | no | Solo en `EXPENSE` y `TRANSFER`: hasta 50 personas afiliadas con quienes se comparte (sin repetir, comparando el `UUID` resuelto sin distinguir mayúsculas), cada una `{affiliationId, amount}`. Ausente, `null` o `[]` es un movimiento sin compartir. Ver [Movimientos compartidos](compartidos.md#movimientos-compartidos) |
 
 Una cuenta que no existe y una de otro usuario responden lo mismo ("La cuenta no existe"). El API
 no confirma que un id exista fuera de tus datos.

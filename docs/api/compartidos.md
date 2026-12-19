@@ -29,7 +29,7 @@ indicando en el alta `shares`, una entrada por persona (FIN-66, epic FIN-9):
 | `affiliationId` | string (UUID) | El `id` de una afiliación `ACCEPTED` del usuario, de [`GET /api/affiliations`](afiliaciones.md#get-apiaffiliations). Una inexistente, ajena, mal formada o en otro estado (solicitada, rechazada, cancelada, desvinculada) da el mismo error |
 | `amount` | number | Mayor que cero, hasta 4 decimales. En la moneda en que llega el `amount` del elemento: su `currencyCode`, o la de la cuenta |
 
-- Cualquier número de personas, **sin repetir ninguna**.
+- Hasta **50 personas** por movimiento, **sin repetir ninguna** (comparando el `UUID` resuelto de `affiliationId` sin distinguir mayúsculas).
 - En un gasto, las partes **suman como mucho el total**: lo que sobra es lo que pone quien paga. En
   una transferencia, **suman exactamente el total**.
 - Un `INCOME` con partes es un error.
@@ -130,6 +130,6 @@ compartió es un movimiento ajeno (404).
 | 400 | `VALIDATION_ERROR` | `[i].shares[j].amount` | La parte no trae monto, es cero o negativa, o tiene más de 4 decimales |
 | 400 | `VALIDATION_ERROR` | `[i].shares[j].affiliationId` | Falta, o no es una afiliación `ACCEPTED` del usuario |
 | 400 | `VALIDATION_ERROR` | `[i].shares[j]` | La parte es `null` |
-| 400 | `VALIDATION_ERROR` | `[i].shares` | Una persona repetida, partes que superan el total del gasto o no suman el de la transferencia, o partes en un `INCOME` |
+| 400 | `VALIDATION_ERROR` | `[i].shares` | Más de 50 partes, una persona repetida (comparando el `UUID` resuelto sin distinguir mayúsculas), partes que superan el total del gasto o no suman el de la transferencia, o partes en un `INCOME` |
 | 400 | `VALIDATION_ERROR` | `[i].destinationAccountId` / `[i].destinationAmount` | Una transferencia compartida los trae |
 | 400 | `VALIDATION_ERROR` | `[i].categoryId` | Una transferencia compartida no trae categoría, o trae una que no es de gasto |

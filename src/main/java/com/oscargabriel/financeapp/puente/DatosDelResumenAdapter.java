@@ -16,8 +16,9 @@ import com.oscargabriel.financeapp.core.domain.model.TransactionType;
 import com.oscargabriel.financeapp.core.domain.model.UserProfile;
 import com.oscargabriel.financeapp.core.domain.port.in.TransactionReportPort;
 import com.oscargabriel.financeapp.core.domain.port.in.UserPort;
-import com.oscargabriel.financeapp.reportes.domain.model.DatosDelResumen;
 import com.oscargabriel.financeapp.reportes.domain.model.MovimientoDelResumen;
+import com.oscargabriel.financeapp.reportes.domain.model.MovimientosDelResumen;
+import com.oscargabriel.financeapp.reportes.domain.model.PreferenciasDelResumen;
 import com.oscargabriel.financeapp.reportes.domain.model.TipoDelResumen;
 import com.oscargabriel.financeapp.reportes.domain.port.out.DatosDelResumenPort;
 
@@ -35,20 +36,24 @@ public class DatosDelResumenAdapter implements DatosDelResumenPort {
     private final UserPort usuarios;
 
     @Override
-    public Mono<DatosDelResumen> datos(UUID usuario, LocalDate desde, LocalDate hasta) {
-        return Mono.zip(
-                reportes.transactions(usuario, desde, hasta, Set.of(), Set.of(),
-                        EnumSet.of(TransactionType.INCOME, TransactionType.EXPENSE)),
-                usuarios.get(usuario))
-                .map(par -> {
-                    TransactionReport reporte = par.getT1();
+    public Mono<PreferenciasDelResumen> preferencias(UUID usuario) {
+        return usuarios.get(usuario).map(u -> {
+            UserProfile perfil = u.profile();
+            return new PreferenciasDelResumen(ZoneId.of(perfil.timezone()), perfil.dateFormat(),
+                    perfil.numberFormat());
+        });
+    }
+
+    @Override
+    public Mono<MovimientosDelResumen> movimientos(UUID usuario, LocalDate desde, LocalDate hasta) {
+        return reportes.transactions(usuario, desde, hasta, Set.of(), Set.of(),
+                EnumSet.of(TransactionType.INCOME, TransactionType.EXPENSE))
+                .map(reporte -> {
                     List<MovimientoDelResumen> movimientos = reporte.transactions().stream()
                             .filter(t -> !reporte.scheduled(t))
                             .map(DatosDelResumenAdapter::movimiento)
                             .toList();
-                    UserProfile perfil = par.getT2().profile();
-                    return new DatosDelResumen(reporte.currencyCode(), ZoneId.of(perfil.timezone()),
-                            perfil.dateFormat(), perfil.numberFormat(), movimientos);
+                    return new MovimientosDelResumen(reporte.currencyCode(), movimientos);
                 });
     }
 

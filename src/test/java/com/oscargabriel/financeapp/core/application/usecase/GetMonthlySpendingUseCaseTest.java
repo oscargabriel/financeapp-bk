@@ -1,15 +1,19 @@
 package com.oscargabriel.financeapp.core.application.usecase;
 
+import static com.oscargabriel.financeapp.core.support.UserMother.unPerfil;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.Clock;
 import java.time.Instant;
 import java.time.YearMonth;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -19,11 +23,14 @@ import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
+import com.oscargabriel.financeapp.compartido.domain.model.PreferenciasDeLaPeticion;
 import com.oscargabriel.financeapp.core.domain.model.MonthRange;
 import com.oscargabriel.financeapp.core.domain.port.out.MonthlySpendingQueryPort;
+import com.oscargabriel.financeapp.core.domain.port.out.UserRepositoryPort;
 import com.oscargabriel.financeapp.core.support.MonthlySpendingMother;
 
 import reactor.core.publisher.Flux;
@@ -41,11 +48,15 @@ class GetMonthlySpendingUseCaseTest {
     private MonthlySpendingQueryPort query;
 
     @Mock
+    private UserRepositoryPort usuarios;
+
+    @Mock
     private SeriesAlDia alDia;
 
     @BeforeEach
     void seriesAlDia() {
         lenient().when(alDia.ponerAlDia(any())).thenReturn(Mono.empty());
+        lenient().when(usuarios.findActiveProfile(any())).thenReturn(Mono.just(unPerfil()));
     }
 
     @Captor
@@ -128,7 +139,89 @@ class GetMonthlySpendingUseCaseTest {
         org.mockito.Mockito.verifyNoInteractions(query);
     }
 
+    @Test
+    void rechazaFromAnteriorAlMinimoSinConsultarNiActualizarSeries() {
+        verificaError(useCase().get(MonthlySpendingMother.USER_ID, YearMonth.of(1999, 12), YearMonth.of(2026, 9)),
+                "from", "error.rango.mes-inicial-minimo");
+
+        verifyNoInteractions(usuarios, query, alDia);
+    }
+
+    @Test
+    void rechazaToAnteriorAlMinimoCuandoFromEsNuloSinConsultarNiActualizarSeries() {
+        verificaError(useCase().get(MonthlySpendingMother.USER_ID, null, YearMonth.of(1999, 12)),
+                "to", "error.rango.mes-final-minimo");
+
+        verifyNoInteractions(usuarios, query, alDia);
+    }
+
+    @Test
+    void rechazaToPosteriorAlMaximoSinConsultarNiActualizarSeries() {
+        verificaError(useCase().get(MonthlySpendingMother.USER_ID, YearMonth.of(2026, 9), YearMonth.of(2027, 10)),
+                "to", "error.rango.mes-final-maximo");
+
+        verifyNoInteractions(query, alDia);
+    }
+
+    @Test
+    void enElBordeDeCambioDeMesUsaLaZonaDelUsuarioParaCalcularElMaximo() {
+        GetMonthlySpendingUseCase enBordeUtc = useCase(
+                Clock.fixed(Instant.parse("2026-10-01T04:30:00Z"), ZoneOffset.UTC));
+
+        verificaError(enBordeUtc.get(MonthlySpendingMother.USER_ID, YearMonth.of(2026, 9), YearMonth.of(2027, 10)),
+                "to", "error.rango.mes-final-maximo");
+
+        verifyNoInteractions(query, alDia);
+    }
+
+    @Test
+    void acotaElInicioAlMinimoCuandoSoloLlegaToCercano() {
+        when(query.findByUserAndRange(eq(MonthlySpendingMother.USER_ID), any())).thenReturn(Flux.empty());
+
+        StepVerifier.create(useCase().get(MonthlySpendingMother.USER_ID, null, YearMonth.of(2000, 5)))
+                .verifyComplete();
+
+        org.mockito.Mockito.verify(query)
+                .findByUserAndRange(eq(MonthlySpendingMother.USER_ID), rangoCapturado.capture());
+        assertThat(rangoCapturado.getValue())
+                .isEqualTo(new MonthRange(YearMonth.of(2000, 1), YearMonth.of(2000, 5)));
+    }
+
+    @Test
+    void aceptaLosExtremosDelRangoAbsolutoEnLaZonaDelUsuario() {
+        GetMonthlySpendingUseCase enBordeUtc = useCase(
+                Clock.fixed(Instant.parse("2026-10-01T04:30:00Z"), ZoneOffset.UTC));
+        YearMonth minimo = YearMonth.of(2000, 1);
+        YearMonth maximo = YearMonth.of(2027, 9);
+        when(query.findByUserAndRange(eq(MonthlySpendingMother.USER_ID), any())).thenReturn(Flux.empty());
+
+        StepVerifier.create(enBordeUtc.get(MonthlySpendingMother.USER_ID, minimo, maximo)
+                .contextWrite(new PreferenciasDeLaPeticion(
+                        MonthlySpendingMother.USER_ID, ZoneId.of("America/Bogota"), "COP")::enContexto))
+                .verifyComplete();
+
+        org.mockito.Mockito.verify(query)
+                .findByUserAndRange(eq(MonthlySpendingMother.USER_ID), rangoCapturado.capture());
+        assertThat(rangoCapturado.getValue()).isEqualTo(new MonthRange(minimo, maximo));
+    }
+
+    private static void verificaError(Flux<?> resultado, String campo, String clave) {
+        StepVerifier.create(resultado)
+                .expectErrorSatisfies(error -> {
+                    DomainException bre = (DomainException) error;
+                    assertThat(bre.getCategory()).isEqualTo(ErrorCategory.INVALID_INPUT);
+                    assertThat(bre.getErrors())
+                            .extracting(DomainError::field, DomainError::code, DomainError::clave)
+                            .containsExactly(tuple(campo, ErrorCodes.VALIDATION_ERROR.getCode(), clave));
+                })
+                .verify();
+    }
+
     private GetMonthlySpendingUseCase useCase() {
-        return new GetMonthlySpendingUseCase(query, RELOJ, alDia);
+        return useCase(RELOJ);
+    }
+
+    private GetMonthlySpendingUseCase useCase(Clock clock) {
+        return new GetMonthlySpendingUseCase(query, usuarios, clock, alDia);
     }
 }

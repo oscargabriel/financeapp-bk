@@ -1,5 +1,7 @@
 package com.oscargabriel.financeapp.ia.infrastructure.adapter.in.web.dto;
 
+import com.oscargabriel.financeapp.ia.domain.model.AssistantMessage;
+
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
@@ -12,5 +14,5 @@ public record AssistantMessageRequest(
         @Size(max = AssistantMessageRequest.TOPE, message = "error.asistente.mensaje-max-1000")
         String data) {
 
-    public static final int TOPE = 1000;
+    public static final int TOPE = AssistantMessage.MAX_TEXTO;
 }

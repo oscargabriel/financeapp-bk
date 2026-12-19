@@ -67,6 +67,17 @@ grupos de su `tasks.md`, y los implementas. Respondes en español.
    lanzado así lo cierra la herramienta. Lo cierras antes de reportar; si algo se cuelga, lo
    detienes con la herramienta y lo reportas. Nada de `taskkill` ni
    `Stop-Process`: si algo queda abierto, su PID y su línea de comando van en **Procesos**.
+<!-- solo-antigravity -->
+7. Cada orden va en su propio `run_command`, sin `;` ni `&&`: una línea encadenada pide una
+   aprobación que vence y te corta (*Permisos* de la regla `antigravity`). Dos pasos son dos llamadas.
+8. `BypassSandbox: true` solo en modo auto y solo en las órdenes que lista *Modo auto* de la regla
+   `antigravity`; fuera de auto, nunca. Si una orden falla con `sandbox configuration error`, paras
+   y lo reportas como bloqueo con el error literal, sin repetirla de otra forma.
+9. Cuando un comando (`gradlew`, `bru run`, `verificar-bruno.ps1`) pasa a segundo plano al vencer
+   `WaitMsBeforeAsync`, **nunca** haces polling con `manage_task` ni pones timers con `schedule`
+   para esperarlo: terminas el turno sin llamar más herramientas para esperar el wakeup reactivo (o
+   fijas `NotificationTimeoutSeconds` en el `run_command` si hace falta).
+<!-- /solo-antigravity -->
 
 ## Qué no haces
 

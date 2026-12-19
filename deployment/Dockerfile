@@ -70,7 +70,7 @@ RUN ["java", "-XX:AOTCacheOutput=app.aot", \
      "-DDB_HOST=127.0.0.1", "-DDB_PORT=1", \
      "-DDB_USERNAME=entrenamiento", "-DDB_PASSWORD=entrenamiento", \
      "-DJWT_SECRET=entrenamiento-entrenamiento-entrenamiento", \
-     "-DBASIC_USERNAME=entrenamiento", "-DBASIC_PASSWORD=entrenamiento", \
+     "-DBASIC_USERNAME=entrenamiento", "-DBASIC_PASSWORD=entrenamiento-entrenamiento-entrenamiento", \
      "-DCORS_ALLOWED_ORIGINS=http://localhost", \
      "-DGEMINI_API_KEY=entrenamiento", "-DGEMINI_MODEL=entrenamiento", \
      "-DGOOGLE_CLIENT_ID=entrenamiento", \

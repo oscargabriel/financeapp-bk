@@ -98,14 +98,16 @@ cors:
 status:
   check-timeout: ${STATUS_CHECK_TIMEOUT:2s}
 
-# Limite de intentos fallidos de login por par correo e IP (FIN-291): a los max-fallos dentro de la
-# ventana el login responde 429. Se cuenta en memoria de cada instancia; max-entradas acota los pares
-# que se recuerdan.
+# Limite de intentos fallidos de login por par correo e IP (FIN-291) y por IP (FIN-306): al superar
+# cualquiera en su ventana el login responde 429. Se cuenta en memoria de cada instancia; max-entradas
+# acota las entradas que recuerda cada conteo.
 login:
   intentos:
     max-fallos: ${LOGIN_INTENTOS_MAX_FALLOS:5}
     ventana: ${LOGIN_INTENTOS_VENTANA:15m}
     max-entradas: ${LOGIN_INTENTOS_MAX_ENTRADAS:10000}
+    max-fallos-ip: ${LOGIN_INTENTOS_MAX_FALLOS_IP:30}
+    ventana-ip: ${LOGIN_INTENTOS_VENTANA_IP:15m}
 
 # Registro restringido a finance.registration_allowlist (FA-103). A diferencia de los secretos lleva
 # default, y es true: un servicio que no declara la variable queda cerrado, no abierto ni caido.
@@ -119,6 +121,7 @@ asistente:
   proveedor: ${ASISTENTE_PROVEEDOR:gemini}
   mensajes-por-minuto: ${ASISTENTE_MENSAJES_POR_MINUTO:10}
   mensajes-por-24-horas: ${ASISTENTE_MENSAJES_POR_24_HORAS:200}
+  cupo-max-entradas: ${ASISTENTE_CUPO_MAX_ENTRADAS:10000}
   # Imagenes por mensaje del chat web (FIN-113), ademas de un audio. Se ajusta en el servicio tras probar.
   max-imagenes: ${ASISTENTE_MAX_IMAGENES:3}
   # Cuanto se recuerda la aclaracion de un alta sin respuesta, por usuario y canal (FIN-136). Mayor que cero.

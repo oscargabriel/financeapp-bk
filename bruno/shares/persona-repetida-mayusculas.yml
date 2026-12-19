@@ -1,0 +1,62 @@
+info:
+  name: La misma persona con distinta capitalizacion
+  type: http
+  seq: 99
+
+http:
+  method: POST
+  url: "{{baseUrl}}/transactions"
+  body:
+    type: json
+    data: |-
+      [
+        {
+          "type": "EXPENSE",
+          "accountId": "{{idCuentaA}}",
+          "categoryId": "{{idMercadoA}}",
+          "amount": 50000,
+          "description": "Repetida mayusculas",
+          "shares": [
+            {
+              "affiliationId": "{{idAfAB}}",
+              "amount": 10000
+            },
+            {
+              "affiliationId": "{{idAfABMayusculas}}",
+              "amount": 5000
+            }
+          ]
+        }
+      ]
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "400"
+    - expression: res.body.errors
+      operator: length
+      value: "1"
+    - expression: res.body.errors[0].code
+      operator: eq
+      value: VALIDATION_ERROR
+    - expression: res.body.errors[0].field
+      operator: eq
+      value: "[0].shares"
+  scripts:
+    - type: before-request
+      code: |-
+        bru.setVar("idAfABMayusculas", String(bru.getVar("idAfAB")).toUpperCase());
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Misma afiliacion con distinta capitalizacion
+
+  `ReglasDePartes` normaliza el `UUID` antes de verificar unicidad: el mismo UUID en minusculas y
+  mayusculas falla con `VALIDATION_ERROR` sobre `[0].shares` sin consultar ni guardar nada.

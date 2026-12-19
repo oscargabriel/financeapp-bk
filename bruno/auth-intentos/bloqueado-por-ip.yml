@@ -1,0 +1,96 @@
+info:
+  name: Bloqueado por IP tras 30 fallos
+  type: http
+  seq: 8
+
+http:
+  method: POST
+  url: "{{baseUrl}}/auth/login"
+  headers:
+    - name: X-Forwarded-For
+      value: "{{ipBloqueo}}"
+  body:
+    type: json
+    data: |-
+      {
+        "email": "{{correoBloqueoIp}}",
+        "password": "estaNoEsLaClave"
+      }
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "429"
+    - expression: res.body.errors[0].code
+      operator: eq
+      value: TOO_MANY_REQUESTS
+    - expression: res.body.errors[0].field
+      operator: eq
+      value: credentials
+  scripts:
+    - type: before-request
+      code: |-
+        const ts = Date.now();
+        const hexTs = ts.toString(16).padStart(12, "0");
+        const rnd = Math.floor(Math.random() * 0x10000).toString(16).padStart(4, "0");
+        const ip = "2001:db8::" + hexTs.slice(0, 4) + ":" + hexTs.slice(4, 8) + ":" + hexTs.slice(8, 12) + ":" + rnd;
+        bru.setVar("ipBloqueo", ip);
+        bru.setVar("correoBloqueoIp", "ip-" + ts + "-31@bruno.local");
+
+        const user = bru.interpolate("{{basicUser}}");
+        const pass = bru.interpolate("{{basicPass}}");
+        const basic = "Basic " + Buffer.from(user + ":" + pass, "utf8").toString("base64");
+        const url = bru.interpolate("{{baseUrl}}/auth/login");
+
+        for (let i = 1; i <= 30; i++) {
+          let status = null;
+          let errorMsg = null;
+          try {
+            const respuesta = await bru.sendRequest({
+              method: "POST",
+              url: url,
+              headers: {
+                Authorization: basic,
+                "X-Forwarded-For": ip
+              },
+              data: {
+                email: "ip-" + ts + "-" + i + "@bruno.local",
+                password: "estaNoEsLaClave"
+              }
+            });
+            status = respuesta.status;
+          } catch (err) {
+            errorMsg = String(err && err.message ? err.message : err);
+            const match = errorMsg.match(/status code (\d{3})/);
+            status = err?.response?.status ?? (match ? Number(match[1]) : null);
+          }
+          if (status !== 401) {
+            throw new Error("Se esperaba 401 en el fallo " + i + ", llego " + (status ?? errorMsg));
+          }
+        }
+    - type: tests
+      code: |-
+        test("Retry-After en segundos, entre 1 y 900", function() {
+          const espera = Number(res.getHeader("retry-after"));
+          expect(Number.isInteger(espera)).to.equal(true);
+          expect(espera).to.be.within(1, 900);
+        });
+
+        test("no emite ningun token", function() {
+          expect(res.getBody().accessToken).to.be.undefined;
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Bloqueo por IP (FIN-306)
+
+  Envia 30 contrasenas fallidas con correos distintos desde una misma IP sintetica en
+  `X-Forwarded-For`, verificando 401 en cada una, y comprueba que el intento 31 con otro correo
+  recibe 429 `TOO_MANY_REQUESTS` en `credentials` con `Retry-After` entre 1 y 900.

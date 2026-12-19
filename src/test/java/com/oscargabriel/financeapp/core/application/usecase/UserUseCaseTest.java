@@ -521,7 +521,7 @@ class UserUseCaseTest {
             when(planes.effective(UserMother.ID)).thenReturn(Mono.just(Plan.COURTESY));
             when(usuarios.findActiveProfile(UserMother.ID)).thenReturn(Mono.just(UserMother.unPerfil()));
             when(admitidos.isPhoneAllowed("+573001234567")).thenReturn(Mono.just(true));
-            when(generador.generar()).thenReturn(TOKEN);
+            when(generador.generar()).thenReturn(Mono.just(TOKEN));
             Instant vence = RelojFijo.AHORA.plus(Duration.ofMinutes(10));
             when(pedidos.save(UserMother.ID, HASH_DEL_TOKEN, vence)).thenReturn(Mono.empty());
 

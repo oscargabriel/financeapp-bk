@@ -97,19 +97,22 @@ class ReportePdfControllerTest {
         verifyNoInteractions(reportes);
     }
 
-    @Test
-    void elErrorDeRangoInvertidoDelPuertoSale400EnFromYEnJson() {
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', value = {
+            "rango invertido         | ?from=2026-10-31&to=2026-10-01 | error.reporte.fecha-inicial-posterior | from",
+            "fecha inicial minima    | ?from=1999-12-31&to=2026-10-31 | error.reporte.fecha-inicial-minima    | from",
+            "fecha final maxima      | ?from=2026-10-01&to=2099-12-31 | error.reporte.fecha-final-maxima      | to"})
+    void elErrorDeRangoDelPuertoSale400EnSuCampoYEnJson(String caso, String consulta, String clave, String campo) {
         when(reportes.resumen(any(), any(), any(), any())).thenReturn(Mono.error(new DomainException(
-                ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR, "error.reporte.fecha-inicial-posterior",
-                "from")));
+                ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR, clave.strip(), campo.strip())));
 
-        webTestClient.mutateWith(tokenDelUsuario("es")).get().uri(RUTA + "?from=2026-10-31&to=2026-10-01")
+        webTestClient.mutateWith(tokenDelUsuario("es")).get().uri(RUTA + consulta.strip())
                 .exchange()
                 .expectStatus().isBadRequest()
                 .expectHeader().contentTypeCompatibleWith(MediaType.APPLICATION_JSON)
                 .expectBody()
                 .jsonPath("$.errors[0].code").isEqualTo("VALIDATION_ERROR")
-                .jsonPath("$.errors[0].field").isEqualTo("from");
+                .jsonPath("$.errors[0].field").isEqualTo(campo.strip());
     }
 
     @Test

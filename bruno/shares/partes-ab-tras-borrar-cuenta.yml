@@ -1,0 +1,31 @@
+info:
+  name: A ve la parte en estado VOIDED tras borrar la cuenta
+  type: http
+  seq: 98
+
+http:
+  method: GET
+  url: "{{baseUrl}}/affiliations/{{idAfAB}}/shares"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        const parte = res.getBody().find(function (s) { return s.description === bru.getVar("descBorrarCuentaComp"); });
+
+        test("la parte compartida queda VOIDED con resolvedAt informado", function() {
+          expect(parte).to.not.equal(undefined);
+          expect(parte.status).to.equal("VOIDED");
+          expect(parte.resolvedAt).to.not.equal(null);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

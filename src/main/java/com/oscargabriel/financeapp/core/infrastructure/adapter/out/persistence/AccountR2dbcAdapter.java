@@ -1,12 +1,14 @@
 package com.oscargabriel.financeapp.core.infrastructure.adapter.out.persistence;
 
 import java.math.BigDecimal;
+import java.util.Collection;
 import java.util.UUID;
 
-import lombok.AllArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.ReactiveTransactionManager;
+import org.springframework.transaction.reactive.TransactionalOperator;
 
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
@@ -22,7 +24,6 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 @Component
-@AllArgsConstructor
 public class AccountR2dbcAdapter implements AccountQueryPort, AccountRepositoryPort {
 
     /**
@@ -69,6 +70,16 @@ public class AccountR2dbcAdapter implements AccountQueryPort, AccountRepositoryP
                AND deleted_at IS NULL
             """.formatted(COLUMNAS);
 
+    private static final String POR_IDS_BLOQUEADOS = """
+            SELECT %s
+              FROM finance.accounts
+             WHERE id = ANY(:ids)
+               AND user_id = :userId
+               AND deleted_at IS NULL
+             ORDER BY id
+               FOR UPDATE
+            """.formatted(COLUMNAS);
+
     private static final String TIENE_MOVIMIENTOS = """
             SELECT EXISTS (SELECT 1
                              FROM finance.transactions
@@ -108,30 +119,56 @@ public class AccountR2dbcAdapter implements AccountQueryPort, AccountRepositoryP
             """.formatted(COLUMNAS);
 
     /**
-     * La fila se queda: los confirmados la siguen referenciando por la FK. Sus pendientes se van en la
-     * misma sentencia (FA-97): PostgreSQL ejecuta el DELETE del CTE aunque el SELECT no lo lea, y si la
-     * cuenta ya no estaba viva, borrada sale vacia y no se toca ningun pendiente. Borrar un pendiente
-     * no mueve saldos: trg_transactions_sync_balance solo revierte filas CONFIRMED.
+     * La fila se queda: los confirmados la siguen referenciando por la FK. Sus pendientes y sus partes
+     * compartidas pendientes se limpian en tres pasos dentro de la misma transaccion (FA-97, FIN-315):
+     * primero se marca la cuenta, luego se anulan las partes pendientes y se borran los pendientes de
+     * los deudores, y al final se borran los pendientes de la cuenta (cuando ON DELETE SET NULL actua
+     * sobre source_transaction_id, ninguna parte PENDING queda huerfana). Borrar un pendiente no mueve
+     * saldos: trg_transactions_sync_balance solo revierte filas CONFIRMED.
      */
-    private static final String BORRAR = """
-            WITH borrada AS (
-                UPDATE finance.accounts
-                   SET deleted_at = now()
-                 WHERE id = :id
-                   AND user_id = :userId
-                   AND deleted_at IS NULL
-                RETURNING id
-            ), pendientes AS (
-                DELETE FROM finance.transactions t
-                 USING borrada b
-                 WHERE t.user_id = :userId
-                   AND t.status = 'PENDING'
-                   AND (t.account_id = b.id OR t.destination_account_id = b.id)
+    private static final String BORRAR_CUENTA = """
+            UPDATE finance.accounts
+               SET deleted_at = now()
+             WHERE id = :id
+               AND user_id = :userId
+               AND deleted_at IS NULL
+            """;
+
+    private static final String ANULAR_PARTES_PENDIENTES = """
+            WITH anuladas AS (
+                UPDATE finance.expense_shares
+                   SET status = 'VOIDED',
+                       resolved_at = now()
+                 WHERE payer_id = :userId
+                   AND status = 'PENDING'
+                   AND source_transaction_id IN (
+                       SELECT id
+                         FROM finance.transactions
+                        WHERE user_id = :userId
+                          AND status = 'PENDING'
+                          AND (account_id = :id OR destination_account_id = :id)
+                   )
+             RETURNING id
             )
-            SELECT count(*) AS borradas FROM borrada
+            DELETE FROM finance.transactions
+             WHERE share_id IN (SELECT id FROM anuladas)
+               AND status = 'PENDING'
+            """;
+
+    private static final String BORRAR_PENDIENTES = """
+            DELETE FROM finance.transactions
+             WHERE user_id = :userId
+               AND status = 'PENDING'
+               AND (account_id = :id OR destination_account_id = :id)
             """;
 
     private final DatabaseClient databaseClient;
+    private final TransactionalOperator transaccion;
+
+    public AccountR2dbcAdapter(DatabaseClient databaseClient, ReactiveTransactionManager txManager) {
+        this.databaseClient = databaseClient;
+        this.transaccion = TransactionalOperator.create(txManager);
+    }
 
     @Override
     public Flux<Account> findByUser(UUID userId, boolean includeInactive) {
@@ -170,6 +207,18 @@ public class AccountR2dbcAdapter implements AccountQueryPort, AccountRepositoryP
     }
 
     @Override
+    public Flux<Account> findActiveByIdsAndUserForUpdate(Collection<UUID> accountIds, UUID userId) {
+        if (accountIds.isEmpty()) {
+            return Flux.empty();
+        }
+        return databaseClient.sql(POR_IDS_BLOQUEADOS)
+                .bind("ids", accountIds.toArray(UUID[]::new))
+                .bind("userId", userId)
+                .map((row, metadata) -> toDomain(row))
+                .all();
+    }
+
+    @Override
     public Mono<Boolean> hasTransactions(UUID accountId) {
         return databaseClient.sql(TIENE_MOVIMIENTOS)
                 .bind("accountId", accountId)
@@ -205,11 +254,24 @@ public class AccountR2dbcAdapter implements AccountQueryPort, AccountRepositoryP
 
     @Override
     public Mono<Boolean> softDelete(UUID accountId, UUID userId) {
-        return databaseClient.sql(BORRAR)
+        return transaccion.transactional(databaseClient.sql(BORRAR_CUENTA)
                 .bind("id", accountId)
                 .bind("userId", userId)
-                .map((row, metadata) -> row.get("borradas", Long.class) > 0)
-                .one();
+                .fetch().rowsUpdated()
+                .flatMap(borradas -> {
+                    if (borradas == 0) {
+                        return Mono.just(false);
+                    }
+                    return databaseClient.sql(ANULAR_PARTES_PENDIENTES)
+                            .bind("id", accountId)
+                            .bind("userId", userId)
+                            .fetch().rowsUpdated()
+                            .then(databaseClient.sql(BORRAR_PENDIENTES)
+                                    .bind("id", accountId)
+                                    .bind("userId", userId)
+                                    .fetch().rowsUpdated())
+                            .thenReturn(true);
+                }));
     }
 
     /** Los cuatro son null fuera de una CREDIT, y R2DBC exige el tipo para enlazar un null. */

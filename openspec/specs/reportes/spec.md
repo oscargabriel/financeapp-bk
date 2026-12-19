@@ -194,8 +194,7 @@ mayúsculas, repitiendo el parámetro o separados por coma, y SHALL limitar el r
 - **THEN** la respuesta trae solo los gastos de Mercado
 
 ### Requirement: Validación de los parámetros
-`from` y `to` SHALL ser obligatorios con formato `YYYY-MM-DD`. Un parámetro inválido SHALL
-responder 400 con un error `VALIDATION_ERROR` en el campo del parámetro, sin consultar movimientos.
+`from` y `to` SHALL ser obligatorios con formato `YYYY-MM-DD`, con `from >= 2000-01-01`, `to <= hoy + 1 año` (en la zona horaria del usuario) y `from <= to`, sin tope de ancho. Los filtros `categoryId`, `accountId` y `type` SHALL aceptar como máximo 50 valores cada uno. Un parámetro inválido SHALL responder 400 con un error `VALIDATION_ERROR` en el campo del parámetro, sin consultar movimientos ni actualizar series.
 
 #### Scenario: Falta from o to
 - **WHEN** el usuario pide el reporte sin `from`
@@ -213,6 +212,22 @@ responder 400 con un error `VALIDATION_ERROR` en el campo del parámetro, sin co
 - **WHEN** `from` es `2026-10-31` y `to` es `2026-10-01`
 - **THEN** la respuesta es 400 con un error `VALIDATION_ERROR` en el campo `from`
 
+#### Scenario: from anterior al mínimo
+- **WHEN** `from` es `1999-12-31` y `to` es `2026-10-31`
+- **THEN** la respuesta es 400 con un error `VALIDATION_ERROR` en el campo `from`, sin consultar movimientos ni actualizar series
+
+#### Scenario: to posterior al máximo en la zona del usuario
+- **WHEN** `to` es posterior a `hoy + 1 año` en la zona horaria del usuario
+- **THEN** la respuesta es 400 con un error `VALIDATION_ERROR` en el campo `to`, sin consultar movimientos ni actualizar series
+
+#### Scenario: Borde de cambio de día por zona horaria en reporte de movimientos
+- **WHEN** el instante actual en UTC ya es `2026-10-16` pero en la zona horaria del usuario (`America/Bogota`) todavía es `2026-10-15`, y el usuario pide `to=2027-10-16`
+- **THEN** la respuesta es 400 con un error `VALIDATION_ERROR` en el campo `to`, sin consultar movimientos ni actualizar series
+
+#### Scenario: Extremos del rango absoluto permitidos en reporte de movimientos
+- **WHEN** `from` es `2000-01-01` y `to` es igual a `hoy + 1 año` en la zona horaria del usuario
+- **THEN** la respuesta es 200 sin tope de ancho
+
 #### Scenario: categoryId mal formado
 - **WHEN** `categoryId` vale `abc`
 - **THEN** la respuesta es 400 con un error `VALIDATION_ERROR` en el campo `categoryId`
@@ -224,6 +239,22 @@ responder 400 con un error `VALIDATION_ERROR` en el campo del parámetro, sin co
 #### Scenario: type fuera del enum
 - **WHEN** `type` vale `PAGO`
 - **THEN** la respuesta es 400 con un error `VALIDATION_ERROR` en el campo `type`
+
+#### Scenario: Más de 50 valores en categoryId
+- **WHEN** el usuario envía 51 valores en `categoryId` (repetidos o separados por coma)
+- **THEN** la respuesta es 400 con un error `VALIDATION_ERROR` en el campo `categoryId`, sin consultar movimientos
+
+#### Scenario: Más de 50 valores en accountId
+- **WHEN** el usuario envía 51 valores en `accountId` (repetidos o separados por coma)
+- **THEN** la respuesta es 400 con un error `VALIDATION_ERROR` en el campo `accountId`, sin consultar movimientos
+
+#### Scenario: Más de 50 valores en type
+- **WHEN** el usuario envía 51 valores en `type` (repetidos o separados por coma)
+- **THEN** la respuesta es 400 con un error `VALIDATION_ERROR` en el campo `type`, sin consultar movimientos
+
+#### Scenario: Exactamente 50 valores en un filtro
+- **WHEN** el usuario envía 50 valores válidos en `categoryId` o `accountId`
+- **THEN** la petición es aceptada y responde 200
 
 ### Requirement: Aislamiento por usuario
 El reporte SHALL contener únicamente movimientos del usuario del token, sin aceptar un `userId` por
@@ -354,9 +385,7 @@ cuenta, sin convertir; el único total entre cuentas es `debitBalance`. En una c
 - **THEN** «Débito dólares» trae `currencyCode` USD y su `currentBalance` en dólares, aunque su aporte a `debitBalance` vaya en COP
 
 ### Requirement: Validación de los parámetros de la consulta de saldo
-`from` y `to` SHALL venir los dos o ninguno, con formato `YYYY-MM-DD`. Un parámetro inválido o
-faltante SHALL responder 400 con un error `VALIDATION_ERROR` en el campo del parámetro, sin
-consultar movimientos.
+`from` y `to` SHALL venir los dos o ninguno, con formato `YYYY-MM-DD`, `from >= 2000-01-01`, `to <= hoy + 1 año` (en la zona horaria del usuario) y `from <= to`, sin tope de ancho. Un parámetro inválido o faltante SHALL responder 400 con un error `VALIDATION_ERROR` en el campo del parámetro, sin consultar movimientos ni actualizar series.
 
 #### Scenario: Solo from
 - **WHEN** el usuario pide la consulta de saldo con `from` y sin `to`
@@ -373,6 +402,18 @@ consultar movimientos.
 #### Scenario: from posterior a to
 - **WHEN** `from` es `2026-10-31` y `to` es `2026-10-01`
 - **THEN** la respuesta es 400 con un error `VALIDATION_ERROR` en el campo `from`
+
+#### Scenario: from anterior al mínimo en consulta de saldo
+- **WHEN** `from` es `1999-12-31` y `to` es `2026-10-31`
+- **THEN** la respuesta es 400 con un error `VALIDATION_ERROR` en el campo `from`, sin consultar movimientos ni actualizar series
+
+#### Scenario: to posterior al máximo en consulta de saldo
+- **WHEN** `to` es posterior a `hoy + 1 año` en la zona horaria del usuario
+- **THEN** la respuesta es 400 con un error `VALIDATION_ERROR` en el campo `to`, sin consultar movimientos ni actualizar series
+
+#### Scenario: Extremos del rango absoluto permitidos en consulta de saldo
+- **WHEN** `from` es `2000-01-01` y `to` es igual a `hoy + 1 año` en la zona horaria del usuario
+- **THEN** la respuesta es 200 sin tope de ancho
 
 ### Requirement: Aislamiento por usuario en la consulta de saldo
 `GET /api/reports/balance` SHALL calcular los netos y listar las cuentas únicamente con datos del
@@ -536,8 +577,7 @@ venir. Sin `from` ni `to` el rango SHALL ser los 12 meses que terminan en el mes
 - **THEN** la respuesta es 200 con un arreglo vacío
 
 ### Requirement: Validación de los parámetros del gasto mensual
-`from` y `to` de `GET /api/monthly-spending` SHALL venir en formato `YYYY-MM`. Un mes mal escrito, o
-un `from` posterior a `to`, SHALL responder 400 `VALIDATION_ERROR`.
+`from` y `to` de `GET /api/monthly-spending` SHALL venir en formato `YYYY-MM`, con `from >= 2000-01`, `to <= mes de hoy + 1 año` (en la zona horaria del usuario) y `from <= to`, sin tope de ancho. Un parámetro inválido SHALL responder 400 con `VALIDATION_ERROR` en el campo correspondiente, sin consultar gasto mensual ni actualizar series.
 
 #### Scenario: Mes mal escrito
 - **WHEN** se pide `GET /api/monthly-spending?from=2026-13`
@@ -550,6 +590,26 @@ un `from` posterior a `to`, SHALL responder 400 `VALIDATION_ERROR`.
 #### Scenario: Rango invertido
 - **WHEN** se pide `GET /api/monthly-spending` con `from` posterior a `to`
 - **THEN** la respuesta es 400 con `VALIDATION_ERROR` en el campo `from`
+
+#### Scenario: from anterior al mínimo en gasto mensual
+- **WHEN** se pide `GET /api/monthly-spending?from=1999-12&to=2026-09`
+- **THEN** la respuesta es 400 con `VALIDATION_ERROR` en el campo `from`, sin consultar gasto mensual ni actualizar series
+
+#### Scenario: to posterior al máximo en gasto mensual
+- **WHEN** se pide `GET /api/monthly-spending` con `to` posterior al mes de `hoy + 1 año` en la zona horaria del usuario
+- **THEN** la respuesta es 400 con `VALIDATION_ERROR` en el campo `to`, sin consultar gasto mensual ni actualizar series
+
+#### Scenario: Borde de cambio de mes por zona horaria en gasto mensual
+- **WHEN** el instante actual en UTC ya es `2026-10-01` pero en la zona horaria del usuario (`America/Bogota`) todavía es `2026-09-30`, y el usuario pide `to=2027-10`
+- **THEN** la respuesta es 400 con `VALIDATION_ERROR` en el campo `to`, sin consultar gasto mensual ni actualizar series
+
+#### Scenario: Solo to cercano al mínimo en gasto mensual
+- **WHEN** se pide `GET /api/monthly-spending?to=2000-05` sin `from`
+- **THEN** el inicio por defecto se acota a `2000-01` y la respuesta es 200
+
+#### Scenario: Extremos del rango absoluto permitidos en gasto mensual
+- **WHEN** se pide `GET /api/monthly-spending` con `from=2000-01` y `to` igual al mes de `hoy + 1 año` en la zona horaria del usuario
+- **THEN** la respuesta es 200 sin tope de ancho
 
 ### Requirement: Metas en la moneda de la persona
 `budgetAmount`, `remaining` y `percentUsed` de `GET /api/monthly-spending` SHALL calcularse con la
@@ -1046,9 +1106,7 @@ en cada petición, sin depender del idioma ni del token. El contrato del endpoin
 - **THEN** el PDF sale con el formato nuevo
 
 ### Requirement: Validación de los parámetros del resumen general
-`from` y `to` SHALL ser obligatorios con formato `YYYY-MM-DD`. Un parámetro inválido SHALL responder
-400 en JSON con un error `VALIDATION_ERROR` en el campo del parámetro, sin generar el PDF; `from`
-posterior a `to` SHALL responder en el campo `from`.
+`from` y `to` SHALL ser obligatorios con formato `YYYY-MM-DD`, con `from >= 2000-01-01`, `to <= hoy + 1 año` (en la zona horaria del usuario) y `from <= to`, sin tope de ancho dentro de esos límites. Un parámetro inválido SHALL responder 400 en JSON con un error `VALIDATION_ERROR` en el campo del parámetro, sin consultar movimientos ni generar el PDF; `from` posterior a `to` SHALL responder en el campo `from`.
 
 #### Scenario: Falta from
 - **WHEN** el usuario pide el resumen sin `from`
@@ -1069,6 +1127,22 @@ posterior a `to` SHALL responder en el campo `from`.
 #### Scenario: from posterior a to
 - **WHEN** `from` es `2026-10-31` y `to` es `2026-10-01`
 - **THEN** la respuesta es 400 con un error `VALIDATION_ERROR` en el campo `from`
+
+#### Scenario: from anterior al mínimo
+- **WHEN** `from` es `1999-12-31` y `to` es `2026-10-31`
+- **THEN** la respuesta es 400 en JSON con un error `VALIDATION_ERROR` en el campo `from`, sin consultar movimientos ni generar el PDF
+
+#### Scenario: to posterior al máximo en la zona del usuario
+- **WHEN** `to` es posterior a `hoy + 1 año` en la zona horaria del usuario
+- **THEN** la respuesta es 400 en JSON con un error `VALIDATION_ERROR` en el campo `to`, sin consultar movimientos ni generar el PDF
+
+#### Scenario: Borde de cambio de día por zona horaria
+- **WHEN** el instante actual en UTC ya es `2026-10-16` pero en la zona horaria del usuario (`America/Bogota`) todavía es `2026-10-15`, y el usuario pide `to=2027-10-16`
+- **THEN** la respuesta es 400 en JSON con un error `VALIDATION_ERROR` en el campo `to`, sin consultar movimientos ni generar el PDF
+
+#### Scenario: Extremos del rango absoluto permitidos
+- **WHEN** `from` es `2000-01-01` y `to` es igual a `hoy + 1 año` en la zona horaria del usuario
+- **THEN** la respuesta es 200 y se genera el PDF sin tope de ancho
 
 ### Requirement: Resumen general autenticado con JWT
 `GET /api/reports/summary/pdf` SHALL exigir un Bearer JWT válido y SHALL contener solo los

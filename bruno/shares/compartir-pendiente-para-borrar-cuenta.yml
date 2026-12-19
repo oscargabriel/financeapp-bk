@@ -1,0 +1,53 @@
+info:
+  name: A registra gasto pendiente compartido sobre la cuenta a borrar
+  type: http
+  seq: 94
+
+http:
+  method: POST
+  url: "{{baseUrl}}/transactions"
+  body:
+    type: json
+    data: |-
+      [
+        {
+          "type": "EXPENSE",
+          "accountId": "{{idCuentaBorrarComp}}",
+          "categoryId": "{{idMercadoA}}",
+          "amount": 30,
+          "currencyCode": "USD",
+          "description": "{{descBorrarCuentaComp}}",
+          "shares": [
+            {
+              "affiliationId": "{{idAfAB}}",
+              "amount": 10
+            }
+          ]
+        }
+      ]
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+  scripts:
+    - type: before-request
+      code: |-
+        bru.setVar("descBorrarCuentaComp", "Gasto en cuenta borrada " + Date.now());
+    - type: tests
+      code: |-
+        const t = res.getBody()[0];
+
+        test("el gasto compartido de A queda pendiente", function() {
+          expect(t.status).to.equal("PENDING");
+          expect(t.shares).to.have.lengthOf(1);
+          expect(t.shares[0].status).to.equal("PENDING");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

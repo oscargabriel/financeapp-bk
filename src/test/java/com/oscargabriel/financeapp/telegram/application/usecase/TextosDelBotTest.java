@@ -393,6 +393,9 @@ class TextosDelBotTest {
         assertThat(es.noAdmitido().texto()).isEqualTo("Solo entiendo texto, notas de voz, audios y fotos.");
         assertThat(es.archivoNoAdmitido().texto())
                 .isEqualTo("No pude leer ese archivo. Manda una foto o una nota de voz de hasta 5 MB.");
+        assertThat(es.textoDemasiadoLargo().texto())
+                .isEqualTo("El mensaje es demasiado largo. Escribe hasta 1000 caracteres.");
+        assertThat(es.textoDemasiadoLargo().teclado()).isEqualTo(TecladoDelBot.NINGUNO);
         assertThat(es.yaNoPendiente().texto()).isEqualTo("Esos movimientos ya no están pendientes.");
         assertThat(es.noGuardado().texto()).isEqualTo(
                 "No pude guardar los movimientos ahora. Intenta de nuevo o revísalos en Pendientes de la web.");
@@ -439,6 +442,9 @@ class TextosDelBotTest {
         assertThat(en.noAdmitido().texto()).isEqualTo("I only understand text, voice notes, audio and photos.");
         assertThat(en.archivoNoAdmitido().texto())
                 .isEqualTo("I could not read that file. Send a photo or a voice note of up to 5 MB.");
+        assertThat(en.textoDemasiadoLargo().texto())
+                .isEqualTo("The message is too long. Write up to 1000 characters.");
+        assertThat(en.textoDemasiadoLargo().teclado()).isEqualTo(TecladoDelBot.NINGUNO);
         assertThat(en.yaNoPendiente().texto()).isEqualTo("Those transactions are no longer pending.");
         assertThat(en.noGuardado().texto()).isEqualTo(
                 "I could not save the transactions now. Try again or review them in Pending on the web.");

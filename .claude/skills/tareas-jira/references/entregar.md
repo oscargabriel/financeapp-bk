@@ -112,12 +112,15 @@ pasa de los 2 min que corta una llamada por defecto.
 
 `-Archivos` lleva **solo** los archivos y carpetas del issue, incluido todo `openspec/` que tocó: el
 working tree suele tener cambios del usuario que no son de la entrega. Van separadas por comas, en
-una variable array o sueltas. Primero con `-Simular`, que valida la rama, que el stage no tenga
-nada fuera de `-Archivos` (un `git mv` que pidió `tasks.md` entra si van su origen y su destino, o
-una carpeta que los contenga) y que cada ruta tenga cambios, y lista lo que va a entrar. Un change
-archivado va por su ruta de `archive/`: si se nombra la de `openspec/changes/`, el script dice cuál.
+una variable array o sueltas. Se corre una vez, sin `-Simular`: antes de escribir nada valida lo
+mismo que la simulación (los archivos de mensaje, cuerpo y notas, el `## Fuera de alcance`, la
+rama, que el stage no tenga nada fuera de `-Archivos` y que cada ruta tenga cambios) y si algo falla
+para sin tocar nada. Un `git mv` que pidió `tasks.md` entra si van su origen y su destino, o una
+carpeta que los contenga. Un change archivado va por su ruta de `archive/`: si se nombra la de
+`openspec/changes/`, el script dice cuál. Lo que entra se mira antes, con `git status --short` de
+esas rutas, si una carpeta puede llevar cambios del usuario.
 
-Sin `-Simular`, en este orden: `git add` de esas rutas, commit, push, `gh pr create --base dev`,
+Después de validar, en este orden: `git add` de esas rutas, commit, push, `gh pr create --base dev`,
 `merge-pr-dev.ps1` (espera hasta 8 min a que el check del PR termine y no mergea si no pasa o no
 termina a tiempo; después, merge con merge commit, vuelta a `dev` con `pull --ff-only`, apartando y
 reponiendo los cambios locales, y borrado en el remoto y en local de las `feature/*` que ya llegaron
@@ -220,9 +223,9 @@ a FIN-295 tocó cinco. Al cerrar un issue que tiene la sección, se lee su etiqu
 1. `jira.ps1 buscar 'labels = "<etiqueta>" AND status in ("pendiente", "Por hacer", "En curso") AND text ~ "\"Validación del usuario\""' -Campos summary,components`.
    Si devuelve alguno, el lote no terminó y no se hace nada más. Entra `pendiente` porque un lote
    también deja ahí issues que esperan una decisión.
-2. Si no, `labels = "<etiqueta>" AND status = "Por revisar" AND text ~ "\"Validación del usuario\""`, y
-   de cada uno `getJiraIssue` en markdown con `fields: ["description"]`, para leer su
-   `## Validación del usuario`. La frase va entre comillas escapadas para que Jira la busque
+2. Si no, `jira.ps1 buscar 'labels = "<etiqueta>" AND status = "Por revisar" AND text ~ "\"Validación del usuario\""' -Campos summary`,
+   y de todos los que devuelva, en una llamada, `jira.ps1 leer FIN-a FIN-b -Campos description`,
+   para leer su `## Validación del usuario`. La frase va entre comillas escapadas para que Jira la busque
    exacta: con palabras sueltas entraría un issue de agente que las mencione.
 3. Una viñeta de **Pendiente para ti** junta las listas `Antes del pase`, por issue, y le recuerda
    al usuario que las pruebe en local antes de tomar los issues en `pendiente` que dejaron los

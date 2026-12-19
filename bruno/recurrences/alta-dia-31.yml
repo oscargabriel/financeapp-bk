@@ -17,7 +17,7 @@ http:
         "description": "Fin de mes",
         "frequency": "MONTHLY",
         "dayOfMonth": 31,
-        "startDate": "{{anioSiguiente}}-01-31",
+        "startDate": "{{inicioDia31}}",
         "occurrences": 4
       }
   auth: inherit

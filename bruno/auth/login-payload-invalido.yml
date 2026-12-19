@@ -1,0 +1,48 @@
+info:
+  name: Login con payload invalido
+  type: http
+  seq: 44
+
+http:
+  method: POST
+  url: "{{baseUrl}}/auth/login"
+  body:
+    type: json
+    data: |-
+      {
+        "email": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@correo.com",
+        "password": "clave-con-tildes-ááááááááááááááááááááááááááááá"
+      }
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "400"
+  scripts:
+    - type: tests
+      code: |-
+        test("reporta ambos campos invalidos en una sola respuesta", function() {
+          const campos = res.getBody().errors.map(function (e) { return e.field; });
+          expect(campos.sort()).to.eql(["email", "password"]);
+        });
+
+        test("cada error trae el contrato completo", function() {
+          res.getBody().errors.forEach(function (e) {
+            expect(e.code).to.equal("VALIDATION_ERROR");
+            expect(e.description).to.be.a("string").and.not.be.empty;
+          });
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Login con payload invalido
+
+  Correo de 256 caracteres y clave de 46 caracteres (75 bytes en UTF-8). El boundary los rechaza
+  con 400 `VALIDATION_ERROR` en ambos campos antes de consultar PostgreSQL o invocar BCrypt.

@@ -226,6 +226,37 @@ class AsistenteDelBotAdapterTest {
     }
 
     @Test
+    void unTextoPorEncimaDelTopeNoLlegaAlAsistente() {
+        StepVerifier.create(puente.atender(USUARIO, "a".repeat(AssistantMessage.MAX_TEXTO + 1), null, null))
+                .expectNext(new RespuestaDelAsistente.TextoDemasiadoLargo())
+                .verifyComplete();
+
+        verifyNoInteractions(asistente);
+    }
+
+    @Test
+    void unPiePorEncimaDelTopeConFotoNoLlegaAlAsistente() {
+        StepVerifier.create(puente.atender(USUARIO, "a".repeat(AssistantMessage.MAX_TEXTO + 1), "image/jpeg", JPEG))
+                .expectNext(new RespuestaDelAsistente.TextoDemasiadoLargo())
+                .verifyComplete();
+
+        verifyNoInteractions(asistente);
+    }
+
+    @Test
+    void unTextoJustoEnElTopeLlegaAlAsistente() {
+        String mil = "a".repeat(AssistantMessage.MAX_TEXTO);
+        responde(AssistantReply.aclaracion("ok"));
+
+        StepVerifier.create(puente.atender(USUARIO, mil, null, null))
+                .expectNext(new RespuestaDelAsistente.Texto("ok"))
+                .verifyComplete();
+
+        verify(asistente).atender(eq(USUARIO), eq(AssistantChannel.TELEGRAM), mensaje.capture());
+        assertThat(mensaje.getValue().texto()).hasSize(1000);
+    }
+
+    @Test
     void propagaElErrorDelAsistenteTalCual() {
         IllegalStateException falla = new IllegalStateException("el modelo no respondio");
         when(asistente.atender(eq(USUARIO), eq(AssistantChannel.TELEGRAM), any())).thenReturn(Mono.error(falla));

@@ -1,0 +1,42 @@
+info:
+  name: Webhook con un texto de más de 1000 caracteres
+  type: http
+  seq: 144
+
+http:
+  method: POST
+  url: "{{baseUrl}}/telegram/webhook"
+  headers:
+    - name: X-Telegram-Bot-Api-Secret-Token
+      value: "{{telegramSecret}}"
+  body:
+    type: json
+    data: |-
+      {
+        "update_id": 10960,
+        "message": {
+          "message_id": 960,
+          "date": 1791590700,
+          "from": {"id": 777001, "is_bot": false, "first_name": "Ana"},
+          "chat": {"id": 777001, "type": "private", "first_name": "Ana"},
+          "text": "crear_movimiento {\"tipo\":\"EXPENSE\",\"monto\":1000,\"cuenta\":\"Billetera\",\"cuenta_dicha\":\"Billetera\",\"categoria\":\"Mercado\",\"descripcion\":\"Texto largo\"                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        }"
+        }
+      }
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Un texto de más de 1000 caracteres no llega al asistente (FIN-319)
+
+  El chat 777001 de Ana manda más de 1000 caracteres: el webhook responde 200 sin llamar al
+  asistente ni truncar el texto (`Pendientes tras el texto largo` comprueba que no se registró nada).

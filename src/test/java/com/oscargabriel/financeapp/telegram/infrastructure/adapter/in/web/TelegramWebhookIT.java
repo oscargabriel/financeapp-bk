@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -18,6 +19,7 @@ import java.util.function.Consumer;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -31,6 +33,7 @@ import com.oscargabriel.financeapp.compartido.domain.model.NumberFormat;
 import com.oscargabriel.financeapp.compartido.support.BasicMother;
 import com.oscargabriel.financeapp.compartido.support.SesionSiempreAbierta;
 import com.oscargabriel.financeapp.compartido.support.TokenMother;
+import com.oscargabriel.financeapp.telegram.application.usecase.CupoDeChatsNoVinculados;
 import com.oscargabriel.financeapp.telegram.domain.model.RespuestaDelAsistente;
 import com.oscargabriel.financeapp.telegram.domain.model.RespuestaDelBot;
 import com.oscargabriel.financeapp.telegram.domain.model.TecladoDelBot;
@@ -75,10 +78,14 @@ class TelegramWebhookIT {
     @MockitoBean
     private AsistenteDelBotPort asistente;
 
+    @Autowired
+    private CupoDeChatsNoVinculados cupoNoVinculados;
+
     private WebTestClient webTestClient;
 
     @BeforeEach
     void setUp() {
+        cupoNoVinculados.reiniciar();
         webTestClient = WebTestClient.bindToServer()
                 .baseUrl("http://localhost:" + port)
                 .responseTimeout(Duration.ofSeconds(10))
@@ -165,6 +172,35 @@ class TelegramWebhookIT {
                 .expectStatus().isOk();
 
         verify(bot).enviar(eq(TelegramMother.CHAT), argThat(r -> r.teclado() == TecladoDelBot.QUITAR));
+    }
+
+    @Test
+    void elSextoMensajeDeUnChatNoVinculadoResponde200SinConsultarBaseNiBot() {
+        when(bot.enviar(anyLong(), any())).thenReturn(Mono.empty());
+
+        for (int i = 0; i < 5; i++) {
+            update(TelegramMother.cabecera(), TelegramMother.mensajeDeTexto())
+                    .expectStatus().isOk();
+        }
+        clearInvocations(updates, chats, bot);
+
+        update(TelegramMother.cabecera(), TelegramMother.mensajeDeTexto())
+                .expectStatus().isOk();
+
+        verifyNoInteractions(updates, chats, bot);
+    }
+
+    @Test
+    void unTextoDeMasDeMilCaracteresDeUnChatVinculadoResponde200SinLlamarAlAsistente() {
+        when(bot.enviar(anyLong(), any())).thenReturn(Mono.empty());
+        when(chats.usuarioDelChat(TelegramMother.CHAT)).thenReturn(Mono.just(TelegramMother.ana()));
+
+        update(TelegramMother.cabecera(), TelegramMother.mensajeDeTexto("a".repeat(1001)))
+                .expectStatus().isOk();
+
+        verify(bot).enviar(TelegramMother.CHAT, new RespuestaDelBot(
+                "El mensaje es demasiado largo. Escribe hasta 1000 caracteres.", TecladoDelBot.NINGUNO));
+        verifyNoInteractions(asistente);
     }
 
     /** FIN-236: el saldo del asistente sale en los formatos del usuario vinculado, ya en el hilo de Netty con BlockHound. */

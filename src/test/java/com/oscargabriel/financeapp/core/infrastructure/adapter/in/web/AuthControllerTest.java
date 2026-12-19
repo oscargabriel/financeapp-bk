@@ -323,6 +323,81 @@ class AuthControllerTest {
     }
 
     @Test
+    void elLoginDevuelve400SinLlamarAlCasoDeUsoCuandoElCorreoSupera255Caracteres() {
+        String correoLargo = "a".repeat(245) + "@correo.com";
+
+        webTestClient.post().uri(URI_LOGIN)
+                .headers(BasicMother.cabecera())
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("email", correoLargo, "password", UserMother.PASSWORD))
+                .exchange()
+                .expectStatus().isBadRequest()
+                .expectBody()
+                .jsonPath("$.errors.length()").isEqualTo(1)
+                .jsonPath("$.errors[0].code").isEqualTo("VALIDATION_ERROR")
+                .jsonPath("$.errors[0].field").isEqualTo("email")
+                .jsonPath("$.errors[0].description").isEqualTo("El correo no tiene un formato valido");
+
+        verifyNoInteractions(autenticacion);
+    }
+
+    @Test
+    void elLoginDevuelve400SinLlamarAlCasoDeUsoCuandoLaClaveSupera72BytesAscii() {
+        String claveLarga = "a".repeat(73);
+
+        webTestClient.post().uri(URI_LOGIN)
+                .headers(BasicMother.cabecera())
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("email", UserMother.EMAIL, "password", claveLarga))
+                .exchange()
+                .expectStatus().isBadRequest()
+                .expectBody()
+                .jsonPath("$.errors.length()").isEqualTo(1)
+                .jsonPath("$.errors[0].code").isEqualTo("VALIDATION_ERROR")
+                .jsonPath("$.errors[0].field").isEqualTo("password")
+                .jsonPath("$.errors[0].description").isEqualTo("La contrasena no puede superar los 72 bytes");
+
+        verifyNoInteractions(autenticacion);
+    }
+
+    @Test
+    void elLoginDevuelve400SinLlamarAlCasoDeUsoCuandoLaClaveSupera72BytesUtf8Multibyte() {
+        String claveMultibyte = "á".repeat(37);
+
+        webTestClient.post().uri(URI_LOGIN)
+                .headers(BasicMother.cabecera())
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("email", UserMother.EMAIL, "password", claveMultibyte))
+                .exchange()
+                .expectStatus().isBadRequest()
+                .expectBody()
+                .jsonPath("$.errors.length()").isEqualTo(1)
+                .jsonPath("$.errors[0].code").isEqualTo("VALIDATION_ERROR")
+                .jsonPath("$.errors[0].field").isEqualTo("password")
+                .jsonPath("$.errors[0].description").isEqualTo("La contrasena no puede superar los 72 bytes");
+
+        verifyNoInteractions(autenticacion);
+    }
+
+    @Test
+    void elLoginAceptaCorreoDe255CaracteresYClaveDe72BytesUtf8() {
+        String correoEnTope = "a".repeat(244) + "@correo.com";
+        String claveEnTope = "á".repeat(36);
+        when(autenticacion.login(any())).thenReturn(Mono.just(SESION));
+
+        webTestClient.post().uri(URI_LOGIN)
+                .headers(BasicMother.cabecera())
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("email", correoEnTope, "password", claveEnTope))
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.accessToken").isEqualTo("un.jwt.firmado");
+
+        verify(autenticacion).login(any(LoginCommand.class));
+    }
+
+    @Test
     void devuelve400CuandoElCuerpoNoEsJsonValido() {
         webTestClient.post().uri(URI_REGISTRO)
                 .headers(BasicMother.cabecera())
@@ -360,6 +435,41 @@ class AuthControllerTest {
 
         webTestClient.post().uri(URI_LOGIN)
                 .headers(BasicMother.cabecera())
+                .header("X-Forwarded-For", "6.6.6.6, 203.0.113.7")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(unasCredenciales())
+                .exchange()
+                .expectStatus().isOk();
+
+        verify(autenticacion).login(new LoginCommand(UserMother.EMAIL, UserMother.PASSWORD, "203.0.113.7"));
+    }
+
+    @Test
+    void trasladaLaCabeceraDeClienteValidaPorEncimaDeXForwardedForAlCasoDeUso() {
+        String clienteValido = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcde0123456789-_";
+        when(autenticacion.login(any()))
+                .thenReturn(Mono.just(SESION));
+
+        webTestClient.post().uri(URI_LOGIN)
+                .headers(BasicMother.cabecera())
+                .header("X-Financeapp-Cliente", clienteValido)
+                .header("X-Forwarded-For", "6.6.6.6, 203.0.113.7")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(unasCredenciales())
+                .exchange()
+                .expectStatus().isOk();
+
+        verify(autenticacion).login(new LoginCommand(UserMother.EMAIL, UserMother.PASSWORD, clienteValido));
+    }
+
+    @Test
+    void siLaCabeceraDeClienteEstaMalFormadaTrasladaElUltimoValorDeXForwardedFor() {
+        when(autenticacion.login(any()))
+                .thenReturn(Mono.just(SESION));
+
+        webTestClient.post().uri(URI_LOGIN)
+                .headers(BasicMother.cabecera())
+                .header("X-Financeapp-Cliente", "valor-invalido")
                 .header("X-Forwarded-For", "6.6.6.6, 203.0.113.7")
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(unasCredenciales())

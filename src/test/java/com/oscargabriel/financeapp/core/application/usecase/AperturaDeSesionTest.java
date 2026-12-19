@@ -60,7 +60,7 @@ class AperturaDeSesionTest {
     @BeforeEach
     void emisionPosible() {
         when(emisor.issueFor(eq(ID), eq(VERSION), any())).thenReturn(TOKEN);
-        when(generador.generar()).thenReturn(REFRESH);
+        when(generador.generar()).thenReturn(Mono.just(REFRESH));
         when(generador.hash(REFRESH)).thenReturn(HASH_DEL_REFRESH);
         when(sesiones.borrarVencidas(any())).thenReturn(Mono.empty());
         when(sesiones.abrir(any())).thenReturn(Mono.empty());

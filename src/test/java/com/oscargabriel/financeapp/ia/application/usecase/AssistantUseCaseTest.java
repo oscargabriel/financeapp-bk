@@ -15,6 +15,7 @@ import static com.oscargabriel.financeapp.ia.support.AsistenteMother.unMovimient
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atMost;
 import static org.mockito.Mockito.clearInvocations;
@@ -32,6 +33,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -207,7 +209,7 @@ class AssistantUseCaseTest {
     private AssistantUseCase useCase(Clock reloj, int mensajesPorMinuto) {
         return new AssistantUseCase(modelo, nombres, preferencias, pendientes, correcciones, series, reportes, saldos,
                 conversaciones, grupos, reloj, new ConversacionProperties(VENCE), TextosReales.puerto(),
-                new CupoDeMensajes(reloj, new CupoDeMensajesProperties(mensajesPorMinuto, 200)));
+                new CupoDeMensajes(reloj, new CupoDeMensajesProperties(mensajesPorMinuto, 200, 10_000)));
     }
 
     private void elModeloDecide(AssistantDecision decision) {
@@ -842,6 +844,53 @@ class AssistantUseCaseTest {
                     .verifyComplete();
             verifyNoInteractions(pendientes);
         }
+
+        @Test
+        void masDe25MovimientosEnUnTurnoPideAclaracionSinRegistrarNiRecordar() {
+            var llamadas = IntStream.range(0, 26)
+                    .mapToObj(i -> gasto("1000", "Efectivo", "Mercado", "Item " + i, null))
+                    .toList();
+            elModeloDecide(new AssistantDecision.CrearMovimientos(llamadas));
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE))
+                    .assertNext(r -> esAclaracion(r, "25"))
+                    .verifyComplete();
+            verifyNoInteractions(pendientes);
+            verify(conversaciones, never()).save(any(), any(), any());
+            verify(conversaciones).delete(USER_ID, WEB_CHAT);
+        }
+
+        @Test
+        void masDe25MovimientosConOtrosDelReciboPideAclaracionSinRegistrarNiRecordar() {
+            var llamadas = IntStream.range(0, 25)
+                    .mapToObj(i -> producto("1000", "1", "30000", "Mercado"))
+                    .toList();
+            elModeloDecide(new AssistantDecision.CrearMovimientos(llamadas));
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE))
+                    .assertNext(r -> esAclaracion(r, "25"))
+                    .verifyComplete();
+            verifyNoInteractions(pendientes);
+            verify(conversaciones, never()).save(any(), any(), any());
+            verify(conversaciones).delete(USER_ID, WEB_CHAT);
+        }
+
+        @Test
+        void exactamente25MovimientosEnUnTurnoSeRegistran() {
+            var llamadas = IntStream.range(0, 25)
+                    .mapToObj(i -> gasto("1000", "Efectivo", "Mercado", "Item " + i, null))
+                    .toList();
+            elModeloDecide(new AssistantDecision.CrearMovimientos(llamadas));
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE))
+                    .assertNext(r -> {
+                        assertThat(r.intent()).isEqualTo(AssistantIntent.CREATE_TRANSACTION);
+                        assertThat(r.group().transactions()).hasSize(25);
+                    })
+                    .verifyComplete();
+            verify(pendientes).register(eq(USER_ID), eq(WEB_CHAT), nuevos.capture());
+            assertThat(nuevos.getValue()).hasSize(25);
+        }
     }
 
     /** FIN-267: las cuotas de un gasto de tarjeta, el numero de cada movimiento y los motivos que no se repiten. */
@@ -1027,7 +1076,7 @@ class AssistantUseCaseTest {
         @BeforeEach
         void reporte() {
             when(reportes.findBaseCurrency(USER_ID)).thenReturn(Mono.just("COP"));
-            when(reportes.findMovements(eq(USER_ID), any(), eq(AHORA)))
+            when(reportes.findMovements(eq(USER_ID), any(), eq(AHORA), anyInt()))
                     .thenReturn(Flux.just(ingreso, gasto, transferencia));
         }
 
@@ -1055,7 +1104,7 @@ class AssistantUseCaseTest {
             StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT,MENSAJE)).expectNextCount(1).verifyComplete();
 
             verify(reportes).findMovements(USER_ID, new ReportFilter(LocalDate.of(2026, 10, 1),
-                    LocalDate.of(2026, 10, 8), Set.of(), Set.of(), Set.of(TransactionType.EXPENSE)), AHORA);
+                    LocalDate.of(2026, 10, 8), Set.of(), Set.of(), Set.of(TransactionType.EXPENSE)), AHORA, 501);
         }
 
         @Test
@@ -1065,7 +1114,7 @@ class AssistantUseCaseTest {
             StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT,MENSAJE)).expectNextCount(1).verifyComplete();
 
             verify(reportes).findMovements(USER_ID, new ReportFilter(LocalDate.of(2026, 10, 1),
-                    LocalDate.of(2026, 10, 31), Set.of(), Set.of(), Set.of()), AHORA);
+                    LocalDate.of(2026, 10, 31), Set.of(), Set.of(), Set.of()), AHORA, 501);
         }
 
         @Test
@@ -1075,7 +1124,7 @@ class AssistantUseCaseTest {
             StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT,MENSAJE)).expectNextCount(1).verifyComplete();
 
             verify(reportes).findMovements(USER_ID, new ReportFilter(LocalDate.of(2026, 10, 1),
-                    LocalDate.of(2026, 10, 31), Set.of(MERCADO_ID), Set.of(EFECTIVO_ID), Set.of()), AHORA);
+                    LocalDate.of(2026, 10, 31), Set.of(MERCADO_ID), Set.of(EFECTIVO_ID), Set.of()), AHORA, 501);
         }
 
         @Test
@@ -1086,7 +1135,7 @@ class AssistantUseCaseTest {
 
             InOrder orden = inOrder(series, reportes);
             orden.verify(series).catchUp(USER_ID);
-            orden.verify(reportes).findMovements(eq(USER_ID), any(), eq(AHORA));
+            orden.verify(reportes).findMovements(eq(USER_ID), any(), eq(AHORA), eq(501));
         }
 
         /** Ignorar el filtro daria totales que el usuario leeria como suyos. */
@@ -1118,6 +1167,61 @@ class AssistantUseCaseTest {
                     .assertNext(r -> esAclaracion(r, "08/10/2026", "posterior", "01/10/2026"))
                     .verifyComplete();
             verifyNoInteractions(series, reportes);
+        }
+
+        @Test
+        void unRangoMayorAUnAnoPideAclaracionSinTocarSeriesNiReportes() {
+            elModeloDecide(new AssistantDecision.ConsultarMovimientos("2025-01-01", "2026-01-02", null, null, null));
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE))
+                    .assertNext(r -> esAclaracion(r, "un año"))
+                    .verifyComplete();
+            verifyNoInteractions(series, reportes);
+        }
+
+        @Test
+        void unRangoDeExactamenteUnAnoConsultaNormalmente() {
+            elModeloDecide(new AssistantDecision.ConsultarMovimientos("2025-01-01", "2026-01-01", null, null, null));
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE))
+                    .assertNext(r -> assertThat(r.intent()).isEqualTo(AssistantIntent.LIST_TRANSACTIONS))
+                    .verifyComplete();
+            verify(reportes).findMovements(USER_ID, new ReportFilter(LocalDate.of(2025, 1, 1),
+                    LocalDate.of(2026, 1, 1), Set.of(), Set.of(), Set.of()), AHORA, 501);
+        }
+
+        @Test
+        void masDe500MovimientosTruncaA500YAvisaEnElMensaje() {
+            var filas = new ArrayList<>(Collections.nCopies(500, gasto));
+            filas.add(unMovimiento(TransactionType.EXPENSE, "99", "999999"));
+            when(reportes.findMovements(eq(USER_ID), any(), eq(AHORA), eq(501)))
+                    .thenReturn(Flux.fromIterable(filas));
+            elModeloDecide(new AssistantDecision.ConsultarMovimientos("2026-10-01", "2026-10-31", null, null, null));
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE))
+                    .assertNext(r -> {
+                        assertThat(r.intent()).isEqualTo(AssistantIntent.LIST_TRANSACTIONS);
+                        assertThat(r.report().transactions()).hasSize(500);
+                        assertThat(r.report().expense()).isEqualByComparingTo("20000000");
+                        assertThat(r.message()).contains("500 movimientos", "500 movimientos más recientes");
+                    })
+                    .verifyComplete();
+        }
+
+        @Test
+        void hasta500MovimientosNoIncluyeAvisoDeTruncamiento() {
+            var filas = Collections.nCopies(500, gasto);
+            when(reportes.findMovements(eq(USER_ID), any(), eq(AHORA), eq(501)))
+                    .thenReturn(Flux.fromIterable(filas));
+            elModeloDecide(new AssistantDecision.ConsultarMovimientos("2026-10-01", "2026-10-31", null, null, null));
+
+            StepVerifier.create(useCase().atender(USER_ID, WEB_CHAT, MENSAJE))
+                    .assertNext(r -> {
+                        assertThat(r.intent()).isEqualTo(AssistantIntent.LIST_TRANSACTIONS);
+                        assertThat(r.report().transactions()).hasSize(500);
+                        assertThat(r.message()).contains("500 movimientos").doesNotContain("más recientes");
+                    })
+                    .verifyComplete();
         }
     }
 
@@ -1199,7 +1303,7 @@ class AssistantUseCaseTest {
         @BeforeEach
         void consultas() {
             when(reportes.findBaseCurrency(USER_ID)).thenReturn(Mono.just("COP"));
-            when(reportes.findMovements(eq(USER_ID), any(), eq(AHORA))).thenReturn(Flux.empty());
+            when(reportes.findMovements(eq(USER_ID), any(), eq(AHORA), anyInt())).thenReturn(Flux.empty());
             when(saldos.findSums(eq(USER_ID), any(), any())).thenReturn(Mono.just(AsistenteMother.sumas()));
             when(saldos.findAccounts(USER_ID)).thenReturn(Flux.just(AsistenteMother.saldoDeEfectivo()));
         }
@@ -1351,7 +1455,7 @@ class AssistantUseCaseTest {
         @BeforeEach
         void consultas() {
             when(reportes.findBaseCurrency(USER_ID)).thenReturn(Mono.just("COP"));
-            when(reportes.findMovements(eq(USER_ID), any(), eq(AHORA))).thenReturn(Flux.empty());
+            when(reportes.findMovements(eq(USER_ID), any(), eq(AHORA), anyInt())).thenReturn(Flux.empty());
             when(saldos.findSums(eq(USER_ID), any(), any())).thenReturn(Mono.just(AsistenteMother.sumas()));
             when(saldos.findAccounts(USER_ID)).thenReturn(Flux.just(AsistenteMother.saldoDeEfectivo()));
         }
@@ -3110,7 +3214,7 @@ class AssistantUseCaseTest {
         @BeforeEach
         void lecturas() {
             when(reportes.findBaseCurrency(USER_ID)).thenReturn(Mono.just("COP"));
-            when(reportes.findMovements(eq(USER_ID), any(), eq(AHORA))).thenReturn(Flux.just(
+            when(reportes.findMovements(eq(USER_ID), any(), eq(AHORA), anyInt())).thenReturn(Flux.just(
                     unMovimiento(TransactionType.INCOME, "100", "400000"),
                     unMovimiento(TransactionType.EXPENSE, "10", "40000")));
             when(saldos.findSums(eq(USER_ID), any(), any())).thenReturn(Mono.just(AsistenteMother.sumas()));
@@ -3234,7 +3338,7 @@ class AssistantUseCaseTest {
         void ingles() {
             elUsuarioTiene("en", DateFormat.DMY, NumberFormat.COMMA_DOT);
             when(reportes.findBaseCurrency(USER_ID)).thenReturn(Mono.just("COP"));
-            when(reportes.findMovements(eq(USER_ID), any(), eq(AHORA))).thenReturn(Flux.just(
+            when(reportes.findMovements(eq(USER_ID), any(), eq(AHORA), anyInt())).thenReturn(Flux.just(
                     unMovimiento(TransactionType.INCOME, "100", "400000"),
                     unMovimiento(TransactionType.EXPENSE, "10", "40000"),
                     unMovimiento(TransactionType.TRANSFER, "5", "20000")));

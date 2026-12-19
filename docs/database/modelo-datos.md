@@ -644,9 +644,9 @@ cada copia qué columna leer y un tercer idioma sería otra columna y otra
 migración, mientras que con una fila por idioma basta agregar filas. El único
 `(language, name)` admite el mismo nombre en dos idiomas.
 
-Lo creó el update
-[`20261027_01_idioma_del_usuario.sql`](update/20261027_01_idioma_del_usuario.sql),
-que modifica tablas (reinicia los datos locales) y va antes de desplegar la app.
+Lo creó el update `20261027_01_idioma_del_usuario.sql` (en el historial de git
+desde FIN-312; hoy está en la línea base), que modificaba tablas (reiniciaba los
+datos locales) y iba antes de desplegar la app.
 
 ### Formatos del usuario
 
@@ -670,9 +670,9 @@ dejan `date_format` en `dmy` y toman `number_format` del idioma (`comma-dot` si 
 `en`, `dot-comma` si no). Desde ahí son independientes del idioma: cambiarlo no los
 cambia.
 
-Los creó el update
-[`20261102_01_formatos_del_usuario.sql`](update/20261102_01_formatos_del_usuario.sql),
-que modifica tablas (reinicia los datos locales) y va antes de desplegar la app.
+Los creó el update `20261102_01_formatos_del_usuario.sql` (en el historial de git
+desde FIN-312; hoy está en la línea base), que modificaba tablas (reiniciaba los
+datos locales) y iba antes de desplegar la app.
 
 ### Updates de Telegram atendidos
 
@@ -912,7 +912,7 @@ docs/database/
   test-checks.sql                 consultas de verificación
   check-saldos.sql                todos los saldos cuadran con sus movimientos (FA-29)
   update/
-    20260905_01_baseline.sql      línea base
+    20261122_01_linea_base.sql    línea base: schema.sql y seed.sql copiados (FIN-312)
 ```
 
 Base nueva:
@@ -926,7 +926,8 @@ Cada cambio posterior se aplica **en `schema.sql`** y además se emite como scri
 incremental en `update/`, con nombre `AAAAMMDD_NN_descripcion.sql` (el año
 delante para que el orden alfabético sea el cronológico). No hay herramienta de
 migraciones ni tabla de control: aplicar los updates a una base concreta es
-responsabilidad de quien administra la base.
+responsabilidad de quien administra la base. La carpeta empieza en la línea
+base: lo anterior a ella está en el historial de git.
 
 ### Por qué no hay Flyway
 
@@ -940,7 +941,8 @@ conclusión:
 - Adoptarlo obliga a reescribir `20260905_01_baseline.sql` para que cargue las 509
   líneas de DDL, cuando hoy dice explícitamente que no las duplica, y a degradar
   `schema.sql` de fuente de verdad a archivo derivado. Es churn contra un
-  beneficio que nadie cobra.
+  beneficio que nadie cobra. Desde FIN-312 la línea base sí copia el DDL, porque
+  es una copia congelada que no se mantiene.
 
 Lo que sí cuesta esta decisión, dicho sin adornos: **el doble apunte**. Editar
 `schema.sql` y emitir el update son dos actos manuales, y nada garantiza que
@@ -965,41 +967,66 @@ corre **después de emitir cada update**, que es cuando puede aparecer la
 divergencia.
 
 ```powershell
-$base = '69d92e1'   # commit de la línea base (FA-5); no cambia
-$tmp = New-Item -ItemType Directory -Path (Join-Path $env:TEMP "equiv-$(Get-Random)")
+# Sin esto, con la consola en 437 u 850, PowerShell decodifica pg_dump con esa página y los
+# COMMENT ON con tildes salen como diferencias falsas (FIN-43).
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+$env:PGCLIENTENCODING = 'UTF8'
 
-psql -d postgres -q -c 'CREATE DATABASE fa_cero' -c 'CREATE DATABASE fa_mig'
+# La línea base es el único archivo *_linea_base.sql de update/ (FIN-312); sin uno solo no hay
+# con qué construir el camino 2.
+$lb = @(Get-ChildItem docs/database/update/*_linea_base.sql)
+if ($lb.Count -ne 1) { 'SIN COMPARACIÓN: no hay un único archivo de línea base' } else {
 
-# Camino 1: la base nueva, desde el schema.sql de hoy
-psql -q -d fa_cero -f docs/database/schema.sql
-psql -q -d fa_cero -f docs/database/seed.sql
-
-# Camino 2: el schema.sql de la línea base, más cada update en orden
-git show "${base}:docs/database/schema.sql" | Set-Content "$tmp\b.sql"
-git show "${base}:docs/database/seed.sql"   | Set-Content "$tmp\s.sql"
-psql -q -d fa_mig -f "$tmp\b.sql"
-psql -q -d fa_mig -f "$tmp\s.sql"
-Get-ChildItem docs/database/update/*.sql | Where-Object Name -notlike '*baseline*' |
-    Sort-Object Name | ForEach-Object { psql -q -d fa_mig -f $_.FullName }
-
-# pg_dump 18 inyecta un token \restrict distinto en CADA volcado: sin filtrarlo,
-# la comparación nunca sale limpia. Las líneas en blanco tampoco significan nada,
-# y si se dejan, Compare-Object inventa diferencias por su ventana de sincronía.
-$ruido = 'restrict '
+# pg_dump 18 inyecta un token \restrict distinto en CADA volcado, y el servidor suma su versión en
+# "Dumped from database version": sin filtrarlos, la comparación nunca sale limpia. Las líneas en
+# blanco tampoco significan nada, y si se dejan, Compare-Object inventa diferencias por su
+# ventana de sincronía.
+$ruido = 'restrict |Dumped from database version'
 function Volcar($db) {
     pg_dump --schema-only --no-owner --no-privileges -n finance $db |
         Where-Object { $_ -notmatch $ruido -and $_.Trim() -ne '' }
 }
 
-$dif = Compare-Object (Volcar fa_cero) (Volcar fa_mig)
-if ($dif) { 'HAY DERIVA'; $dif } else { 'sin diferencias' }
+psql -X -d postgres -q -c 'CREATE DATABASE fa_cero' -c 'CREATE DATABASE fa_mig'
 
-psql -d postgres -q -c 'DROP DATABASE fa_cero' -c 'DROP DATABASE fa_mig'
+# Camino 1: la base nueva, desde el schema.sql y el seed.sql de hoy
+# Camino 2: la línea base, más cada update de nombre mayor que ella, en orden
+# Cada psql -f falla fuerte; el que falle queda en $fallos.
+$caminos = @(
+    @{ db = 'fa_cero'; archivos = @('docs/database/schema.sql', 'docs/database/seed.sql') },
+    @{ db = 'fa_mig'; archivos = @($lb[0].FullName) + @(Get-ChildItem docs/database/update/*.sql |
+        Where-Object { $_.Name -gt $lb[0].Name } | Sort-Object Name | ForEach-Object FullName) }
+)
+$fallos = foreach ($c in $caminos) {
+    foreach ($f in $c.archivos) {
+        psql -X -q -v ON_ERROR_STOP=1 -d $c.db -f $f | Out-Null
+        if ($LASTEXITCODE -ne 0) { $f }
+    }
+}
+$cero = Volcar fa_cero
+$mig = Volcar fa_mig
+
+psql -X -d postgres -q -c 'DROP DATABASE fa_cero' -c 'DROP DATABASE fa_mig'
+
+"cero: $(@($cero).Count) líneas · migrada: $(@($mig).Count) líneas"
+if ($fallos -or -not $cero -or -not $mig) { 'SIN COMPARACIÓN: falló un script o un lado quedó vacío'; $fallos }
+elseif ($dif = Compare-Object $cero $mig) { 'HAY DERIVA'; $dif }
+else { 'sin diferencias' }
+
+}
 ```
 
 Verificado el 14-09-2026 contra PostgreSQL 18: 634 líneas comparadas por lado y
 `sin diferencias`. Se probó además que detecta la deriva añadiendo una columna a
 mano en la base migrada, y la reporta como `=> columna_intrusa text,`.
+
+`SIN COMPARACIÓN` no dice nada del esquema: hasta FIN-312 el bloque construía la línea base con
+`git show` de un commit y, sin `ON_ERROR_STOP`, un `git show` que fallaba dejaba la base migrada
+vacía sin avisar. Desde FIN-312 parte del archivo de línea base de `update/` y cada fallo sale
+a la vista. Corrida de FIN-312 (22-11-2026, PostgreSQL 18): 1519 líneas por lado y `sin diferencias`;
+el bloque de Neon de `docs/despliegue.md`, contra una base local cargada desde `schema.sql`,
+1519 líneas por lado y `sin diferencias`. Con el archivo de línea base fuera de `update/`, los
+dos imprimen `SIN COMPARACIÓN`.
 
 ## Probar en local
 

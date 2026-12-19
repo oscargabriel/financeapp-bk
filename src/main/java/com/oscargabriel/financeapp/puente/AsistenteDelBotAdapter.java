@@ -36,6 +36,10 @@ public class AsistenteDelBotAdapter implements AsistenteDelBotPort {
     @Override
     public Mono<RespuestaDelAsistente> atender(UUID usuario, String texto, String mime, byte[] archivo) {
         return Mono.defer(() -> {
+            String conTexto = texto == null || texto.isBlank() ? null : texto;
+            if (conTexto != null && conTexto.length() > AssistantMessage.MAX_TEXTO) {
+                return Mono.just(new RespuestaDelAsistente.TextoDemasiadoLargo());
+            }
             List<AssistantFile> archivos = List.of();
             if (archivo != null) {
                 Optional<AssistantFile> admitido = admitido(mime, archivo);
@@ -44,7 +48,6 @@ public class AsistenteDelBotAdapter implements AsistenteDelBotPort {
                 }
                 archivos = List.of(admitido.get());
             }
-            String conTexto = texto == null || texto.isBlank() ? null : texto;
             return asistente.atender(usuario, AssistantChannel.TELEGRAM, new AssistantMessage(conTexto, archivos))
                     .map(AsistenteDelBotAdapter::respuesta);
         });

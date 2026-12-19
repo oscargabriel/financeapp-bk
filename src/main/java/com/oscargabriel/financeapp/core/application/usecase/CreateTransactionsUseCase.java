@@ -4,11 +4,13 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -16,7 +18,11 @@ import java.util.stream.Stream;
 
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.reactive.TransactionalOperator;
 
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.core.domain.model.Account;
 import com.oscargabriel.financeapp.core.domain.model.Category;
 import com.oscargabriel.financeapp.core.domain.model.CategoryScope;
@@ -31,6 +37,7 @@ import com.oscargabriel.financeapp.core.domain.port.in.CreateTransactionsPort;
 import com.oscargabriel.financeapp.core.domain.port.in.ResolveExchangeRatePort;
 import com.oscargabriel.financeapp.core.domain.port.in.ResolvePlanPort;
 import com.oscargabriel.financeapp.core.domain.port.out.AccountQueryPort;
+import com.oscargabriel.financeapp.core.domain.port.out.AccountRepositoryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.AffiliationRepositoryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.CategoryQueryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.CurrencyQueryPort;
@@ -52,6 +59,8 @@ public class CreateTransactionsUseCase implements CreateTransactionsPort {
     private final AffiliationRepositoryPort afiliaciones;
     private final ResolvePlanPort planes;
     private final UserRepositoryPort usuarios;
+    private final AccountRepositoryPort cuentasRepositorio;
+    private final TransactionalOperator transaccion;
     private final Clock clock;
 
     /**
@@ -113,8 +122,6 @@ public class CreateTransactionsUseCase implements CreateTransactionsPort {
                                 .aBorradores(lote);
                         return convertir(borradores, referencias.getT3())
                                 .map(this::agruparPendientes)
-                                .doOnNext(movimientos -> new SaldoNoNegativo(referencias.getT1())
-                                        .exigirLote(movimientos, ahora))
                                 .flatMap(movimientos -> categoriasDeLasPersonas(borradores)
                                         .map(deLasPersonas -> new Alta(movimientos, PartesDelAlta.de(borradores,
                                                 movimientos,
@@ -122,9 +129,41 @@ public class CreateTransactionsUseCase implements CreateTransactionsPort {
                                                 () -> UuidV7.from(clock.instant())))));
                     })
                     .flatMapMany(alta -> tasasDeHoy(alta.todos())
-                            .thenMany(repositorio.saveAll(alta.movimientos(), alta.compartido().partes(),
-                                    alta.compartido().deOtros())));
+                            .thenMany(Flux.defer(() -> transaccion.transactional(
+                                    guardarConSaldoValidado(userId, alta, ahora)))));
         }));
+    }
+
+    private Flux<Transaction> guardarConSaldoValidado(UUID userId, Alta alta, Instant ahora) {
+        Set<UUID> afectadas = alta.movimientos().stream()
+                .flatMap(t -> Stream.of(t.accountId(), t.destinationAccountId()))
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        return Flux.defer(() -> cuentasRepositorio.findActiveByIdsAndUserForUpdate(afectadas, userId))
+                .collectMap(Account::id)
+                .doOnNext(bloqueadas -> {
+                    exigirCuentasPresentes(alta.movimientos(), bloqueadas);
+                    new SaldoNoNegativo(bloqueadas).exigirLote(alta.movimientos(), ahora);
+                })
+                .thenMany(Flux.defer(() -> repositorio.saveAll(alta.movimientos(), alta.compartido().partes(),
+                        alta.compartido().deOtros())));
+    }
+
+    private static void exigirCuentasPresentes(List<Transaction> movimientos, Map<UUID, Account> bloqueadas) {
+        List<DomainError> errores = new ArrayList<>();
+        for (int i = 0; i < movimientos.size(); i++) {
+            Transaction t = movimientos.get(i);
+            if (!bloqueadas.containsKey(t.accountId())) {
+                errores.add(ReferenciasDelUsuario.detalle("error.cuenta.no-existe", "[" + i + "].accountId"));
+            }
+            if (t.destinationAccountId() != null && !bloqueadas.containsKey(t.destinationAccountId())) {
+                errores.add(ReferenciasDelUsuario.detalle("error.cuenta.destino-no-existe",
+                        "[" + i + "].destinationAccountId"));
+            }
+        }
+        if (!errores.isEmpty()) {
+            throw new DomainException(ErrorCategory.INVALID_INPUT, errores);
+        }
     }
 
     /** Las afiliaciones aceptadas del usuario, y las personas de ellas que estan en FREE. */

@@ -103,6 +103,25 @@ class TransactionReportTest {
     }
 
     @Test
+    void elFiltroRechazaUnaFechaAnteriorAlMinimo() {
+        assertThatThrownBy(() -> new TransactionReportFilter(
+                LocalDate.of(1999, 12, 31), LocalDate.of(2026, 9, 1), Set.of(), Set.of(), Set.of()))
+                .isInstanceOfSatisfying(ArgumentoInvalidoException.class, e -> {
+                    assertThat(e.clave()).isEqualTo("error.reporte.fecha-inicial-minima");
+                    assertThat(e.argumentos()).containsExactly(LocalDate.of(1999, 12, 31),
+                            LocalDate.of(2000, 1, 1));
+                });
+    }
+
+    @Test
+    void elFiltroAceptaLaFechaMinima() {
+        TransactionReportFilter filtro = new TransactionReportFilter(
+                LocalDate.of(2000, 1, 1), LocalDate.of(2026, 9, 1), Set.of(), Set.of(), Set.of());
+
+        assertThat(filtro.from()).isEqualTo(LocalDate.of(2000, 1, 1));
+    }
+
+    @Test
     void unSoloDiaEsUnRangoValidoYLosFiltrosNulosQuedanVacios() {
         LocalDate dia = LocalDate.of(2026, 9, 15);
 

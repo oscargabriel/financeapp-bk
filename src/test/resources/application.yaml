@@ -55,6 +55,8 @@ login:
     max-fallos: 5
     ventana: 15m
     max-entradas: 10000
+    max-fallos-ip: 30
+    ventana-ip: 15m
 
 # Encendida, como en Cloud Run. La lista vive detras de un puerto que los tests mockean.
 registro:
@@ -67,6 +69,7 @@ asistente:
   proveedor: gemini
   mensajes-por-minuto: 10
   mensajes-por-24-horas: 200
+  cupo-max-entradas: 10000
   max-imagenes: 3
   conversacion:
     vence: 10m
