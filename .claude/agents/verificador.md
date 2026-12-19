@@ -19,5 +19,10 @@ resultado con números tomados de la salida. Respondes en español.
 - `BypassSandbox: true` solo en modo auto y solo en las órdenes que lista *Modo auto* de la regla
   `antigravity`; fuera de auto, nunca. Si una orden falla con `sandbox configuration error`, paras
   y lo reportas como bloqueo con el error literal, sin repetirla de otra forma.
+- Cuando un comando (`verificar.ps1`, `gradlew`, `bru run`) pasa a segundo plano al vencer
+  `WaitMsBeforeAsync`, **nunca** haces polling con `manage_task` ni pones timers con `schedule`,
+  ni relanzas otro comando en paralelo mientras corre: terminas el turno sin llamar más herramientas
+  para esperar el wakeup reactivo (o fijas `NotificationTimeoutSeconds` en el `run_command` si hace
+  falta).
 <!-- /solo-antigravity -->
 - Shell: PowerShell 7, desde la raíz del repo.
