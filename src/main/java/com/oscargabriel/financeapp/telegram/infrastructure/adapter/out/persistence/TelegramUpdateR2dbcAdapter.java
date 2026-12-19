@@ -1,11 +1,16 @@
 package com.oscargabriel.financeapp.telegram.infrastructure.adapter.out.persistence;
 
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.concurrent.atomic.AtomicReference;
+
 import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.stereotype.Component;
 
 import com.oscargabriel.financeapp.telegram.domain.port.out.UpdatesAtendidosPort;
 
-import lombok.AllArgsConstructor;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import reactor.core.publisher.Mono;
 
@@ -15,9 +20,11 @@ import reactor.core.publisher.Mono;
  * tipo, como en TelegramChatR2dbcAdapter.
  */
 @Component
-@AllArgsConstructor
+@RequiredArgsConstructor
 @Slf4j
 public class TelegramUpdateR2dbcAdapter implements UpdatesAtendidosPort {
+
+    private static final Duration INTERVALO_PURGA = Duration.ofHours(1);
 
     /**
      * Telegram guarda los updates no entregados hasta 24 horas, y tras una semana sin updates elige el
@@ -36,17 +43,37 @@ public class TelegramUpdateR2dbcAdapter implements UpdatesAtendidosPort {
             """;
 
     private final DatabaseClient databaseClient;
+    private final Clock reloj;
+    private final AtomicReference<Instant> ultimaPurga = new AtomicReference<>(Instant.MIN);
 
     @Override
     public Mono<Boolean> primeraVez(long updateId) {
+        return databaseClient.sql(ANOTAR)
+                .bind("updateId", updateId)
+                .fetch()
+                .rowsUpdated()
+                .map(insertadas -> insertadas == 1)
+                .doOnError(e -> log.warn("No se pudo anotar el update {}: {}", updateId, e.getClass().getSimpleName()))
+                .flatMap(primera -> debePurgar()
+                        ? purgarViejos().thenReturn(primera)
+                        : Mono.just(primera));
+    }
+
+    private boolean debePurgar() {
+        Instant ahora = reloj.instant();
+        Instant anterior = ultimaPurga.get();
+        if (ahora.isBefore(anterior.plus(INTERVALO_PURGA))) {
+            return false;
+        }
+        return ultimaPurga.compareAndSet(anterior, ahora);
+    }
+
+    private Mono<Void> purgarViejos() {
         return databaseClient.sql(OLVIDAR_VIEJOS)
                 .fetch()
                 .rowsUpdated()
-                .then(Mono.defer(() -> databaseClient.sql(ANOTAR)
-                        .bind("updateId", updateId)
-                        .fetch()
-                        .rowsUpdated()))
-                .map(insertadas -> insertadas == 1)
-                .doOnError(e -> log.warn("No se pudo anotar el update {}: {}", updateId, e.getClass().getSimpleName()));
+                .doOnError(e -> log.warn("No se pudieron purgar updates viejos: {}", e.getClass().getSimpleName()))
+                .onErrorResume(e -> Mono.empty())
+                .then();
     }
 }

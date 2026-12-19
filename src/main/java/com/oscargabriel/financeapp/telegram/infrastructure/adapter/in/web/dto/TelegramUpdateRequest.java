@@ -64,20 +64,28 @@ public record TelegramUpdateRequest(
         return from == null ? null : from.languageCode();
     }
 
-    /** La foto en su tamano mas grande, que Telegram pone al final; si no, la nota de voz; si no, el audio. */
+    /** La foto valida en su tamano mas grande, que Telegram pone al final; si no, la nota de voz; si no, el audio. */
     private static ArchivoDeTelegram archivo(Message m) {
-        if (m.photo() != null && !m.photo().isEmpty()) {
-            PhotoSize foto = m.photo().getLast();
-            return new ArchivoDeTelegram(foto.fileId(), MIME_DE_FOTO, foto.fileSize());
+        if (m.photo() != null) {
+            for (int i = m.photo().size() - 1; i >= 0; i--) {
+                PhotoSize foto = m.photo().get(i);
+                if (foto != null && tieneFileId(foto.fileId())) {
+                    return new ArchivoDeTelegram(foto.fileId(), MIME_DE_FOTO, foto.fileSize());
+                }
+            }
         }
-        if (m.voice() != null) {
+        if (m.voice() != null && tieneFileId(m.voice().fileId())) {
             String mime = m.voice().mimeType() == null ? MIME_DE_VOZ : m.voice().mimeType();
             return new ArchivoDeTelegram(m.voice().fileId(), mime, m.voice().fileSize());
         }
-        if (m.audio() != null) {
+        if (m.audio() != null && tieneFileId(m.audio().fileId())) {
             return new ArchivoDeTelegram(m.audio().fileId(), m.audio().mimeType(), m.audio().fileSize());
         }
         return null;
+    }
+
+    private static boolean tieneFileId(String fileId) {
+        return fileId != null && !fileId.isBlank();
     }
 
     private static BotonDeTelegram boton(CallbackQuery c) {

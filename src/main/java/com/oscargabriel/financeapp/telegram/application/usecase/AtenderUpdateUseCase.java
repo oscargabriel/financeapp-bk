@@ -69,6 +69,7 @@ public class AtenderUpdateUseCase implements AtenderUpdatePort {
     private final PlanDelBotPort planes;
     private final TextoTraducidoPort textos;
     private final Clock reloj;
+    private final CupoDeChatsNoVinculados cupoNoVinculados;
 
     /**
      * Termina vacio aun si algo falla, para que el webhook de 200 y Telegram no reintente: el fallo se responde en el
@@ -83,16 +84,21 @@ public class AtenderUpdateUseCase implements AtenderUpdatePort {
     }
 
     private Mono<Void> atenderMensaje(long updateId, MensajeDeTelegram mensaje) {
-        return updates.primeraVez(updateId)
-                .filter(Boolean::booleanValue)
-                .flatMap(primera -> responder(updateId, mensaje))
-                .onErrorResume(error -> fallo(updateId, error, textosDe(mensaje).reintentar()))
-                .flatMap(respuesta -> enviar(mensaje.chatId(), respuesta));
+        return Mono.defer(() -> {
+            if (cupoNoVinculados.estaLimitado(mensaje.chatId())) {
+                return Mono.empty();
+            }
+            return updates.primeraVez(updateId)
+                    .filter(Boolean::booleanValue)
+                    .flatMap(primera -> responder(updateId, mensaje))
+                    .onErrorResume(error -> fallo(updateId, error, textosDe(mensaje).reintentar()))
+                    .flatMap(respuesta -> enviar(mensaje.chatId(), respuesta));
+        });
     }
 
     private Mono<RespuestaDelBot> responder(long updateId, MensajeDeTelegram mensaje) {
         if (!mensaje.privado()) {
-            return Mono.just(textosDe(mensaje).soloPrivados());
+            return admitirNoVinculado(mensaje.chatId(), textosDe(mensaje).soloPrivados());
         }
         Optional<String> token = mensaje.parametroDeStart();
         if (token.isPresent()) {
@@ -113,11 +119,18 @@ public class AtenderUpdateUseCase implements AtenderUpdatePort {
      */
     private Mono<RespuestaDelBot> abrirEnlace(String token, MensajeDeTelegram mensaje) {
         return chats.abrirEnlace(token, mensaje.chatId(), reloj.instant())
-                .map(usuario -> textosDe(usuario).enlaceAceptado())
-                .switchIfEmpty(Mono.fromSupplier(() -> {
+                .map(Optional::of)
+                .defaultIfEmpty(Optional.empty())
+                .flatMap(usuario -> {
+                    if (!cupoNoVinculados.admitir(mensaje.chatId())) {
+                        return Mono.empty();
+                    }
+                    if (usuario.isPresent()) {
+                        return Mono.just(textosDe(usuario.get()).enlaceAceptado());
+                    }
                     log.info("Enlace que no sirve en el chat {}", mensaje.chatId());
-                    return textosDe(mensaje).enlaceInvalido();
-                }));
+                    return Mono.just(textosDe(mensaje).enlaceInvalido());
+                });
     }
 
     /**
@@ -130,16 +143,16 @@ public class AtenderUpdateUseCase implements AtenderUpdatePort {
         UsuarioDelBot usuario = pedido.usuario();
         TextosDelBot deUsuario = textosDe(usuario);
         if (!mensaje.esContactoPropio()) {
-            return Mono.just(deUsuario.contactoAjeno());
+            return admitirNoVinculado(mensaje.chatId(), deUsuario.contactoAjeno());
         }
         Optional<String> telefono = telefonoE164(mensaje.contacto().telefono())
                 .filter(propio -> propio.equals(pedido.phone()));
         if (telefono.isEmpty()) {
-            return Mono.just(deUsuario.numeroDistinto());
+            return admitirNoVinculado(mensaje.chatId(), deUsuario.numeroDistinto());
         }
         if (!pedido.admitido()) {
             log.info("No se pudo vincular el chat {}", mensaje.chatId());
-            return Mono.just(deUsuario.noVinculado());
+            return admitirNoVinculado(mensaje.chatId(), deUsuario.noVinculado());
         }
         return planes.accesoTotal(usuario.id())
                 .flatMap(acceso -> acceso ? vincular(mensaje.chatId(), usuario, telefono.get())
@@ -232,6 +245,9 @@ public class AtenderUpdateUseCase implements AtenderUpdatePort {
      * en el idioma de Telegram, quitando el boton (design.md de FIN-206, decision 8).
      */
     private Mono<RespuestaDelBot> sinVincular(MensajeDeTelegram mensaje) {
+        if (!cupoNoVinculados.admitir(mensaje.chatId())) {
+            return Mono.empty();
+        }
         return chats.pedidoAbierto(mensaje.chatId(), reloj.instant())
                 .map(pedido -> textosDe(pedido.usuario()).enlaceAceptado())
                 .switchIfEmpty(Mono.fromSupplier(() -> textosDe(mensaje).sinVincular()));
@@ -244,8 +260,10 @@ public class AtenderUpdateUseCase implements AtenderUpdatePort {
      */
     private Mono<RespuestaDelBot> vincular(long chatId, UsuarioDelBot usuario, String telefono) {
         return chats.vincular(usuario.id(), chatId, telefono, reloj.instant())
-                .doOnNext(vinculacion -> log.info("Chat {} vinculado al usuario {}", chatId,
-                        vinculacion.vinculado().id()))
+                .doOnNext(vinculacion -> {
+                    cupoNoVinculados.limpiar(chatId);
+                    log.info("Chat {} vinculado al usuario {}", chatId, vinculacion.vinculado().id());
+                })
                 .flatMap(vinculacion -> Flux.fromIterable(vinculacion.desvinculados())
                         .concatMap(this::avisar)
                         .then(Mono.fromSupplier(() -> textosDe(vinculacion.vinculado())
@@ -263,7 +281,11 @@ public class AtenderUpdateUseCase implements AtenderUpdatePort {
 
     private Mono<RespuestaDelBot> sinAccesoTotal(long chatId, UsuarioDelBot usuario) {
         log.info("Chat {} no se vincula: el usuario {} no tiene acceso total", chatId, usuario.id());
-        return Mono.just(textosDe(usuario).sinAccesoTotal());
+        return admitirNoVinculado(chatId, textosDe(usuario).sinAccesoTotal());
+    }
+
+    private Mono<RespuestaDelBot> admitirNoVinculado(long chatId, RespuestaDelBot respuesta) {
+        return cupoNoVinculados.admitir(chatId) ? Mono.just(respuesta) : Mono.empty();
     }
 
     /**
@@ -271,11 +293,16 @@ public class AtenderUpdateUseCase implements AtenderUpdatePort {
      * el usuario sale del chat vinculado, nunca de los datos del boton (design.md de FIN-61, decision 4).
      */
     private Mono<Void> atenderBoton(long updateId, BotonDeTelegram boton) {
-        return updates.primeraVez(updateId)
-                .filter(Boolean::booleanValue)
-                .flatMap(primera -> cerrarEspera(boton).then(Mono.defer(() -> responder(boton))))
-                .onErrorResume(error -> fallo(updateId, error, textosDe(boton).noGuardado()))
-                .flatMap(respuesta -> boton.chatId() == null ? Mono.empty() : enviar(boton.chatId(), respuesta));
+        return Mono.defer(() -> {
+            if (boton.chatId() != null && cupoNoVinculados.estaLimitado(boton.chatId())) {
+                return Mono.empty();
+            }
+            return updates.primeraVez(updateId)
+                    .filter(Boolean::booleanValue)
+                    .flatMap(primera -> cerrarEspera(boton).then(Mono.defer(() -> responder(boton))))
+                    .onErrorResume(error -> fallo(updateId, error, textosDe(boton).noGuardado()))
+                    .flatMap(respuesta -> boton.chatId() == null ? Mono.empty() : enviar(boton.chatId(), respuesta));
+        });
     }
 
     private Mono<RespuestaDelBot> responder(BotonDeTelegram boton) {
@@ -283,11 +310,11 @@ public class AtenderUpdateUseCase implements AtenderUpdatePort {
             return Mono.empty();
         }
         if (!boton.privado()) {
-            return Mono.just(textosDe(boton).soloPrivados());
+            return admitirNoVinculado(boton.chatId(), textosDe(boton).soloPrivados());
         }
         return chats.usuarioDelChat(boton.chatId())
                 .map(usuario -> soloConAccesoTotal(usuario, boton.chatId(), () -> resolverBoton(usuario, boton)))
-                .defaultIfEmpty(Mono.fromSupplier(() -> textosDe(boton).sinVincular()))
+                .defaultIfEmpty(Mono.defer(() -> admitirNoVinculado(boton.chatId(), textosDe(boton).sinVincular())))
                 .flatMap(respuesta -> respuesta);
     }
 

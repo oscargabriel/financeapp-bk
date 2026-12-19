@@ -6,6 +6,8 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
@@ -172,14 +174,18 @@ class AtenderUpdateUseCaseTest {
     @Spy
     private TextoTraducidoPort textos = TextosReales.puerto();
 
+    @Spy
+    private CupoDeChatsNoVinculados cupoNoVinculados = new CupoDeChatsNoVinculados(Clock.fixed(AHORA, ZoneOffset.UTC));
+
     private AtenderUpdateUseCase useCase;
 
     private ListAppender<ILoggingEvent> logs;
 
     @BeforeEach
     void escenario() {
+        cupoNoVinculados.reiniciar();
         useCase = new AtenderUpdateUseCase(bot, chats, updates, asistente, grupos, desvinculado, planes, textos,
-                Clock.fixed(AHORA, ZoneOffset.UTC));
+                Clock.fixed(AHORA, ZoneOffset.UTC), cupoNoVinculados);
         lenient().when(chats.pedidoAbierto(anyLong(), any())).thenReturn(Mono.empty());
         logs = new ListAppender<>();
         logs.start();
@@ -1707,6 +1713,120 @@ class AtenderUpdateUseCaseTest {
 
             verify(bot).enviar(TelegramMother.CHAT, new RespuestaDelBot(
                     "I could not process your message. Try again in a moment.", TecladoDelBot.NINGUNO));
+        }
+    }
+
+    @Nested
+    class RateLimitNoVinculados {
+
+        @Test
+        void elSextoMensajeDeUnChatNoVinculadoNoConsultaBaseNiResponde() {
+            envioPosible();
+            sinVincular();
+            for (int i = 0; i < 5; i++) {
+                StepVerifier.create(useCase.atender(UPDATE + i, TelegramMother.texto("hola"))).verifyComplete();
+            }
+            clearInvocations(updates, chats, bot);
+
+            StepVerifier.create(useCase.atender(UPDATE + 5, TelegramMother.texto("hola"))).verifyComplete();
+
+            verifyNoInteractions(updates, chats, bot);
+        }
+
+        @Test
+        void elSextoBotonDeUnChatNoVinculadoNoConsultaBaseNiResponde() {
+            envioPosible();
+            when(bot.cerrarEspera(anyString())).thenReturn(Mono.empty());
+            sinVincular();
+            for (int i = 0; i < 5; i++) {
+                StepVerifier.create(useCase.atender(UPDATE + i, TelegramMother.pulsar("confirmar:" + GRUPO)))
+                        .verifyComplete();
+            }
+            clearInvocations(updates, chats, bot);
+
+            StepVerifier.create(useCase.atender(UPDATE + 5, TelegramMother.pulsar("confirmar:" + GRUPO)))
+                    .verifyComplete();
+
+            verifyNoInteractions(updates, chats, bot);
+        }
+
+        @Test
+        void unChatNoPrivadoSeLimitaAlSextoMensaje() {
+            envioPosible();
+            for (int i = 0; i < 5; i++) {
+                StepVerifier.create(useCase.atender(UPDATE + i, TelegramMother.deGrupo(null))).verifyComplete();
+            }
+            clearInvocations(updates, chats, bot);
+
+            StepVerifier.create(useCase.atender(UPDATE + 5, TelegramMother.deGrupo(null))).verifyComplete();
+
+            verifyNoInteractions(updates, chats, bot);
+        }
+
+        @Test
+        void enlacesInvalidosYFallosDeVinculacionCuentanParaElLimite() {
+            envioPosible();
+            when(chats.abrirEnlace("malo", TelegramMother.CHAT, AHORA)).thenReturn(Mono.empty());
+            conPedido(TelegramMother.pedidoDeAna());
+            for (int i = 0; i < 3; i++) {
+                StepVerifier.create(useCase.atender(UPDATE + i, TelegramMother.texto("/start malo"))).verifyComplete();
+            }
+            for (int i = 3; i < 5; i++) {
+                StepVerifier.create(useCase.atender(UPDATE + i,
+                        TelegramMother.privado(new MensajeDeTelegram.Contacto(999L, TelegramMother.TELEFONO))))
+                        .verifyComplete();
+            }
+            clearInvocations(updates, chats, bot);
+
+            StepVerifier.create(useCase.atender(UPDATE + 5, TelegramMother.texto("hola"))).verifyComplete();
+
+            verifyNoInteractions(updates, chats, bot);
+        }
+
+        @Test
+        void unChatVinculadoNoSeLimitaTrasMasDeCincoMensajes() {
+            envioPosible();
+            vinculado();
+            when(asistente.atender(eq(ANA), anyString(), any(), any()))
+                    .thenReturn(Mono.just(new RespuestaDelAsistente.Texto("ok")));
+
+            for (int i = 0; i < 7; i++) {
+                StepVerifier.create(useCase.atender(UPDATE + i, TelegramMother.texto("hola " + i))).verifyComplete();
+            }
+
+            verify(bot, times(7)).enviar(eq(TelegramMother.CHAT), any());
+            assertThat(cupoNoVinculados.estaLimitado(TelegramMother.CHAT)).isFalse();
+        }
+
+        @Test
+        void alVincularSeLimpiaElCupoDelChat() {
+            envioPosible();
+            conPedido(TelegramMother.pedidoDeAna());
+            when(chats.vincular(ANA, TelegramMother.CHAT, TelegramMother.TELEFONO, AHORA))
+                    .thenReturn(Mono.just(TelegramMother.vinculacion(TelegramMother.ana())));
+            for (int i = 0; i < 4; i++) {
+                StepVerifier.create(useCase.atender(UPDATE + i,
+                        TelegramMother.privado(new MensajeDeTelegram.Contacto(999L, TelegramMother.TELEFONO))))
+                        .verifyComplete();
+            }
+
+            StepVerifier.create(useCase.atender(UPDATE + 4,
+                    TelegramMother.privado(TelegramMother.contactoPropio(TelegramMother.TELEFONO))))
+                    .verifyComplete();
+
+            verify(cupoNoVinculados).limpiar(TelegramMother.CHAT);
+            assertThat(cupoNoVinculados.estaLimitado(TelegramMother.CHAT)).isFalse();
+        }
+
+        @Test
+        void siAdmitirFallaEnRafagaConcurrenteNoConsultaPedidoAbiertoNiContesta() {
+            sinVincular();
+            doReturn(false).when(cupoNoVinculados).admitir(TelegramMother.CHAT);
+
+            atiende(TelegramMother.texto("hola"));
+
+            verify(chats, never()).pedidoAbierto(anyLong(), any());
+            verifyNoInteractions(bot);
         }
     }
 }
