@@ -3,7 +3,6 @@ package com.oscargabriel.financeapp.compartido.infrastructure.config.logging;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
-import org.slf4j.MDC;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
@@ -24,18 +23,16 @@ import reactor.core.publisher.Mono;
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class LoggingFilter implements WebFilter {
 
-    private static final String REQUEST_ID = "requestId";
+    static final String REQUEST_ID = "requestId";
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
         String requestId = generarRequestId();
 
         exchange.getAttributes().put(REQUEST_ID, requestId);
-        MDC.put(REQUEST_ID, requestId);
 
         return chain.filter(exchange)
-                .contextWrite(ctx -> ctx.put(REQUEST_ID, requestId))
-                .doFinally(signal -> MDC.remove(REQUEST_ID));
+                .contextWrite(ctx -> ctx.put(REQUEST_ID, requestId));
     }
 
     private static String generarRequestId() {

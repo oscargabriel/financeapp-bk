@@ -6,6 +6,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.server.WebFilter;
 
+import reactor.core.publisher.Mono;
+
 @Configuration
 public class WebConfig {
 
@@ -20,12 +22,12 @@ public class WebConfig {
     @Bean
     public WebFilter requestLogger() {
         return (exchange, chain) -> {
-            log.debug(">> Request {} {}",
-                    exchange.getRequest().getMethod(), exchange.getRequest().getURI());
-            return chain.filter(exchange)
+            String path = exchange.getRequest().getPath().value();
+            return Mono.just(path)
+                    .doOnNext(p -> log.debug(">> Request {} {}", exchange.getRequest().getMethod(), p))
+                    .flatMap(p -> chain.filter(exchange))
                     .doFinally(signal -> log.debug("<< Response {} for {}",
-                            exchange.getResponse().getStatusCode(),
-                            exchange.getRequest().getURI()));
+                            exchange.getResponse().getStatusCode(), path));
         };
     }
 }
