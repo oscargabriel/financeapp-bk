@@ -78,7 +78,7 @@ public class TransactionUseCase implements TransactionPort {
      */
     @Override
     public Mono<Transaction> update(UUID userId, UUID transactionId, UpdateTransactionCommand parche) {
-        return transaccion.transactional(repositorio.findByIdAndUser(transactionId, userId)
+        return transaccion.transactional(repositorio.findByIdAndUserForUpdate(transactionId, userId)
                 .switchIfEmpty(Mono.error(TransactionUseCase::noEncontrado))
                 .flatMap(TransactionUseCase::noCompartido)
                 .flatMap(guardado -> sinPartesPendientes(guardado, parche))
@@ -148,7 +148,7 @@ public class TransactionUseCase implements TransactionPort {
      */
     @Override
     public Mono<Void> delete(UUID userId, UUID transactionId) {
-        return transaccion.transactional(repositorio.findByIdAndUser(transactionId, userId)
+        return transaccion.transactional(repositorio.findByIdAndUserForUpdate(transactionId, userId)
                 .switchIfEmpty(Mono.error(TransactionUseCase::noEncontrado))
                 .flatMap(TransactionUseCase::noCompartido)
                 .flatMap(guardado -> validarSaldo(userId,

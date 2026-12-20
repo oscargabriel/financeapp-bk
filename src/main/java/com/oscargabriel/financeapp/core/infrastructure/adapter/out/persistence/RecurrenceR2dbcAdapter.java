@@ -123,6 +123,17 @@ public class RecurrenceR2dbcAdapter implements RecurrenceRepositoryPort {
                AND r.status = 'ACTIVE'
             """.formatted(COLUMNAS);
 
+    private static final String POR_ID_PARA_ACTUALIZAR = POR_ID + " FOR UPDATE";
+
+    private static final String OCURRENCIAS_VENCIDAS = """
+            SELECT %s
+              FROM finance.transactions t
+              %s
+             WHERE t.recurrence_id = :id
+               AND t.status = 'CONFIRMED'
+               AND t.occurred_at <= :ahora
+            """.formatted(TransactionR2dbcAdapter.COLUMNAS, CuotaDeLaFila.JOIN);
+
     private static final String SIN_FIN = """
             SELECT %s
               FROM finance.recurrences r
@@ -165,6 +176,7 @@ public class RecurrenceR2dbcAdapter implements RecurrenceRepositoryPort {
              WHERE id = :id
                AND user_id = :userId
                AND status = 'ACTIVE'
+               AND generated_count = :esperado
             """;
 
     /**
@@ -238,11 +250,29 @@ public class RecurrenceR2dbcAdapter implements RecurrenceRepositoryPort {
 
     @Override
     public Mono<Recurrence> findActiveByIdAndUser(UUID id, UUID userId) {
-        return databaseClient.sql(POR_ID)
+        return buscarPorId(POR_ID, id, userId);
+    }
+
+    @Override
+    public Mono<Recurrence> findActiveByIdAndUserForUpdate(UUID id, UUID userId) {
+        return buscarPorId(POR_ID_PARA_ACTUALIZAR, id, userId);
+    }
+
+    private Mono<Recurrence> buscarPorId(String sql, UUID id, UUID userId) {
+        return databaseClient.sql(sql)
                 .bind("id", id)
                 .bind("userId", userId)
                 .map((row, metadata) -> toDomain(row))
                 .one();
+    }
+
+    @Override
+    public Flux<Transaction> findDueOccurrences(UUID recurrenceId, Instant ahora) {
+        return databaseClient.sql(OCURRENCIAS_VENCIDAS)
+                .bind("id", recurrenceId)
+                .bind("ahora", OffsetDateTime.ofInstant(ahora, ZoneOffset.UTC))
+                .map((row, metadata) -> TransactionR2dbcAdapter.toDomain(row))
+                .all();
     }
 
     @Override
@@ -295,7 +325,7 @@ public class RecurrenceR2dbcAdapter implements RecurrenceRepositoryPort {
     }
 
     @Override
-    public Mono<Boolean> update(Recurrence serie, GroupScope alcance, Instant ahora,
+    public Mono<Boolean> update(Recurrence serie, int esperado, GroupScope alcance, Instant ahora,
             RecurrenceTemplateChange cambios, List<Transaction> rehechas) {
         Mono<Void> futuras = rehechas == null
                 ? Mono.empty()
@@ -305,6 +335,7 @@ public class RecurrenceR2dbcAdapter implements RecurrenceRepositoryPort {
                 : Mono.defer(() -> movimientos.saveAll(rehechas).then());
         return conRegla(databaseClient.sql(ACTUALIZAR), serie)
                 .bind("userId", serie.userId())
+                .bind("esperado", esperado)
                 .fetch().rowsUpdated()
                 .flatMap(filas -> filas == 0
                         ? Mono.just(false)

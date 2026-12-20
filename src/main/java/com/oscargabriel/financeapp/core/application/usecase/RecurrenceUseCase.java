@@ -1,5 +1,6 @@
 package com.oscargabriel.financeapp.core.application.usecase;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.Instant;
@@ -7,21 +8,27 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.reactive.TransactionalOperator;
 
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
+import com.oscargabriel.financeapp.core.domain.model.Account;
 import com.oscargabriel.financeapp.core.domain.model.CreateRecurrenceCommand;
 import com.oscargabriel.financeapp.core.domain.model.Currency;
 import com.oscargabriel.financeapp.core.domain.model.Frequency;
+import com.oscargabriel.financeapp.core.domain.model.GroupScope;
 import com.oscargabriel.financeapp.core.domain.model.Recurrence;
 import com.oscargabriel.financeapp.core.domain.model.RecurrenceRule;
 import com.oscargabriel.financeapp.core.domain.model.RecurrenceStatus;
@@ -32,6 +39,7 @@ import com.oscargabriel.financeapp.core.domain.model.UpdateRecurrenceCommand;
 import com.oscargabriel.financeapp.core.domain.model.UuidV7;
 import com.oscargabriel.financeapp.core.domain.port.in.RecurrencePort;
 import com.oscargabriel.financeapp.core.domain.port.out.AccountQueryPort;
+import com.oscargabriel.financeapp.core.domain.port.out.AccountRepositoryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.CategoryQueryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.CurrencyQueryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.RecurrenceRepositoryPort;
@@ -53,6 +61,8 @@ public class RecurrenceUseCase implements RecurrencePort {
     private final UserRepositoryPort usuarios;
     private final RecurrenceRepositoryPort series;
     private final SeriesAlDia alDia;
+    private final AccountRepositoryPort cuentasRepositorio;
+    private final TransactionalOperator transaccion;
     private final Clock clock;
 
     /**
@@ -64,7 +74,7 @@ public class RecurrenceUseCase implements RecurrencePort {
         return Mono.zip(ReferenciasDelUsuario.de(userId, cuentas, categorias),
                         monedas.findActive().collectMap(Currency::code), ZonaDelUsuario.de(usuarios, userId))
                 .map(t -> preparar(userId, alta, t.getT1(), t.getT2(), t.getT3()))
-                .flatMap(nueva -> series.save(nueva.serie(), nueva.ocurrencias()).thenReturn(nueva.vista()));
+                .flatMap(nueva -> transaccion.transactional(guardarConSaldoValidado(userId, nueva)));
     }
 
     /**
@@ -90,17 +100,21 @@ public class RecurrenceUseCase implements RecurrencePort {
      */
     @Override
     public Mono<RecurrenceView> update(UUID userId, UUID recurrenceId, UpdateRecurrenceCommand parche) {
-        return series.findActiveByIdAndUser(recurrenceId, userId)
+        return transaccion.transactional(series.findActiveByIdAndUserForUpdate(recurrenceId, userId)
                 .switchIfEmpty(Mono.error(RecurrenceUseCase::noEncontrada))
                 .zipWith(Mono.zip(ReferenciasDelUsuario.de(userId, cuentas, categorias),
                         ZonaDelUsuario.de(usuarios, userId)))
-                .map(t -> new Edicion(t.getT2().getT1(), t.getT2().getT2(), clock.instant())
-                        .aplicar(t.getT1(), parche))
-                .flatMap(hecha -> series.update(hecha.serie(), parche.scope(), hecha.ahora(), hecha.cambios(),
-                                hecha.rehechas())
-                        .flatMap(actualizada -> actualizada
-                                ? vista(hecha)
-                                : Mono.error(noEncontrada())));
+                .flatMap(t -> {
+                    Recurrence guardada = t.getT1();
+                    Hecha hecha = new Edicion(t.getT2().getT1(), t.getT2().getT2(), clock.instant())
+                            .aplicar(guardada, parche);
+                    return validarEdicion(userId, guardada, parche, hecha)
+                            .then(Mono.defer(() -> series.update(hecha.serie(), guardada.generatedCount(),
+                                    parche.scope(), hecha.ahora(), hecha.cambios(), hecha.rehechas())))
+                            .flatMap(actualizada -> actualizada
+                                    ? vista(hecha)
+                                    : Mono.error(noEncontrada()));
+                }));
     }
 
     /** Una sola escritura filtrada por usuario y estado: cero filas es 404, sin una lectura previa. */
@@ -135,7 +149,98 @@ public class RecurrenceUseCase implements RecurrencePort {
                 .map(fecha -> serie.ocurrencia(UuidV7.from(ahora), fecha, zona))
                 .toList();
         Recurrence creada = serie.conGeneradas(fechas.size());
-        return new Nueva(creada, ocurrencias, new RecurrenceView(creada, proxima(ocurrencias, ahora)));
+        return new Nueva(creada, ocurrencias, new RecurrenceView(creada, proxima(ocurrencias, ahora)), ahora);
+    }
+
+    private Mono<RecurrenceView> guardarConSaldoValidado(UUID userId, Nueva nueva) {
+        UUID cuentaId = nueva.serie().accountId();
+        return Flux.defer(() -> cuentasRepositorio.findActiveByIdsAndUserForUpdate(List.of(cuentaId), userId))
+                .collectMap(Account::id)
+                .doOnNext(bloqueadas -> {
+                    exigirCuentaActiva(bloqueadas, cuentaId);
+                    Map<UUID, BigDecimal> neto = efectoNeto(nueva.ocurrencias(), nueva.ahora());
+                    if (!neto.isEmpty()) {
+                        new SaldoNoNegativo(bloqueadas).exigir(neto, "amount");
+                    }
+                })
+                .then(Mono.defer(() -> series.save(nueva.serie(), nueva.ocurrencias())))
+                .thenReturn(nueva.vista());
+    }
+
+    private Mono<Void> validarEdicion(UUID userId, Recurrence guardada, UpdateRecurrenceCommand parche, Hecha hecha) {
+        boolean afectaVencidas = parche.scope() == GroupScope.ALL
+                && (hecha.cambios().amount() != null || hecha.cambios().accountId() != null);
+        Mono<Map<UUID, BigDecimal>> diferencia = afectaVencidas
+                ? series.findDueOccurrences(guardada.id(), hecha.ahora())
+                        .collectList()
+                        .map(vencidas -> diferenciaNeta(vencidas, hecha.cambios(), hecha.ahora()))
+                : Mono.just(Map.of());
+
+        return diferencia.flatMap(neto -> {
+            Set<UUID> aBloquear = new HashSet<>(neto.keySet());
+            if (hecha.cambios().accountId() != null) {
+                aBloquear.add(hecha.cambios().accountId());
+            }
+            if (aBloquear.isEmpty()) {
+                return Mono.empty();
+            }
+            return Flux.defer(() -> cuentasRepositorio.findActiveByIdsAndUserForUpdate(aBloquear, userId))
+                    .collectMap(Account::id)
+                    .doOnNext(bloqueadas -> {
+                        if (hecha.cambios().accountId() != null) {
+                            exigirCuentaActiva(bloqueadas, hecha.cambios().accountId());
+                        }
+                        if (!neto.isEmpty()) {
+                            new SaldoNoNegativo(bloqueadas).exigir(neto, "amount");
+                        }
+                    })
+                    .then();
+        });
+    }
+
+    private static void exigirCuentaActiva(Map<UUID, Account> bloqueadas, UUID cuentaId) {
+        Account cuenta = bloqueadas.get(cuentaId);
+        if (cuenta == null) {
+            throw new DomainException(ErrorCategory.INVALID_INPUT, List.of(
+                    ReferenciasDelUsuario.detalle("error.cuenta.no-existe", "accountId")));
+        }
+        if (!cuenta.active()) {
+            throw new DomainException(ErrorCategory.INVALID_INPUT, List.of(
+                    ReferenciasDelUsuario.detalle("error.cuenta.desactivada", "accountId")));
+        }
+    }
+
+    private static Map<UUID, BigDecimal> efectoNeto(List<Transaction> ocurrencias, Instant ahora) {
+        Map<UUID, BigDecimal> neto = new HashMap<>();
+        for (Transaction ocurrencia : ocurrencias) {
+            SaldoNoNegativo.efecto(ocurrencia, ahora).forEach((cuenta, monto) -> neto.merge(cuenta, monto, BigDecimal::add));
+        }
+        neto.values().removeIf(monto -> monto.signum() == 0);
+        return neto;
+    }
+
+    private static Map<UUID, BigDecimal> diferenciaNeta(List<Transaction> vencidas, RecurrenceTemplateChange cambios,
+            Instant ahora) {
+        Map<UUID, BigDecimal> neto = new HashMap<>();
+        for (Transaction antes : vencidas) {
+            Transaction despues = conCambios(antes, cambios);
+            SaldoNoNegativo.diferencia(
+                    SaldoNoNegativo.efecto(despues, ahora),
+                    SaldoNoNegativo.efecto(antes, ahora))
+                    .forEach((cuenta, monto) -> neto.merge(cuenta, monto, BigDecimal::add));
+        }
+        neto.values().removeIf(monto -> monto.signum() == 0);
+        return neto;
+    }
+
+    private static Transaction conCambios(Transaction antes, RecurrenceTemplateChange cambios) {
+        UUID cuenta = cambios.accountId() != null ? cambios.accountId() : antes.accountId();
+        BigDecimal monto = cambios.amount() != null ? cambios.amount() : antes.amount();
+        return new Transaction(antes.id(), antes.userId(), antes.type(), cuenta, antes.destinationAccountId(),
+                antes.categoryId(), monto, antes.currencyCode(), antes.description(), antes.notes(),
+                antes.occurredAt(), antes.status(), antes.origin(), antes.recurrenceId(), antes.installment(),
+                antes.destinationAmount(), antes.original(), antes.groupId(), antes.sharedByUserId(),
+                antes.shareId(), antes.plannedInstallmentCount());
     }
 
     /** El tope de una serie sin fin se pasa por empezar muy atras; el de una con fin, por terminar muy lejos. */
@@ -200,7 +305,7 @@ public class RecurrenceUseCase implements RecurrencePort {
                 DomainError.of(ErrorCodes.NOT_FOUND.getCode(), "error.serie.no-existe", "id")));
     }
 
-    private record Nueva(Recurrence serie, List<Transaction> ocurrencias, RecurrenceView vista) {
+    private record Nueva(Recurrence serie, List<Transaction> ocurrencias, RecurrenceView vista, Instant ahora) {
     }
 
     /** rehechas es null si la periodicidad no cambio: entonces no se borra ni se crea ninguna ocurrencia. */

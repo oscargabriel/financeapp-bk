@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -37,12 +38,18 @@ import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
+import com.oscargabriel.financeapp.compartido.domain.model.DateFormat;
+import com.oscargabriel.financeapp.compartido.domain.model.NumberFormat;
 import com.oscargabriel.financeapp.compartido.support.RelojFijo;
 import com.oscargabriel.financeapp.core.domain.model.Account;
+import com.oscargabriel.financeapp.core.domain.model.CreateRecurrenceCommand;
 import com.oscargabriel.financeapp.core.domain.model.CreateTransactionCommand;
+import com.oscargabriel.financeapp.core.domain.model.Language;
+import com.oscargabriel.financeapp.core.domain.model.RecurrenceView;
 import com.oscargabriel.financeapp.core.domain.model.Transaction;
 import com.oscargabriel.financeapp.core.domain.model.TransactionOrigin;
 import com.oscargabriel.financeapp.core.domain.model.TransactionStatus;
+import com.oscargabriel.financeapp.core.domain.model.UserProfile;
 import com.oscargabriel.financeapp.core.domain.port.in.ResolveExchangeRatePort;
 import com.oscargabriel.financeapp.core.domain.port.in.ResolvePlanPort;
 import com.oscargabriel.financeapp.core.domain.port.out.AccountQueryPort;
@@ -50,10 +57,12 @@ import com.oscargabriel.financeapp.core.domain.port.out.AccountRepositoryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.AffiliationRepositoryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.CategoryQueryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.CurrencyQueryPort;
+import com.oscargabriel.financeapp.core.domain.port.out.RecurrenceRepositoryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.TransactionRepositoryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.UserRepositoryPort;
 import com.oscargabriel.financeapp.core.support.AccountMother;
 import com.oscargabriel.financeapp.core.support.CurrencyMother;
+import com.oscargabriel.financeapp.core.support.RecurrenceMother;
 import com.oscargabriel.financeapp.core.support.TransactionMother;
 
 import reactor.core.publisher.Flux;
@@ -62,6 +71,8 @@ import reactor.core.publisher.Mono;
 class SaldoNoNegativoConcurrenciaTest {
 
     private static final Clock RELOJ = Clock.fixed(RelojFijo.AHORA, ZoneId.of("America/Bogota"));
+    private static final Clock RELOJ_SERIES = Clock.fixed(
+            Instant.parse("2026-10-09T15:00:00Z"), ZoneId.of("America/Bogota"));
 
     @Test
     void dosGastosSimultaneosQueSuperanElSaldoUnoSeConfirmaYElOtroResponde409SinDejarNegativo() throws Exception {
@@ -125,6 +136,37 @@ class SaldoNoNegativoConcurrenciaTest {
         assertThat(base.saldoDe(AccountMother.BOLSILLO_ID)).isEqualByComparingTo("100000");
     }
 
+    @Test
+    void dosAltasConcurrentesDeSeriesVencidasSobreLaMismaCuentaUnaSeGuardaYLaOtraResponde409() throws Exception {
+        BaseTransaccionalEnMemoria base = new BaseTransaccionalEnMemoria(
+                List.of(AccountMother.nomina("100000")), new CyclicBarrier(2));
+        RecurrenceUseCase useCase = casoDeUsoDeSeries(base);
+        CreateRecurrenceCommand serie = RecurrenceMother.unAlta()
+                .accountId(AccountMother.NOMINA_ID.toString())
+                .mensual(1)
+                .desde(RecurrenceMother.HOY.minusMonths(2))
+                .veces(2)
+                .amount("30000")
+                .build();
+
+        List<ResultadoSerie> resultados = ejecutarSeriesEnParalelo(
+                () -> crearSerie(useCase, serie),
+                () -> crearSerie(useCase, serie));
+
+        List<ResultadoSerie> creadas = resultados.stream().filter(r -> r.error() == null).toList();
+        List<ResultadoSerie> rechazadas = resultados.stream().filter(r -> r.error() != null).toList();
+        assertThat(creadas).hasSize(1);
+        assertThat(creadas.getFirst().vista()).isNotNull();
+        assertThat(rechazadas).hasSize(1);
+        assertThat(rechazadas.getFirst().error()).isInstanceOfSatisfying(DomainException.class, error -> {
+            assertThat(error.getCategory()).isEqualTo(ErrorCategory.CONFLICT);
+            assertThat(error.getErrors())
+                    .extracting(DomainError::code, DomainError::field)
+                    .containsExactly(tuple(ErrorCodes.INSUFFICIENT_FUNDS.getCode(), "amount"));
+        });
+        assertThat(base.saldoDe(AccountMother.NOMINA_ID)).isEqualByComparingTo("40000");
+    }
+
     private static Resultado confirmar(CreateTransactionsUseCase useCase, CreateTransactionCommand comando) {
         try {
             List<Transaction> creadas = useCase.create(TransactionMother.USER_ID, TransactionOrigin.WEB,
@@ -142,6 +184,62 @@ class SaldoNoNegativoConcurrenciaTest {
             Future<Resultado> f2 = pool.submit(segundo);
             return List.of(f1.get(5, TimeUnit.SECONDS), f2.get(5, TimeUnit.SECONDS));
         }
+    }
+
+    private static ResultadoSerie crearSerie(RecurrenceUseCase useCase, CreateRecurrenceCommand comando) {
+        try {
+            RecurrenceView vista = useCase.create(TransactionMother.USER_ID, comando).block();
+            return new ResultadoSerie(vista, null);
+        } catch (Throwable error) {
+            return new ResultadoSerie(null, error);
+        }
+    }
+
+    private static List<ResultadoSerie> ejecutarSeriesEnParalelo(Callable<ResultadoSerie> primero,
+            Callable<ResultadoSerie> segundo)
+            throws InterruptedException, ExecutionException, java.util.concurrent.TimeoutException {
+        try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
+            Future<ResultadoSerie> f1 = pool.submit(primero);
+            Future<ResultadoSerie> f2 = pool.submit(segundo);
+            return List.of(f1.get(5, TimeUnit.SECONDS), f2.get(5, TimeUnit.SECONDS));
+        }
+    }
+
+    private static RecurrenceUseCase casoDeUsoDeSeries(BaseTransaccionalEnMemoria base) {
+        AccountQueryPort cuentasQuery = mock(AccountQueryPort.class);
+        when(cuentasQuery.findByUser(TransactionMother.USER_ID, true))
+                .thenAnswer(invocacion -> base.lecturaInicial());
+
+        AccountRepositoryPort cuentasRepo = mock(AccountRepositoryPort.class);
+        when(cuentasRepo.findActiveByIdsAndUserForUpdate(any(), eq(TransactionMother.USER_ID)))
+                .thenAnswer(invocacion -> base.bloquear(invocacion.getArgument(0)));
+
+        RecurrenceRepositoryPort series = mock(RecurrenceRepositoryPort.class);
+        when(series.save(any(), anyList()))
+                .thenAnswer(invocacion -> base.guardarSerie(invocacion.getArgument(1)));
+
+        CategoryQueryPort categorias = mock(CategoryQueryPort.class);
+        when(categorias.findActiveByUser(eq(TransactionMother.USER_ID), any()))
+                .thenReturn(Flux.fromIterable(TransactionMother.categoriasDelUsuario()));
+
+        CurrencyQueryPort monedas = mock(CurrencyQueryPort.class);
+        when(monedas.findActive()).thenReturn(Flux.just(CurrencyMother.cop()));
+
+        UserRepositoryPort usuarios = mock(UserRepositoryPort.class);
+        when(usuarios.findActiveProfile(TransactionMother.USER_ID)).thenReturn(Mono.just(
+                new UserProfile(TransactionMother.USER_ID, "ana@ejemplo.com", "Ana", null, null, "COP",
+                        "America/Bogota", Language.ES, DateFormat.DMY, NumberFormat.DOT_COMMA, true, false, false)));
+
+        return new RecurrenceUseCase(
+                cuentasQuery,
+                categorias,
+                monedas,
+                usuarios,
+                series,
+                mock(SeriesAlDia.class),
+                cuentasRepo,
+                base,
+                RELOJ_SERIES);
     }
 
     private static CreateTransactionsUseCase casoDeUso(BaseTransaccionalEnMemoria base) {
@@ -182,6 +280,9 @@ class SaldoNoNegativoConcurrenciaTest {
     }
 
     private record Resultado(List<Transaction> guardadas, Throwable error) {
+    }
+
+    private record ResultadoSerie(RecurrenceView vista, Throwable error) {
     }
 
     /**
@@ -237,12 +338,33 @@ class SaldoNoNegativoConcurrenciaTest {
             });
         }
 
+        Mono<Void> guardarSerie(List<Transaction> ocurrencias) {
+            return Mono.deferContextual(ctx -> {
+                TxEnCurso tx = ctx.get(TxEnCurso.class);
+                for (Transaction t : ocurrencias) {
+                    SaldoNoNegativo.efecto(t, RELOJ_SERIES.instant()).forEach(tx::acumularDelta);
+                }
+                return Mono.empty();
+            });
+        }
+
         BigDecimal saldoDe(UUID accountId) {
             return cuentas.get(accountId).currentBalance();
         }
 
         List<List<UUID>> ordenesDeBloqueo() {
             return List.copyOf(ordenesDeBloqueo);
+        }
+
+        @Override
+        public <T> Mono<T> transactional(Mono<T> mono) {
+            return Mono.defer(() -> {
+                TxEnCurso tx = new TxEnCurso();
+                return mono
+                        .doOnSuccess(ignored -> tx.commit(cuentas))
+                        .doFinally(signal -> tx.liberar())
+                        .contextWrite(ctx -> ctx.put(TxEnCurso.class, tx));
+            });
         }
 
         @Override

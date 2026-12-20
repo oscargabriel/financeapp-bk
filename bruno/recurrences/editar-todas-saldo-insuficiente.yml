@@ -1,0 +1,44 @@
+info:
+  name: Editar todas excediendo el saldo
+  type: http
+  seq: 93
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/recurrences/{{idSerieSinFinHoy}}"
+  body:
+    type: json
+    data: |-
+      {
+        "scope": "ALL",
+        "amount": 1500000
+      }
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "409"
+    - expression: res.body.errors
+      operator: length
+      value: "1"
+    - expression: res.body.errors[0].code
+      operator: eq
+      value: INSUFFICIENT_FUNDS
+    - expression: res.body.errors[0].field
+      operator: eq
+      value: amount
+  scripts:
+    - type: tests
+      code: |-
+        test("menciona la cuenta y el saldo negativo resultante", function() {
+          expect(res.getBody().errors[0].description).to.include("Series otra");
+          expect(res.getBody().errors[0].description).to.include("-535000 COP");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

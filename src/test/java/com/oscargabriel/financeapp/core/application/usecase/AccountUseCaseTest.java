@@ -707,6 +707,9 @@ class AccountUseCaseTest {
             StepVerifier.create(useCase().delete(AccountMother.USER_ID, AccountMother.CAJA_CHICA_ID))
                     .verifyComplete();
 
+            verify(transaccion).transactional(any(Mono.class));
+            verify(cuentas).findActiveByIdsAndUserForUpdate(List.of(AccountMother.CAJA_CHICA_ID), AccountMother.USER_ID);
+            verify(cuentas, never()).findActiveByIdAndUser(any(), any());
             verify(cuentas).softDelete(AccountMother.CAJA_CHICA_ID, AccountMother.USER_ID);
         }
 
@@ -722,8 +725,8 @@ class AccountUseCaseTest {
 
         @Test
         void daNotFoundSobreElIdCuandoLaCuentaNoEstaEntreLasVivasDelUsuario() {
-            when(cuentas.findActiveByIdAndUser(AccountMother.CAJA_CHICA_ID, AccountMother.USER_ID))
-                    .thenReturn(Mono.empty());
+            when(cuentas.findActiveByIdsAndUserForUpdate(List.of(AccountMother.CAJA_CHICA_ID), AccountMother.USER_ID))
+                    .thenReturn(Flux.empty());
 
             StepVerifier.create(useCase().delete(AccountMother.USER_ID, AccountMother.CAJA_CHICA_ID))
                     .expectErrorSatisfies(error -> esError(error, ErrorCategory.NOT_FOUND, ErrorCodes.NOT_FOUND, "id"))
@@ -866,7 +869,8 @@ class AccountUseCaseTest {
 
         private void guardada(Account cuenta) {
             UUID id = cuenta.id();
-            when(cuentas.findActiveByIdAndUser(id, AccountMother.USER_ID)).thenReturn(Mono.just(cuenta));
+            when(cuentas.findActiveByIdsAndUserForUpdate(List.of(id), AccountMother.USER_ID))
+                    .thenReturn(Flux.just(cuenta));
             lenient().when(cuentas.countScheduled(id)).thenReturn(Mono.just(0L));
             lenient().when(series.countActiveByAccount(id, AccountMother.USER_ID)).thenReturn(Mono.just(0L));
         }

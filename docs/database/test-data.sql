@@ -546,7 +546,7 @@ SELECT m.id, :'pendientes'::uuid, :'cuenta_pendientes'::uuid, m.destino,
 -- lectura tiene que crearles ocurrencias, ni el listado mostrarlas.
 --
 -- Saldos al cargar: Serie atrasada 990.000 (solo la primera ocurrencia),
--- Series 2.000.000, Series otra 0, Serie desactivada 990.000, Serie cuenta
+-- Series 2.000.000, Series otra 1.000.000, Serie desactivada 990.000, Serie cuenta
 -- borrada 0 y Serie sin categoria 990.000.
 -- -----------------------------------------------------------------------------
 INSERT INTO finance.users
@@ -566,7 +566,7 @@ INSERT INTO finance.accounts (id, user_id, name, type, currency_code, initial_ba
 VALUES
     (:'cuenta_atrasada'::uuid,    :'series'::uuid, 'Serie atrasada', 'CASH', 'COP', 1000000),
     (:'cuenta_series'::uuid,      :'series'::uuid, 'Series',         'CASH', 'COP', 2000000),
-    (:'cuenta_series_otra'::uuid, :'series'::uuid, 'Series otra',    'CASH', 'COP',       0);
+    (:'cuenta_series_otra'::uuid, :'series'::uuid, 'Series otra',    'CASH', 'COP', 1000000);
 
 INSERT INTO finance.accounts (id, user_id, name, type, currency_code, initial_balance, is_active, deleted_at)
 VALUES

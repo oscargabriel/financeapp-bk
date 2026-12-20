@@ -25,6 +25,9 @@ public interface TransactionRepositoryPort {
     /** Vacio si no existe o es de otro usuario. */
     Mono<Transaction> findByIdAndUser(UUID id, UUID userId);
 
+    /** Igual que findByIdAndUser, bloqueando la fila de transactions (FOR UPDATE OF t) en la transaccion actual. */
+    Mono<Transaction> findByIdAndUserForUpdate(UUID id, UUID userId);
+
     /** Reescribe el movimiento de su usuario; false si ya no existe. */
     Mono<Boolean> update(Transaction transaccion);
 
