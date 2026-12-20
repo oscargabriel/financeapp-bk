@@ -11,6 +11,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.mock.web.server.MockServerWebExchange;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
@@ -106,6 +107,57 @@ class LoggingFilterTest {
                 assertThat(event.getMDCPropertyMap())
                         .containsEntry(REQUEST_ID, exchange.getAttribute(REQUEST_ID));
             });
+        } finally {
+            logger.detachAppender(logs);
+            logs.stop();
+        }
+    }
+
+    @Test
+    void noDejaRequestIdEnElMdcDelHiloInvocador() {
+        MockServerWebExchange exchange = exchange();
+        MDC.remove(REQUEST_ID);
+
+        try {
+            Mono<Void> pipeline = filter.filter(exchange, ignored -> Mono.empty());
+
+            assertThat(MDC.get(REQUEST_ID)).isNull();
+
+            StepVerifier.create(pipeline)
+                    .verifyComplete();
+
+            assertThat(MDC.get(REQUEST_ID)).isNull();
+        } finally {
+            MDC.remove(REQUEST_ID);
+        }
+    }
+
+    @Test
+    void soloPropagaRequestIdAlMdcEIgnoraOtrasClavesDelContexto() {
+        MockServerWebExchange exchange = exchange();
+        Logger logger = (Logger) LoggerFactory.getLogger(LoggingFilterTest.class);
+        ListAppender<ILoggingEvent> logs = new ListAppender<>() {
+            @Override
+            protected void append(ILoggingEvent event) {
+                event.prepareForDeferredProcessing();
+                super.append(event);
+            }
+        };
+        logs.start();
+        logger.addAppender(logs);
+
+        try {
+            StepVerifier.create(filter.filter(exchange, ignored -> Mono.just("Procesando la petición")
+                            .publishOn(Schedulers.boundedElastic())
+                            .doOnNext(logger::info)
+                            .contextWrite(ctx -> ctx.put("otraClave", "secreto"))
+                            .then()))
+                    .expectComplete()
+                    .verify(Duration.ofSeconds(5));
+
+            assertThat(logs.list).singleElement().satisfies(event -> assertThat(event.getMDCPropertyMap())
+                    .containsEntry(REQUEST_ID, exchange.getAttribute(REQUEST_ID))
+                    .doesNotContainKey("otraClave"));
         } finally {
             logger.detachAppender(logs);
             logs.stop();

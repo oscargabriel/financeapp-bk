@@ -124,13 +124,13 @@ public class WebExceptionHandler extends AbstractErrorWebExceptionHandler {
 
             // El reason de Spring es texto tecnico en ingles y filtra detalle del parser: solo va al log.
             case ServerWebInputException swie -> {
-                log.warn("Cuerpo o parametro ilegible: {}", swie.getReason());
+                log.warn("Cuerpo o parametro ilegible: {}", sanearLog(swie.getReason()));
                 yield respond(single(ErrorCodes.JSON_PARSING_ERROR, "error.peticion.cuerpo-invalido", "body", idioma),
                         HttpStatus.BAD_REQUEST, idioma);
             }
 
             case NumberFormatException nfe -> {
-                log.warn("Formato numerico invalido: {}", nfe.getMessage());
+                log.warn("Formato numerico invalido: {}", sanearLog(nfe.getMessage()));
                 yield respond(single(ErrorCodes.INVALID_NUMBER_FORMAT,
                         "error.peticion.numero-invalido", "parameter", idioma), HttpStatus.BAD_REQUEST, idioma);
             }
@@ -151,7 +151,7 @@ public class WebExceptionHandler extends AbstractErrorWebExceptionHandler {
                     yield respond(single(ErrorCodes.PAYLOAD_TOO_LARGE,
                             "error.peticion.cuerpo-grande", "body", idioma), HttpStatus.CONTENT_TOO_LARGE, idioma);
                 }
-                log.warn("Peticion rechazada con status={}: {}", status.value(), rse.getReason());
+                log.warn("Peticion rechazada con status={}: {}", status.value(), sanearLog(rse.getReason()));
                 yield respond(single(ErrorCodes.VALIDATION_ERROR,
                         "error.peticion.no-procesada", "request", idioma), HttpStatus.valueOf(status.value()), idioma);
             }
@@ -160,9 +160,9 @@ public class WebExceptionHandler extends AbstractErrorWebExceptionHandler {
             default -> {
                 String motivo = motivoDeLaBase(ex);
                 if (motivo != null) {
-                    log.error("La base no respondio a tiempo ({}): {}", motivo, ex.getMessage(), ex);
+                    log.error("La base no respondio a tiempo ({}): {}", motivo, sanearLog(ex.getMessage()), ex);
                 } else {
-                    log.error("Excepcion no manejada: {}", ex.getMessage(), ex);
+                    log.error("Excepcion no manejada: {}", sanearLog(ex.getMessage()), ex);
                 }
                 yield respond(single(ErrorCodes.INTERNAL_SERVER_ERROR,
                         "error.servidor.inesperado", "server", idioma), HttpStatus.INTERNAL_SERVER_ERROR, idioma);
@@ -201,8 +201,12 @@ public class WebExceptionHandler extends AbstractErrorWebExceptionHandler {
                         ErrorDetail.of(ErrorCodes.INVALID_ARGUMENT.getCode(), texto, "parameter")));
             }
         }
-        log.warn("Argumento invalido sin texto conocido: {}", mensaje);
+        log.warn("Argumento invalido sin texto conocido: {}", sanearLog(mensaje));
         return single(ErrorCodes.INVALID_ARGUMENT, "error.peticion.argumento-invalido", "parameter", idioma);
+    }
+
+    private static String sanearLog(String texto) {
+        return texto == null ? null : texto.replace('\r', ' ').replace('\n', ' ');
     }
 
     private static HttpStatus statusDe(ErrorCategory categoria) {

@@ -41,6 +41,11 @@ public class UnauthenticatedEntryPoint implements ServerAuthenticationEntryPoint
 
     private static final String CLAVE = "error.autenticacion.requerida";
 
+    private static final byte[] CUERPO_RESPALDO = ("{\"errors\":[{\"code\":\""
+            + ErrorCodes.UNAUTHENTICATED.getCode()
+            + "\",\"description\":\"Authentication required\",\"field\":\"authorization\"}]}")
+            .getBytes(StandardCharsets.UTF_8);
+
     private final ObjectMapper objectMapper;
 
     private final TextoTraducidoPort textos;
@@ -74,8 +79,15 @@ public class UnauthenticatedEntryPoint implements ServerAuthenticationEntryPoint
                             textos.texto(CLAVE, List.of(), exchange.getLocaleContext().getLocale()), "authorization")))
             ).getBytes(StandardCharsets.UTF_8);
 
-            DataBuffer buffer = respuesta.bufferFactory().wrap(cuerpo);
-            return respuesta.writeWith(Mono.just(buffer));
+            return escribirCuerpo(respuesta, cuerpo);
+        }).onErrorResume(e -> {
+            log.error("Error serializando la respuesta 401", e);
+            return escribirCuerpo(exchange.getResponse(), CUERPO_RESPALDO);
         });
+    }
+
+    private static Mono<Void> escribirCuerpo(ServerHttpResponse respuesta, byte[] cuerpo) {
+        DataBuffer buffer = respuesta.bufferFactory().wrap(cuerpo);
+        return respuesta.writeWith(Mono.just(buffer));
     }
 }
