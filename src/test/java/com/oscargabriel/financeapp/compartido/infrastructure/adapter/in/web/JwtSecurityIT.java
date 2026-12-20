@@ -504,6 +504,71 @@ class JwtSecurityIT {
         assertThat(retoDelLogin).isEqualTo("Basic");
     }
 
+    @Test
+    void lasTresCadenasIncluyenCspYReferrerPolicyYSinHstsEnHttpPlano() {
+        esperarCabecerasDefensivasEnHttp(
+                webTestClient.get().uri(RUTA_PROTEGIDA)
+                        .headers(headers -> headers.setBearerAuth(TokenMother.valido()))
+                        .exchange()
+                        .expectStatus().isOk());
+        esperarCabecerasDefensivasEnHttp(
+                webTestClient.get().uri(RUTA_PROTEGIDA)
+                        .exchange()
+                        .expectStatus().isUnauthorized());
+
+        esperarCabecerasDefensivasEnHttp(
+                webTestClient.get().uri("/api/status")
+                        .headers(BasicMother.cabecera())
+                        .exchange()
+                        .expectStatus().isEqualTo(503));
+        esperarCabecerasDefensivasEnHttp(
+                webTestClient.get().uri("/api/status")
+                        .exchange()
+                        .expectStatus().isUnauthorized());
+
+        esperarCabecerasDefensivasEnHttp(
+                webTestClient.post().uri("/api/telegram/webhook")
+                        .header(HttpHeaders.CONTENT_TYPE, "application/json")
+                        .bodyValue("{}")
+                        .exchange()
+                        .expectStatus().isUnauthorized());
+    }
+
+    @Test
+    void lasTresCadenasIncluyenHstsEnPeticionesHttps() {
+        WebTestClient httpsClient = WebTestClient.bindToApplicationContext(contexto)
+                .configureClient()
+                .baseUrl("https://api.example.com")
+                .build();
+
+        httpsClient.get().uri("/eco-del-token")
+                .headers(headers -> headers.setBearerAuth(TokenMother.valido()))
+                .exchange()
+                .expectStatus().isOk()
+                .expectHeader().valueEquals("Strict-Transport-Security", "max-age=31536000 ; includeSubDomains");
+
+        httpsClient.get().uri("/status")
+                .exchange()
+                .expectStatus().isUnauthorized()
+                .expectHeader().valueEquals(HttpHeaders.WWW_AUTHENTICATE, "Basic")
+                .expectHeader().valueEquals("Strict-Transport-Security", "max-age=31536000 ; includeSubDomains");
+
+        httpsClient.post().uri("/telegram/webhook")
+                .header(HttpHeaders.CONTENT_TYPE, "application/json")
+                .bodyValue("{}")
+                .exchange()
+                .expectStatus().isUnauthorized()
+                .expectHeader().valueEquals(HttpHeaders.WWW_AUTHENTICATE, "Telegram")
+                .expectHeader().valueEquals("Strict-Transport-Security", "max-age=31536000 ; includeSubDomains");
+    }
+
+    private void esperarCabecerasDefensivasEnHttp(WebTestClient.ResponseSpec respuesta) {
+        respuesta
+                .expectHeader().valueEquals("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+                .expectHeader().valueEquals("Referrer-Policy", "no-referrer")
+                .expectHeader().doesNotExist("Strict-Transport-Security");
+    }
+
     private String retoDe(String ruta) {
         return webTestClient.get().uri(ruta)
                 .exchange()
