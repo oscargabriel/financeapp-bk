@@ -215,7 +215,7 @@ es la segunda lista, que nadie avisa.
 
 `application.yaml` es la configuración de Cloud Run: la imagen solo lleva ese archivo y el servicio
 completa el resto con variables y Secret Manager. El puerto es `PORT`, que inyecta Cloud Run, antes
-que `SERVER_PORT`; `sslMode=require` porque Neon exige TLS; y el pool está dimensionado para Neon
+que `SERVER_PORT`; `sslMode=verify-full` porque Neon exige TLS; y el pool está dimensionado para Neon
 (ver [Escalado](despliegue.md#escalado)).
 
 Se leen sin **default** los secretos y `CORS_ALLOWED_ORIGINS`: un despliegue sin `DB_USERNAME` /

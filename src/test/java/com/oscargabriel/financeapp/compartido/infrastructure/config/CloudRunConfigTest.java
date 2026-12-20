@@ -77,15 +77,15 @@ class CloudRunConfigTest {
     @Test
     void laUrlExigeTlsPorDefecto() throws IOException {
         assertThat(configuracion(variablesDelServicio()).getRequiredProperty("spring.r2dbc.url"))
-                .isEqualTo("r2dbc:postgresql://ep-ejemplo.us-east-1.aws.neon.tech:5432/neondb?sslMode=require");
+                .isEqualTo("r2dbc:postgresql://ep-ejemplo.us-east-1.aws.neon.tech:5432/neondb?sslMode=verify-full");
     }
 
     @Test
     void elModoTlsSePuedeCambiarPorVariable() throws IOException {
         Map<String, Object> variables = variablesDelServicio();
-        variables.put("DB_SSL_MODE", "verify-full");
+        variables.put("DB_SSL_MODE", "require");
 
-        assertThat(configuracion(variables).getRequiredProperty("spring.r2dbc.url")).endsWith("?sslMode=verify-full");
+        assertThat(configuracion(variables).getRequiredProperty("spring.r2dbc.url")).endsWith("?sslMode=require");
     }
 
     /** 3 instancias de Cloud Run x 10 = 30 conexiones, frente a las 901 del plan Free de Neon. */

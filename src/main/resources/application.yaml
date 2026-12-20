@@ -39,10 +39,10 @@ spring:
     timeout-per-shutdown-phase: 20s
   r2dbc:
     # En Cloud Run, DB_HOST es el host DIRECTO de Neon (sin -pooler), validado en FA-44. Neon
-    # rechaza conexiones sin TLS, de ahi sslMode=require por defecto; el driver negocia SNI solo.
+    # rechaza conexiones sin TLS, de ahi sslMode=verify-full por defecto; el driver negocia SNI solo.
     # El search_path (esquema finance, no public) no va en la URL sino en R2dbcSearchPathConfig:
     # Neon ignora el ?schema=, y ese bean pisa el mapa de opciones del driver de todos modos.
-    url: r2dbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:financeapp}?sslMode=${DB_SSL_MODE:require}
+    url: r2dbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:financeapp}?sslMode=${DB_SSL_MODE:verify-full}
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
     pool:
