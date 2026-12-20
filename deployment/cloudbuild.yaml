@@ -25,7 +25,7 @@ options:
 
 steps:
   - id: imagen
-    name: gcr.io/cloud-builders/docker
+    name: gcr.io/cloud-builders/docker@sha256:437b6f5371dbf48293e0c5188fb2fe2a3ac2413359b643dcff6d24c099dc7dc6
     args:
       - build
       - -f
@@ -37,13 +37,13 @@ steps:
       - .
 
   - id: publicar
-    name: gcr.io/cloud-builders/docker
+    name: gcr.io/cloud-builders/docker@sha256:437b6f5371dbf48293e0c5188fb2fe2a3ac2413359b643dcff6d24c099dc7dc6
     args: [push, --all-tags, "${_IMAGE}"]
 
   # Por el SHA y no por latest: la revision apunta a una imagen concreta, y la etiqueta commit-sha
   # la asocia a su commit en la consola y en gcloud run revisions list.
   - id: desplegar
-    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim@sha256:9f833c654f40c95b20cd1ed693e9941d5e314ce615bceb680c41485a02ec4553
     entrypoint: gcloud
     args:
       - run
