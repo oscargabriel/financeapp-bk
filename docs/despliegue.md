@@ -389,12 +389,20 @@ Región, repositorio y servicio son sustituciones con default (`_REGION`, `_REPO
 así que consume minutos de Cloud Build. Al ritmo de merges a `main` de este proyecto no debería
 salirse de la cuota gratuita; si cambia, revisar el consumo en **Facturación → Informes**.
 
-Antes del merge, cada PR a `dev` o `main`, y cada push a `dev`, corre `./gradlew build` en GitHub
-Actions (`.github/workflows/verificacion.yml`) con el JDK 25 de Microsoft, el mismo que compila la
-imagen. No usa secretos ni base, y no publica ni despliega: el despliegue sigue saliendo solo de
-`main`, por Cloud Build. La caché de Gradle la escribe únicamente la corrida de `dev`, y los PRs la
-leen; los de `dev` a `main` corren en frío. El diagnóstico de *Un test rojo en Cloud Build* se lee
-igual en el log del job.
+Antes del merge, cada PR a `dev` o `main`, y cada push a `dev`, corre `.github/workflows/verificacion.yml`
+en GitHub Actions con el JDK 25 de Microsoft, el mismo que compila la imagen. No usa secretos ni
+base, y no publica ni despliega: el despliegue sigue saliendo solo de `main`, por Cloud Build. El
+workflow tiene dos jobs: `verificacion` (`./gradlew build`, cuya caché de Gradle la escribe
+únicamente la corrida de `dev` y los PRs la leen; los de `dev` a `main` corren en frío, y su
+diagnóstico se lee igual que en *Un test rojo en Cloud Build*) y `seguridad`, que compila
+`./gradlew bootJar` (caché en solo lectura) y escanea `build/libs` con Trivy (`CRITICAL,HIGH`,
+`ignore-unfixed: true`, fallando si encuentra vulnerabilidades corregibles).
+
+Para proteger la cadena de suministro, todas las GitHub Actions del workflow van fijadas por commit
+SHA de 40 caracteres (con comentario de versión) y las imágenes base de `deployment/Dockerfile` y
+los pasos de `deployment/cloudbuild.yaml` por digest `@sha256:`. `.github/dependabot.yml` actualiza
+semanalmente hacia `dev` los ecosistemas `github-actions` (`/`) y `docker` (`/deployment`), sin
+habilitar Gradle Dependency Locking (`cloudbuild.yaml` se renueva a mano).
 
 ### Un test rojo en Cloud Build
 
