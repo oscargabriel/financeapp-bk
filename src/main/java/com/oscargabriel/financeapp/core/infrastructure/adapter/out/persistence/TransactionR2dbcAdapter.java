@@ -81,7 +81,7 @@ public class TransactionR2dbcAdapter implements TransactionRepositoryPort {
             """;
 
     /** La compra de una cuota da su total de cuotas (FA-108). */
-    private static final String COLUMNAS = """
+    static final String COLUMNAS = """
             t.id, t.user_id, t.type, t.account_id, t.destination_account_id, t.category_id,
                    t.amount, t.currency_code, t.description, t.notes, t.occurred_at, t.status, t.origin,
                    t.recurrence_id, t.destination_amount, t.original_amount, t.original_currency_code, t.group_id,
@@ -95,6 +95,8 @@ public class TransactionR2dbcAdapter implements TransactionRepositoryPort {
              WHERE t.id = :id
                AND t.user_id = :userId
             """.formatted(COLUMNAS, CuotaDeLaFila.JOIN);
+
+    private static final String BUSCAR_PARA_ACTUALIZAR = BUSCAR + " FOR UPDATE OF t";
 
     private static final String PENDIENTES = """
             SELECT %s
@@ -363,7 +365,16 @@ public class TransactionR2dbcAdapter implements TransactionRepositoryPort {
 
     @Override
     public Mono<Transaction> findByIdAndUser(UUID id, UUID userId) {
-        return databaseClient.sql(BUSCAR)
+        return buscarPorId(BUSCAR, id, userId);
+    }
+
+    @Override
+    public Mono<Transaction> findByIdAndUserForUpdate(UUID id, UUID userId) {
+        return buscarPorId(BUSCAR_PARA_ACTUALIZAR, id, userId);
+    }
+
+    private Mono<Transaction> buscarPorId(String sql, UUID id, UUID userId) {
+        return databaseClient.sql(sql)
                 .bind("id", id)
                 .bind("userId", userId)
                 .map((row, metadata) -> toDomain(row))
@@ -663,7 +674,7 @@ public class TransactionR2dbcAdapter implements TransactionRepositoryPort {
                 : sentencia.bind("categoryId", t.categoryId());
     }
 
-    private static Transaction toDomain(Row row) {
+    static Transaction toDomain(Row row) {
         return new Transaction(
                 row.get("id", UUID.class),
                 row.get("user_id", UUID.class),

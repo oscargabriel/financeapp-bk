@@ -20,7 +20,7 @@ docs: |
   -RecargarDatos` recarga antes de cada corrida.
 
   Lo sembrado: las cuentas `Serie atrasada` (1.000.000), `Series` (2.000.000) y `Series otra`
-  (0), y una serie semanal sin fin de 10.000, del mismo día de la semana que hoy, que empezó hace 28
+  (1.000.000), y una serie semanal sin fin de 10.000, del mismo día de la semana que hoy, que empezó hace 28
   días. Su contador dice que creó dos ocurrencias pero solo existe la primera: la segunda se borró a
   mano y no tiene que volver.
 

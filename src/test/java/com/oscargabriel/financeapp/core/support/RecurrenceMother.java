@@ -76,6 +76,21 @@ public final class RecurrenceMother {
             return this;
         }
 
+        public Serie accountId(UUID valor) {
+            this.accountId = valor;
+            return this;
+        }
+
+        public Serie categoryId(UUID valor) {
+            this.categoryId = valor;
+            return this;
+        }
+
+        public Serie amount(String valor) {
+            this.amount = new BigDecimal(valor);
+            return this;
+        }
+
         public Serie moneda(String valor) {
             this.currencyCode = valor;
             return this;
@@ -150,6 +165,11 @@ public final class RecurrenceMother {
 
         public Alta categoryId(String valor) {
             this.categoryId = valor;
+            return this;
+        }
+
+        public Alta amount(String valor) {
+            this.amount = new BigDecimal(valor);
             return this;
         }
 

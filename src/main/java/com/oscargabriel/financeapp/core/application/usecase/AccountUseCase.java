@@ -91,7 +91,8 @@ public class AccountUseCase implements AccountPort {
      */
     @Override
     public Mono<Void> delete(UUID userId, UUID accountId) {
-        return cuentas.findActiveByIdAndUser(accountId, userId)
+        return transaccion.transactional(cuentas.findActiveByIdsAndUserForUpdate(List.of(accountId), userId)
+                .next()
                 .switchIfEmpty(Mono.error(AccountUseCase::noEncontrada))
                 .flatMap(cuenta -> Mono.zip(cuentas.countScheduled(accountId),
                                 series.countActiveByAccount(accountId, userId))
@@ -103,7 +104,7 @@ public class AccountUseCase implements AccountPort {
                         }))
                 .flatMap(borrada -> borrada
                         ? Mono.<Void>empty()
-                        : Mono.error(noEncontrada()));
+                        : Mono.error(noEncontrada())));
     }
 
     /** Una tarjeta sin la opcion de interes a 1 cuota no lo cobra (FA-134); las demas cuentas no la tienen. */
