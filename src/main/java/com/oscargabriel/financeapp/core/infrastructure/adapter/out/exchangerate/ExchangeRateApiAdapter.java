@@ -7,6 +7,7 @@ import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.http.client.reactive.ReactorClientHttpConnector;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
@@ -16,8 +17,10 @@ import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.core.domain.port.out.ExchangeRateProviderPort;
 
+import io.netty.channel.ChannelOption;
 import lombok.extern.slf4j.Slf4j;
 import reactor.core.publisher.Mono;
+import reactor.netty.http.client.HttpClient;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -46,10 +49,18 @@ public class ExchangeRateApiAdapter implements ExchangeRateProviderPort {
             @Value("${tasas.exchangerate-api.url}") String url,
             @Value("${tasas.exchangerate-api.timeout}") Duration timeout,
             ObjectMapper json) {
-        this.webClient = WebClient.builder().build();
+        this.webClient = WebClient.builder()
+                .clientConnector(new ReactorClientHttpConnector(crearHttpClient(timeout)))
+                .build();
         this.url = url;
         this.timeout = timeout;
         this.json = json;
+    }
+
+    static HttpClient crearHttpClient(Duration timeout) {
+        int connectTimeoutMs = Math.max(1, (int) Math.min(5_000L, timeout.toMillis()));
+        return HttpClient.create()
+                .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, connectTimeoutMs);
     }
 
     @Override

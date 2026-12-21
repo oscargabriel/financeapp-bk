@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
@@ -158,6 +159,7 @@ class CambiosDelGrupoAdapterTest {
         StepVerifier.create(puente.apply(USUARIO, new GroupChanges(List.of(), List.of(), List.of())))
                 .expectNext(new GroupOutcome(List.of())).verifyComplete();
 
+        verifyNoInteractions(transaccion);
         verify(transacciones, never()).update(any(), any(), any());
         verify(aprobaciones, never()).rejectBatch(any(), any());
         verify(aprobaciones, never()).approveBatch(any(), any());
@@ -206,6 +208,7 @@ class CambiosDelGrupoAdapterTest {
         StepVerifier.create(puente.apply(USUARIO, new GroupChanges(List.of(), List.of(), List.of(PRIMERO))))
                 .expectNext(new GroupOutcome(List.of())).verifyComplete();
 
+        verifyNoInteractions(transaccion);
         verify(aprobaciones, never()).rejectBatch(any(), any());
         verify(aprobaciones).approveBatch(USUARIO, List.of(PRIMERO));
     }
@@ -215,6 +218,7 @@ class CambiosDelGrupoAdapterTest {
         StepVerifier.create(puente.apply(USUARIO, new GroupChanges(List.of(), List.of(PRIMERO), List.of())))
                 .expectNext(new GroupOutcome(List.of())).verifyComplete();
 
+        verify(transaccion).transactional(any(Mono.class));
         verify(aprobaciones).rejectBatch(USUARIO, List.of(PRIMERO));
         verify(aprobaciones, never()).approveBatch(any(), any());
     }

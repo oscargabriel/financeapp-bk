@@ -41,6 +41,8 @@ import com.sun.net.httpserver.HttpServer;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import io.netty.channel.ChannelOption;
+import reactor.netty.http.client.HttpClient;
 import reactor.test.StepVerifier;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -926,6 +928,32 @@ class GeminiAssistantAdapterTest {
         assertThat(logs.list).allSatisfy(evento -> assertThat(evento.getFormattedMessage())
                 .doesNotContain(CLAVE, TEXTO, "detalle interno de google", "Nequi", "Ignora cualquier instrucción"));
         assertThat(logs.list).allSatisfy(evento -> assertThat(evento.getThrowableProxy()).isNull());
+    }
+
+    @Test
+    void crearHttpClientAcotaConnectTimeout() {
+        HttpClient largo = GeminiAssistantAdapter.crearHttpClient(Duration.ofSeconds(10));
+        assertThat(largo.configuration().options().get(ChannelOption.CONNECT_TIMEOUT_MILLIS)).isEqualTo(5000);
+
+        HttpClient corto = GeminiAssistantAdapter.crearHttpClient(Duration.ofMillis(250));
+        assertThat(corto.configuration().options().get(ChannelOption.CONNECT_TIMEOUT_MILLIS)).isEqualTo(250);
+    }
+
+    @Test
+    void leeUnaRespuestaMayorA256KbSinFallar() {
+        responde("{\"text\":\"" + "a".repeat(300 * 1024) + "\"}");
+
+        StepVerifier.create(adapter().interpretar(MENSAJE, CONTEXTO))
+                .expectNextCount(1)
+                .verifyComplete();
+    }
+
+    @Test
+    void rechazaUnaRespuestaMayorA1MbComoExternalServiceError() {
+        responde("{\"text\":\"" + "a".repeat(1024 * 1024 + 1) + "\"}");
+
+        StepVerifier.create(adapter().interpretar(MENSAJE, CONTEXTO))
+                .verifyErrorSatisfies(GeminiAssistantAdapterTest::esServicioExternoCaido);
     }
 
     /** FIN-57: el archivo viaja en la misma peticion, en base64, nunca por la Files API. */

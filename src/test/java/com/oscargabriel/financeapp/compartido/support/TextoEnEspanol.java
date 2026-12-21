@@ -17,6 +17,10 @@ public final class TextoEnEspanol {
 
     private static final ResourceBundleMessageSource FUENTE = TextosReales.fuente();
 
+    static {
+        FUENTE.getMessage("", null, null, ESPANOL);
+    }
+
     private TextoEnEspanol() {
     }
 

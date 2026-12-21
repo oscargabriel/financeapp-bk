@@ -19,6 +19,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.reactive.ReactorClientHttpConnector;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientRequestException;
@@ -35,8 +36,10 @@ import com.oscargabriel.financeapp.ia.domain.model.AssistantFile;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantMessage;
 import com.oscargabriel.financeapp.ia.domain.port.out.AssistantModelPort;
 
+import io.netty.channel.ChannelOption;
 import lombok.extern.slf4j.Slf4j;
 import reactor.core.publisher.Mono;
+import reactor.netty.http.client.HttpClient;
 import reactor.util.retry.Retry;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -57,6 +60,7 @@ public class GeminiAssistantAdapter implements AssistantModelPort {
 
     private static final Duration ESPERA_REINTENTO = Duration.ofMillis(500);
     private static final int MAX_OUTPUT_TOKENS = 8192;
+    private static final int MAX_IN_MEMORY_BYTES = 1024 * 1024;
     private static final Pattern MARCADORES = Pattern.compile("\\{([a-z]+)\\}");
     private static final String NO_DISPONIBLE = "error.asistente.no-disponible";
     private static final Set<String> FUNCIONES_DEL_GRUPO = Set.of("corregir_movimiento", "confirmar_movimientos",
@@ -82,6 +86,8 @@ public class GeminiAssistantAdapter implements AssistantModelPort {
             ObjectMapper json) {
         this.webClient = WebClient.builder()
                 .baseUrl(baseUrl)
+                .clientConnector(new ReactorClientHttpConnector(crearHttpClient(intento)))
+                .codecs(codecs -> codecs.defaultCodecs().maxInMemorySize(MAX_IN_MEMORY_BYTES))
                 .defaultHeader("x-goog-api-key", apiKey)
                 .build();
         this.model = model;
@@ -95,6 +101,12 @@ public class GeminiAssistantAdapter implements AssistantModelPort {
         this.funcionesSinGrupo = funciones.stream()
                 .filter(f -> !FUNCIONES_DEL_GRUPO.contains(f.path("name").asString()))
                 .toList();
+    }
+
+    static HttpClient crearHttpClient(Duration timeoutIntento) {
+        int connectTimeoutMs = Math.max(1, (int) Math.min(5_000L, timeoutIntento.toMillis()));
+        return HttpClient.create()
+                .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, connectTimeoutMs);
     }
 
     /**

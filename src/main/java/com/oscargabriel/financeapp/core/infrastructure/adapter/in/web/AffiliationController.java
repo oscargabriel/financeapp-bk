@@ -1,7 +1,5 @@
 package com.oscargabriel.financeapp.core.infrastructure.adapter.in.web;
 
-import java.util.UUID;
-
 import jakarta.validation.Valid;
 import lombok.AllArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -15,10 +13,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
-import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
-import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.compartido.infrastructure.adapter.in.web.UsuarioDelToken;
+import com.oscargabriel.financeapp.compartido.infrastructure.adapter.in.web.UuidDelParametro;
 import com.oscargabriel.financeapp.core.domain.port.in.AffiliationPort;
 import com.oscargabriel.financeapp.core.infrastructure.adapter.in.web.dto.AffiliateBalanceResponse;
 import com.oscargabriel.financeapp.core.infrastructure.adapter.in.web.dto.AffiliationResponse;
@@ -50,7 +46,8 @@ public class AffiliationController {
 
     @GetMapping("/{id}/shares")
     public Flux<ShareWithAffiliateResponse> shares(@AuthenticationPrincipal Jwt jwt, @PathVariable String id) {
-        return Flux.defer(() -> afiliaciones.shares(UsuarioDelToken.de(jwt), parseId(id)))
+        return Flux.defer(() -> afiliaciones.shares(UsuarioDelToken.de(jwt),
+                        UuidDelParametro.parseId(id, "error.validacion.id-afiliacion-uuid")))
                 .map(ShareWithAffiliateResponse::from);
     }
 
@@ -65,35 +62,29 @@ public class AffiliationController {
     /** Aceptar devuelve la relacion: sigue en el listado y ahora trae el nombre de la otra persona. */
     @PostMapping("/{id}/accept")
     public Mono<AffiliationResponse> accept(@AuthenticationPrincipal Jwt jwt, @PathVariable String id) {
-        return Mono.defer(() -> afiliaciones.accept(UsuarioDelToken.de(jwt), parseId(id)))
+        return Mono.defer(() -> afiliaciones.accept(UsuarioDelToken.de(jwt),
+                        UuidDelParametro.parseId(id, "error.validacion.id-afiliacion-uuid")))
                 .map(AffiliationResponse::from);
     }
 
     @PostMapping("/{id}/reject")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public Mono<Void> reject(@AuthenticationPrincipal Jwt jwt, @PathVariable String id) {
-        return Mono.defer(() -> afiliaciones.reject(UsuarioDelToken.de(jwt), parseId(id))).then();
+        return Mono.defer(() -> afiliaciones.reject(UsuarioDelToken.de(jwt),
+                UuidDelParametro.parseId(id, "error.validacion.id-afiliacion-uuid"))).then();
     }
 
     @PostMapping("/{id}/cancel")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public Mono<Void> cancel(@AuthenticationPrincipal Jwt jwt, @PathVariable String id) {
-        return Mono.defer(() -> afiliaciones.cancel(UsuarioDelToken.de(jwt), parseId(id))).then();
+        return Mono.defer(() -> afiliaciones.cancel(UsuarioDelToken.de(jwt),
+                UuidDelParametro.parseId(id, "error.validacion.id-afiliacion-uuid"))).then();
     }
 
     @PostMapping("/{id}/unlink")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public Mono<Void> unlink(@AuthenticationPrincipal Jwt jwt, @PathVariable String id) {
-        return Mono.defer(() -> afiliaciones.unlink(UsuarioDelToken.de(jwt), parseId(id))).then();
-    }
-
-    /** A mano y no como UUID de Spring: su conversion fallida saldria como JSON_PARSING_ERROR del cuerpo. */
-    private static UUID parseId(String valor) {
-        try {
-            return UUID.fromString(valor);
-        } catch (IllegalArgumentException e) {
-            throw new DomainException(ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR,
-                    "error.validacion.id-afiliacion-uuid", "id", e);
-        }
+        return Mono.defer(() -> afiliaciones.unlink(UsuarioDelToken.de(jwt),
+                UuidDelParametro.parseId(id, "error.validacion.id-afiliacion-uuid"))).then();
     }
 }

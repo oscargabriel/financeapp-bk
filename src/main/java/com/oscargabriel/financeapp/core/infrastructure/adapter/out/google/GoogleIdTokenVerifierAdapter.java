@@ -7,6 +7,7 @@ import java.util.concurrent.TimeoutException;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.http.client.reactive.ReactorClientHttpConnector;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtClaimNames;
@@ -24,8 +25,10 @@ import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.core.domain.model.GoogleIdentity;
 import com.oscargabriel.financeapp.core.domain.port.out.GoogleIdTokenVerifierPort;
 
+import io.netty.channel.ChannelOption;
 import lombok.extern.slf4j.Slf4j;
 import reactor.core.publisher.Mono;
+import reactor.netty.http.client.HttpClient;
 
 /**
  * Verifica el ID token de Google Identity Services contra las llaves publicas de Google (design.md de
@@ -51,7 +54,9 @@ public class GoogleIdTokenVerifierAdapter implements GoogleIdTokenVerifierPort {
             @Value("${google.jwks-uri}") String jwksUri,
             @Value("${google.timeout}") Duration timeout) {
         NimbusReactiveJwtDecoder nimbus = NimbusReactiveJwtDecoder.withJwkSetUri(jwksUri)
-                .webClient(WebClient.builder().build())
+                .webClient(WebClient.builder()
+                        .clientConnector(new ReactorClientHttpConnector(crearHttpClient(timeout)))
+                        .build())
                 .build();
         nimbus.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
                 new JwtTimestampValidator(),
@@ -60,6 +65,13 @@ public class GoogleIdTokenVerifierAdapter implements GoogleIdTokenVerifierPort {
                         audiencia -> audiencia != null && audiencia.contains(clientId))));
         this.decoder = nimbus;
         this.timeout = timeout;
+    }
+
+    static HttpClient crearHttpClient(Duration timeout) {
+        int connectTimeoutMs = Math.max(1, (int) Math.min(5_000L, timeout.toMillis()));
+        return HttpClient.create()
+                .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, connectTimeoutMs)
+                .responseTimeout(timeout);
     }
 
     /**

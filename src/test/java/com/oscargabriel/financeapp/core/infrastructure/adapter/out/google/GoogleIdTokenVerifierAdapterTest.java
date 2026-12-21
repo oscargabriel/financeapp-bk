@@ -31,6 +31,8 @@ import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.core.domain.model.GoogleIdentity;
 import com.sun.net.httpserver.HttpServer;
 
+import io.netty.channel.ChannelOption;
+import reactor.netty.http.client.HttpClient;
 import reactor.test.StepVerifier;
 
 /**
@@ -192,6 +194,17 @@ class GoogleIdTokenVerifierAdapterTest {
 
         StepVerifier.create(adapter().verificar(token(c -> {})))
                 .verifyErrorSatisfies(GoogleIdTokenVerifierAdapterTest::esGoogleNoDisponible);
+    }
+
+    @Test
+    void crearHttpClientAcotaConnectTimeoutYConfiguraResponseTimeout() {
+        HttpClient largo = GoogleIdTokenVerifierAdapter.crearHttpClient(Duration.ofSeconds(10));
+        assertThat(largo.configuration().options().get(ChannelOption.CONNECT_TIMEOUT_MILLIS)).isEqualTo(5000);
+        assertThat(largo.configuration().responseTimeout()).isEqualTo(Duration.ofSeconds(10));
+
+        HttpClient corto = GoogleIdTokenVerifierAdapter.crearHttpClient(Duration.ofMillis(200));
+        assertThat(corto.configuration().options().get(ChannelOption.CONNECT_TIMEOUT_MILLIS)).isEqualTo(200);
+        assertThat(corto.configuration().responseTimeout()).isEqualTo(Duration.ofMillis(200));
     }
 
     @Test

@@ -13,6 +13,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webflux.test.autoconfigure.WebFluxTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
 import org.springframework.security.test.web.reactive.server.SecurityMockServerConfigurers.JwtMutator;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -77,20 +78,33 @@ class ExchangeRateControllerTest {
 
     @ParameterizedTest
     @CsvSource({
-            "'to=COP&date=2026-10-10', from",
-            "'from=&to=COP&date=2026-10-10', from",
-            "'from=USD&date=2026-10-10', to",
-            "'from=USD&to=COP', date",
-            "'from=USD&to=COP&date=10-10-2026', date",
-            "'from=USD&to=COP&date=2026-02-30', date"
+            "'to=COP&date=2026-10-10', from, La moneda de origen es obligatoria, Source currency is required",
+            "'from=&to=COP&date=2026-10-10', from, La moneda de origen es obligatoria, Source currency is required",
+            "'from=USD&date=2026-10-10', to, La moneda de destino es obligatoria, Target currency is required",
+            "'from=USD&to=&date=2026-10-10', to, La moneda de destino es obligatoria, Target currency is required",
+            "'from=USD&to=COP', date, 'La fecha es obligatoria, en formato YYYY-MM-DD', 'Date is required, in YYYY-MM-DD format'",
+            "'from=USD&to=COP&date=', date, 'La fecha es obligatoria, en formato YYYY-MM-DD', 'Date is required, in YYYY-MM-DD format'",
+            "'from=USD&to=COP&date=10-10-2026', date, La fecha debe ser un dia existente en formato YYYY-MM-DD, Date must be an existing day in YYYY-MM-DD format",
+            "'from=USD&to=COP&date=2026-02-30', date, La fecha debe ser un dia existente en formato YYYY-MM-DD, Date must be an existing day in YYYY-MM-DD format"
     })
-    void devuelve400EnElCampoDelParametroFaltanteOMalFormado(String consulta, String campo) {
+    void devuelve400EnElCampoDelParametroFaltanteOMalFormadoEnEspanolEIngles(
+            String consulta, String campo, String descripcionEs, String descripcionEn) {
         webTestClient.mutateWith(tokenDelUsuario()).get().uri("/exchange-rates?" + consulta)
                 .exchange()
                 .expectStatus().isBadRequest()
                 .expectBody()
                 .jsonPath("$.errors[0].code").isEqualTo(ErrorCodes.VALIDATION_ERROR.getCode())
-                .jsonPath("$.errors[0].field").isEqualTo(campo);
+                .jsonPath("$.errors[0].field").isEqualTo(campo)
+                .jsonPath("$.errors[0].description").isEqualTo(descripcionEs);
+
+        webTestClient.mutateWith(tokenDelUsuario()).get().uri("/exchange-rates?" + consulta)
+                .header(HttpHeaders.ACCEPT_LANGUAGE, "en")
+                .exchange()
+                .expectStatus().isBadRequest()
+                .expectBody()
+                .jsonPath("$.errors[0].code").isEqualTo(ErrorCodes.VALIDATION_ERROR.getCode())
+                .jsonPath("$.errors[0].field").isEqualTo(campo)
+                .jsonPath("$.errors[0].description").isEqualTo(descripcionEn);
 
         verifyNoInteractions(resolveExchangeRate);
     }
