@@ -19,6 +19,7 @@ import java.time.ZoneId;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -41,6 +42,7 @@ import com.oscargabriel.financeapp.core.support.CurrencyMother;
 
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.core.publisher.Sinks;
 import reactor.test.StepVerifier;
 
 @ExtendWith(MockitoExtension.class)
@@ -353,5 +355,155 @@ class ResolveExchangeRateUseCaseTest {
                 .verify();
 
         verifyNoInteractions(tasas, proveedor);
+    }
+
+    @Test
+    void peticionesConcurrentesDisparanUnaSolaLlamadaAlProveedorYResuelvenConLaTasaGuardada() {
+        AtomicBoolean guardada = new AtomicBoolean(false);
+        Sinks.One<Map<String, BigDecimal>> pendiente = Sinks.one();
+        when(tasas.findLatestFromUsd("COP", HOY)).thenAnswer(inv -> Mono.just(
+                guardada.get() ? usdA("COP", "4100", HOY) : usdA("COP", "4050", HOY.minusDays(1))));
+        when(proveedor.latestFromUsd()).thenReturn(pendiente.asMono());
+        when(monedas.findActive()).thenReturn(Flux.just(CurrencyMother.cop()));
+        when(tasas.saveFromUsd(any(), any())).thenAnswer(inv -> {
+            guardada.set(true);
+            return Mono.empty();
+        });
+
+        StepVerifier.create(Flux.merge(
+                        casoDeUso.resolve("USD", "COP", HOY),
+                        casoDeUso.resolve("USD", "COP", HOY)))
+                .expectSubscription()
+                .then(() -> {
+                    verify(proveedor, times(1)).latestFromUsd();
+                    pendiente.tryEmitValue(Map.of("COP", new BigDecimal("4100")));
+                })
+                .assertNext(tasa -> {
+                    assertThat(tasa.rate()).isEqualByComparingTo("4100");
+                    assertThat(tasa.rateDate()).isEqualTo(HOY);
+                })
+                .assertNext(tasa -> {
+                    assertThat(tasa.rate()).isEqualByComparingTo("4100");
+                    assertThat(tasa.rateDate()).isEqualTo(HOY);
+                })
+                .verifyComplete();
+
+        verify(proveedor, times(1)).latestFromUsd();
+        verify(tasas, times(1)).saveFromUsd(HOY, Map.of("COP", new BigDecimal("4100")));
+    }
+
+    @Test
+    void trasFalloDelProveedorEnLlamadasConcurrentesLiberaElVueloYReintentaCumplidoElIntervalo() {
+        RelojMovible relojMovible = new RelojMovible(Instant.parse("2026-10-10T15:00:00Z"));
+        ResolveExchangeRateUseCase usoConReloj = new ResolveExchangeRateUseCase(tasas, proveedor, monedas,
+                new ConsultasAlProveedor(relojMovible, new TasasProperties(Duration.ofHours(1))), relojMovible);
+        AtomicBoolean guardada = new AtomicBoolean(false);
+        Sinks.One<Map<String, BigDecimal>> primerIntento = Sinks.one();
+        when(tasas.findLatestFromUsd("COP", HOY)).thenAnswer(inv -> Mono.just(
+                guardada.get() ? usdA("COP", "4100", HOY) : usdA("COP", "4050", HOY.minusDays(1))));
+        when(proveedor.latestFromUsd()).thenReturn(
+                primerIntento.asMono(),
+                Mono.just(Map.of("COP", new BigDecimal("4100"))));
+        lenient().when(monedas.findActive()).thenReturn(Flux.just(CurrencyMother.cop()));
+        lenient().when(tasas.saveFromUsd(any(), any())).thenAnswer(inv -> {
+            guardada.set(true);
+            return Mono.empty();
+        });
+
+        StepVerifier.create(Flux.merge(
+                        usoConReloj.resolve("USD", "COP", HOY),
+                        usoConReloj.resolve("USD", "COP", HOY)))
+                .expectSubscription()
+                .then(() -> primerIntento.tryEmitError(new TimeoutException()))
+                .assertNext(tasa -> {
+                    assertThat(tasa.rate()).isEqualByComparingTo("4050");
+                    assertThat(tasa.rateDate()).isEqualTo(HOY.minusDays(1));
+                })
+                .assertNext(tasa -> {
+                    assertThat(tasa.rate()).isEqualByComparingTo("4050");
+                    assertThat(tasa.rateDate()).isEqualTo(HOY.minusDays(1));
+                })
+                .verifyComplete();
+
+        verify(proveedor, times(1)).latestFromUsd();
+        verify(tasas, never()).saveFromUsd(any(), any());
+
+        relojMovible.avanzar(Duration.ofMinutes(59));
+        StepVerifier.create(usoConReloj.resolve("USD", "COP", HOY))
+                .assertNext(tasa -> assertThat(tasa.rate()).isEqualByComparingTo("4050"))
+                .verifyComplete();
+        verify(proveedor, times(1)).latestFromUsd();
+
+        relojMovible.avanzar(Duration.ofMinutes(1));
+        StepVerifier.create(usoConReloj.resolve("USD", "COP", HOY))
+                .assertNext(tasa -> {
+                    assertThat(tasa.rate()).isEqualByComparingTo("4100");
+                    assertThat(tasa.rateDate()).isEqualTo(HOY);
+                })
+                .verifyComplete();
+        verify(proveedor, times(2)).latestFromUsd();
+    }
+
+    @Test
+    void trasErrorAlGuardarEnLlamadasConcurrentesLiberaElVueloYPermiteReintentoInmediato() {
+        AtomicBoolean guardada = new AtomicBoolean(false);
+        Sinks.One<Void> primerGuardado = Sinks.one();
+        when(tasas.findLatestFromUsd("COP", HOY)).thenAnswer(inv -> Mono.just(
+                guardada.get() ? usdA("COP", "4100", HOY) : usdA("COP", "4050", HOY.minusDays(1))));
+        when(proveedor.latestFromUsd()).thenReturn(Mono.just(Map.of("COP", new BigDecimal("4100"))));
+        when(monedas.findActive()).thenReturn(Flux.just(CurrencyMother.cop()));
+        when(tasas.saveFromUsd(any(), any()))
+                .thenReturn(primerGuardado.asMono())
+                .thenAnswer(inv -> {
+                    guardada.set(true);
+                    return Mono.empty();
+                });
+
+        StepVerifier.create(Flux.merge(
+                        casoDeUso.resolve("USD", "COP", HOY),
+                        casoDeUso.resolve("USD", "COP", HOY)))
+                .expectSubscription()
+                .then(() -> primerGuardado.tryEmitError(new IllegalStateException("base caida")))
+                .expectError(IllegalStateException.class)
+                .verify();
+
+        verify(proveedor, times(1)).latestFromUsd();
+
+        StepVerifier.create(casoDeUso.resolve("USD", "COP", HOY))
+                .assertNext(tasa -> {
+                    assertThat(tasa.rate()).isEqualByComparingTo("4100");
+                    assertThat(tasa.rateDate()).isEqualTo(HOY);
+                })
+                .verifyComplete();
+
+        verify(proveedor, times(2)).latestFromUsd();
+    }
+
+    private static final class RelojMovible extends Clock {
+
+        private Instant ahora;
+
+        RelojMovible(Instant inicio) {
+            this.ahora = inicio;
+        }
+
+        void avanzar(Duration cuanto) {
+            ahora = ahora.plus(cuanto);
+        }
+
+        @Override
+        public Instant instant() {
+            return ahora;
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return RELOJ.getZone();
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            throw new UnsupportedOperationException();
+        }
     }
 }
