@@ -99,11 +99,23 @@ el perfil `prod`.
 ### Requirement: Validación de la consulta
 `from`, `to` y `date` SHALL ser obligatorios. `from` y `to` SHALL ser códigos de monedas activas del
 catálogo, y `date` una fecha `AAAA-MM-DD`. Cada error SHALL salir como 400 `VALIDATION_ERROR` en el
-campo del parámetro.
+campo del parámetro, con `description` resuelta en el idioma de la petición (`es` o `en`) sin
+literales fijos.
 
 #### Scenario: Falta un parámetro
 - **WHEN** se pide `GET /api/exchange-rates?to=COP&date=2026-10-10`
-- **THEN** la respuesta es 400 con un error `VALIDATION_ERROR` en el campo `from`
+- **THEN** la respuesta es 400 con un error `VALIDATION_ERROR` en el campo `from` y `description`
+  traducida al idioma de la petición (`es` por defecto, `en` con `Accept-Language: en`)
+
+#### Scenario: Falta to
+- **WHEN** se pide `GET /api/exchange-rates?from=USD&date=2026-10-10`
+- **THEN** la respuesta es 400 con un error `VALIDATION_ERROR` en el campo `to` y `description`
+  traducida al idioma de la petición (`es` por defecto, `en` con `Accept-Language: en`)
+
+#### Scenario: Falta date
+- **WHEN** se pide `GET /api/exchange-rates?from=USD&to=COP`
+- **THEN** la respuesta es 400 con un error `VALIDATION_ERROR` en el campo `date` y `description`
+  traducida al idioma de la petición con la misma clave que los reportes por fecha
 
 #### Scenario: Moneda inexistente o inactiva
 - **WHEN** se pide `from=USD&to=XTS&date=2026-10-10` con `XTS` inactiva
@@ -150,3 +162,18 @@ valer para toda resolución que consulte al proveedor, sea del endpoint o del al
 #### Scenario: Alta de movimientos tras un fallo
 - **WHEN** el proveedor falló hace 10 minutos con el intervalo en 1 hora, y se crea un movimiento en una moneda sin fila de hoy
 - **THEN** el proveedor no se consulta, y el movimiento se convierte con la tasa anterior guardada
+
+### Requirement: Deduplicación de consultas concurrentes al proveedor
+Mientras haya un refresco de tasas en curso, las peticiones concurrentes que requieran actualizar las tasas de hoy SHALL compartir esa misma consulta en vuelo y MUST NOT disparar llamadas adicionales al proveedor. Al completarse o fallar el refresco, la consulta en vuelo SHALL liberarse para que una petición posterior pueda reintentar según las reglas de límite de consultas.
+
+#### Scenario: Peticiones concurrentes comparten una sola llamada al proveedor
+- **WHEN** varias peticiones simultáneas solicitan tasas de hoy sin fila guardada para ese día
+- **THEN** el proveedor se consulta una sola vez, todas las peticiones esperan ese refresco y resuelven con las tasas guardadas
+
+#### Scenario: Fallo del proveedor libera el vuelo y permite reintento posterior
+- **WHEN** varias peticiones simultáneas comparten un refresco cuyo proveedor falla
+- **THEN** todas resuelven con la tasa anterior guardada, la consulta en vuelo queda liberada y una petición posterior vuelve a consultar al proveedor una vez cumplido `tasas.reintento-tras-fallo`
+
+#### Scenario: Error al guardar libera el vuelo y permite reintento inmediato
+- **WHEN** el refresco en vuelo falla al persistir las tasas en base de datos
+- **THEN** la consulta en vuelo queda liberada sin activar el intervalo de reintento y una petición posterior vuelve a consultar al proveedor

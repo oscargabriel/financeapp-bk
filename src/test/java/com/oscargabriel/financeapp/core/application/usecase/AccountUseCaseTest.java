@@ -16,6 +16,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -28,6 +29,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.transaction.reactive.TransactionalOperator;
 
 import com.oscargabriel.financeapp.compartido.support.TextoEnEspanol;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
@@ -69,6 +71,15 @@ class AccountUseCaseTest {
 
     @Mock
     private RecurrenceRepositoryPort series;
+
+    @Mock
+    private TransactionalOperator transaccion;
+
+    @SuppressWarnings("unchecked")
+    @BeforeEach
+    void prepararTransaccion() {
+        lenient().when(transaccion.transactional(any(Mono.class))).thenAnswer(invocacion -> invocacion.getArgument(0));
+    }
 
     @Nested
     class Listar {
@@ -479,9 +490,24 @@ class AccountUseCaseTest {
         }
 
         @Test
+        void bloqueaLaCuentaDentroDeUnaTransaccionAntesDeValidarYActualizar() {
+            guardada(AccountMother.efectivo());
+            actualizacionPosible();
+
+            StepVerifier.create(useCase().update(AccountMother.USER_ID, AccountMother.EFECTIVO_ID,
+                            new UpdateAccountCommand("Bolsillo", null, null, null, null, null, null, null, null)))
+                    .expectNextCount(1)
+                    .verifyComplete();
+
+            verify(transaccion).transactional(any(Mono.class));
+            verify(cuentas).findActiveByIdsAndUserForUpdate(List.of(AccountMother.EFECTIVO_ID), AccountMother.USER_ID);
+            verify(cuentas, never()).findActiveByIdAndUser(any(), any());
+        }
+
+        @Test
         void daNotFoundSobreElIdCuandoLaCuentaNoEstaEntreLasVivasDelUsuario() {
-            when(cuentas.findActiveByIdAndUser(AccountMother.EFECTIVO_ID, AccountMother.USER_ID))
-                    .thenReturn(Mono.empty());
+            when(cuentas.findActiveByIdsAndUserForUpdate(List.of(AccountMother.EFECTIVO_ID), AccountMother.USER_ID))
+                    .thenReturn(Flux.empty());
 
             StepVerifier.create(useCase().update(AccountMother.USER_ID, AccountMother.EFECTIVO_ID,
                             new UpdateAccountCommand("Bolsillo", null, null, null, null, null, null, null, null)))
@@ -657,7 +683,8 @@ class AccountUseCaseTest {
         }
 
         private void guardada(Account cuenta) {
-            when(cuentas.findActiveByIdAndUser(cuenta.id(), AccountMother.USER_ID)).thenReturn(Mono.just(cuenta));
+            when(cuentas.findActiveByIdsAndUserForUpdate(List.of(cuenta.id()), AccountMother.USER_ID))
+                    .thenReturn(Flux.just(cuenta));
         }
 
         private void conSeries(UUID cuenta, long cuantas) {
@@ -680,6 +707,9 @@ class AccountUseCaseTest {
             StepVerifier.create(useCase().delete(AccountMother.USER_ID, AccountMother.CAJA_CHICA_ID))
                     .verifyComplete();
 
+            verify(transaccion).transactional(any(Mono.class));
+            verify(cuentas).findActiveByIdsAndUserForUpdate(List.of(AccountMother.CAJA_CHICA_ID), AccountMother.USER_ID);
+            verify(cuentas, never()).findActiveByIdAndUser(any(), any());
             verify(cuentas).softDelete(AccountMother.CAJA_CHICA_ID, AccountMother.USER_ID);
         }
 
@@ -695,8 +725,8 @@ class AccountUseCaseTest {
 
         @Test
         void daNotFoundSobreElIdCuandoLaCuentaNoEstaEntreLasVivasDelUsuario() {
-            when(cuentas.findActiveByIdAndUser(AccountMother.CAJA_CHICA_ID, AccountMother.USER_ID))
-                    .thenReturn(Mono.empty());
+            when(cuentas.findActiveByIdsAndUserForUpdate(List.of(AccountMother.CAJA_CHICA_ID), AccountMother.USER_ID))
+                    .thenReturn(Flux.empty());
 
             StepVerifier.create(useCase().delete(AccountMother.USER_ID, AccountMother.CAJA_CHICA_ID))
                     .expectErrorSatisfies(error -> esError(error, ErrorCategory.NOT_FOUND, ErrorCodes.NOT_FOUND, "id"))
@@ -839,7 +869,8 @@ class AccountUseCaseTest {
 
         private void guardada(Account cuenta) {
             UUID id = cuenta.id();
-            when(cuentas.findActiveByIdAndUser(id, AccountMother.USER_ID)).thenReturn(Mono.just(cuenta));
+            when(cuentas.findActiveByIdsAndUserForUpdate(List.of(id), AccountMother.USER_ID))
+                    .thenReturn(Flux.just(cuenta));
             lenient().when(cuentas.countScheduled(id)).thenReturn(Mono.just(0L));
             lenient().when(series.countActiveByAccount(id, AccountMother.USER_ID)).thenReturn(Mono.just(0L));
         }
@@ -860,7 +891,7 @@ class AccountUseCaseTest {
     }
 
     private AccountUseCase useCase() {
-        return new AccountUseCase(query, alDia, cuentas, monedas, series, RELOJ);
+        return new AccountUseCase(query, alDia, cuentas, monedas, series, transaccion, RELOJ);
     }
 
     private static void esError(Throwable error, ErrorCategory categoria, ErrorCodes codigo, String campo) {

@@ -1,8 +1,5 @@
 package com.oscargabriel.financeapp.compartido.infrastructure.config.logging;
 
-import java.util.HashMap;
-import java.util.Map;
-
 import org.reactivestreams.Subscription;
 import org.slf4j.MDC;
 import org.springframework.stereotype.Component;
@@ -40,42 +37,22 @@ public class ReactorMdcHook {
 
         @Override
         public void onSubscribe(Subscription s) {
-            copyMdcFromContext();
-            try {
-                actual.onSubscribe(s);
-            } finally {
-                MDC.clear();
-            }
+            ejecutarConMdc(() -> actual.onSubscribe(s));
         }
 
         @Override
         public void onNext(T t) {
-            copyMdcFromContext();
-            try {
-                actual.onNext(t);
-            } finally {
-                MDC.clear();
-            }
+            ejecutarConMdc(() -> actual.onNext(t));
         }
 
         @Override
         public void onError(Throwable t) {
-            copyMdcFromContext();
-            try {
-                actual.onError(t);
-            } finally {
-                MDC.clear();
-            }
+            ejecutarConMdc(() -> actual.onError(t));
         }
 
         @Override
         public void onComplete() {
-            copyMdcFromContext();
-            try {
-                actual.onComplete();
-            } finally {
-                MDC.clear();
-            }
+            ejecutarConMdc(actual::onComplete);
         }
 
         @Override
@@ -83,16 +60,22 @@ public class ReactorMdcHook {
             return actual.currentContext();
         }
 
-        private void copyMdcFromContext() {
-            Map<String, String> contextMap = new HashMap<>();
-            actual.currentContext().forEach((k, v) -> {
-                if (k instanceof String key && v != null) {
-                    contextMap.put(key, String.valueOf(v));
+        private void ejecutarConMdc(Runnable accion) {
+            Object requestId = actual.currentContext().getOrDefault(LoggingFilter.REQUEST_ID, null);
+            if (requestId == null) {
+                accion.run();
+                return;
+            }
+            String previo = MDC.get(LoggingFilter.REQUEST_ID);
+            MDC.put(LoggingFilter.REQUEST_ID, String.valueOf(requestId));
+            try {
+                accion.run();
+            } finally {
+                if (previo == null) {
+                    MDC.remove(LoggingFilter.REQUEST_ID);
+                } else {
+                    MDC.put(LoggingFilter.REQUEST_ID, previo);
                 }
-            });
-
-            if (!contextMap.isEmpty()) {
-                MDC.setContextMap(contextMap);
             }
         }
     }

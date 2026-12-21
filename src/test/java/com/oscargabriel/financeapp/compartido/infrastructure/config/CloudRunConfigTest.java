@@ -31,7 +31,7 @@ class CloudRunConfigTest {
         variables.put("DB_PASSWORD", "clave");
         variables.put("JWT_SECRET", "secreto-de-pruebas-de-32-bytes!!");
         variables.put("BASIC_USERNAME", "basic");
-        variables.put("BASIC_PASSWORD", "clave-basic");
+        variables.put("BASIC_PASSWORD", "clave-basic-de-pruebas-32-bytes!");
         variables.put("CORS_ALLOWED_ORIGINS", "*");
         variables.put("GEMINI_API_KEY", "clave-de-gemini");
         variables.put("GEMINI_MODEL", "modelo-de-pruebas");
@@ -77,15 +77,15 @@ class CloudRunConfigTest {
     @Test
     void laUrlExigeTlsPorDefecto() throws IOException {
         assertThat(configuracion(variablesDelServicio()).getRequiredProperty("spring.r2dbc.url"))
-                .isEqualTo("r2dbc:postgresql://ep-ejemplo.us-east-1.aws.neon.tech:5432/neondb?sslMode=require");
+                .isEqualTo("r2dbc:postgresql://ep-ejemplo.us-east-1.aws.neon.tech:5432/neondb?sslMode=verify-full");
     }
 
     @Test
     void elModoTlsSePuedeCambiarPorVariable() throws IOException {
         Map<String, Object> variables = variablesDelServicio();
-        variables.put("DB_SSL_MODE", "verify-full");
+        variables.put("DB_SSL_MODE", "require");
 
-        assertThat(configuracion(variables).getRequiredProperty("spring.r2dbc.url")).endsWith("?sslMode=verify-full");
+        assertThat(configuracion(variables).getRequiredProperty("spring.r2dbc.url")).endsWith("?sslMode=require");
     }
 
     /** 3 instancias de Cloud Run x 10 = 30 conexiones, frente a las 901 del plan Free de Neon. */
@@ -162,12 +162,15 @@ class CloudRunConfigTest {
         var porDefecto = configuracion(variables);
         assertThat(porDefecto.getRequiredProperty("asistente.mensajes-por-minuto", Integer.class)).isEqualTo(10);
         assertThat(porDefecto.getRequiredProperty("asistente.mensajes-por-24-horas", Integer.class)).isEqualTo(200);
+        assertThat(porDefecto.getRequiredProperty("asistente.cupo-max-entradas", Integer.class)).isEqualTo(10_000);
 
         variables.put("ASISTENTE_MENSAJES_POR_MINUTO", "15");
         variables.put("ASISTENTE_MENSAJES_POR_24_HORAS", "250");
+        variables.put("ASISTENTE_CUPO_MAX_ENTRADAS", "500");
         var ajustado = configuracion(variables);
         assertThat(ajustado.getRequiredProperty("asistente.mensajes-por-minuto", Integer.class)).isEqualTo(15);
         assertThat(ajustado.getRequiredProperty("asistente.mensajes-por-24-horas", Integer.class)).isEqualTo(250);
+        assertThat(ajustado.getRequiredProperty("asistente.cupo-max-entradas", Integer.class)).isEqualTo(500);
     }
 
     /** La aclaracion se recuerda 10 minutos salvo que el servicio diga otra cosa (FIN-136). */
@@ -248,6 +251,8 @@ class CloudRunConfigTest {
         assertThat(entorno.getRequiredProperty("login.intentos.max-fallos", Integer.class)).isEqualTo(5);
         assertThat(entorno.getRequiredProperty("login.intentos.ventana")).isEqualTo("15m");
         assertThat(entorno.getRequiredProperty("login.intentos.max-entradas", Integer.class)).isEqualTo(10_000);
+        assertThat(entorno.getRequiredProperty("login.intentos.max-fallos-ip", Integer.class)).isEqualTo(30);
+        assertThat(entorno.getRequiredProperty("login.intentos.ventana-ip")).isEqualTo("15m");
     }
 
     @Test
@@ -256,12 +261,16 @@ class CloudRunConfigTest {
         variables.put("LOGIN_INTENTOS_MAX_FALLOS", "3");
         variables.put("LOGIN_INTENTOS_VENTANA", "5m");
         variables.put("LOGIN_INTENTOS_MAX_ENTRADAS", "500");
+        variables.put("LOGIN_INTENTOS_MAX_FALLOS_IP", "20");
+        variables.put("LOGIN_INTENTOS_VENTANA_IP", "10m");
 
         StandardEnvironment entorno = configuracion(variables);
 
         assertThat(entorno.getRequiredProperty("login.intentos.max-fallos", Integer.class)).isEqualTo(3);
         assertThat(entorno.getRequiredProperty("login.intentos.ventana")).isEqualTo("5m");
         assertThat(entorno.getRequiredProperty("login.intentos.max-entradas", Integer.class)).isEqualTo(500);
+        assertThat(entorno.getRequiredProperty("login.intentos.max-fallos-ip", Integer.class)).isEqualTo(20);
+        assertThat(entorno.getRequiredProperty("login.intentos.ventana-ip")).isEqualTo("10m");
     }
 
     /** La sesion dura 24 horas desde el login sin tocar el servicio (FIN-47). */

@@ -9,11 +9,16 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.reactive.TransactionalOperator;
 
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
@@ -31,6 +36,7 @@ import com.oscargabriel.financeapp.core.domain.port.in.CreateTransactionsPort;
 import com.oscargabriel.financeapp.core.domain.port.in.ResolvePlanPort;
 import com.oscargabriel.financeapp.core.domain.port.in.TransactionPort;
 import com.oscargabriel.financeapp.core.domain.port.out.AccountQueryPort;
+import com.oscargabriel.financeapp.core.domain.port.out.AccountRepositoryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.CategoryQueryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.CurrencyQueryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.TransactionRepositoryPort;
@@ -50,6 +56,8 @@ public class TransactionUseCase implements TransactionPort {
     private final ResolvePlanPort planes;
     private final CurrencyQueryPort monedas;
     private final UserRepositoryPort usuarios;
+    private final AccountRepositoryPort cuentas;
+    private final TransactionalOperator transaccion;
     private final Clock clock;
 
     /** El alta sigue en su caso de uso porque el asistente tambien registra por ahi (design.md de FIN-131). */
@@ -70,27 +78,28 @@ public class TransactionUseCase implements TransactionPort {
      */
     @Override
     public Mono<Transaction> update(UUID userId, UUID transactionId, UpdateTransactionCommand parche) {
-        return repositorio.findByIdAndUser(transactionId, userId)
+        return transaccion.transactional(repositorio.findByIdAndUserForUpdate(transactionId, userId)
                 .switchIfEmpty(Mono.error(TransactionUseCase::noEncontrado))
                 .flatMap(TransactionUseCase::noCompartido)
                 .flatMap(guardado -> sinPartesPendientes(guardado, parche))
                 .flatMap(guardado -> Mono.zip(Mono.just(guardado),
                         ReferenciasDelUsuario.de(userId, cuentasDelUsuario, categoriasDelUsuario),
                         paraLasCuotas(guardado, parche, userId)))
-                .map(guardadoYReferencias -> {
+                .flatMap(guardadoYReferencias -> {
                     Transaction guardado = guardadoYReferencias.getT1();
                     ReferenciasDelUsuario referencias = guardadoYReferencias.getT2();
                     Instant ahora = clock.instant();
                     Transaction modificado = new ParcheDeMovimiento(referencias, guardadoYReferencias.getT3(), ahora)
                             .aplicar(guardado, parche);
-                    referencias.saldos().exigir(SaldoNoNegativo.diferencia(SaldoNoNegativo.efecto(modificado, ahora),
-                            SaldoNoNegativo.efecto(guardado, ahora)), "amount");
-                    return modificado;
-                })
-                .flatMap(modificado -> repositorio.update(modificado)
-                        .flatMap(actualizado -> actualizado
-                                ? Mono.just(modificado)
-                                : Mono.error(noEncontrado())));
+                    Map<UUID, BigDecimal> diferencia = SaldoNoNegativo.diferencia(
+                            SaldoNoNegativo.efecto(modificado, ahora),
+                            SaldoNoNegativo.efecto(guardado, ahora));
+                    return validarSaldo(userId, cuentasConfirmadas(guardado, modificado), diferencia, "amount")
+                            .then(Mono.defer(() -> repositorio.update(modificado)))
+                            .flatMap(actualizado -> actualizado
+                                    ? Mono.just(modificado)
+                                    : Mono.error(noEncontrado()));
+                }));
     }
 
     /**
@@ -139,18 +148,39 @@ public class TransactionUseCase implements TransactionPort {
      */
     @Override
     public Mono<Void> delete(UUID userId, UUID transactionId) {
-        return repositorio.findByIdAndUser(transactionId, userId)
+        return transaccion.transactional(repositorio.findByIdAndUserForUpdate(transactionId, userId)
                 .switchIfEmpty(Mono.error(TransactionUseCase::noEncontrado))
                 .flatMap(TransactionUseCase::noCompartido)
-                .zipWith(cuentasDelUsuario.findByUser(userId, true).collectMap(Account::id))
-                .doOnNext(guardadoYCuentas -> new SaldoNoNegativo(guardadoYCuentas.getT2()).exigir(
-                        SaldoNoNegativo.diferencia(Map.of(),
-                                SaldoNoNegativo.efecto(guardadoYCuentas.getT1(), clock.instant())),
+                .flatMap(guardado -> validarSaldo(userId,
+                        cuentasConfirmadas(guardado),
+                        SaldoNoNegativo.diferencia(Map.of(), SaldoNoNegativo.efecto(guardado, clock.instant())),
                         "id"))
-                .flatMap(validado -> repositorio.deleteByIdAndUser(transactionId, userId))
+                .then(Mono.defer(() -> repositorio.deleteByIdAndUser(transactionId, userId)))
                 .flatMap(borrado -> borrado
                         ? Mono.<Void>empty()
-                        : Mono.error(noEncontrado()));
+                        : Mono.error(noEncontrado())));
+    }
+
+    private static Set<UUID> cuentasConfirmadas(Transaction... movimientos) {
+        return Stream.of(movimientos)
+                .filter(t -> t.status() == TransactionStatus.CONFIRMED)
+                .flatMap(t -> Stream.of(t.accountId(), t.destinationAccountId()))
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+    }
+
+    private Mono<Void> validarSaldo(UUID userId, Set<UUID> aBloquear, Map<UUID, BigDecimal> diferencia, String campo) {
+        if (aBloquear.isEmpty()) {
+            return Mono.empty();
+        }
+        return cuentas.findActiveByIdsAndUserForUpdate(aBloquear, userId)
+                .collectMap(Account::id)
+                .doOnNext(bloqueadas -> {
+                    if (!diferencia.isEmpty()) {
+                        new SaldoNoNegativo(bloqueadas).exigir(diferencia, campo);
+                    }
+                })
+                .then();
     }
 
     /**

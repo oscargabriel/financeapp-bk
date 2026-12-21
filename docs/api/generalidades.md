@@ -213,10 +213,11 @@ Una cuenta `CASH`, `DEBIT`, `SAVINGS`, `INVESTMENT` u `OTHER` no puede quedar po
 | `POST /api/transactions/groups/{groupId}/approve` | Confirmar el grupo entero deja la cuenta en negativo | `[i].amount` |
 | `POST /api/transactions/pending/approve` | Aprobar el pendiente, después de los aprobados antes que él en el lote, deja la cuenta en negativo. No es un 409: sale en `failed` y los demás se aprueban | `amount` |
 | `PATCH /api/accounts/{id}` | Bajar `initialBalance` deja el saldo en negativo | `initialBalance` |
+| `POST /api/recurrences` | El efecto neto de las ocurrencias hasta hoy deja una cuenta no `CREDIT` en negativo | `amount` |
+| `PATCH /api/recurrences/{id}` | Con `scope: ALL`, cambiar `amount` o `accountId` sobre ocurrencias hasta hoy deja una cuenta no `CREDIT` en negativo | `amount` |
 
 **No se valida** en lo que llega solo: un programado que alcanza su fecha, ni las ocurrencias que las
-series crean al consultar. Esas pueden dejar una cuenta en negativo. Tampoco en el alta ni la
-edición de una serie (ver [Series recurrentes](recurrentes.md#series-recurrentes)).
+series crean al consultar. Esas pueden dejar una cuenta en negativo.
 
 ## CORS
 

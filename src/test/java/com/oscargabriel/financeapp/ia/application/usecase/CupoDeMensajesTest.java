@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.lang.reflect.Modifier;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -15,6 +16,8 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -178,8 +181,152 @@ class CupoDeMensajesTest {
         }
     }
 
+    @Test
+    void elMapaNoSuperaElTopeConfigurado() {
+        var cupoAcotado = cupo(10, 200, 2);
+        cupoAcotado.admitir(USUARIO);
+        ahora(INICIO.plusSeconds(1));
+        cupoAcotado.admitir(OTRO);
+        ahora(INICIO.plusSeconds(2));
+        cupoAcotado.admitir(USUARIO);
+        ahora(INICIO.plusSeconds(3));
+
+        cupoAcotado.admitir(NUEVO);
+
+        var historiales = (Map<?, ?>) ReflectionTestUtils.getField(cupoAcotado, "historiales");
+        assertThat(historiales).hasSize(2);
+        assertThat(historiales.containsKey(USUARIO)).isTrue();
+        assertThat(historiales.containsKey(NUEVO)).isTrue();
+        assertThat(historiales.containsKey(OTRO)).isFalse();
+    }
+
+    @Test
+    void purgaLasEntradasVencidasAntesDeDesalojarVigentes() {
+        var cupoAcotado = cupo(10, 200, 2);
+        cupoAcotado.admitir(USUARIO);
+        ahora(INICIO.plus(Duration.ofHours(1)));
+        cupoAcotado.admitir(OTRO);
+
+        ahora(INICIO.plus(Duration.ofHours(24)));
+        cupoAcotado.admitir(NUEVO);
+
+        var historiales = (Map<?, ?>) ReflectionTestUtils.getField(cupoAcotado, "historiales");
+        assertThat(historiales).hasSize(2);
+        assertThat(historiales.containsKey(OTRO)).isTrue();
+        assertThat(historiales.containsKey(NUEVO)).isTrue();
+        assertThat(historiales.containsKey(USUARIO)).isFalse();
+    }
+
+    @Test
+    void usuariosDistintosNoCompitenPorUnCandadoGlobal() throws Exception {
+        assertThat(Modifier.isSynchronized(CupoDeMensajes.class.getDeclaredMethod("admitir", UUID.class).getModifiers()))
+                .isFalse();
+
+        var usuarios = List.of(
+                UUID.fromString("00000000-0000-0000-0000-000000000011"),
+                UUID.fromString("00000000-0000-0000-0000-000000000012"),
+                UUID.fromString("00000000-0000-0000-0000-000000000013"),
+                UUID.fromString("00000000-0000-0000-0000-000000000014"));
+        int mensajesPorUsuario = 5;
+        var salida = new CyclicBarrier(usuarios.size() * mensajesPorUsuario);
+        try (var ejecutor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var futuros = usuarios.stream()
+                    .flatMap(id -> java.util.stream.IntStream.range(0, mensajesPorUsuario).mapToObj(i -> ejecutor.submit(() -> {
+                        salida.await(5, TimeUnit.SECONDS);
+                        cupo.admitir(id);
+                        return null;
+                    })))
+                    .toList();
+            for (var futuro : futuros) {
+                futuro.get(5, TimeUnit.SECONDS);
+            }
+        }
+
+        @SuppressWarnings("unchecked")
+        var historiales = (Map<UUID, List<Instant>>) ReflectionTestUtils.getField(cupo, "historiales");
+        assertThat(historiales).hasSize(usuarios.size());
+        for (UUID id : usuarios) {
+            assertThat(historiales.get(id)).hasSize(mensajesPorUsuario);
+        }
+    }
+
+    @Test
+    void mantieneOrdenCronologicoConPeticionesConcurrentesDelMismoUsuario() throws Exception {
+        var cupoAmplio = cupo(1_000, 1_000);
+        var secuencia = new AtomicLong();
+        when(reloj.instant()).thenAnswer(invocacion -> INICIO.plusMillis(secuencia.incrementAndGet()));
+
+        int hilos = 8;
+        int rondas = 100;
+        var salida = new CyclicBarrier(hilos);
+        try (var ejecutor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var futuros = java.util.stream.IntStream.range(0, hilos)
+                    .mapToObj(h -> ejecutor.submit(() -> {
+                        for (int r = 0; r < rondas; r++) {
+                            salida.await(5, TimeUnit.SECONDS);
+                            cupoAmplio.admitir(USUARIO);
+                        }
+                        return null;
+                    }))
+                    .toList();
+            for (var futuro : futuros) {
+                futuro.get(10, TimeUnit.SECONDS);
+            }
+        }
+
+        @SuppressWarnings("unchecked")
+        var historiales = (Map<UUID, List<Instant>>) ReflectionTestUtils.getField(cupoAmplio, "historiales");
+        assertThat(historiales.get(USUARIO)).hasSize(hilos * rondas).isSorted();
+    }
+
+    @Test
+    void mantieneVentanaYDesalojoConConcurrenciaDelMismoUsuario() throws Exception {
+        var cupoAcotado = cupo(5, 10, 2);
+        var secuencia = new AtomicLong();
+        when(reloj.instant()).thenAnswer(invocacion -> INICIO.plusMillis(secuencia.incrementAndGet()));
+
+        int hilos = 10;
+        var salida = new CyclicBarrier(hilos);
+        var admitidos = new AtomicInteger();
+        var rechazados = new AtomicInteger();
+        try (var ejecutor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var futuros = java.util.stream.IntStream.range(0, hilos)
+                    .mapToObj(h -> ejecutor.submit(() -> {
+                        salida.await(5, TimeUnit.SECONDS);
+                        try {
+                            cupoAcotado.admitir(USUARIO);
+                            admitidos.incrementAndGet();
+                        } catch (DemasiadasPeticionesException e) {
+                            assertThat(e.getEspera()).isPositive();
+                            rechazados.incrementAndGet();
+                        }
+                        return null;
+                    }))
+                    .toList();
+            for (var futuro : futuros) {
+                futuro.get(5, TimeUnit.SECONDS);
+            }
+        }
+
+        assertThat(admitidos.get()).isEqualTo(5);
+        assertThat(rechazados.get()).isEqualTo(5);
+
+        @SuppressWarnings("unchecked")
+        var historiales = (Map<UUID, List<Instant>>) ReflectionTestUtils.getField(cupoAcotado, "historiales");
+        assertThat(historiales.get(USUARIO)).hasSize(5).isSorted();
+
+        ahora(INICIO.plusSeconds(120));
+        cupoAcotado.admitir(OTRO);
+        cupoAcotado.admitir(NUEVO);
+        assertThat(historiales).hasSize(2).containsKeys(OTRO, NUEVO);
+    }
+
     private CupoDeMensajes cupo(int minuto, int dia) {
-        return new CupoDeMensajes(reloj, new CupoDeMensajesProperties(minuto, dia));
+        return cupo(minuto, dia, 10_000);
+    }
+
+    private CupoDeMensajes cupo(int minuto, int dia, int maxEntradas) {
+        return new CupoDeMensajes(reloj, new CupoDeMensajesProperties(minuto, dia, maxEntradas));
     }
 
     private void ahora(Instant instante) {

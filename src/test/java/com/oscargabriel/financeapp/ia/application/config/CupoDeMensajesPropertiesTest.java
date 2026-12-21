@@ -19,22 +19,29 @@ class CupoDeMensajesPropertiesTest {
             .withUserConfiguration(Config.class);
 
     @Test
-    void arrancaConDosTopesPositivos() {
-        contexto.withPropertyValues("asistente.mensajes-por-minuto=10", "asistente.mensajes-por-24-horas=200")
+    void arrancaConTopesPositivos() {
+        contexto.withPropertyValues(
+                "asistente.mensajes-por-minuto=10",
+                "asistente.mensajes-por-24-horas=200",
+                "asistente.cupo-max-entradas=10000")
                 .run(arrancado -> {
                     assertThat(arrancado).hasNotFailed();
                     assertThat(arrancado.getBean(CupoDeMensajesProperties.class))
-                            .isEqualTo(new CupoDeMensajesProperties(10, 200));
+                            .isEqualTo(new CupoDeMensajesProperties(10, 200, 10000));
                 });
     }
 
     @ParameterizedTest
     @CsvSource({
-            "0, 200, mensajesPorMinuto", "-1, 200, mensajesPorMinuto",
-            "10, 0, mensajesPor24Horas", "10, -1, mensajesPor24Horas"
+            "0, 200, 10000, mensajesPorMinuto", "-1, 200, 10000, mensajesPorMinuto",
+            "10, 0, 10000, mensajesPor24Horas", "10, -1, 10000, mensajesPor24Horas",
+            "10, 200, 0, cupoMaxEntradas", "10, 200, -1, cupoMaxEntradas"
     })
-    void rechazaUnTopeQueNoEsPositivo(int minuto, int dia, String campo) {
-        contexto.withPropertyValues("asistente.mensajes-por-minuto=" + minuto, "asistente.mensajes-por-24-horas=" + dia)
+    void rechazaUnTopeQueNoEsPositivo(int minuto, int dia, int maxEntradas, String campo) {
+        contexto.withPropertyValues(
+                "asistente.mensajes-por-minuto=" + minuto,
+                "asistente.mensajes-por-24-horas=" + dia,
+                "asistente.cupo-max-entradas=" + maxEntradas)
                 .run(arrancado -> {
                     assertThat(arrancado).hasFailed();
                     assertThat(mensajes(arrancado.getStartupFailure())).anyMatch(mensaje -> mensaje.contains(campo));

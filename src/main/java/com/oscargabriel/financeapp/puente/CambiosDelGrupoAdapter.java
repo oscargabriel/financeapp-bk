@@ -61,6 +61,9 @@ public class CambiosDelGrupoAdapter implements GroupChangesPort {
     @Override
     public Mono<GroupOutcome> apply(UUID userId, GroupChanges cambios) {
         List<PendingCorrection> correcciones = cambios.correcciones();
+        if (correcciones.isEmpty() && cambios.descartar().isEmpty()) {
+            return Mono.defer(() -> confirmar(userId, cambios.confirmar()));
+        }
         return transaccion.transactional(Flux.range(0, correcciones.size())
                 .concatMap(i -> transacciones.update(userId, correcciones.get(i).transactionId(),
                         comando(correcciones.get(i)))

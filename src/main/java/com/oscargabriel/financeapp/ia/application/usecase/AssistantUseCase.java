@@ -91,8 +91,11 @@ public class AssistantUseCase implements AssistantPort {
     private static final int MAX_DECIMALES = 4;
     private static final int MAX_ENTEROS = 13;
     private static final int MAX_CUOTAS = 48;
+    private static final int MAX_MOVIMIENTOS_POR_TURNO = 25;
+    private static final int MAX_FILAS_CONSULTA = 500;
     private static final String SUJETO_CUENTA = "asistente.sujeto.cuenta";
     private static final String SIN_CAMBIOS = "asistente.correccion.sin-cambios";
+    private static final String DEMASIADOS_MOVIMIENTOS = "asistente.demasiados-movimientos";
 
     private final AssistantModelPort modelo;
     private final NamesQueryPort nombres;
@@ -177,10 +180,10 @@ public class AssistantUseCase implements AssistantPort {
      * (FIN-277), que guarda la conversacion sin olvidar el grupo.
      */
     private record Atendida(AssistantDecision decision, AssistantReply respuesta, boolean sinCambios,
-            boolean repetido) {
+            boolean repetido, boolean sinRecordar) {
 
         Atendida(AssistantDecision decision, AssistantReply respuesta, boolean sinCambios) {
-            this(decision, respuesta, sinCambios, false);
+            this(decision, respuesta, sinCambios, false, false);
         }
 
         /**
@@ -201,7 +204,7 @@ public class AssistantUseCase implements AssistantPort {
         return ejecutar(userId, canal, decision, suyo, prefs, grupo)
                 .map(respuesta -> new Atendida(decision, respuesta, false))
                 .onErrorResume(Aclaracion.class, a -> Mono.just(new Atendida(decision,
-                        AssistantReply.aclaracion(a.texto(textos, idioma)), a.esSinCambios())))
+                        AssistantReply.aclaracion(a.texto(textos, idioma)), a.esSinCambios(), false, a.sinRecordar())))
                 .onErrorResume(AssistantUseCase::esDeValidacion, e -> Mono.just(new Atendida(decision,
                         AssistantReply.aclaracion(descripciones(e, idioma)), false)));
     }
@@ -226,7 +229,7 @@ public class AssistantUseCase implements AssistantPort {
                 .ofType(AssistantDecision.CrearMovimientos.class)
                 .filter(alta -> coincideConElGrupo(alta, grupo.get()))
                 .map(alta -> new Atendida(alta, AssistantReply.aclaracion(textos.texto("asistente.repetido.pregunta",
-                        List.of(alta.movimientos().size()), prefs.idioma())), false, true))
+                        List.of(alta.movimientos().size()), prefs.idioma())), false, true, false))
                 .switchIfEmpty(comoSiempre);
     }
 
@@ -350,6 +353,9 @@ public class AssistantUseCase implements AssistantPort {
         }
         if (decision instanceof AssistantDecision.CrearMovimientos c) {
             if (respuesta.intent() == AssistantReply.AssistantIntent.NEEDS_CLARIFICATION) {
+                if (atendida.sinRecordar()) {
+                    return conversaciones.delete(userId, canal);
+                }
                 Mono<Void> guardada = conversaciones.save(userId, canal,
                         new AssistantConversation(c.movimientos(), respuesta.message(), clock.instant()));
                 if (atendida.repetido()) {
@@ -402,8 +408,14 @@ public class AssistantUseCase implements AssistantPort {
      */
     private Mono<AssistantReply> crear(UUID userId, AssistantChannel canal,
             List<AssistantDecision.CrearMovimiento> llamadas, DelUsuario suyo, PreferenciasDelUsuario prefs) {
+        if (llamadas.size() > MAX_MOVIMIENTOS_POR_TURNO) {
+            throw new Aclaracion(DEMASIADOS_MOVIMIENTOS, MAX_MOVIMIENTOS_POR_TURNO);
+        }
         Locale idioma = prefs.idioma();
         llamadas = conOtros(llamadas, textos.texto("asistente.recibo.otros", List.of(), idioma));
+        if (llamadas.size() > MAX_MOVIMIENTOS_POR_TURNO) {
+            throw new Aclaracion(DEMASIADOS_MOVIMIENTOS, MAX_MOVIMIENTOS_POR_TURNO);
+        }
         List<Resuelto> resueltos = new ArrayList<>(llamadas.size());
         for (int i = 0; i < llamadas.size(); i++) {
             try {
@@ -761,6 +773,9 @@ public class AssistantUseCase implements AssistantPort {
     private Mono<AssistantReply> consultarMovimientos(UUID userId, AssistantDecision.ConsultarMovimientos q,
             DelUsuario suyo, PreferenciasDelUsuario prefs) {
         Rango rango = rango(q.desde(), q.hasta(), prefs);
+        if (rango.desde().plusYears(1).isBefore(rango.hasta())) {
+            throw new Aclaracion("asistente.rango.max-un-anio");
+        }
         TransactionType tipo = tipo(q.tipo(), false);
         Set<UUID> categoria = q.categoria() == null ? Set.of() : Set.of(suyo.categoria(q.categoria()).id());
         Set<UUID> cuenta = q.cuenta() == null ? Set.of() : Set.of(suyo.cuenta(q.cuenta(), SUJETO_CUENTA).id());
@@ -768,9 +783,15 @@ public class AssistantUseCase implements AssistantPort {
                 tipo == null ? Set.of() : Set.of(tipo));
         return series.catchUp(userId)
                 .then(Mono.defer(() -> Mono.zip(reportes.findBaseCurrency(userId),
-                        reportes.findMovements(userId, filtro, clock.instant()).collectList())))
-                .map(t -> AssistantReport.of(rango.desde(), rango.hasta(), t.getT1(), t.getT2()))
-                .map(r -> AssistantReply.reporte(resumen(r, prefs), r));
+                        reportes.findMovements(userId, filtro, clock.instant(), MAX_FILAS_CONSULTA + 1)
+                                .collectList())))
+                .map(t -> {
+                    List<AssistantReport.Item> filas = t.getT2();
+                    boolean truncado = filas.size() > MAX_FILAS_CONSULTA;
+                    List<AssistantReport.Item> visibles = truncado ? filas.subList(0, MAX_FILAS_CONSULTA) : filas;
+                    AssistantReport reporte = AssistantReport.of(rango.desde(), rango.hasta(), t.getT1(), visibles);
+                    return AssistantReply.reporte(resumen(reporte, prefs, truncado), reporte);
+                });
     }
 
     private Mono<AssistantReply> consultarSaldo(UUID userId, AssistantDecision.ConsultarSaldo s,
@@ -901,10 +922,15 @@ public class AssistantUseCase implements AssistantPort {
         return texto;
     }
 
-    private String resumen(AssistantReport r, PreferenciasDelUsuario prefs) {
-        return textos.texto("asistente.resumen.movimientos", List.of(fecha(r.from(), prefs), fecha(r.to(), prefs),
+    private String resumen(AssistantReport r, PreferenciasDelUsuario prefs, boolean truncado) {
+        String base = textos.texto("asistente.resumen.movimientos", List.of(fecha(r.from(), prefs), fecha(r.to(), prefs),
                 r.transactions().size(), dinero(r.income(), r.currencyCode(), prefs),
                 dinero(r.expense(), r.currencyCode(), prefs), dinero(r.net(), r.currencyCode(), prefs)), prefs.idioma());
+        if (!truncado) {
+            return base;
+        }
+        return base + " " + textos.texto("asistente.resumen.movimientos-truncados",
+                List.of(MAX_FILAS_CONSULTA), prefs.idioma());
     }
 
     private String resumen(AssistantBalance b, PreferenciasDelUsuario prefs) {
@@ -990,6 +1016,10 @@ public class AssistantUseCase implements AssistantPort {
 
         boolean esSinCambios() {
             return SIN_CAMBIOS.equals(clave);
+        }
+
+        boolean sinRecordar() {
+            return DEMASIADOS_MOVIMIENTOS.equals(clave);
         }
 
         String texto(TextoTraducidoPort textos, Locale idioma) {

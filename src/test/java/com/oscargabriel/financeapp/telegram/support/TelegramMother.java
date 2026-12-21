@@ -192,11 +192,15 @@ public final class TelegramMother {
     }
 
     public static String mensajeDeTexto() {
+        return mensajeDeTexto("hola");
+    }
+
+    public static String mensajeDeTexto(String texto) {
         return """
                 {"update_id":10001,"message":{"message_id":1,"date":1791590401,
                  "from":{"id":%d,"is_bot":false,"first_name":"Prueba"},
-                 "chat":{"id":%d,"type":"private","first_name":"Prueba"},"text":"hola"}}"""
-                .formatted(CHAT, CHAT);
+                 "chat":{"id":%d,"type":"private","first_name":"Prueba"},"text":"%s"}}"""
+                .formatted(CHAT, CHAT, texto);
     }
 
     /** Un texto cuyo remitente trae el language_code dado. */

@@ -11,12 +11,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeoutException;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.reactive.ReactorClientHttpConnector;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientRequestException;
@@ -33,8 +36,10 @@ import com.oscargabriel.financeapp.ia.domain.model.AssistantFile;
 import com.oscargabriel.financeapp.ia.domain.model.AssistantMessage;
 import com.oscargabriel.financeapp.ia.domain.port.out.AssistantModelPort;
 
+import io.netty.channel.ChannelOption;
 import lombok.extern.slf4j.Slf4j;
 import reactor.core.publisher.Mono;
+import reactor.netty.http.client.HttpClient;
 import reactor.util.retry.Retry;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -54,6 +59,9 @@ import tools.jackson.databind.ObjectMapper;
 public class GeminiAssistantAdapter implements AssistantModelPort {
 
     private static final Duration ESPERA_REINTENTO = Duration.ofMillis(500);
+    private static final int MAX_OUTPUT_TOKENS = 8192;
+    private static final int MAX_IN_MEMORY_BYTES = 1024 * 1024;
+    private static final Pattern MARCADORES = Pattern.compile("\\{([a-z]+)\\}");
     private static final String NO_DISPONIBLE = "error.asistente.no-disponible";
     private static final Set<String> FUNCIONES_DEL_GRUPO = Set.of("corregir_movimiento", "confirmar_movimientos",
             "descartar_movimientos");
@@ -78,6 +86,8 @@ public class GeminiAssistantAdapter implements AssistantModelPort {
             ObjectMapper json) {
         this.webClient = WebClient.builder()
                 .baseUrl(baseUrl)
+                .clientConnector(new ReactorClientHttpConnector(crearHttpClient(intento)))
+                .codecs(codecs -> codecs.defaultCodecs().maxInMemorySize(MAX_IN_MEMORY_BYTES))
                 .defaultHeader("x-goog-api-key", apiKey)
                 .build();
         this.model = model;
@@ -91,6 +101,12 @@ public class GeminiAssistantAdapter implements AssistantModelPort {
         this.funcionesSinGrupo = funciones.stream()
                 .filter(f -> !FUNCIONES_DEL_GRUPO.contains(f.path("name").asString()))
                 .toList();
+    }
+
+    static HttpClient crearHttpClient(Duration timeoutIntento) {
+        int connectTimeoutMs = Math.max(1, (int) Math.min(5_000L, timeoutIntento.toMillis()));
+        return HttpClient.create()
+                .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, connectTimeoutMs);
     }
 
     /**
@@ -137,6 +153,7 @@ public class GeminiAssistantAdapter implements AssistantModelPort {
         return Map.of(
                 "systemInstruction", Map.of("parts", List.of(Map.of("text", instruccion(contexto)))),
                 "contents", List.of(Map.of("role", "user", "parts", partes(mensaje))),
+                "generationConfig", Map.of("maxOutputTokens", MAX_OUTPUT_TOKENS),
                 "tools", List.of(Map.of("functionDeclarations",
                         contexto.grupo().isEmpty() ? funcionesSinGrupo : funciones)),
                 // Con AUTO Gemini no hace cumplir required y devuelve llamadas sin tipo (FIN-272, decisión 1).
@@ -162,12 +179,12 @@ public class GeminiAssistantAdapter implements AssistantModelPort {
     }
 
     private String instruccion(AssistantContext contexto) {
-        String base = instrucciones
-                .replace("{hoy}", contexto.hoy().toString())
-                .replace("{cuentas}", lista(contexto.cuentas().stream()))
-                .replace("{tarjetas}", lista(contexto.tarjetas().stream()))
-                .replace("{categorias}", lista(contexto.categorias().stream()
-                        .map(c -> c.nombre() + ": " + c.ambito().name())));
+        String base = plantilla(instrucciones, Map.of(
+                "hoy", contexto.hoy().toString(),
+                "cuentas", lista(contexto.cuentas().stream()),
+                "tarjetas", lista(contexto.tarjetas().stream()),
+                "categorias", lista(contexto.categorias().stream()
+                        .map(c -> c.nombre() + ": " + c.ambito().name()))));
         String conAclaracion = contexto.pendiente() == null ? base : base + aclaracion(contexto.pendiente());
         return contexto.grupo().isEmpty() ? conAclaracion : conAclaracion + grupo(contexto.grupo());
     }
@@ -177,9 +194,9 @@ public class GeminiAssistantAdapter implements AssistantModelPort {
      * linea por pendiente con su numero y sin id.
      */
     private String grupo(List<PendienteDelGrupo> pendientes) {
-        return grupoRecordado.replace("{movimientos}", pendientes.stream()
+        return plantilla(grupoRecordado, Map.of("movimientos", pendientes.stream()
                 .map(GeminiAssistantAdapter::linea)
-                .collect(Collectors.joining("\n")));
+                .collect(Collectors.joining("\n"))));
     }
 
     private static String linea(PendienteDelGrupo p) {
@@ -201,15 +218,22 @@ public class GeminiAssistantAdapter implements AssistantModelPort {
      * decision 3): un movimiento por linea, como la llamada que el modelo tendria que repetir.
      */
     private String aclaracion(AssistantConversation pendiente) {
-        return aclaracionPendiente
-                .replace("{movimientos}", pendiente.movimientos().stream()
+        return plantilla(aclaracionPendiente, Map.of(
+                "movimientos", pendiente.movimientos().stream()
                         .map(m -> "crear_movimiento " + json.writeValueAsString(FuncionesDelAsistente.argumentos(m)))
-                        .collect(Collectors.joining("\n")))
-                .replace("{aclaracion}", pendiente.aclaracion());
+                        .collect(Collectors.joining("\n")),
+                "aclaracion", enUnaLinea(pendiente.aclaracion())));
+    }
+
+    private static String plantilla(String texto, Map<String, String> valores) {
+        return MARCADORES.matcher(texto).replaceAll(match -> {
+            String valor = valores.get(match.group(1));
+            return valor == null ? Matcher.quoteReplacement(match.group()) : Matcher.quoteReplacement(valor);
+        });
     }
 
     private static String lista(java.util.stream.Stream<String> nombres) {
-        String texto = nombres.map(n -> "- " + n).collect(Collectors.joining("\n"));
+        String texto = nombres.map(n -> "- " + enUnaLinea(n)).collect(Collectors.joining("\n"));
         return texto.isEmpty() ? "(ninguna)" : texto;
     }
 

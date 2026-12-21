@@ -92,10 +92,7 @@ public class ResolveExchangeRateUseCase implements ResolveExchangeRatePort {
      * se anota con las filas ya guardadas: un error al guardar no impide volver a consultar (FA-121).
      */
     private Mono<Void> guardarDelProveedor(LocalDate hoy) {
-        if (!consultas.sePuedeConsultar()) {
-            return Mono.empty();
-        }
-        return proveedor.latestFromUsd()
+        return consultas.ejecutarSiPuede(() -> proveedor.latestFromUsd()
                 .doOnError(e -> consultas.anotarFallo())
                 .onErrorResume(e -> Mono.empty())
                 .flatMap(respuesta -> monedas.findActive()
@@ -104,6 +101,6 @@ public class ResolveExchangeRateUseCase implements ResolveExchangeRatePort {
                         .collectMap(codigo -> codigo, respuesta::get)
                         .filter(activas -> !activas.isEmpty())
                         .flatMap(activas -> tasas.saveFromUsd(hoy, activas))
-                        .doOnSuccess(sinValor -> consultas.anotarExito()));
+                        .doOnSuccess(sinValor -> consultas.anotarExito())));
     }
 }

@@ -15,57 +15,53 @@ import com.oscargabriel.financeapp.reportes.domain.port.out.GeneradorDePdfPort;
 
 import net.sf.jasperreports.engine.JRDataSource;
 import net.sf.jasperreports.engine.JRException;
-import net.sf.jasperreports.engine.JasperCompileManager;
 import net.sf.jasperreports.engine.JasperExportManager;
 import net.sf.jasperreports.engine.JasperFillManager;
 import net.sf.jasperreports.engine.JasperPrint;
 import net.sf.jasperreports.engine.JasperReport;
 import net.sf.jasperreports.engine.data.JRMapCollectionDataSource;
-import reactor.core.publisher.Mono;
-import reactor.core.scheduler.Schedulers;
+import net.sf.jasperreports.engine.util.JRLoader;
 
 /**
- * Dibuja el resumen general con la plantilla {@code reportes/resumen-general.jrxml} (FIN-209, design.md, decisiones 4
- * y 5). Compilar y llenar leen recursos y fuentes: todo corre en {@code boundedElastic}, nunca en el hilo que
- * suscribe. Las dos plantillas (la principal y la de categorias, FIN-221) se compilan en la primera peticion y se
- * guardan, junto con la paleta de la grafica que se lee de la hoja de estilos (FIN-225).
+ * Dibuja el resumen general con la plantilla precompilada {@code reportes/resumen-general.jasper} (FIN-209, FIN-316).
+ * Carga las dos plantillas precompiladas (la principal y la de categorias, FIN-221) junto con la paleta de la grafica
+ * (FIN-225) una sola vez al construir el bean; el caso de uso ejecuta este adaptador en {@code boundedElastic}.
  */
 @Component
 public class ResumenJasperAdapter implements GeneradorDePdfPort {
 
-    private static final String RESUMEN = "/reportes/resumen-general.jrxml";
-    private static final String CATEGORIAS = "/reportes/resumen-categorias.jrxml";
+    private static final String RESUMEN = "/reportes/resumen-general.jasper";
+    private static final String CATEGORIAS = "/reportes/resumen-categorias.jasper";
 
     record Plantillas(JasperReport resumen, JasperReport categorias, PaletaDeLaGrafica paleta) {
     }
 
-    private volatile Plantillas compiladas;
+    private final Plantillas plantillas;
+
+    public ResumenJasperAdapter() {
+        try {
+            this.plantillas = new Plantillas(cargar(RESUMEN), cargar(CATEGORIAS), PaletaDeLaGrafica.cargar());
+        } catch (JRException | IOException e) {
+            throw new IllegalStateException("No se pudieron cargar las plantillas del resumen", e);
+        }
+    }
 
     @Override
-    public Mono<byte[]> resumen(VistaDelResumen vista) {
-        return Mono.fromCallable(() -> exportar(llenar(plantillas(), vista)))
-                .subscribeOn(Schedulers.boundedElastic());
-    }
-
-    Plantillas plantillas() throws JRException {
-        Plantillas listas = compiladas;
-        if (listas == null) {
-            synchronized (this) {
-                listas = compiladas;
-                if (listas == null) {
-                    listas = new Plantillas(compilar(RESUMEN), compilar(CATEGORIAS), PaletaDeLaGrafica.cargar());
-                    compiladas = listas;
-                }
-            }
+    public byte[] resumen(VistaDelResumen vista) {
+        try {
+            return exportar(llenar(plantillas, vista));
+        } catch (JRException e) {
+            throw new IllegalStateException("No se pudo generar el resumen PDF", e);
         }
-        return listas;
     }
 
-    private JasperReport compilar(String ruta) throws JRException {
-        try (InputStream jrxml = ResumenJasperAdapter.class.getResourceAsStream(ruta)) {
-            return JasperCompileManager.compileReport(jrxml);
-        } catch (IOException e) {
-            throw new JRException(e);
+    Plantillas plantillas() {
+        return plantillas;
+    }
+
+    private static JasperReport cargar(String ruta) throws JRException, IOException {
+        try (InputStream jasper = ResumenJasperAdapter.class.getResourceAsStream(ruta)) {
+            return (JasperReport) JRLoader.loadObject(jasper);
         }
     }
 

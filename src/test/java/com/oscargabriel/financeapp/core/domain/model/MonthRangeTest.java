@@ -67,4 +67,29 @@ class MonthRangeTest {
         assertThatThrownBy(() -> MonthRange.resolve(YearMonth.of(2027, 1), null, MES_ACTUAL))
                 .isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    void rechazaElRangoCuandoElInicioEsAnteriorAlMinimo() {
+        assertThatThrownBy(() -> MonthRange.resolve(YearMonth.of(1999, 12), MES_ACTUAL, MES_ACTUAL))
+                .isInstanceOfSatisfying(ArgumentoInvalidoException.class, e -> {
+                    assertThat(e.clave()).isEqualTo("error.rango.mes-inicial-minimo");
+                    assertThat(e.argumentos()).containsExactly(YearMonth.of(1999, 12), YearMonth.of(2000, 1));
+                });
+    }
+
+    @Test
+    void acotaElInicioAlMinimoCuandoSoloLlegaUnFinCercano() {
+        MonthRange resultado = MonthRange.resolve(null, YearMonth.of(2000, 5), MES_ACTUAL);
+
+        assertThat(resultado.from()).isEqualTo(YearMonth.of(2000, 1));
+        assertThat(resultado.to()).isEqualTo(YearMonth.of(2000, 5));
+    }
+
+    @Test
+    void aceptaElMesMinimoComoInicio() {
+        MonthRange resultado = MonthRange.resolve(YearMonth.of(2000, 1), MES_ACTUAL, MES_ACTUAL);
+
+        assertThat(resultado.from()).isEqualTo(YearMonth.of(2000, 1));
+        assertThat(resultado.to()).isEqualTo(MES_ACTUAL);
+    }
 }

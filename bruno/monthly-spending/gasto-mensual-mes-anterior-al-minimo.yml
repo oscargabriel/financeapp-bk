@@ -1,0 +1,32 @@
+info:
+  name: Gasto mensual con mes anterior al minimo
+  type: http
+  seq: 13
+
+http:
+  method: GET
+  url: "{{baseUrl}}/monthly-spending?from=1999-12&to=2026-09"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "400"
+    - expression: res.body.errors[0].code
+      operator: eq
+      value: VALIDATION_ERROR
+    - expression: res.body.errors[0].field
+      operator: eq
+      value: from
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |
+  # Mes inicial anterior a 2000-01
+
+  `from` anterior a `2000-01`: el error va sobre `from` sin consultar el gasto mensual ni actualizar series.

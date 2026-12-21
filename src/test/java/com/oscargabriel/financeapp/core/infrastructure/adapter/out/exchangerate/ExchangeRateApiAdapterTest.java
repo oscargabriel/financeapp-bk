@@ -9,6 +9,7 @@ import java.time.Duration;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
@@ -23,6 +24,8 @@ import com.sun.net.httpserver.HttpServer;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import io.netty.channel.ChannelOption;
+import reactor.netty.http.client.HttpClient;
 import reactor.test.StepVerifier;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -37,6 +40,11 @@ class ExchangeRateApiAdapterTest {
     private volatile long demoraMs = 0;
 
     private ListAppender<ILoggingEvent> logs;
+
+    @BeforeAll
+    static void precargarTextos() {
+        TextoEnEspanol.es("error.tasa.proveedor-no-disponible");
+    }
 
     @BeforeEach
     void levantarProveedorFalso() throws IOException {
@@ -158,6 +166,15 @@ class ExchangeRateApiAdapterTest {
 
         assertThat(logs.list).singleElement().satisfies(evento ->
                 assertThat(evento.getFormattedMessage()).contains("TimeoutException"));
+    }
+
+    @Test
+    void crearHttpClientAcotaConnectTimeout() {
+        HttpClient largo = ExchangeRateApiAdapter.crearHttpClient(Duration.ofSeconds(10));
+        assertThat(largo.configuration().options().get(ChannelOption.CONNECT_TIMEOUT_MILLIS)).isEqualTo(5000);
+
+        HttpClient corto = ExchangeRateApiAdapter.crearHttpClient(Duration.ofMillis(250));
+        assertThat(corto.configuration().options().get(ChannelOption.CONNECT_TIMEOUT_MILLIS)).isEqualTo(250);
     }
 
     @Test

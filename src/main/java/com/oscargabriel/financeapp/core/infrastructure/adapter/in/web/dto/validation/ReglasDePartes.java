@@ -7,7 +7,9 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.Target;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
+import java.util.UUID;
 
 import jakarta.validation.Constraint;
 import jakarta.validation.ConstraintValidator;
@@ -57,7 +59,7 @@ public @interface ReglasDePartes {
                 return "error.validacion.ingreso-no-se-comparte";
             }
             List<String> afiliaciones = partes.stream().filter(Objects::nonNull).map(ShareRequest::affiliationId)
-                    .filter(Objects::nonNull).map(String::trim).toList();
+                    .filter(Objects::nonNull).map(Validador::normalizarAfiliacion).toList();
             if (afiliaciones.stream().distinct().count() < afiliaciones.size()) {
                 return "error.validacion.persona-repetida";
             }
@@ -72,6 +74,15 @@ public @interface ReglasDePartes {
                 return "error.validacion.partes-transferencia-suma";
             }
             return null;
+        }
+
+        private static String normalizarAfiliacion(String valor) {
+            String normalizado = valor.trim().toLowerCase(Locale.ROOT);
+            try {
+                return UUID.fromString(normalizado).toString();
+            } catch (IllegalArgumentException e) {
+                return normalizado;
+            }
         }
     }
 }

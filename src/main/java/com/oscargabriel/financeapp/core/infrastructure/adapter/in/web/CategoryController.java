@@ -23,6 +23,7 @@ import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.compartido.infrastructure.adapter.in.web.UsuarioDelToken;
+import com.oscargabriel.financeapp.compartido.infrastructure.adapter.in.web.UuidDelParametro;
 import com.oscargabriel.financeapp.core.domain.model.CategoryScope;
 import com.oscargabriel.financeapp.core.domain.port.in.CategoryPort;
 import com.oscargabriel.financeapp.core.infrastructure.adapter.in.web.dto.CategoryResponse;
@@ -62,7 +63,7 @@ public class CategoryController {
             @PathVariable String id,
             @Valid @RequestBody UpdateCategoryRequest parche) {
         return Mono.defer(() -> {
-                    UUID categoria = parseId(id);
+                    UUID categoria = UuidDelParametro.parseId(id, "error.validacion.id-categoria-uuid");
                     if (parche.sinCambios()) {
                         throw new DomainException(ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR,
                                 "error.validacion.parche-vacio", "body");
@@ -75,17 +76,8 @@ public class CategoryController {
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public Mono<Void> delete(@AuthenticationPrincipal Jwt jwt, @PathVariable String id) {
-        return Mono.defer(() -> categorias.delete(UsuarioDelToken.de(jwt), parseId(id)));
-    }
-
-    /** A mano y no como UUID de Spring: su conversion fallida saldria como JSON_PARSING_ERROR del cuerpo. */
-    private static UUID parseId(String valor) {
-        try {
-            return UUID.fromString(valor);
-        } catch (IllegalArgumentException e) {
-            throw new DomainException(ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR,
-                    "error.validacion.id-categoria-uuid", "id", e);
-        }
+        return Mono.defer(() -> categorias.delete(UsuarioDelToken.de(jwt),
+                UuidDelParametro.parseId(id, "error.validacion.id-categoria-uuid")));
     }
 
     /** Exacto y en mayusculas, como la columna: el contrato no promete aceptar otra grafia. */

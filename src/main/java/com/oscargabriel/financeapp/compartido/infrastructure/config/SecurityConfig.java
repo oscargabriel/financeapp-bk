@@ -1,5 +1,6 @@
 package com.oscargabriel.financeapp.compartido.infrastructure.config;
 
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 
@@ -8,6 +9,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.reactive.EnableWebFluxSecurity;
 import org.springframework.security.config.web.server.SecurityWebFiltersOrder;
@@ -15,6 +18,7 @@ import org.springframework.security.config.web.server.ServerHttpSecurity;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.server.SecurityWebFilterChain;
+import org.springframework.security.web.server.header.ReferrerPolicyServerHttpHeadersWriter.ReferrerPolicy;
 import org.springframework.security.web.server.util.matcher.ServerWebExchangeMatcher;
 import org.springframework.security.web.server.util.matcher.ServerWebExchangeMatchers;
 import org.springframework.web.cors.CorsConfiguration;
@@ -71,12 +75,14 @@ public class SecurityConfig {
     @Order(0)
     public SecurityWebFilterChain basicSecurityFilterChain(ServerHttpSecurity http,
             @Qualifier("basicEntryPoint") UnauthenticatedEntryPoint entryPoint,
+            Environment entorno,
             @Value("${spring.security.basic.username}") String usuario,
             @Value("${spring.security.basic.password}") String clave) {
+        boolean enProd = entorno.acceptsProfiles(Profiles.of("prod"));
         return comun(http)
                 .securityMatcher(RUTAS_BASIC)
                 .httpBasic(basic -> basic
-                        .authenticationManager(AutenticacionBasic.autenticador(usuario, clave))
+                        .authenticationManager(AutenticacionBasic.autenticador(usuario, clave, enProd))
                         .authenticationEntryPoint(entryPoint))
                 .authorizeExchange(exchanges -> exchanges.anyExchange().authenticated())
                 .exceptionHandling(handling -> handling.authenticationEntryPoint(entryPoint))
@@ -130,7 +136,15 @@ public class SecurityConfig {
         return http
                 .csrf(ServerHttpSecurity.CsrfSpec::disable)
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
-                .formLogin(ServerHttpSecurity.FormLoginSpec::disable);
+                .formLogin(ServerHttpSecurity.FormLoginSpec::disable)
+                .headers(headers -> headers
+                        .contentSecurityPolicy(csp -> csp
+                                .policyDirectives("default-src 'none'; frame-ancestors 'none'"))
+                        .referrerPolicy(referrer -> referrer
+                                .policy(ReferrerPolicy.NO_REFERRER))
+                        .hsts(hsts -> hsts
+                                .maxAge(Duration.ofDays(365))
+                                .includeSubdomains(true)));
     }
 
     @Bean
@@ -155,6 +169,7 @@ public class SecurityConfig {
 
         Arrays.stream(allowedOrigins.split(","))
                 .map(String::trim)
+                .filter(origen -> !origen.isEmpty())
                 .forEach(configuration::addAllowedOrigin);
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE"));
         configuration.setAllowedHeaders(List.of("*"));

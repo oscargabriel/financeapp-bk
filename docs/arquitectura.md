@@ -215,7 +215,7 @@ es la segunda lista, que nadie avisa.
 
 `application.yaml` es la configuración de Cloud Run: la imagen solo lleva ese archivo y el servicio
 completa el resto con variables y Secret Manager. El puerto es `PORT`, que inyecta Cloud Run, antes
-que `SERVER_PORT`; `sslMode=require` porque Neon exige TLS; y el pool está dimensionado para Neon
+que `SERVER_PORT`; `sslMode=verify-full` porque Neon exige TLS; y el pool está dimensionado para Neon
 (ver [Escalado](despliegue.md#escalado)).
 
 Se leen sin **default** los secretos y `CORS_ALLOWED_ORIGINS`: un despliegue sin `DB_USERNAME` /
@@ -295,6 +295,7 @@ cors:
 asistente:
   mensajes-por-minuto: 10     # ASISTENTE_MENSAJES_POR_MINUTO, entero positivo
   mensajes-por-24-horas: 200  # ASISTENTE_MENSAJES_POR_24_HORAS, entero positivo
+  cupo-max-entradas: 10000    # ASISTENTE_CUPO_MAX_ENTRADAS, entero positivo
   gemini:
     api-key: ...         # sin default; con el stub de verificar-bruno.ps1 vale cualquier texto
     model: ...           # sin default; local y el servicio usan gemini-3.5-flash-lite (FA-100, FIN-164)
@@ -309,12 +310,15 @@ telegram:
                          # vale financeapp_prueba_bot. Va en la url del enlace: https://t.me/<bot>?start=<token>
     vigencia: 10m        # tiene default: solo se pone para cambiarla
 login:
-  intentos:              # las tres tienen default en application.yaml: el local solo las pone para cambiarlas
+  intentos:              # las cinco tienen default en application.yaml: el local solo las pone para cambiarlas
     max-fallos: 5        # fallos del par correo e IP que bloquean el login
     ventana: 15m         # en cuánto tiempo se cuentan, y cuánto dura el bloqueo desde el último fallo
-    max-entradas: 10000  # pares que el conteo recuerda en memoria
+    max-entradas: 10000  # entradas que cada conteo (pares e IPs) recuerda en memoria
+    max-fallos-ip: 30    # fallos desde la misma IP (con cualquier correo) que bloquean el login
+    ventana-ip: 15m      # ventana del límite por IP, y duración del bloqueo desde el último fallo
 ```
 
-`login.intentos.max-fallos`, `login.intentos.ventana` y `login.intentos.max-entradas` fijan el límite
-de intentos del login (`IntentosDeLogin`). Un valor menor que 1, o una ventana de cero o negativa,
-impide que la app arranque. El conteo vive en la memoria de la instancia.
+`login.intentos.max-fallos`, `login.intentos.ventana`, `login.intentos.max-entradas`,
+`login.intentos.max-fallos-ip` y `login.intentos.ventana-ip` fijan los límites de intentos del
+login (`IntentosDeLogin`). Un valor menor que 1, o una ventana de cero o negativa, impide que la
+app arranque. El conteo vive en la memoria de la instancia.

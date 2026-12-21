@@ -458,6 +458,63 @@ class WebExceptionHandlerTest {
                 .verifyComplete();
     }
 
+    @Nested
+    class SaneamientoDeLogs {
+
+        private ListAppender<ILoggingEvent> logs;
+
+        @BeforeEach
+        void capturarLogs() {
+            logs = new ListAppender<>();
+            logs.start();
+            ((Logger) LoggerFactory.getLogger(WebExceptionHandler.class)).addAppender(logs);
+        }
+
+        @AfterEach
+        void soltarLogs() {
+            ((Logger) LoggerFactory.getLogger(WebExceptionHandler.class)).detachAppender(logs);
+            logs.stop();
+        }
+
+        @Test
+        void reemplazaSaltosDeLineaEnLosLogsDerivadosDeEntradaExterna() {
+            List<Throwable> excepciones = List.of(
+                    new ServerWebInputException("linea1\r\nlinea2"),
+                    new NumberFormatException("123\r\n456"),
+                    new ResponseStatusException(HttpStatus.METHOD_NOT_ALLOWED, "razon\ncon\rsaltos"),
+                    new IllegalArgumentException("arg\r\nfalso"),
+                    new IllegalStateException("error\ninesperado\rfinal"));
+
+            for (Throwable ex : excepciones) {
+                StepVerifier.create(manejar(ex))
+                        .expectNextCount(1)
+                        .verifyComplete();
+            }
+
+            assertThat(logs.list).hasSize(5).allSatisfy(event -> assertThat(event.getFormattedMessage())
+                    .doesNotContain("\r")
+                    .doesNotContain("\n"));
+        }
+
+        @Test
+        void toleraMensajesNulosSinLanzarError() {
+            List<Throwable> excepciones = List.of(
+                    new ServerWebInputException(null),
+                    new NumberFormatException(null),
+                    new ResponseStatusException(HttpStatus.METHOD_NOT_ALLOWED),
+                    new IllegalArgumentException(),
+                    new IllegalStateException((String) null));
+
+            for (Throwable ex : excepciones) {
+                StepVerifier.create(manejar(ex))
+                        .expectNextCount(1)
+                        .verifyComplete();
+            }
+
+            assertThat(logs.list).hasSize(5);
+        }
+    }
+
     /**
      * Las excepciones se arman sobre los parametros de {@link #lote}: el primero es un cuerpo, como el
      * alta en lote, y el segundo un query param.

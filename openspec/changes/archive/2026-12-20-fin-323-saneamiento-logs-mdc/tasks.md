@@ -1,0 +1,20 @@
+# Tasks
+
+## 1. Trazabilidad: ReactorMdcHook, LoggingFilter y WebConfig
+
+Skills: `java-logging`
+
+- [x] 1.1 Restringir `ReactorMdcHook.MdcSubscriber` (`src/main/java/com/oscargabriel/financeapp/compartido/infrastructure/config/logging/ReactorMdcHook.java`) para propagar únicamente `LoggingFilter.REQUEST_ID` (`"requestId"`) desde el Reactor Context al MDC mediante un auxiliar `ejecutarConMdc(Runnable)` que guarda y restaura/remueve el valor previo en `finally`, sin reservar `HashMap` por señal. Verificar con `ReactorMdcHookTest` (`src/test/java/com/oscargabriel/financeapp/compartido/infrastructure/config/logging/ReactorMdcHookTest.java`: propagación de `requestId` en `onSubscribe`/`onNext`/`onError`/`onComplete`, ausencia de `requestId`, preservación de valor previo anidado e ignorar otras claves `String` del contexto) y `LoggingFilterTest.soloPropagaRequestIdAlMdcEIgnoraOtrasClavesDelContexto`.
+- [x] 1.2 Eliminar `MDC.put(REQUEST_ID, requestId)`, `.doFinally(signal -> MDC.remove(REQUEST_ID))` y el import de `MDC` en `LoggingFilter.filter` (`src/main/java/com/oscargabriel/financeapp/compartido/infrastructure/config/logging/LoggingFilter.java`), exponiendo `REQUEST_ID` como constante package-private. Verificar con `LoggingFilterTest` (`src/test/java/com/oscargabriel/financeapp/compartido/infrastructure/config/logging/LoggingFilterTest.java`: nuevo `noDejaRequestIdEnElMdcDelHiloInvocador` y los tests existentes, incluido `incluyeElRequestIdEnUnLogDeBoundedElastic`).
+- [x] 1.3 Actualizar `WebConfig.requestLogger()` (`src/main/java/com/oscargabriel/financeapp/compartido/infrastructure/config/logging/WebConfig.java`) para emitir el log de entrada dentro de `Mono.just(path).doOnNext(...).flatMap(p -> chain.filter(exchange))` y registrar `exchange.getRequest().getPath().value()` en lugar de `getURI()` tanto en `>> Request` como en `<< Response`. Verificar con `WebConfigTest` (`src/test/java/com/oscargabriel/financeapp/compartido/infrastructure/config/logging/WebConfigTest.java`: logs DEBUG sin query params y con `requestId` en MDC al componerse con `LoggingFilter` y `ReactorMdcHook`).
+
+## 2. Errores: UnauthenticatedEntryPoint y saneamiento en WebExceptionHandler
+
+Skills: `java-exceptions`
+
+- [x] 2.1 Proteger `objectMapper.writeValueAsString(...)` en `UnauthenticatedEntryPoint.commence` (`src/main/java/com/oscargabriel/financeapp/compartido/infrastructure/adapter/in/web/UnauthenticatedEntryPoint.java`) con `.onErrorResume(e -> ...)` que registra el error (`log.error`) y escribe un cuerpo JSON UTF-8 estático de respaldo (`UNAUTHENTICATED` / `authorization`) manteniendo status 401, `Content-Type: application/json` y `WWW-Authenticate`. Verificar con `UnauthenticatedEntryPointTest` (`src/test/java/com/oscargabriel/financeapp/compartido/infrastructure/adapter/in/web/UnauthenticatedEntryPointTest.java`: camino feliz 401 con cuerpo serializado y fallo de `objectMapper` devolviendo 401 con cabecera `WWW-Authenticate`, cuerpo de respaldo válido y log de error).
+- [x] 2.2 Añadir `sanearLog(String)` en `WebExceptionHandler` (`src/main/java/com/oscargabriel/financeapp/compartido/infrastructure/adapter/in/web/WebExceptionHandler.java`) para reemplazar `\r` y `\n` por espacio (tolerando `null`) y aplicarlo en los `log.warn` y `log.error` derivados de entrada externa (`ServerWebInputException`, `NumberFormatException`, `ResponseStatusException`, `argumentoInvalido` y `default`). Verificar con `WebExceptionHandlerTest` (`src/test/java/com/oscargabriel/financeapp/compartido/infrastructure/adapter/in/web/WebExceptionHandlerTest.java`: clase anidada que comprueba que ningún log de esos casos contiene `\r` ni `\n`, y el caso `null` sin error).
+
+## 3. Verificación
+
+- [x] 3.1 Correr `.\gradlew.bat build` (suite completa y umbrales de cobertura de JaCoCo) y `pwsh -NoProfile -File .claude/scripts/verificar-bruno.ps1 -RecargarDatos` (colección Bruno completa con `bru run . -r --env local` y comprobación de saldos), ambos en verde, reportando los conteos reales.

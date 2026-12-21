@@ -30,11 +30,12 @@ consulta crea las que falten, como con cualquier serie atrasada.
 `/api/transactions/{id}`, y sigue siendo de su serie. Una borrada a mano no vuelve a aparecer. Esas
 dos rutas sí validan el [saldo](generalidades.md#saldo-no-negativo).
 
-> **Advertencia: las series no validan el saldo.** El alta con un `startDate` pasado y un `PATCH`
-> con `scope: ALL` que sube el monto o cambia la cuenta mueven el saldo de una vez, y pueden dejar
-> por debajo de cero una cuenta que no es de crédito. Es una excepción provisional a
-> [Saldo no negativo](generalidades.md#saldo-no-negativo), pendiente de análisis en FA-143. Tampoco se validan las
-> ocurrencias que se crean solas al consultar.
+**Saldo no negativo.** El alta con ocurrencias hasta hoy y la edición con `scope: ALL` (cuando cambia
+`amount` o `accountId`) validan el [saldo no negativo](generalidades.md#saldo-no-negativo) sobre el
+efecto neto de las ocurrencias vencidas; si dejan una cuenta que no es `CREDIT` por debajo de cero,
+responden 409 `INSUFFICIENT_FUNDS` en `amount`. Con `scope: FUTURE` o en cuentas `CREDIT` no se
+rechazan por saldo, y la puesta al día automática que crea ocurrencias vencidas al consultar tampoco
+valida el saldo.
 
 #### `POST /api/recurrences`
 
@@ -145,3 +146,4 @@ serie de la lista. No lleva `scope`.
 | 400 | `VALIDATION_ERROR` | `body` | `PATCH` sin ningún campo que modificar, además de `scope` |
 | 400 | `VALIDATION_ERROR` | `id` | El id de la ruta no es un UUID |
 | 404 | `NOT_FOUND` | `id` | La serie no existe, es de otro usuario o ya está cancelada |
+| 409 | `INSUFFICIENT_FUNDS` | `amount` | El alta con ocurrencias vencidas o un `PATCH` con `scope: ALL` dejaría en negativo el saldo de una cuenta que no es `CREDIT` |

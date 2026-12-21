@@ -8,6 +8,7 @@ import static com.oscargabriel.financeapp.core.support.RecurrenceMother.unaSerie
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -23,6 +24,7 @@ import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
@@ -34,11 +36,14 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.transaction.reactive.TransactionalOperator;
 
 import com.oscargabriel.financeapp.compartido.support.TextoEnEspanol;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainError;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
+import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
+import com.oscargabriel.financeapp.core.domain.model.Account;
 import com.oscargabriel.financeapp.core.domain.model.CreateRecurrenceCommand;
 import com.oscargabriel.financeapp.core.domain.model.Frequency;
 import com.oscargabriel.financeapp.core.domain.model.GroupScope;
@@ -51,12 +56,15 @@ import com.oscargabriel.financeapp.core.domain.model.RecurrenceTemplateChange;
 import com.oscargabriel.financeapp.core.domain.model.RecurrenceView;
 import com.oscargabriel.financeapp.core.domain.model.Transaction;
 import com.oscargabriel.financeapp.core.domain.model.TransactionStatus;
+import com.oscargabriel.financeapp.core.domain.model.TransactionType;
 import com.oscargabriel.financeapp.core.domain.model.UserProfile;
 import com.oscargabriel.financeapp.core.domain.port.out.AccountQueryPort;
+import com.oscargabriel.financeapp.core.domain.port.out.AccountRepositoryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.CategoryQueryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.CurrencyQueryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.RecurrenceRepositoryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.UserRepositoryPort;
+import com.oscargabriel.financeapp.core.support.AccountMother;
 import com.oscargabriel.financeapp.core.support.CurrencyMother;
 import com.oscargabriel.financeapp.core.support.TransactionMother;
 
@@ -90,6 +98,18 @@ class RecurrenceUseCaseTest {
     @Mock
     private SeriesAlDia alDia;
 
+    @Mock
+    private AccountRepositoryPort cuentasRepositorio;
+
+    @Mock
+    private TransactionalOperator transaccion;
+
+    @SuppressWarnings("unchecked")
+    @BeforeEach
+    void prepararTransaccion() {
+        lenient().when(transaccion.transactional(any(Mono.class))).thenAnswer(invocacion -> invocacion.getArgument(0));
+    }
+
     @Nested
     class Crear {
 
@@ -103,6 +123,12 @@ class RecurrenceUseCaseTest {
         void escenario() {
             lenient().when(cuentas.findByUser(USER_ID, true))
                     .thenReturn(Flux.fromIterable(TransactionMother.cuentasDelUsuario()));
+            lenient().when(cuentasRepositorio.findActiveByIdsAndUserForUpdate(any(), eq(USER_ID)))
+                    .thenAnswer(invocacion -> {
+                        Collection<UUID> ids = invocacion.getArgument(0);
+                        return Flux.fromIterable(TransactionMother.cuentasDelUsuario())
+                                .filter(c -> ids.contains(c.id()));
+                    });
             lenient().when(categorias.findActiveByUser(eq(USER_ID), any()))
                     .thenReturn(Flux.fromIterable(TransactionMother.categoriasDelUsuario()));
             lenient().when(monedas.findActive()).thenReturn(Flux.just(CurrencyMother.cop(), CurrencyMother.usd()));
@@ -254,6 +280,112 @@ class RecurrenceUseCaseTest {
                             .containsExactly("endDate"));
         }
 
+        @Test
+        void altaVencidaSinSaldoSuficienteResponde409YNoGuarda() {
+            Account bolsillo = AccountMother.bolsillo("100000");
+            conCuentas(bolsillo);
+            CreateRecurrenceCommand alta = unAlta().accountId(AccountMother.BOLSILLO_ID.toString())
+                    .mensual(1).desde(LocalDate.of(2026, 8, 1)).veces(3).amount("60000").build();
+
+            StepVerifier.create(useCase().create(USER_ID, alta))
+                    .verifyErrorSatisfies(e -> {
+                        DomainException error = (DomainException) e;
+                        assertThat(error.getCategory()).isEqualTo(ErrorCategory.CONFLICT);
+                        assertThat(error.getErrors())
+                                .extracting(DomainError::code, DomainError::field, TextoEnEspanol::es)
+                                .containsExactly(tuple(ErrorCodes.INSUFFICIENT_FUNDS.getCode(), "amount",
+                                        "Saldo insuficiente en Bolsillo: quedaría en -80000 COP"));
+                    });
+
+            verify(series, never()).save(any(), anyList());
+        }
+
+        @Test
+        void altaVencidaConSaldoSuficienteGuarda() {
+            Account bolsillo = AccountMother.bolsillo("100000");
+            conCuentas(bolsillo);
+            CreateRecurrenceCommand alta = unAlta().accountId(AccountMother.BOLSILLO_ID.toString())
+                    .mensual(1).desde(LocalDate.of(2026, 8, 1)).veces(3).amount("30000").build();
+
+            StepVerifier.create(useCase().create(USER_ID, alta))
+                    .expectNextCount(1)
+                    .verifyComplete();
+
+            verify(series).save(any(), anyList());
+        }
+
+        @Test
+        void altaVencidaEnCreditNoSeRechazaPorSaldo() {
+            Account visa = AccountMother.tarjeta("5000000", "0");
+            conCuentas(visa);
+            CreateRecurrenceCommand alta = unAlta().accountId(visa.id().toString())
+                    .mensual(1).desde(LocalDate.of(2026, 8, 1)).veces(3).amount("60000").build();
+
+            StepVerifier.create(useCase().create(USER_ID, alta))
+                    .expectNextCount(1)
+                    .verifyComplete();
+
+            verify(series).save(any(), anyList());
+        }
+
+        @Test
+        void altaFuturaConSaldoEnCeroBloqueaCuentaYGuarda() {
+            Account bolsillo = AccountMother.bolsillo("0");
+            conCuentas(bolsillo);
+            CreateRecurrenceCommand alta = unAlta().accountId(AccountMother.BOLSILLO_ID.toString())
+                    .mensual(15).desde(HOY).veces(3).amount("60000").build();
+
+            StepVerifier.create(useCase().create(USER_ID, alta))
+                    .expectNextCount(1)
+                    .verifyComplete();
+
+            verify(cuentasRepositorio).findActiveByIdsAndUserForUpdate(any(), eq(USER_ID));
+            verify(series).save(any(), anyList());
+        }
+
+        @Test
+        void altaConCuentaBorradaAlBloquearEsErrorSobreAccountIdYNoGuarda() {
+            Account bolsillo = AccountMother.bolsillo("100000");
+            when(cuentas.findByUser(USER_ID, true)).thenReturn(Flux.just(bolsillo));
+            when(cuentasRepositorio.findActiveByIdsAndUserForUpdate(any(), eq(USER_ID))).thenReturn(Flux.empty());
+            CreateRecurrenceCommand alta = unAlta().accountId(AccountMother.BOLSILLO_ID.toString()).build();
+
+            StepVerifier.create(useCase().create(USER_ID, alta))
+                    .verifyErrorSatisfies(e -> assertThat(errores(e))
+                            .extracting(DomainError::field, TextoEnEspanol::es)
+                            .containsExactly(tuple("accountId", "La cuenta no existe")));
+
+            verify(series, never()).save(any(), anyList());
+        }
+
+        @Test
+        void altaConCuentaDesactivadaAlBloquearEsErrorSobreAccountIdYNoGuarda() {
+            Account activa = AccountMother.bolsillo("100000");
+            Account desactivada = new Account(activa.id(), activa.name(), activa.type(), activa.currencyCode(),
+                    activa.initialBalance(), activa.currentBalance(), null, null, null, null, false);
+            when(cuentas.findByUser(USER_ID, true)).thenReturn(Flux.just(activa));
+            when(cuentasRepositorio.findActiveByIdsAndUserForUpdate(any(), eq(USER_ID)))
+                    .thenReturn(Flux.just(desactivada));
+            CreateRecurrenceCommand alta = unAlta().accountId(AccountMother.BOLSILLO_ID.toString()).build();
+
+            StepVerifier.create(useCase().create(USER_ID, alta))
+                    .verifyErrorSatisfies(e -> assertThat(errores(e))
+                            .extracting(DomainError::field, TextoEnEspanol::es)
+                            .containsExactly(tuple("accountId", "La cuenta esta desactivada")));
+
+            verify(series, never()).save(any(), anyList());
+        }
+
+        private void conCuentas(Account... cuentasDisponibles) {
+            List<Account> lista = List.of(cuentasDisponibles);
+            when(cuentas.findByUser(USER_ID, true)).thenReturn(Flux.fromIterable(lista));
+            lenient().when(cuentasRepositorio.findActiveByIdsAndUserForUpdate(any(), eq(USER_ID)))
+                    .thenAnswer(invocacion -> {
+                        Collection<UUID> ids = invocacion.getArgument(0);
+                        return Flux.fromIterable(lista).filter(c -> ids.contains(c.id()));
+                    });
+        }
+
         private static List<DomainError> errores(Throwable e) {
             assertThat(e).isInstanceOf(DomainException.class);
             DomainException error = (DomainException) e;
@@ -331,16 +463,23 @@ class RecurrenceUseCaseTest {
         void escenario() {
             lenient().when(cuentas.findByUser(USER_ID, true))
                     .thenReturn(Flux.fromIterable(TransactionMother.cuentasDelUsuario()));
+            lenient().when(cuentasRepositorio.findActiveByIdsAndUserForUpdate(any(), eq(USER_ID)))
+                    .thenAnswer(invocacion -> {
+                        Collection<UUID> ids = invocacion.getArgument(0);
+                        return Flux.fromIterable(TransactionMother.cuentasDelUsuario())
+                                .filter(c -> ids.contains(c.id()));
+                    });
             lenient().when(categorias.findActiveByUser(eq(USER_ID), any()))
                     .thenReturn(Flux.fromIterable(TransactionMother.categoriasDelUsuario()));
             lenient().when(usuarios.findActiveProfile(USER_ID)).thenReturn(perfilEn("America/Bogota"));
-            lenient().when(series.update(any(), any(), any(), any(), any())).thenReturn(Mono.just(true));
+            lenient().when(series.findDueOccurrences(any(), any())).thenReturn(Flux.empty());
+            lenient().when(series.update(any(), anyInt(), any(), any(), any(), any())).thenReturn(Mono.just(true));
             lenient().when(series.findNextOccurrence(SERIE_ID)).thenReturn(Mono.just(PROXIMA));
         }
 
         @Test
         void unaSerieInexistenteAjenaOCanceladaEs404SobreId() {
-            when(series.findActiveByIdAndUser(SERIE_ID, USER_ID)).thenReturn(Mono.empty());
+            when(series.findActiveByIdAndUserForUpdate(SERIE_ID, USER_ID)).thenReturn(Mono.empty());
 
             StepVerifier.create(useCase().update(USER_ID, SERIE_ID, unParche(GroupScope.ALL).amount("1").build()))
                     .verifyErrorSatisfies(e -> {
@@ -350,7 +489,7 @@ class RecurrenceUseCaseTest {
                                 DomainError::field).containsExactly(tuple("NOT_FOUND", "id"));
                     });
 
-            verify(series, never()).update(any(), any(), any(), any(), any());
+            verify(series, never()).update(any(), anyInt(), any(), any(), any(), any());
         }
 
         @Test
@@ -365,7 +504,7 @@ class RecurrenceUseCaseTest {
                     })
                     .verifyComplete();
 
-            verify(series).update(guardada.capture(), eq(GroupScope.FUTURE), eq(AHORA), cambios.capture(),
+            verify(series).update(guardada.capture(), anyInt(), eq(GroupScope.FUTURE), eq(AHORA), cambios.capture(),
                     isNull());
             assertThat(cambios.getValue()).isEqualTo(new RecurrenceTemplateChange(null, null,
                     new BigDecimal("35000"), null));
@@ -382,7 +521,7 @@ class RecurrenceUseCaseTest {
                     .expectNextCount(1)
                     .verifyComplete();
 
-            verify(series).update(guardada.capture(), eq(GroupScope.ALL), eq(AHORA), cambios.capture(), isNull());
+            verify(series).update(guardada.capture(), anyInt(), eq(GroupScope.ALL), eq(AHORA), cambios.capture(), isNull());
             assertThat(cambios.getValue()).isEqualTo(new RecurrenceTemplateChange(TransactionMother.DESTINO_ID,
                     null, null, "Netflix premium"));
             assertThat(guardada.getValue().accountId()).isEqualTo(TransactionMother.DESTINO_ID);
@@ -400,7 +539,7 @@ class RecurrenceUseCaseTest {
                             .containsExactly(tuple("accountId",
                                     "La cuenta tiene que estar en COP, la moneda de la serie")));
 
-            verify(series, never()).update(any(), any(), any(), any(), any());
+            verify(series, never()).update(any(), anyInt(), any(), any(), any(), any());
         }
 
         @Test
@@ -414,7 +553,7 @@ class RecurrenceUseCaseTest {
                             .containsExactly(tuple("accountId",
                                     "La cuenta tiene que estar en USD, la moneda de la serie")));
 
-            verify(series, never()).update(any(), any(), any(), any(), any());
+            verify(series, never()).update(any(), anyInt(), any(), any(), any(), any());
         }
 
         @Test
@@ -426,7 +565,7 @@ class RecurrenceUseCaseTest {
                     .assertNext(vista -> assertThat(vista.recurrence().currencyCode()).isEqualTo("USD"))
                     .verifyComplete();
 
-            verify(series).update(guardada.capture(), eq(GroupScope.ALL), eq(AHORA), cambios.capture(), isNull());
+            verify(series).update(guardada.capture(), anyInt(), eq(GroupScope.ALL), eq(AHORA), cambios.capture(), isNull());
             assertThat(guardada.getValue().accountId()).isEqualTo(TransactionMother.USD_ID);
             assertThat(cambios.getValue().accountId()).isEqualTo(TransactionMother.USD_ID);
         }
@@ -439,7 +578,7 @@ class RecurrenceUseCaseTest {
                             .accountId(TransactionMother.AJENA_ID.toString()).build()))
                     .verifyErrorSatisfies(e -> assertThat(campos(e)).containsExactly("accountId"));
 
-            verify(series, never()).update(any(), any(), any(), any(), any());
+            verify(series, never()).update(any(), anyInt(), any(), any(), any(), any());
         }
 
         @Test
@@ -461,7 +600,7 @@ class RecurrenceUseCaseTest {
                             .isEqualTo(Instant.parse("2026-10-16T05:00:00Z")))
                     .verifyComplete();
 
-            verify(series).update(guardada.capture(), eq(GroupScope.FUTURE), eq(AHORA), any(), rehechas.capture());
+            verify(series).update(guardada.capture(), anyInt(), eq(GroupScope.FUTURE), eq(AHORA), any(), rehechas.capture());
             Recurrence serie = guardada.getValue();
             assertThat(serie.rule().frequency()).isEqualTo(Frequency.WEEKLY);
             assertThat(serie.rule().dayOfMonth()).isNull();
@@ -483,7 +622,7 @@ class RecurrenceUseCaseTest {
                     .expectNextCount(1)
                     .verifyComplete();
 
-            verify(series).update(guardada.capture(), any(), any(), any(), rehechas.capture());
+            verify(series).update(guardada.capture(), anyInt(), any(), any(), any(), rehechas.capture());
             assertThat(guardada.getValue().rule().dayOfWeek()).isEqualTo(DayOfWeek.MONDAY);
             assertThat(rehechas.getValue()).extracting(Transaction::occurredAt)
                     .containsExactly(Instant.parse("2026-10-12T05:00:00Z"));
@@ -498,7 +637,7 @@ class RecurrenceUseCaseTest {
                     .expectNextCount(1)
                     .verifyComplete();
 
-            verify(series).update(any(), any(), any(), any(), isNull());
+            verify(series).update(any(), anyInt(), any(), any(), any(), isNull());
         }
 
         @Test
@@ -531,7 +670,7 @@ class RecurrenceUseCaseTest {
         @Test
         void siLaSerieDejoDeEstarActivaAlGuardarEs404() {
             guardadaEs(unaSerie().build());
-            when(series.update(any(), any(), any(), any(), any())).thenReturn(Mono.just(false));
+            when(series.update(any(), anyInt(), any(), any(), any(), any())).thenReturn(Mono.just(false));
 
             StepVerifier.create(useCase().update(USER_ID, SERIE_ID, unParche(GroupScope.ALL).amount("1").build()))
                     .verifyErrorSatisfies(e -> assertThat(((DomainException) e).getCategory())
@@ -559,8 +698,130 @@ class RecurrenceUseCaseTest {
                     .verifyComplete();
         }
 
+        @Test
+        void editarTodasSubiendoMontoSinSaldoResponde409YNoGuarda() {
+            Account bolsillo = AccountMother.bolsillo("20000");
+            conCuentas(bolsillo);
+            guardadaEs(unaSerie().accountId(AccountMother.BOLSILLO_ID).amount("30000").creadas(2).build());
+            Transaction pasada1 = TransactionMother.en(TransactionMother.unGastoGuardado(), AccountMother.BOLSILLO_ID, null, "30000");
+            Transaction pasada2 = TransactionMother.en(TransactionMother.unGastoGuardado(), AccountMother.BOLSILLO_ID, null, "30000");
+            when(series.findDueOccurrences(SERIE_ID, AHORA)).thenReturn(Flux.just(pasada1, pasada2));
+
+            StepVerifier.create(useCase().update(USER_ID, SERIE_ID, unParche(GroupScope.ALL).amount("50000").build()))
+                    .verifyErrorSatisfies(e -> {
+                        DomainException error = (DomainException) e;
+                        assertThat(error.getCategory()).isEqualTo(ErrorCategory.CONFLICT);
+                        assertThat(error.getErrors())
+                                .extracting(DomainError::code, DomainError::field, TextoEnEspanol::es)
+                                .containsExactly(tuple(ErrorCodes.INSUFFICIENT_FUNDS.getCode(), "amount",
+                                        "Saldo insuficiente en Bolsillo: quedaría en -20000 COP"));
+                    });
+
+            verify(series, never()).update(any(), anyInt(), any(), any(), any(), any());
+        }
+
+        @Test
+        void editarTodasCambiandoCuentaSinSaldoResponde409YNoGuarda() {
+            Account nomina = AccountMother.nomina("1000000");
+            Account bolsillo = AccountMother.bolsillo("100000");
+            conCuentas(nomina, bolsillo);
+            guardadaEs(unaSerie().accountId(AccountMother.NOMINA_ID).amount("60000").creadas(2).build());
+            Transaction pasada1 = TransactionMother.en(TransactionMother.unGastoGuardado(), AccountMother.NOMINA_ID, null, "60000");
+            Transaction pasada2 = TransactionMother.en(TransactionMother.unGastoGuardado(), AccountMother.NOMINA_ID, null, "60000");
+            when(series.findDueOccurrences(SERIE_ID, AHORA)).thenReturn(Flux.just(pasada1, pasada2));
+
+            StepVerifier.create(useCase().update(USER_ID, SERIE_ID,
+                            unParche(GroupScope.ALL).accountId(AccountMother.BOLSILLO_ID.toString()).build()))
+                    .verifyErrorSatisfies(e -> {
+                        DomainException error = (DomainException) e;
+                        assertThat(error.getCategory()).isEqualTo(ErrorCategory.CONFLICT);
+                        assertThat(error.getErrors())
+                                .extracting(DomainError::code, DomainError::field, TextoEnEspanol::es)
+                                .containsExactly(tuple(ErrorCodes.INSUFFICIENT_FUNDS.getCode(), "amount",
+                                        "Saldo insuficiente en Bolsillo: quedaría en -20000 COP"));
+                    });
+
+            verify(series, never()).update(any(), anyInt(), any(), any(), any(), any());
+        }
+
+        @Test
+        void editarTodasReduciendoIngresoSinSaldoResponde409YNoGuarda() {
+            Account bolsillo = AccountMother.bolsillo("20000");
+            conCuentas(bolsillo);
+            guardadaEs(unaSerie().type(TransactionType.INCOME).accountId(AccountMother.BOLSILLO_ID)
+                    .categoryId(TransactionMother.SALARIO_ID).amount("100000").creadas(1).build());
+            Transaction ingreso = TransactionMother.en(TransactionMother.unIngresoGuardado(), AccountMother.BOLSILLO_ID,
+                    null, "100000");
+            when(series.findDueOccurrences(SERIE_ID, AHORA)).thenReturn(Flux.just(ingreso));
+
+            StepVerifier.create(useCase().update(USER_ID, SERIE_ID, unParche(GroupScope.ALL).amount("50000").build()))
+                    .verifyErrorSatisfies(e -> {
+                        DomainException error = (DomainException) e;
+                        assertThat(error.getCategory()).isEqualTo(ErrorCategory.CONFLICT);
+                        assertThat(error.getErrors())
+                                .extracting(DomainError::code, DomainError::field, TextoEnEspanol::es)
+                                .containsExactly(tuple(ErrorCodes.INSUFFICIENT_FUNDS.getCode(), "amount",
+                                        "Saldo insuficiente en Bolsillo: quedaría en -30000 COP"));
+                    });
+
+            verify(series, never()).update(any(), anyInt(), any(), any(), any(), any());
+        }
+
+        @Test
+        void editarFuturasConSaldoEnCeroNoValidaSaldoYGuarda() {
+            Account bolsillo = AccountMother.bolsillo("0");
+            conCuentas(bolsillo);
+            guardadaEs(unaSerie().accountId(AccountMother.BOLSILLO_ID).amount("30000").creadas(2).build());
+
+            StepVerifier.create(useCase().update(USER_ID, SERIE_ID, unParche(GroupScope.FUTURE).amount("50000").build()))
+                    .expectNextCount(1)
+                    .verifyComplete();
+
+            verify(series, never()).findDueOccurrences(any(), any());
+            verify(series).update(any(), eq(2), eq(GroupScope.FUTURE), eq(AHORA), any(), isNull());
+        }
+
+        @Test
+        void editarPasaElGeneratedCountGuardadoComoEsperado() {
+            guardadaEs(unaSerie().mensual(1, 1, LocalDate.of(2026, 9, 1)).veces(6).creadas(6).build());
+
+            StepVerifier.create(useCase().update(USER_ID, SERIE_ID, unParche(GroupScope.FUTURE)
+                            .frequency(Frequency.WEEKLY).dayOfWeek(DayOfWeek.FRIDAY).build()))
+                    .expectNextCount(1)
+                    .verifyComplete();
+
+            verify(series).update(any(), eq(6), eq(GroupScope.FUTURE), eq(AHORA), any(), anyList());
+        }
+
+        @Test
+        void editarCambiandoCuentaSiSeDesactivoAlBloquearEsErrorSobreAccountIdYNoGuarda() {
+            Account activa = AccountMother.bolsillo("100000");
+            Account desactivada = new Account(activa.id(), activa.name(), activa.type(), activa.currencyCode(),
+                    activa.initialBalance(), activa.currentBalance(), null, null, null, null, false);
+            when(cuentas.findByUser(USER_ID, true)).thenReturn(Flux.just(TransactionMother.cuentasDelUsuario().getFirst(), activa));
+            when(cuentasRepositorio.findActiveByIdsAndUserForUpdate(any(), eq(USER_ID)))
+                    .thenReturn(Flux.just(desactivada));
+            guardadaEs(unaSerie().build());
+
+            StepVerifier.create(useCase().update(USER_ID, SERIE_ID,
+                            unParche(GroupScope.FUTURE).accountId(AccountMother.BOLSILLO_ID.toString()).build()))
+                    .verifyErrorSatisfies(e -> assertThat(campos(e)).containsExactly("accountId"));
+
+            verify(series, never()).update(any(), anyInt(), any(), any(), any(), any());
+        }
+
+        private void conCuentas(Account... cuentasDisponibles) {
+            List<Account> lista = List.of(cuentasDisponibles);
+            when(cuentas.findByUser(USER_ID, true)).thenReturn(Flux.fromIterable(lista));
+            lenient().when(cuentasRepositorio.findActiveByIdsAndUserForUpdate(any(), eq(USER_ID)))
+                    .thenAnswer(invocacion -> {
+                        Collection<UUID> ids = invocacion.getArgument(0);
+                        return Flux.fromIterable(lista).filter(c -> ids.contains(c.id()));
+                    });
+        }
+
         private void guardadaEs(Recurrence serie) {
-            when(series.findActiveByIdAndUser(SERIE_ID, USER_ID)).thenReturn(Mono.just(serie));
+            when(series.findActiveByIdAndUserForUpdate(SERIE_ID, USER_ID)).thenReturn(Mono.just(serie));
         }
 
         private static List<String> campos(Throwable e) {
@@ -597,8 +858,8 @@ class RecurrenceUseCaseTest {
     }
 
     private RecurrenceUseCase useCase() {
-        return new RecurrenceUseCase(cuentas, categorias, monedas, usuarios, series, alDia,
-                Clock.fixed(AHORA, ZoneOffset.UTC));
+        return new RecurrenceUseCase(cuentas, categorias, monedas, usuarios, series, alDia, cuentasRepositorio,
+                transaccion, Clock.fixed(AHORA, ZoneOffset.UTC));
     }
 
     private static Mono<UserProfile> perfilEn(String zona) {

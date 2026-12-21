@@ -25,7 +25,7 @@ import reactor.test.StepVerifier;
 class AutenticacionBasicTest {
 
     private final ReactiveAuthenticationManager autenticador =
-            AutenticacionBasic.autenticador(BasicMother.USUARIO, BasicMother.CLAVE);
+            AutenticacionBasic.autenticador(BasicMother.USUARIO, BasicMother.CLAVE, false);
 
     private static Authentication pide(String usuario, String clave) {
         return UsernamePasswordAuthenticationToken.unauthenticated(usuario, clave);
@@ -82,10 +82,35 @@ class AutenticacionBasicTest {
                 .verifyComplete();
     }
 
+    @Test
+    void rechazaPrincipalOCredencialesNulos() {
+        StepVerifier.create(autenticador.authenticate(pide(null, BasicMother.CLAVE)))
+                .verifyErrorSatisfies(error -> {
+                    assertThat(error).isInstanceOf(BadCredentialsException.class);
+                    assertThat(error.getMessage()).doesNotContain(BasicMother.USUARIO, BasicMother.CLAVE);
+                });
+        StepVerifier.create(autenticador.authenticate(pide(BasicMother.USUARIO, null)))
+                .verifyError(BadCredentialsException.class);
+        StepVerifier.create(autenticador.authenticate(pide(null, null)))
+                .verifyError(BadCredentialsException.class);
+    }
+
+    @Test
+    void unNullConfiguradoNoCoincideConPrincipalOCredencialesNulos() {
+        ReactiveAuthenticationManager conNull = AutenticacionBasic.autenticador("null", "null", false);
+
+        StepVerifier.create(conNull.authenticate(pide(null, "null")))
+                .verifyError(BadCredentialsException.class);
+        StepVerifier.create(conNull.authenticate(pide("null", null)))
+                .verifyError(BadCredentialsException.class);
+        StepVerifier.create(conNull.authenticate(pide(null, null)))
+                .verifyError(BadCredentialsException.class);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = { "", " ", "   " })
     void alConstruirRechazaUnUsuarioVacioOEnBlanco(String usuario) {
-        assertThatThrownBy(() -> AutenticacionBasic.autenticador(usuario, BasicMother.CLAVE))
+        assertThatThrownBy(() -> AutenticacionBasic.autenticador(usuario, BasicMother.CLAVE, false))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("spring.security.basic.username")
                 .hasMessageNotContaining(BasicMother.CLAVE);
@@ -94,10 +119,50 @@ class AutenticacionBasicTest {
     @ParameterizedTest
     @ValueSource(strings = { "", " ", "   " })
     void alConstruirRechazaUnaClaveVaciaOEnBlanco(String clave) {
-        assertThatThrownBy(() -> AutenticacionBasic.autenticador(BasicMother.USUARIO, clave))
+        assertThatThrownBy(() -> AutenticacionBasic.autenticador(BasicMother.USUARIO, clave, false))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("spring.security.basic.password")
                 .hasMessageNotContaining(BasicMother.USUARIO);
+    }
+
+    @Test
+    void enProdRechazaClaveMenorA32BytesUtf8() {
+        String claveCorta = "a".repeat(31);
+        String multibyteCorta = "á".repeat(15) + "a";
+
+        for (String clave : java.util.List.of("clave-corta", claveCorta, multibyteCorta)) {
+            assertThatThrownBy(() -> AutenticacionBasic.autenticador(BasicMother.USUARIO, clave, true))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("spring.security.basic.password")
+                    .hasMessageNotContaining(clave)
+                    .hasMessageNotContaining(BasicMother.USUARIO);
+        }
+    }
+
+    @Test
+    void enProdAceptaClaveDeAlMenos32BytesUtf8() {
+        String claveAscii32 = "a".repeat(32);
+        String claveMultibyte32 = "á".repeat(16);
+
+        StepVerifier.create(AutenticacionBasic.autenticador(BasicMother.USUARIO, claveAscii32, true)
+                        .authenticate(pide(BasicMother.USUARIO, claveAscii32)))
+                .assertNext(autenticacion -> assertThat(autenticacion.isAuthenticated()).isTrue())
+                .verifyComplete();
+
+        StepVerifier.create(AutenticacionBasic.autenticador(BasicMother.USUARIO, claveMultibyte32, true)
+                        .authenticate(pide(BasicMother.USUARIO, claveMultibyte32)))
+                .assertNext(autenticacion -> assertThat(autenticacion.isAuthenticated()).isTrue())
+                .verifyComplete();
+    }
+
+    @Test
+    void fueraDeProdAceptaClaveCorta() {
+        ReactiveAuthenticationManager fueraDeProd =
+                AutenticacionBasic.autenticador(BasicMother.USUARIO, "corta", false);
+
+        StepVerifier.create(fueraDeProd.authenticate(pide(BasicMother.USUARIO, "corta")))
+                .assertNext(autenticacion -> assertThat(autenticacion.isAuthenticated()).isTrue())
+                .verifyComplete();
     }
 
     private Mono<String> mensajeDe(Authentication autenticacion) {

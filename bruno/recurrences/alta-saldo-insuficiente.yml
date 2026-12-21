@@ -1,0 +1,51 @@
+info:
+  name: Alta con ocurrencias vencidas sin saldo suficiente
+  type: http
+  seq: 92
+
+http:
+  method: POST
+  url: "{{baseUrl}}/recurrences"
+  body:
+    type: json
+    data: |-
+      {
+        "type": "EXPENSE",
+        "accountId": "{{idCuentaSeriesOtra}}",
+        "categoryId": "{{idSuscripcionesSeries}}",
+        "amount": 500000,
+        "description": "Gasto sin saldo",
+        "frequency": "MONTHLY",
+        "dayOfMonth": 1,
+        "startDate": "{{primeroMes1}}",
+        "occurrences": 3
+      }
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "409"
+    - expression: res.body.errors
+      operator: length
+      value: "1"
+    - expression: res.body.errors[0].code
+      operator: eq
+      value: INSUFFICIENT_FUNDS
+    - expression: res.body.errors[0].field
+      operator: eq
+      value: amount
+  scripts:
+    - type: tests
+      code: |-
+        test("menciona la cuenta y el saldo negativo resultante", function() {
+          expect(res.getBody().errors[0].description).to.include("Series otra");
+          expect(res.getBody().errors[0].description).to.include("-540000 COP");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

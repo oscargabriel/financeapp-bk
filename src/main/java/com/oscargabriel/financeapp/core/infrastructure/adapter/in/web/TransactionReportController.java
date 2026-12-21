@@ -36,6 +36,8 @@ import reactor.core.publisher.Mono;
 @AllArgsConstructor
 public class TransactionReportController {
 
+    private static final int MAX_ELEMENTOS_FILTRO = 50;
+
     private final TransactionReportPort reportes;
     private final DescribeSharingPort compartido;
 
@@ -83,10 +85,16 @@ public class TransactionReportController {
         if (valores == null) {
             return Set.of();
         }
-        return valores.stream()
+        List<String> elementos = valores.stream()
                 .flatMap(v -> Arrays.stream(v.split(",")))
                 .map(String::trim)
                 .filter(v -> !v.isEmpty())
+                .toList();
+        if (elementos.size() > MAX_ELEMENTOS_FILTRO) {
+            throw new DomainException(ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR,
+                    "error.validacion.filtro-max-elementos", campo);
+        }
+        return elementos.stream()
                 .map(v -> {
                     try {
                         return parser.apply(v);

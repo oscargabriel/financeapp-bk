@@ -35,7 +35,6 @@ import com.oscargabriel.financeapp.core.domain.port.out.TelegramUnlinkPort;
 import com.oscargabriel.financeapp.core.domain.port.out.UserRepositoryPort;
 
 import reactor.core.publisher.Mono;
-import reactor.core.scheduler.Schedulers;
 
 @Slf4j
 @Service
@@ -109,8 +108,7 @@ public class UserUseCase implements UserPort {
     }
 
     private Mono<TelegramLink> abrirPedido(UUID userId) {
-        return Mono.fromSupplier(generador::generar)
-                .subscribeOn(Schedulers.boundedElastic())
+        return generador.generar()
                 .flatMap(token -> {
                     Instant vence = clock.instant().plus(enlace.vigencia());
                     return pedidos.save(userId, Sha256.hex(token), vence)

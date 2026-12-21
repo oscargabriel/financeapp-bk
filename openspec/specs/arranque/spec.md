@@ -70,9 +70,7 @@ error SHALL nombrar la clave.
 - **THEN** arranca con 24 horas de sesión, 2 segundos de timeout del estado, 10 minutos de aclaración, 1 hora de reintento y el registro restringido a la lista de admitidos
 
 ### Requirement: La credencial Basic vacía impide el arranque
-La aplicación SHALL negarse a arrancar si el usuario o la clave de la credencial Basic compartida
-quedan vacíos o en blanco. El error SHALL nombrar la propiedad (`spring.security.basic.username` o
-`spring.security.basic.password`) y SHALL NOT incluir el valor de ninguna de las dos.
+La aplicación SHALL negarse a arrancar si `spring.security.basic.username` o `spring.security.basic.password` quedan vacíos o en blanco, o si en el perfil `prod` `spring.security.basic.password` mide menos de 32 bytes en UTF-8. El error SHALL nombrar la propiedad y SHALL NOT incluir el valor de ninguna de las dos.
 
 #### Scenario: Clave vacía
 - **WHEN** la app arranca con `BASIC_USERNAME` definida y `BASIC_PASSWORD` vacía
@@ -83,7 +81,15 @@ quedan vacíos o en blanco. El error SHALL nombrar la propiedad (`spring.securit
 - **THEN** el arranque aborta y el error nombra `spring.security.basic.username` sin mostrar la clave
 
 #### Scenario: Las dos definidas
-- **WHEN** la app arranca con `BASIC_USERNAME` y `BASIC_PASSWORD` con valor
+- **WHEN** la app arranca con `BASIC_USERNAME` y `BASIC_PASSWORD` con valor (y de al menos 32 bytes en UTF-8 si el perfil `prod` está activo)
+- **THEN** el arranque no aborta por la credencial Basic
+
+#### Scenario: Clave corta en producción
+- **WHEN** la app arranca con el perfil `prod` activo y `BASIC_PASSWORD` menor a 32 bytes en UTF-8
+- **THEN** el arranque aborta y el error nombra `spring.security.basic.password` sin mostrar la clave ni el usuario
+
+#### Scenario: Clave corta fuera de producción
+- **WHEN** la app arranca sin el perfil `prod` activo con `BASIC_USERNAME` y `BASIC_PASSWORD` no vacías de menos de 32 bytes
 - **THEN** el arranque no aborta por la credencial Basic
 
 ### Requirement: La configuración del límite de intentos se valida al arrancar
@@ -121,3 +127,15 @@ sentencia. Cada variable SHALL cambiar su tope sin tocar el otro.
 #### Scenario: Las variables cambian los topes
 - **WHEN** la app arranca con `DB_POOL_MAX_ACQUIRE_TIME=2s` y `DB_STATEMENT_TIMEOUT=10s`
 - **THEN** espera una conexión como mucho 2 segundos y corta una sentencia a los 10 segundos
+
+### Requirement: La conexión a la base valida certificado y hostname por defecto
+Sin la variable `DB_SSL_MODE`, la configuración de Cloud Run SHALL construir la URL R2DBC con
+`sslMode=verify-full`. Si `DB_SSL_MODE` tiene valor, la URL SHALL usar ese modo.
+
+#### Scenario: Sin variable DB_SSL_MODE
+- **WHEN** se resuelve la configuración de Cloud Run sin definir `DB_SSL_MODE`
+- **THEN** `spring.r2dbc.url` termina en `?sslMode=verify-full`
+
+#### Scenario: Sobrescritura con DB_SSL_MODE
+- **WHEN** se resuelve la configuración de Cloud Run con `DB_SSL_MODE=require`
+- **THEN** `spring.r2dbc.url` termina en `?sslMode=require`

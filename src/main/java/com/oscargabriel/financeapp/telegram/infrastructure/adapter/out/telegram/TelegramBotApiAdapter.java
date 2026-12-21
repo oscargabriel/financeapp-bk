@@ -10,6 +10,7 @@ import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.reactive.ReactorClientHttpConnector;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
@@ -22,8 +23,10 @@ import com.oscargabriel.financeapp.telegram.domain.model.RespuestaDelBot;
 import com.oscargabriel.financeapp.telegram.domain.model.TecladoDelBot;
 import com.oscargabriel.financeapp.telegram.domain.port.out.BotDeTelegramPort;
 
+import io.netty.channel.ChannelOption;
 import lombok.extern.slf4j.Slf4j;
 import reactor.core.publisher.Mono;
+import reactor.netty.http.client.HttpClient;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -68,10 +71,17 @@ public class TelegramBotApiAdapter implements BotDeTelegramPort {
             @Value("${telegram.timeout}") Duration timeout) {
         this.webClient = WebClient.builder()
                 .baseUrl(baseUrl)
+                .clientConnector(new ReactorClientHttpConnector(crearHttpClient(timeout)))
                 .codecs(codecs -> codecs.defaultCodecs().maxInMemorySize(ArchivoDeTelegram.TOPE_ARCHIVO))
                 .build();
         this.token = token;
         this.timeout = timeout;
+    }
+
+    static HttpClient crearHttpClient(Duration timeout) {
+        int connectTimeoutMs = Math.max(1, (int) Math.min(5_000L, timeout.toMillis()));
+        return HttpClient.create()
+                .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, connectTimeoutMs);
     }
 
     @Override

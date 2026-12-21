@@ -36,8 +36,10 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 
@@ -49,6 +51,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.transaction.reactive.TransactionalOperator;
 
 import com.oscargabriel.financeapp.compartido.support.TextoEnEspanol;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
@@ -74,6 +77,7 @@ import com.oscargabriel.financeapp.core.domain.model.UserProfile;
 import com.oscargabriel.financeapp.core.domain.port.in.CreateTransactionsPort;
 import com.oscargabriel.financeapp.core.domain.port.in.ResolvePlanPort;
 import com.oscargabriel.financeapp.core.domain.port.out.AccountQueryPort;
+import com.oscargabriel.financeapp.core.domain.port.out.AccountRepositoryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.CategoryQueryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.CurrencyQueryPort;
 import com.oscargabriel.financeapp.core.domain.port.out.TransactionRepositoryPort;
@@ -114,12 +118,20 @@ class TransactionUseCaseTest {
     @Mock
     private UserRepositoryPort usuarios;
 
+    @Mock
+    private AccountRepositoryPort cuentas;
+
+    @Mock
+    private TransactionalOperator transaccion;
+
     @Captor
     private ArgumentCaptor<Transaction> guardada;
 
+    @SuppressWarnings("unchecked")
     @BeforeEach
     void conAccesoTotal() {
         lenient().when(planes.effective(any())).thenReturn(Mono.just(Plan.PAID));
+        lenient().when(transaccion.transactional(any(Mono.class))).thenAnswer(invocacion -> invocacion.getArgument(0));
     }
 
     @Nested
@@ -145,11 +157,17 @@ class TransactionUseCaseTest {
         void escenario() {
             lenient().when(cuentasDelUsuario.findByUser(USER_ID, true))
                     .thenReturn(Flux.fromIterable(TransactionMother.cuentasDelUsuario()));
+            lenient().when(cuentas.findActiveByIdsAndUserForUpdate(any(), eq(USER_ID)))
+                    .thenAnswer(invocacion -> {
+                        Collection<UUID> ids = invocacion.getArgument(0);
+                        return Flux.fromIterable(TransactionMother.cuentasDelUsuario())
+                                .filter(c -> ids.contains(c.id()));
+                    });
             lenient().when(categoriasDelUsuario.findActiveByUser(eq(USER_ID), any()))
                     .thenReturn(Flux.fromIterable(TransactionMother.categoriasDelUsuario()));
-            lenient().when(repositorio.findByIdAndUser(GASTO_GUARDADO_ID, USER_ID))
+            lenient().when(repositorio.findByIdAndUserForUpdate(GASTO_GUARDADO_ID, USER_ID))
                     .thenReturn(Mono.just(unGastoGuardado()));
-            lenient().when(repositorio.findByIdAndUser(TRANSFERENCIA_GUARDADA_ID, USER_ID))
+            lenient().when(repositorio.findByIdAndUserForUpdate(TRANSFERENCIA_GUARDADA_ID, USER_ID))
                     .thenReturn(Mono.just(unaTransferenciaGuardada()));
             lenient().when(repositorio.update(any())).thenReturn(Mono.just(true));
             lenient().when(repositorio.hasPendingShares(any())).thenReturn(Mono.just(false));
@@ -209,12 +227,16 @@ class TransactionUseCaseTest {
                         assertThat(movimiento.occurredAt()).isEqualTo(TransactionMother.INSTANTE);
                     })
                     .verifyComplete();
+
+            verify(transaccion).transactional(any(Mono.class));
+            verify(repositorio).findByIdAndUserForUpdate(GASTO_GUARDADO_ID, USER_ID);
+            verify(repositorio, never()).findByIdAndUser(any(), any());
         }
 
         @Test
         void unaCuotaSigueEnSuCompraConSuNumero() {
             UUID compra = UUID.fromString("90000000-0000-7000-8000-000000000001");
-            when(repositorio.findByIdAndUser(GASTO_GUARDADO_ID, USER_ID))
+            when(repositorio.findByIdAndUserForUpdate(GASTO_GUARDADO_ID, USER_ID))
                     .thenReturn(Mono.just(TransactionMother.cuota(unGastoGuardado(), compra)));
 
             StepVerifier.create(modificarGasto(unParche().amount(new BigDecimal("400000")).build()))
@@ -407,7 +429,7 @@ class TransactionUseCaseTest {
         @Test
         void elMontoOriginalDeUnConvertidoNoCambiaAlAjustarElMonto() {
             OriginalAmount original = new OriginalAmount(new BigDecimal("8"), "USD");
-            when(repositorio.findByIdAndUser(GASTO_GUARDADO_ID, USER_ID))
+            when(repositorio.findByIdAndUserForUpdate(GASTO_GUARDADO_ID, USER_ID))
                     .thenReturn(Mono.just(TransactionMother.convertidoDesde(unGastoGuardado(), original)));
 
             StepVerifier.create(modificarGasto(unParche().amount(new BigDecimal("32000")).build()))
@@ -420,7 +442,7 @@ class TransactionUseCaseTest {
 
         /** De Efectivo (COP) a la cuenta en USD, con 95 dolares de destino. */
         private void transferenciaEntreMonedasGuardada() {
-            when(repositorio.findByIdAndUser(TRANSFERENCIA_GUARDADA_ID, USER_ID)).thenReturn(Mono.just(
+            when(repositorio.findByIdAndUserForUpdate(TRANSFERENCIA_GUARDADA_ID, USER_ID)).thenReturn(Mono.just(
                     TransactionMother.haciaOtraMoneda(unaTransferenciaGuardada(), USD_ID, new BigDecimal("95"))));
         }
 
@@ -437,7 +459,7 @@ class TransactionUseCaseTest {
 
         @Test
         void laCuentaGuardadaDesactivadaNoImpideCorregirLaDescripcion() {
-            when(repositorio.findByIdAndUser(GASTO_GUARDADO_ID, USER_ID))
+            when(repositorio.findByIdAndUserForUpdate(GASTO_GUARDADO_ID, USER_ID))
                     .thenReturn(Mono.just(unGastoGuardadoEn(INACTIVA_ID)));
 
             StepVerifier.create(modificarGasto(unParche().description("Fruta").build()))
@@ -447,7 +469,7 @@ class TransactionUseCaseTest {
 
         @Test
         void unMovimientoInexistenteOAjenoEsNoEncontrado() {
-            when(repositorio.findByIdAndUser(GASTO_GUARDADO_ID, USER_ID)).thenReturn(Mono.empty());
+            when(repositorio.findByIdAndUserForUpdate(GASTO_GUARDADO_ID, USER_ID)).thenReturn(Mono.empty());
 
             respondeNoEncontrado(modificarGasto(unParche().description("Fruta").build()));
             verify(repositorio, never()).update(any());
@@ -462,8 +484,14 @@ class TransactionUseCaseTest {
 
         /** Las cuentas del usuario mas Nomina y Bolsillo con los saldos dados. */
         private void conSaldos(Account... extra) {
-            when(cuentasDelUsuario.findByUser(USER_ID, true)).thenReturn(Flux.fromStream(Stream.concat(
-                    TransactionMother.cuentasDelUsuario().stream(), Stream.of(extra))));
+            List<Account> todas = Stream.concat(TransactionMother.cuentasDelUsuario().stream(), Stream.of(extra))
+                    .toList();
+            when(cuentasDelUsuario.findByUser(USER_ID, true)).thenReturn(Flux.fromIterable(todas));
+            lenient().when(cuentas.findActiveByIdsAndUserForUpdate(any(), eq(USER_ID)))
+                    .thenAnswer(invocacion -> {
+                        Collection<UUID> ids = invocacion.getArgument(0);
+                        return Flux.fromIterable(todas).filter(c -> ids.contains(c.id()));
+                    });
         }
 
         private void rechazaPorSaldo(Mono<Transaction> resultado, String descripcion) {
@@ -496,7 +524,7 @@ class TransactionUseCaseTest {
         @Test
         void reducirUnIngresoYaGastadoSeRechaza() {
             conSaldos(AccountMother.nomina("10000"));
-            when(repositorio.findByIdAndUser(INGRESO_GUARDADO_ID, USER_ID))
+            when(repositorio.findByIdAndUserForUpdate(INGRESO_GUARDADO_ID, USER_ID))
                     .thenReturn(Mono.just(en(unIngresoGuardado(), NOMINA_ID, null, "100000")));
 
             rechazaPorSaldo(useCase().update(USER_ID, INGRESO_GUARDADO_ID,
@@ -507,7 +535,7 @@ class TransactionUseCaseTest {
         @Test
         void pasarUnIngresoYaGastadoAFechaFuturaSeRechaza() {
             conSaldos(AccountMother.nomina("10000"));
-            when(repositorio.findByIdAndUser(INGRESO_GUARDADO_ID, USER_ID))
+            when(repositorio.findByIdAndUserForUpdate(INGRESO_GUARDADO_ID, USER_ID))
                     .thenReturn(Mono.just(en(unIngresoGuardado(), NOMINA_ID, null, "100000")));
 
             rechazaPorSaldo(useCase().update(USER_ID, INGRESO_GUARDADO_ID,
@@ -518,7 +546,7 @@ class TransactionUseCaseTest {
         @Test
         void bajarUnGastoDeUnaCuentaEnNegativoSePermite() {
             conSaldos(AccountMother.bolsillo("-5000"));
-            when(repositorio.findByIdAndUser(GASTO_GUARDADO_ID, USER_ID))
+            when(repositorio.findByIdAndUserForUpdate(GASTO_GUARDADO_ID, USER_ID))
                     .thenReturn(Mono.just(en(unGastoGuardado(), BOLSILLO_ID, null, "30000")));
 
             StepVerifier.create(modificarGasto(unParche().amount(new BigDecimal("20000")).build()))
@@ -527,13 +555,44 @@ class TransactionUseCaseTest {
         }
 
         @Test
-        void unPendienteNoSeValidaContraElSaldo() {
-            when(repositorio.findByIdAndUser(GASTO_GUARDADO_ID, USER_ID))
+        void usaElSaldoDeLasCuentasBloqueadasDentroDeLaTransaccion() {
+            Account reducido = new Account(ORIGEN_ID, "Efectivo", AccountType.CASH, "COP",
+                    new BigDecimal("100000"), new BigDecimal("100000"), null, null, null, null, true);
+            when(cuentas.findActiveByIdsAndUserForUpdate(Set.of(ORIGEN_ID), USER_ID))
+                    .thenReturn(Flux.just(reducido));
+
+            rechazaPorSaldo(modificarGasto(unParche().amount(new BigDecimal("200000")).build()),
+                    "Saldo insuficiente en Efectivo: quedaría en -69999.5 COP");
+
+            verify(transaccion).transactional(any(Mono.class));
+            verify(cuentas).findActiveByIdsAndUserForUpdate(Set.of(ORIGEN_ID), USER_ID);
+        }
+
+        @Test
+        void unPendienteNoSeValidaContraElSaldoNiBloqueaCuentas() {
+            when(repositorio.findByIdAndUserForUpdate(GASTO_GUARDADO_ID, USER_ID))
                     .thenReturn(Mono.just(conEstado(unGastoGuardado(), TransactionStatus.PENDING)));
 
             StepVerifier.create(modificarGasto(unParche().amount(new BigDecimal("5000000")).build()))
                     .expectNextCount(1)
                     .verifyComplete();
+
+            verify(transaccion).transactional(any(Mono.class));
+            verify(cuentas, never()).findActiveByIdsAndUserForUpdate(any(), any());
+        }
+
+        @Test
+        void unConfirmadoProgramadoBloqueaSusCuentasAunqueLaDiferenciaEsteVacia() {
+            Transaction programada = conFecha(en(unaTransferenciaGuardada(), ORIGEN_ID, DESTINO_ID, "50000"),
+                    RelojFijo.DESPUES);
+            when(repositorio.findByIdAndUserForUpdate(TRANSFERENCIA_GUARDADA_ID, USER_ID)).thenReturn(Mono.just(programada));
+
+            StepVerifier.create(modificarTransferencia(unParche().description("Ahorro programado").build()))
+                    .assertNext(t -> assertThat(t.description()).isEqualTo("Ahorro programado"))
+                    .verifyComplete();
+
+            verify(transaccion).transactional(any(Mono.class));
+            verify(cuentas).findActiveByIdsAndUserForUpdate(Set.of(ORIGEN_ID, DESTINO_ID), USER_ID);
         }
 
         // ---- Compartidos (FIN-66) ------------------------------------------------------------------------
@@ -555,12 +614,14 @@ class TransactionUseCaseTest {
         @Test
         void unPendienteQueCompartioOtraPersonaNoSeModifica() {
             Transaction g = unGastoGuardado();
-            when(repositorio.findByIdAndUser(GASTO_GUARDADO_ID, USER_ID)).thenReturn(Mono.just(new Transaction(g.id(),
+            when(repositorio.findByIdAndUserForUpdate(GASTO_GUARDADO_ID, USER_ID)).thenReturn(Mono.just(new Transaction(g.id(),
                     g.userId(), g.type(), null, null, null, g.amount(), g.currencyCode(), g.description(), null,
                     g.occurredAt(), TransactionStatus.PENDING, g.origin(), null, null, null, null, UUID.randomUUID(),
                     TransactionMother.USUARIO_B, UUID.randomUUID(), null)));
 
             enConflictoEn(modificarGasto(unParche().description("Otra").build()), "status");
+            verify(repositorio).findByIdAndUserForUpdate(GASTO_GUARDADO_ID, USER_ID);
+            verify(repositorio, never()).findByIdAndUser(any(), any());
         }
 
         @Test
@@ -568,6 +629,7 @@ class TransactionUseCaseTest {
             when(repositorio.hasPendingShares(GASTO_GUARDADO_ID)).thenReturn(Mono.just(true));
 
             enConflictoEn(modificarGasto(unParche().amount(new BigDecimal("1000")).build()), "amount");
+            verify(repositorio).findByIdAndUserForUpdate(GASTO_GUARDADO_ID, USER_ID);
         }
 
         @Test
@@ -609,6 +671,11 @@ class TransactionUseCaseTest {
             cuentas.add(new Account(TARJETA_USD_ID, "Visa USD", AccountType.CREDIT, "USD", BigDecimal.ZERO,
                     BigDecimal.ZERO, new BigDecimal("1000"), 20, 5, null, true));
             lenient().when(cuentasDelUsuario.findByUser(USER_ID, true)).thenReturn(Flux.fromIterable(cuentas));
+            lenient().when(TransactionUseCaseTest.this.cuentas.findActiveByIdsAndUserForUpdate(any(), eq(USER_ID)))
+                    .thenAnswer(invocacion -> {
+                        Collection<UUID> ids = invocacion.getArgument(0);
+                        return Flux.fromIterable(cuentas).filter(c -> ids.contains(c.id()));
+                    });
             lenient().when(categoriasDelUsuario.findActiveByUser(eq(USER_ID), any()))
                     .thenReturn(Flux.fromIterable(TransactionMother.categoriasDelUsuario()));
             lenient().when(monedas.findActive()).thenReturn(Flux.just(CurrencyMother.cop(), CurrencyMother.usd()));
@@ -625,7 +692,7 @@ class TransactionUseCaseTest {
         }
 
         private Mono<Transaction> parchar(Transaction guardado, UpdateTransactionCommand parche) {
-            when(repositorio.findByIdAndUser(GASTO_GUARDADO_ID, USER_ID)).thenReturn(Mono.just(guardado));
+            when(repositorio.findByIdAndUserForUpdate(GASTO_GUARDADO_ID, USER_ID)).thenReturn(Mono.just(guardado));
             return useCase().update(USER_ID, GASTO_GUARDADO_ID, parche);
         }
 
@@ -833,8 +900,12 @@ class TransactionUseCaseTest {
 
         @BeforeEach
         void escenario() {
-            lenient().when(cuentasDelUsuario.findByUser(USER_ID, true))
-                    .thenReturn(Flux.just(AccountMother.nomina("10000"), AccountMother.bolsillo("5000")));
+            List<Account> dePrueba = List.of(AccountMother.nomina("10000"), AccountMother.bolsillo("5000"));
+            lenient().when(cuentas.findActiveByIdsAndUserForUpdate(any(), eq(USER_ID)))
+                    .thenAnswer(invocacion -> {
+                        Collection<UUID> ids = invocacion.getArgument(0);
+                        return Flux.fromIterable(dePrueba).filter(c -> ids.contains(c.id()));
+                    });
             lenient().when(repositorio.deleteByIdAndUser(any(), any())).thenReturn(Mono.just(true));
         }
 
@@ -853,12 +924,16 @@ class TransactionUseCaseTest {
 
         @Test
         void borraElMovimientoDelUsuarioYCompletaVacio() {
-            when(repositorio.findByIdAndUser(GASTO_GUARDADO_ID, USER_ID))
+            when(repositorio.findByIdAndUserForUpdate(GASTO_GUARDADO_ID, USER_ID))
                     .thenReturn(Mono.just(en(unGastoGuardado(), NOMINA_ID, null, "30000")));
 
             StepVerifier.create(useCase().delete(USER_ID, GASTO_GUARDADO_ID))
                     .verifyComplete();
 
+            verify(transaccion).transactional(any(Mono.class));
+            verify(repositorio).findByIdAndUserForUpdate(GASTO_GUARDADO_ID, USER_ID);
+            verify(repositorio, never()).findByIdAndUser(any(), any());
+            verify(cuentas).findActiveByIdsAndUserForUpdate(Set.of(NOMINA_ID), USER_ID);
             verify(repositorio).deleteByIdAndUser(GASTO_GUARDADO_ID, USER_ID);
         }
 
@@ -866,7 +941,7 @@ class TransactionUseCaseTest {
         @Test
         void unPendienteQueCompartioOtraPersonaNoSeBorra() {
             Transaction g = unGastoGuardado();
-            when(repositorio.findByIdAndUser(GASTO_GUARDADO_ID, USER_ID)).thenReturn(Mono.just(new Transaction(g.id(),
+            when(repositorio.findByIdAndUserForUpdate(GASTO_GUARDADO_ID, USER_ID)).thenReturn(Mono.just(new Transaction(g.id(),
                     g.userId(), g.type(), null, null, null, g.amount(), g.currencyCode(), g.description(), null,
                     g.occurredAt(), TransactionStatus.PENDING, g.origin(), null, null, null, null, UUID.randomUUID(),
                     TransactionMother.USUARIO_B, UUID.randomUUID(), null)));
@@ -880,12 +955,14 @@ class TransactionUseCaseTest {
                                 .containsExactly(tuple("status", ErrorCodes.INVALID_STATE.getCode()));
                     })
                     .verify();
+            verify(repositorio).findByIdAndUserForUpdate(GASTO_GUARDADO_ID, USER_ID);
+            verify(repositorio, never()).findByIdAndUser(any(), any());
             verify(repositorio, never()).deleteByIdAndUser(any(), any());
         }
 
         @Test
         void unMovimientoInexistenteOAjenoEsNoEncontrado() {
-            when(repositorio.findByIdAndUser(GASTO_GUARDADO_ID, USER_ID)).thenReturn(Mono.empty());
+            when(repositorio.findByIdAndUserForUpdate(GASTO_GUARDADO_ID, USER_ID)).thenReturn(Mono.empty());
 
             StepVerifier.create(useCase().delete(USER_ID, GASTO_GUARDADO_ID))
                     .expectErrorSatisfies(error -> {
@@ -901,7 +978,7 @@ class TransactionUseCaseTest {
 
         @Test
         void siDesaparecioAntesDeBorrarloEsNoEncontrado() {
-            when(repositorio.findByIdAndUser(GASTO_GUARDADO_ID, USER_ID))
+            when(repositorio.findByIdAndUserForUpdate(GASTO_GUARDADO_ID, USER_ID))
                     .thenReturn(Mono.just(en(unGastoGuardado(), NOMINA_ID, null, "30000")));
             when(repositorio.deleteByIdAndUser(GASTO_GUARDADO_ID, USER_ID)).thenReturn(Mono.just(false));
 
@@ -913,7 +990,7 @@ class TransactionUseCaseTest {
 
         @Test
         void borrarUnIngresoYaGastadoSeRechaza() {
-            when(repositorio.findByIdAndUser(INGRESO_GUARDADO_ID, USER_ID))
+            when(repositorio.findByIdAndUserForUpdate(INGRESO_GUARDADO_ID, USER_ID))
                     .thenReturn(Mono.just(en(unIngresoGuardado(), NOMINA_ID, null, "100000")));
 
             rechazaPorSaldo(INGRESO_GUARDADO_ID, "Saldo insuficiente en Nómina: quedaría en -90000 COP");
@@ -921,20 +998,38 @@ class TransactionUseCaseTest {
 
         @Test
         void borrarUnaTransferenciaQueElDestinoYaGastoSeRechaza() {
-            when(repositorio.findByIdAndUser(TRANSFERENCIA_GUARDADA_ID, USER_ID))
+            when(repositorio.findByIdAndUserForUpdate(TRANSFERENCIA_GUARDADA_ID, USER_ID))
                     .thenReturn(Mono.just(en(unaTransferenciaGuardada(), NOMINA_ID, BOLSILLO_ID, "50000")));
 
             rechazaPorSaldo(TRANSFERENCIA_GUARDADA_ID, "Saldo insuficiente en Bolsillo: quedaría en -45000 COP");
         }
 
         @Test
-        void borrarUnIngresoProgramadoSePermite() {
-            when(repositorio.findByIdAndUser(INGRESO_GUARDADO_ID, USER_ID))
+        void borrarUnIngresoProgramadoSePermiteYBloqueaSuCuenta() {
+            when(repositorio.findByIdAndUserForUpdate(INGRESO_GUARDADO_ID, USER_ID))
                     .thenReturn(Mono.just(conFecha(en(unIngresoGuardado(), NOMINA_ID, null, "100000"),
                             RelojFijo.DESPUES)));
 
             StepVerifier.create(useCase().delete(USER_ID, INGRESO_GUARDADO_ID))
                     .verifyComplete();
+
+            verify(transaccion).transactional(any(Mono.class));
+            verify(cuentas).findActiveByIdsAndUserForUpdate(Set.of(NOMINA_ID), USER_ID);
+            verify(repositorio).deleteByIdAndUser(INGRESO_GUARDADO_ID, USER_ID);
+        }
+
+        @Test
+        void borrarUnPendienteNoBloqueaCuentas() {
+            when(repositorio.findByIdAndUserForUpdate(GASTO_GUARDADO_ID, USER_ID))
+                    .thenReturn(Mono.just(conEstado(en(unGastoGuardado(), NOMINA_ID, null, "30000"),
+                            TransactionStatus.PENDING)));
+
+            StepVerifier.create(useCase().delete(USER_ID, GASTO_GUARDADO_ID))
+                    .verifyComplete();
+
+            verify(transaccion).transactional(any(Mono.class));
+            verify(cuentas, never()).findActiveByIdsAndUserForUpdate(any(), any());
+            verify(repositorio).deleteByIdAndUser(GASTO_GUARDADO_ID, USER_ID);
         }
     }
 
@@ -1045,6 +1140,6 @@ class TransactionUseCaseTest {
 
     private TransactionUseCase useCase() {
         return new TransactionUseCase(repositorio, cuentasDelUsuario, categoriasDelUsuario, alta, planes, monedas,
-                usuarios, RELOJ);
+                usuarios, cuentas, transaccion, RELOJ);
     }
 }

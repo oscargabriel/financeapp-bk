@@ -12,12 +12,18 @@ verifica nada más, así que una etapa que cierre solo con Gradle en verde no es
 
 ```powershell
 pwsh -NoProfile -File .claude/scripts/verificar-bruno.ps1 -RecargarDatos
+pwsh -NoProfile -File .claude/scripts/verificar-bruno.ps1 -RecargarDatos -Objetivo monthly-spending
 ```
 
 El script se detiene si el puerto está ocupado o si la base resuelta, con las variables `DB_*` y
 `SPRING_R2DBC_URL` de la terminal, no es `localhost/financeapp`. Si pasa, levanta la app de la rama
 con el perfil `local`, recarga `test-data.sql`, corre la colección, comprueba los saldos y apaga la
 app (FA-61).
+
+Con `-Objetivo <carpeta>` (o `<carpeta/request.yml>`), si el objetivo es distinto de `.` y no
+pertenece a `auth/`, el script antepone `auth/login.yml` en la misma llamada a `bru run` para
+poblar `accessToken` antes de ejecutar el objetivo. Con la colección entera (`.` o sin `-Objetivo`)
+y con `auth/` no lo antepone.
 
 ## Otro puerto
 
@@ -84,11 +90,15 @@ local:
 
 ```powershell
 bru run . -r --env local
+bru run auth/login.yml monthly-spending -r --env local
 bru run system -r --env local --env-var baseUrl=http://localhost:8081/api --env-var host=http://localhost:8081
 ```
 
-El entorno `local` apunta al 8080. Contra la app en otro puerto hay que sobrescribir **las dos**
-variables, `baseUrl` y `host`: los requests que prueban el base-path usan `host`, no `baseUrl`.
+Para correr una carpeta o request que requiere `{{accessToken}}` fuera de `auth/`, antepón
+`auth/login.yml` en la misma llamada (`bru run auth/login.yml <carpeta> -r --env local`): `bru`
+conserva las variables de runtime entre rutas. El entorno `local` apunta al 8080. Contra la app en
+otro puerto hay que sobrescribir **las dos** variables, `baseUrl` y `host`: los requests que prueban
+el base-path usan `host`, no `baseUrl`.
 
 `bruno-personal/` es una segunda colección, **ignorada por git**, para el uso real de la app con
 datos propios contra Neon (app local con `SPRING_PROFILES_ACTIVE=prod`). No tiene tests y no se

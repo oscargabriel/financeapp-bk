@@ -1,6 +1,7 @@
 package com.oscargabriel.financeapp.reportes.infrastructure.adapter.out.pdf;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.awt.Color;
 import java.io.IOException;
@@ -13,6 +14,7 @@ import org.junit.jupiter.api.Test;
 
 import com.lowagie.text.pdf.PdfReader;
 import com.lowagie.text.pdf.parser.PdfTextExtractor;
+import com.oscargabriel.financeapp.reportes.domain.model.VistaDelResumen;
 import com.oscargabriel.financeapp.reportes.support.VistaMother;
 
 import net.sf.jasperreports.components.table.TableComponent;
@@ -33,9 +35,6 @@ import net.sf.jasperreports.engine.JRPrintRectangle;
 import net.sf.jasperreports.engine.JRPrintText;
 import net.sf.jasperreports.engine.JasperPrint;
 import net.sf.jasperreports.engine.type.ModeEnum;
-import reactor.core.publisher.Mono;
-import reactor.core.scheduler.Schedulers;
-import reactor.test.StepVerifier;
 
 class ResumenJasperAdapterTest {
 
@@ -43,100 +42,90 @@ class ResumenJasperAdapterTest {
 
     @Test
     void generaUnPdfConElEncabezadoDeLaVistaEnEspanol() {
-        StepVerifier.create(adapter.resumen(VistaMother.conMovimientos()))
-                .assertNext(pdf -> {
-                    assertThat(new String(pdf, 0, 4, StandardCharsets.US_ASCII)).isEqualTo("%PDF");
-                    assertThat(textoDe(pdf)).contains("Resumen de movimientos", "Período",
-                            "1 de octubre de 2026 – 31 de octubre de 2026", "Moneda", "COP", "Ingresos",
-                            "5.300.000 COP", "Gastos", "1.241.500,75 COP", "Neto", "4.058.499,25 COP",
-                            "Movimientos");
-                })
-                .verifyComplete();
+        byte[] pdf = adapter.resumen(VistaMother.conMovimientos());
+
+        assertThat(new String(pdf, 0, 4, StandardCharsets.US_ASCII)).isEqualTo("%PDF");
+        assertThat(textoDe(pdf)).contains("Resumen de movimientos", "Período",
+                "1 de octubre de 2026 – 31 de octubre de 2026", "Moneda", "COP", "Ingresos", "5.300.000 COP",
+                "Gastos", "1.241.500,75 COP", "Neto", "4.058.499,25 COP", "Movimientos");
     }
 
     @Test
     void dibujaLosDosBloquesDeCategorias() {
-        StepVerifier.create(adapter.resumen(VistaMother.conMovimientos()))
-                .assertNext(pdf -> assertThat(textoDe(pdf)).contains("Ingresos por categoría", "Gastos por categoría",
-                        "Categoría", "Total", "%", "Salario", "100,0%", "Mercado", "96,7%", "Viajes", "3,3%",
-                        "41.000 COP")
-                        .doesNotContain("Sin ingresos en el período", "Sin gastos en el período"))
-                .verifyComplete();
+        byte[] pdf = adapter.resumen(VistaMother.conMovimientos());
+
+        assertThat(textoDe(pdf)).contains("Ingresos por categoría", "Gastos por categoría", "Categoría", "Total", "%",
+                "Salario", "100,0%", "Mercado", "96,7%", "Viajes", "3,3%", "41.000 COP")
+                .doesNotContain("Sin ingresos en el período", "Sin gastos en el período");
     }
 
     @Test
     void dibujaElTituloDeLaGraficaAntesDeLosBloquesDeCategorias() {
-        StepVerifier.create(adapter.resumen(VistaMother.conMovimientos()))
-                .assertNext(pdf -> {
-                    String texto = textoDe(pdf);
-                    assertThat(texto).contains("Ingresos y gastos en el período");
-                    assertThat(texto.indexOf("Movimientos"))
-                            .isLessThan(texto.indexOf("Ingresos y gastos en el período"));
-                    assertThat(texto.indexOf("Ingresos y gastos en el período"))
-                            .isLessThan(texto.indexOf("Ingresos por categoría"));
-                })
-                .verifyComplete();
+        byte[] pdf = adapter.resumen(VistaMother.conMovimientos());
+        String texto = textoDe(pdf);
+
+        assertThat(texto).contains("Ingresos y gastos en el período");
+        assertThat(texto.indexOf("Movimientos")).isLessThan(texto.indexOf("Ingresos y gastos en el período"));
+        assertThat(texto.indexOf("Ingresos y gastos en el período"))
+                .isLessThan(texto.indexOf("Ingresos por categoría"));
     }
 
     @Test
     void generaElPdfConLaGraficaVaciaYConUnSoloPunto() {
-        StepVerifier.create(adapter.resumen(VistaMother.vacia()).then(adapter.resumen(VistaMother.conGrafica(1, false))))
-                .assertNext(pdf -> assertThat(pdf).isNotEmpty())
-                .verifyComplete();
+        assertThat(adapter.resumen(VistaMother.vacia())).isNotEmpty();
+        assertThat(adapter.resumen(VistaMother.conGrafica(1, false))).isNotEmpty();
     }
 
     @Test
     void generaElPdfConLaGraficaEnInglesYConMuchosPuntos() {
-        StepVerifier.create(adapter.resumen(VistaMother.conGrafica(62, true)))
-                .assertNext(pdf -> assertThat(textoDe(pdf)).contains("Income and expenses over the period"))
-                .verifyComplete();
+        byte[] pdf = adapter.resumen(VistaMother.conGrafica(62, true));
+
+        assertThat(textoDe(pdf)).contains("Income and expenses over the period");
     }
 
     @Test
     void dibujaElDetalleConSusColumnas() {
-        StepVerifier.create(adapter.resumen(VistaMother.conMovimientos()))
-                .assertNext(pdf -> assertThat(textoDe(pdf)).contains("Detalle de movimientos", "Fecha", "Tipo",
-                        "Descripción", "Cuenta", "Monto", "Monto en la", "cuenta", "20/10/2026", "Pasajes a", "Cartagena",
-                        "Billetera USD", "10 USD", "15/10/2026", "Mercado semanal", "Efectivo", "05/10/2026",
-                        "Salario de octubre", "Ingreso"))
-                .verifyComplete();
+        byte[] pdf = adapter.resumen(VistaMother.conMovimientos());
+
+        assertThat(textoDe(pdf)).contains("Detalle de movimientos", "Fecha", "Tipo", "Descripción", "Cuenta", "Monto",
+                "Monto en la", "cuenta", "20/10/2026", "Pasajes a", "Cartagena", "Billetera USD", "10 USD",
+                "15/10/2026", "Mercado semanal", "Efectivo", "05/10/2026", "Salario de octubre", "Ingreso");
     }
 
     @Test
     void lasColumnasDelDetalleNoSePeganNiPartenLasPalabrasEnEspanol() {
-        StepVerifier.create(adapter.resumen(VistaMother.conFilasLargas(false)))
-                .assertNext(pdf -> assertThat(textoDe(pdf))
-                        .contains("27/10/2026 Gasto", "Entretenimiento", "Mastercard Oro", "Cuenta en dólares",
-                                "-1.241.500,75 COP")
-                        .doesNotContain("2026Gasto", "2026Ingreso"))
-                .verifyComplete();
+        byte[] pdf = adapter.resumen(VistaMother.conFilasLargas(false));
+
+        assertThat(textoDe(pdf))
+                .contains("27/10/2026 Gasto", "Entretenimiento", "Mastercard Oro", "Cuenta en dólares",
+                        "-1.241.500,75 COP")
+                .doesNotContain("2026Gasto", "2026Ingreso");
     }
 
     @Test
     void laFechaMasAnchaNoBajaDeLineaNiSePegaAlTipo() {
-        StepVerifier.create(adapter.resumen(VistaMother.conFechasAnchas()))
-                .assertNext(pdf -> assertThat(textoDe(pdf))
-                        .contains("28/sept/2026 Gasto", "28/may/2026 Gasto")
-                        .doesNotContain("2026Gasto", "2026Ingreso"))
-                .verifyComplete();
+        byte[] pdf = adapter.resumen(VistaMother.conFechasAnchas());
+
+        assertThat(textoDe(pdf))
+                .contains("28/sept/2026 Gasto", "28/may/2026 Gasto")
+                .doesNotContain("2026Gasto", "2026Ingreso");
     }
 
     @Test
     void lasColumnasDelDetalleNoSePeganNiPartenLasPalabrasEnIngles() {
-        StepVerifier.create(adapter.resumen(VistaMother.conFilasLargas(true)))
-                .assertNext(pdf -> assertThat(textoDe(pdf))
-                        .contains("27/10/2026 Expense", "25/10/2026 Income")
-                        .doesNotContain("2026Expense", "2026Income", "Expens\ne"))
-                .verifyComplete();
+        byte[] pdf = adapter.resumen(VistaMother.conFilasLargas(true));
+
+        assertThat(textoDe(pdf))
+                .contains("27/10/2026 Expense", "25/10/2026 Income")
+                .doesNotContain("2026Expense", "2026Income", "Expens\ne");
     }
 
     @Test
     void unBloqueSinFilasMuestraSuLineaDeSinMovimientos() throws JRException {
-        StepVerifier.create(adapter.resumen(VistaMother.sinIngresos()))
-                .assertNext(pdf -> assertThat(textoDe(pdf)).contains("Ingresos por categoría",
-                        "Sin ingresos en el período", "Mercado")
-                        .doesNotContain("Sin gastos en el período"))
-                .verifyComplete();
+        byte[] pdf = adapter.resumen(VistaMother.sinIngresos());
+
+        assertThat(textoDe(pdf)).contains("Ingresos por categoría", "Sin ingresos en el período", "Mercado")
+                .doesNotContain("Sin gastos en el período");
 
         List<Texto> textos = textosDe(adapter.llenar(adapter.plantillas(), VistaMother.sinIngresos()));
         assertThat(primero(textos, "Sin ingresos en el período").color()).isEqualTo(color("#56636a"));
@@ -144,13 +133,13 @@ class ResumenJasperAdapterTest {
 
     @Test
     void conElRangoVacioSoloDibujaElEncabezadoYElAviso() throws JRException {
-        StepVerifier.create(adapter.resumen(VistaMother.vacia()))
-                .assertNext(pdf -> assertThat(textoDe(pdf))
-                        .contains("Resumen de movimientos", "Período", "No hay movimientos en el período seleccionado.",
-                                "Página 1 de 1")
-                        .doesNotContain("Ingresos por categoría", "Gastos por categoría", "Sin ingresos en el período",
-                                "Sin gastos en el período", "Detalle de movimientos", "Salario", "Mercado"))
-                .verifyComplete();
+        byte[] pdf = adapter.resumen(VistaMother.vacia());
+
+        assertThat(textoDe(pdf))
+                .contains("Resumen de movimientos", "Período", "No hay movimientos en el período seleccionado.",
+                        "Página 1 de 1")
+                .doesNotContain("Ingresos por categoría", "Gastos por categoría", "Sin ingresos en el período",
+                        "Sin gastos en el período", "Detalle de movimientos", "Salario", "Mercado");
 
         List<Texto> textos = textosDe(adapter.llenar(adapter.plantillas(), VistaMother.vacia()));
         assertThat(primero(textos, "No hay movimientos en el período seleccionado.").color())
@@ -159,32 +148,47 @@ class ResumenJasperAdapterTest {
 
     @Test
     void conMuchasCategoriasLasTablasPasanDePaginaYConservanElOrden() {
-        StepVerifier.create(adapter.resumen(VistaMother.conMuchasCategorias(60)))
-                .assertNext(pdf -> {
-                    String texto = textoDe(pdf);
-                    assertThat(paginasDe(pdf)).isGreaterThan(2);
-                    assertThat(texto).contains("Ingreso 001", "Ingreso 060", "Gasto 001", "Gasto 060",
-                            "Pasajes a");
-                    assertThat(texto.indexOf("Resumen de movimientos"))
-                            .isLessThan(texto.indexOf("Ingresos por categoría"));
-                    assertThat(texto.indexOf("Ingreso 060")).isLessThan(texto.indexOf("Gastos por categoría"));
-                    assertThat(texto.indexOf("Gasto 060")).isLessThan(texto.indexOf("Detalle de movimientos"));
-                    assertThat(texto.indexOf("Detalle de movimientos")).isLessThan(texto.indexOf("Pasajes a"));
-                })
-                .verifyComplete();
+        byte[] pdf = adapter.resumen(VistaMother.conMuchasCategorias(60));
+        String texto = textoDe(pdf);
+
+        assertThat(paginasDe(pdf)).isGreaterThan(2);
+        assertThat(texto).contains("Ingreso 001", "Ingreso 060", "Gasto 001", "Gasto 060", "Pasajes a");
+        assertThat(texto.indexOf("Resumen de movimientos")).isLessThan(texto.indexOf("Ingresos por categoría"));
+        assertThat(texto.indexOf("Ingreso 060")).isLessThan(texto.indexOf("Gastos por categoría"));
+        assertThat(texto.indexOf("Gasto 060")).isLessThan(texto.indexOf("Detalle de movimientos"));
+        assertThat(texto.indexOf("Detalle de movimientos")).isLessThan(texto.indexOf("Pasajes a"));
     }
 
     @Test
-    void dosLlamadasReutilizanLaPlantillaCompilada() throws JRException {
-        StepVerifier.create(adapter.resumen(VistaMother.conMovimientos()).then(adapter.resumen(VistaMother.vacia())))
-                .expectNextCount(1)
-                .verifyComplete();
+    void precargaLasPlantillasAlConstruirYLasReutilizaEntreLlamadas() {
+        ResumenJasperAdapter nuevo = new ResumenJasperAdapter();
+        var precargadas = nuevo.plantillas();
 
-        assertThat(adapter.plantillas()).isSameAs(adapter.plantillas());
+        assertThat(precargadas).isNotNull();
+        assertThat(precargadas.resumen()).isNotNull();
+        assertThat(precargadas.categorias()).isNotNull();
+        assertThat(precargadas.paleta()).isNotNull();
+        assertThat(nuevo.resumen(VistaMother.conMovimientos())).isNotEmpty();
+        assertThat(nuevo.resumen(VistaMother.vacia())).isNotEmpty();
+        assertThat(nuevo.plantillas()).isSameAs(precargadas);
     }
 
     @Test
-    void losParametrosDelAdapterSonLosQueDeclaraLaPlantilla() throws JRException {
+    void envuelveUnFalloDeJasperEnIllegalStateException() {
+        ResumenJasperAdapter defectuoso = new ResumenJasperAdapter() {
+            @Override
+            JasperPrint llenar(Plantillas plantillas, VistaDelResumen vista) throws JRException {
+                throw new JRException("fallo simulado");
+            }
+        };
+
+        assertThatThrownBy(() -> defectuoso.resumen(VistaMother.conMovimientos()))
+                .isInstanceOf(IllegalStateException.class)
+                .hasCauseInstanceOf(JRException.class);
+    }
+
+    @Test
+    void losParametrosDelAdapterSonLosQueDeclaraLaPlantilla() {
         var plantillas = adapter.plantillas();
 
         assertThat(adapter.parametros(plantillas, VistaMother.conMovimientos()).keySet())
@@ -193,7 +197,7 @@ class ResumenJasperAdapterTest {
     }
 
     @Test
-    void elSubreportRecibeLosParametrosQueDeclaraSuPlantilla() throws JRException {
+    void elSubreportRecibeLosParametrosQueDeclaraSuPlantilla() {
         var plantillas = adapter.plantillas();
         JRSubreport subreport = Arrays.stream(plantillas.resumen().getGroups()[0].getGroupHeaderSection().getBands()[0]
                         .getElements())
@@ -205,7 +209,7 @@ class ResumenJasperAdapterTest {
     }
 
     @Test
-    void laTablaDeCategoriasRecibeLosParametrosQueDeclaraSuDataset() throws JRException {
+    void laTablaDeCategoriasRecibeLosParametrosQueDeclaraSuDataset() {
         JasperReport categorias = adapter.plantillas().categorias();
         JRComponentElement elemento = Arrays.stream(categorias.getDetailSection().getBands()[0].getElements())
                 .filter(JRComponentElement.class::isInstance).map(JRComponentElement.class::cast).findFirst()
@@ -221,17 +225,6 @@ class ResumenJasperAdapterTest {
 
     private static List<String> declarados(JRParameter[] parametros) {
         return Arrays.stream(parametros).filter(p -> !p.isSystemDefined()).map(JRParameter::getName).toList();
-    }
-
-    @Test
-    void noBloqueaElHiloDesdeElQueSeSuscribe() {
-        ResumenJasperAdapter nuevo = new ResumenJasperAdapter();
-
-        StepVerifier.create(Mono.just(VistaMother.conMovimientos())
-                        .publishOn(Schedulers.parallel())
-                        .flatMap(nuevo::resumen))
-                .assertNext(pdf -> assertThat(pdf).isNotEmpty())
-                .verifyComplete();
     }
 
     @Test

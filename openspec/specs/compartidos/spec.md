@@ -24,10 +24,7 @@ del elemento: su `currencyCode`, o la de la cuenta si no trae.
 - **THEN** la respuesta es 201 con `"shares": null`, como un gasto sin compartir
 
 ### Requirement: Reglas de las partes
-Cada parte SHALL traer `affiliationId` y un `amount` mayor que cero con hasta 4 decimales. Ninguna
-afiliación SHALL repetirse en un elemento. En un gasto la suma SHALL ser menor o igual al total; en
-una transferencia, igual. Un `INCOME` con partes SHALL ser un error. Cada regla incumplida SHALL
-responder 400 `VALIDATION_ERROR` con su índice y SHALL rechazar el lote entero sin guardar nada.
+Un elemento SHALL admitir como máximo 50 partes en `shares`, cada una con `affiliationId` y `amount > 0` (hasta 4 decimales). Ninguna afiliación SHALL repetirse en un elemento, comparando el `UUID` resuelto sin distinguir capitalización. En un gasto la suma SHALL ser `<=` al total; en una transferencia, igual; en `INCOME` SHALL ser error. Cada incumplimiento SHALL responder 400 `VALIDATION_ERROR` con su índice sin guardar el lote.
 
 #### Scenario: Monto en cero
 - **WHEN** un elemento trae una parte con `"amount": 0` en la posición 1
@@ -44,6 +41,18 @@ responder 400 `VALIDATION_ERROR` con su índice y SHALL rechazar el lote entero 
 #### Scenario: Persona repetida
 - **WHEN** un elemento trae dos partes con el mismo `affiliationId`
 - **THEN** la respuesta es 400 con un error `VALIDATION_ERROR` en `[0].shares`
+
+#### Scenario: Persona repetida con distinta capitalización
+- **WHEN** un elemento trae dos partes con el mismo UUID en `affiliationId`, uno en mayúsculas y otro en minúsculas
+- **THEN** la respuesta es 400 con un error `VALIDATION_ERROR` en `[0].shares`, y no se guarda ningún movimiento ni parte
+
+#### Scenario: Más de 50 partes en un movimiento
+- **WHEN** un elemento trae 51 partes en `shares`
+- **THEN** la respuesta es 400 con un error `VALIDATION_ERROR` en `[0].shares`, y no se guarda ningún movimiento ni parte
+
+#### Scenario: Exactamente 50 partes en un movimiento
+- **WHEN** un elemento de gasto trae 50 partes válidas con `affiliationId` distintos cuya suma no supera el total
+- **THEN** pasa la validación de formato y partes del DTO
 
 #### Scenario: Las partes superan el total de un gasto
 - **WHEN** un gasto de 50000 trae partes de 30000 y 25000

@@ -19,13 +19,21 @@ class IntentosDeLoginPropertiesTest {
     private static final String MAX_FALLOS = "login.intentos.max-fallos";
     private static final String VENTANA = "login.intentos.ventana";
     private static final String MAX_ENTRADAS = "login.intentos.max-entradas";
+    private static final String MAX_FALLOS_IP = "login.intentos.max-fallos-ip";
+    private static final String VENTANA_IP = "login.intentos.ventana-ip";
 
     private final ApplicationContextRunner contexto = new ApplicationContextRunner()
             .withConfiguration(AutoConfigurations.of(ValidationAutoConfiguration.class))
             .withUserConfiguration(Config.class);
 
     private static String[] validas() {
-        return new String[] {MAX_FALLOS + "=5", VENTANA + "=15m", MAX_ENTRADAS + "=10000"};
+        return new String[] {
+                MAX_FALLOS + "=5",
+                VENTANA + "=15m",
+                MAX_ENTRADAS + "=10000",
+                MAX_FALLOS_IP + "=30",
+                VENTANA_IP + "=15m"
+        };
     }
 
     @Test
@@ -36,6 +44,8 @@ class IntentosDeLoginPropertiesTest {
             assertThat(propiedades.maxFallos()).isEqualTo(5);
             assertThat(propiedades.ventana()).isEqualTo(Duration.ofMinutes(15));
             assertThat(propiedades.maxEntradas()).isEqualTo(10_000);
+            assertThat(propiedades.maxFallosIp()).isEqualTo(30);
+            assertThat(propiedades.ventanaIp()).isEqualTo(Duration.ofMinutes(15));
         });
     }
 
@@ -71,6 +81,32 @@ class IntentosDeLoginPropertiesTest {
         contexto.withPropertyValues(validas()).withPropertyValues(VENTANA + "=pronto").run(arrancado -> {
             assertThat(arrancado).hasFailed();
             assertThat(nombra(arrancado.getStartupFailure(), VENTANA, "ventana")).isTrue();
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "-1"})
+    void conUnMaximoDeFallosPorIpQueNoEsMayorQueCeroNoArrancaYNombraLaClave(String valor) {
+        contexto.withPropertyValues(validas()).withPropertyValues(MAX_FALLOS_IP + "=" + valor).run(arrancado -> {
+            assertThat(arrancado).hasFailed();
+            assertThat(nombra(arrancado.getStartupFailure(), MAX_FALLOS_IP, "maxFallosIp")).isTrue();
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0s", "-1m"})
+    void conUnaVentanaPorIpQueNoEsMayorQueCeroNoArrancaYNombraLaClave(String valor) {
+        contexto.withPropertyValues(validas()).withPropertyValues(VENTANA_IP + "=" + valor).run(arrancado -> {
+            assertThat(arrancado).hasFailed();
+            assertThat(nombra(arrancado.getStartupFailure(), VENTANA_IP, "ventanaIp")).isTrue();
+        });
+    }
+
+    @Test
+    void conUnaVentanaPorIpQueNoEsUnaDuracionNoArrancaYNombraLaClave() {
+        contexto.withPropertyValues(validas()).withPropertyValues(VENTANA_IP + "=pronto").run(arrancado -> {
+            assertThat(arrancado).hasFailed();
+            assertThat(nombra(arrancado.getStartupFailure(), VENTANA_IP, "ventanaIp")).isTrue();
         });
     }
 

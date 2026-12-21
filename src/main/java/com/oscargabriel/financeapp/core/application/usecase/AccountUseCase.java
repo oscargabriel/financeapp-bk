@@ -9,6 +9,7 @@ import java.util.UUID;
 
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.reactive.TransactionalOperator;
 
 import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
@@ -38,6 +39,7 @@ public class AccountUseCase implements AccountPort {
     private final AccountRepositoryPort cuentas;
     private final CurrencyQueryPort monedas;
     private final RecurrenceRepositoryPort series;
+    private final TransactionalOperator transaccion;
     private final Clock clock;
 
     @Override
@@ -68,7 +70,8 @@ public class AccountUseCase implements AccountPort {
      */
     @Override
     public Mono<Account> update(UUID userId, UUID accountId, UpdateAccountCommand parche) {
-        return cuentas.findActiveByIdAndUser(accountId, userId)
+        return transaccion.transactional(cuentas.findActiveByIdsAndUserForUpdate(List.of(accountId), userId)
+                .next()
                 .switchIfEmpty(Mono.error(AccountUseCase::noEncontrada))
                 .flatMap(guardada -> {
                     camposDeCreditoSegunElTipo(guardada.type(), parche);
@@ -78,7 +81,7 @@ public class AccountUseCase implements AccountPort {
                             .then(Mono.defer(() -> sinSeriesSiSeDesactiva(userId, guardada, resultante)))
                             .then(Mono.defer(() -> cuentas.update(userId, resultante)));
                 })
-                .switchIfEmpty(Mono.error(AccountUseCase::noEncontrada));
+                .switchIfEmpty(Mono.error(AccountUseCase::noEncontrada)));
     }
 
     /**
@@ -88,7 +91,8 @@ public class AccountUseCase implements AccountPort {
      */
     @Override
     public Mono<Void> delete(UUID userId, UUID accountId) {
-        return cuentas.findActiveByIdAndUser(accountId, userId)
+        return transaccion.transactional(cuentas.findActiveByIdsAndUserForUpdate(List.of(accountId), userId)
+                .next()
                 .switchIfEmpty(Mono.error(AccountUseCase::noEncontrada))
                 .flatMap(cuenta -> Mono.zip(cuentas.countScheduled(accountId),
                                 series.countActiveByAccount(accountId, userId))
@@ -100,7 +104,7 @@ public class AccountUseCase implements AccountPort {
                         }))
                 .flatMap(borrada -> borrada
                         ? Mono.<Void>empty()
-                        : Mono.error(noEncontrada()));
+                        : Mono.error(noEncontrada())));
     }
 
     /** Una tarjeta sin la opcion de interes a 1 cuota no lo cobra (FA-134); las demas cuentas no la tienen. */

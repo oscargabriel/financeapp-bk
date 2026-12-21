@@ -46,9 +46,8 @@ public class AperturaDeSesion {
      * usuarios vencidas hace mas de {@link #RETENCION_TRAS_VENCER}; si eso falla, no abre la sesion.
      */
     public Mono<SessionTokens> abrir(UUID userId, long tokenVersion) {
-        return Mono.defer(() -> {
+        return generador.generar().flatMap(refresh -> {
             Instant ahora = clock.instant();
-            String refresh = generador.generar();
             UUID familyId = UuidV7.from(ahora);
             NewRefreshToken fila = new NewRefreshToken(
                     UuidV7.from(ahora),

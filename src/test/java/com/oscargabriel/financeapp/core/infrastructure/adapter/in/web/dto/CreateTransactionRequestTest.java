@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
@@ -142,6 +143,12 @@ class CreateTransactionRequestTest {
     }
 
     @Test
+    void aceptaUnGastoConCincuentaPartesValidas() {
+        assertThat(Violaciones.de(TransactionMother.unGasto().amount(new BigDecimal("10000"))
+                .shares(partesDistintas(50)).request())).isEmpty();
+    }
+
+    @Test
     void aceptaUnaTransferenciaCompartidaSinDestinoConCategoriaYPartesQueSumanElTotal() {
         assertThat(Violaciones.de(TransactionMother.unaTransferenciaCompartida().request())).isEmpty();
     }
@@ -173,6 +180,17 @@ class CreateTransactionRequestTest {
                 Arguments.of("persona repetida", TransactionMother.unGasto()
                                 .shares(TransactionMother.parte(b, "100"), TransactionMother.parte(" " + b + " ", "200")),
                         "shares", "Cada persona va una sola vez"),
+                Arguments.of("persona repetida con distinta capitalizacion", TransactionMother.unGasto()
+                                .shares(TransactionMother.parte("60000000-0000-7000-8000-abcdefabcdef", "100"),
+                                        TransactionMother.parte("60000000-0000-7000-8000-ABCDEFABCDEF", "200")),
+                        "shares", "Cada persona va una sola vez"),
+                Arguments.of("persona repetida con UUID no canonico", TransactionMother.unGasto()
+                                .shares(TransactionMother.parte("00000001-0000-7000-8000-000000000001", "100"),
+                                        TransactionMother.parte("1-0-7000-8000-1", "200")),
+                        "shares", "Cada persona va una sola vez"),
+                Arguments.of("mas de 50 partes", TransactionMother.unGasto().amount(new BigDecimal("10000"))
+                                .shares(partesDistintas(51)),
+                        "shares", "Un movimiento admite como maximo 50 partes"),
                 Arguments.of("partes que superan el gasto", TransactionMother.unGasto().amount(new BigDecimal("50000"))
                                 .shares(TransactionMother.parte(b, "30000"), TransactionMother.parte(c, "25000")),
                         "shares", "Las partes suman mas que el total del gasto"),
@@ -217,5 +235,11 @@ class CreateTransactionRequestTest {
                     assertThat(error.getKey()).startsWith("shares[0]");
                     assertThat(error.getValue()).containsExactly("La parte no puede ser nula");
                 });
+    }
+
+    private static ShareRequest[] partesDistintas(int cantidad) {
+        return IntStream.rangeClosed(1, cantidad)
+                .mapToObj(i -> TransactionMother.parte(String.format("60000000-0000-7000-8000-%012d", i), "100"))
+                .toArray(ShareRequest[]::new);
     }
 }

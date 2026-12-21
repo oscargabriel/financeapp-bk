@@ -30,6 +30,23 @@ class SecurityConfigTest {
         assertThat(politica.getExposedHeaders()).containsExactly("Retry-After");
     }
 
+    @Test
+    void conEntradasVaciasOEnBlancoLasDescarta() {
+        CorsConfiguration politica = politicaCon(" , https://uno.example.com, , https://dos.example.com, ");
+
+        assertThat(politica.getAllowedOrigins())
+                .isEqualTo(List.of("https://uno.example.com", "https://dos.example.com"));
+        assertThat(politica.getAllowCredentials()).isNotEqualTo(Boolean.TRUE);
+    }
+
+    @Test
+    void conSoloComasYEspaciosNoDejaOrigenesPermitidos() {
+        CorsConfiguration politica = politicaCon(" , , ");
+
+        assertThat(politica.getAllowedOrigins()).isNullOrEmpty();
+        assertThat(politica.getAllowCredentials()).isNotEqualTo(Boolean.TRUE);
+    }
+
     private CorsConfiguration politicaCon(String origenes) {
         return new SecurityConfig(origenes).corsConfigurationSource()
                 .getCorsConfiguration(MockServerWebExchange.from(MockServerHttpRequest.get("/accounts")));

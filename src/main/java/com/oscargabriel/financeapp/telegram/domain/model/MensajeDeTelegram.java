@@ -11,6 +11,8 @@ import java.util.Optional;
 public record MensajeDeTelegram(long chatId, boolean privado, Long remitenteId, Contacto contacto, String texto,
         ArchivoDeTelegram archivo, String codigoDeIdioma) implements EventoDeTelegram {
 
+    public static final int TOPE_TEXTO = 1000;
+
     private static final String START = "/start";
 
     private static final String DESVINCULAR = "/desvincular";

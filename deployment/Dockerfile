@@ -9,7 +9,7 @@
 # La etapa final entrena un cache AOT (JEP 483/514/515, FIN-20) para acortar el arranque en frio
 # de Cloud Run. Ver "La imagen" en docs/despliegue.md.
 
-FROM mcr.microsoft.com/openjdk/jdk:25-ubuntu AS build
+FROM mcr.microsoft.com/openjdk/jdk:25-ubuntu@sha256:3cac84ec3486658eff36f023939049bd62a9baec29699623cc6560f6ceb1e297 AS build
 WORKDIR /workspace
 
 COPY gradlew build.gradle settings.gradle ./
@@ -32,10 +32,10 @@ RUN cp "$(ls build/libs/*.jar | grep -v -- '-plain.jar')" app.jar \
 # libfontmanager.so del JDK, que enlaza libfreetype.so.6 (FIN-209, decision 10). Azure Linux 3.0 es
 # la base de la que sale la distroless, asi que la libc coincide. Esta etapa no llega a la imagen:
 # la final copia solo las .so.
-FROM mcr.microsoft.com/azurelinux/base/core:3.0 AS librerias-fuentes
+FROM mcr.microsoft.com/azurelinux/base/core:3.0@sha256:3d80808f5246bec33b0ba1c13c11ae5639fb322520b4781a8ca8e061e3817cf9 AS librerias-fuentes
 RUN tdnf install -y freetype && tdnf clean all
 
-FROM mcr.microsoft.com/openjdk/jdk:25-distroless
+FROM mcr.microsoft.com/openjdk/jdk:25-distroless@sha256:c20e7473c306368ab27d0362606594f252404a848e8d65898a00fc15faeb3c9b
 WORKDIR /app
 
 # freetype y sus dependencias que la distroless no tiene (libz y libc ya estan). Se copian con el
@@ -70,7 +70,7 @@ RUN ["java", "-XX:AOTCacheOutput=app.aot", \
      "-DDB_HOST=127.0.0.1", "-DDB_PORT=1", \
      "-DDB_USERNAME=entrenamiento", "-DDB_PASSWORD=entrenamiento", \
      "-DJWT_SECRET=entrenamiento-entrenamiento-entrenamiento", \
-     "-DBASIC_USERNAME=entrenamiento", "-DBASIC_PASSWORD=entrenamiento", \
+     "-DBASIC_USERNAME=entrenamiento", "-DBASIC_PASSWORD=entrenamiento-entrenamiento-entrenamiento", \
      "-DCORS_ALLOWED_ORIGINS=http://localhost", \
      "-DGEMINI_API_KEY=entrenamiento", "-DGEMINI_MODEL=entrenamiento", \
      "-DGOOGLE_CLIENT_ID=entrenamiento", \

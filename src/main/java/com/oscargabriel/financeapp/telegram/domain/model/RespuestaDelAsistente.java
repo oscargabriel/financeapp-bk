@@ -56,6 +56,10 @@ public sealed interface RespuestaDelAsistente {
     record ArchivoNoAdmitido() implements RespuestaDelAsistente {
     }
 
+    /** El texto o pie supera el tope del asistente: el modelo no lo recibio. */
+    record TextoDemasiadoLargo() implements RespuestaDelAsistente {
+    }
+
     /**
      * {@code tipo} es EXPENSE, INCOME o TRANSFER; {@code cuentaDestino} solo en una transferencia. {@code numero} es
      * el que dio el asistente al registrar y {@code cuotas} las de un gasto de tarjeta; los dos van nulos en una
