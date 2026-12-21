@@ -28,6 +28,7 @@ import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.compartido.infrastructure.adapter.in.web.UsuarioDelToken;
+import com.oscargabriel.financeapp.compartido.infrastructure.adapter.in.web.UuidDelParametro;
 import com.oscargabriel.financeapp.core.domain.model.TransactionOrigin;
 import com.oscargabriel.financeapp.core.domain.model.TransactionStatus;
 import com.oscargabriel.financeapp.core.domain.port.in.DescribeSharingPort;
@@ -82,7 +83,7 @@ public class TransactionController {
             @PathVariable String id,
             @Valid @RequestBody UpdateTransactionRequest parche) {
         return Mono.defer(() -> {
-                    UUID movimiento = parseId(id);
+                    UUID movimiento = UuidDelParametro.parseId(id, "error.validacion.id-movimiento-uuid");
                     if (parche.sinCambios()) {
                         throw new DomainException(ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR,
                                 "error.validacion.parche-vacio", "body");
@@ -95,7 +96,8 @@ public class TransactionController {
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public Mono<Void> delete(@AuthenticationPrincipal Jwt jwt, @PathVariable String id) {
-        return Mono.defer(() -> movimientos.delete(UsuarioDelToken.de(jwt), parseId(id)));
+        return Mono.defer(() -> movimientos.delete(UsuarioDelToken.de(jwt),
+                UuidDelParametro.parseId(id, "error.validacion.id-movimiento-uuid")));
     }
 
     /**
@@ -110,11 +112,6 @@ public class TransactionController {
                 .flatMapIterable(respuestas -> respuestas);
     }
 
-    /** A mano y no como UUID de Spring: su conversion fallida saldria como JSON_PARSING_ERROR del cuerpo. */
-    private static UUID parseId(String valor) {
-        return uuid(valor, "error.validacion.id-movimiento-uuid", "id");
-    }
-
     private static Optional<String> parseSharedBy(String valor) {
         if (valor == null) {
             return Optional.empty();
@@ -124,13 +121,5 @@ public class TransactionController {
                     "error.validacion.filtro-correo", "sharedBy");
         }
         return Optional.of(valor);
-    }
-
-    private static UUID uuid(String valor, String descripcion, String campo) {
-        try {
-            return UUID.fromString(valor);
-        } catch (IllegalArgumentException e) {
-            throw new DomainException(ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR, descripcion, campo, e);
-        }
     }
 }

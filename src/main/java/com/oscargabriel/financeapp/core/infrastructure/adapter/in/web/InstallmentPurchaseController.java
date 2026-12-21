@@ -21,6 +21,7 @@ import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.compartido.infrastructure.adapter.in.web.UsuarioDelToken;
+import com.oscargabriel.financeapp.compartido.infrastructure.adapter.in.web.UuidDelParametro;
 import com.oscargabriel.financeapp.core.domain.port.in.InstallmentPurchasePort;
 import com.oscargabriel.financeapp.core.infrastructure.adapter.in.web.dto.CreateInstallmentPurchaseRequest;
 import com.oscargabriel.financeapp.core.infrastructure.adapter.in.web.dto.InstallmentPreviewResponse;
@@ -64,7 +65,7 @@ public class InstallmentPurchaseController {
     public Mono<InstallmentPurchaseResponse> update(@AuthenticationPrincipal Jwt jwt, @PathVariable String id,
             @Valid @RequestBody UpdateInstallmentPurchaseRequest parche) {
         return Mono.defer(() -> {
-                    UUID compra = parseId(id);
+                    UUID compra = UuidDelParametro.parseId(id, "error.validacion.id-compra-uuid");
                     if (parche.sinCambios()) {
                         throw new DomainException(ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR,
                                 "error.validacion.parche-vacio-con-alcance", "body");
@@ -78,16 +79,7 @@ public class InstallmentPurchaseController {
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public Mono<Void> cancel(@AuthenticationPrincipal Jwt jwt, @PathVariable String id) {
-        return Mono.defer(() -> compras.cancel(UsuarioDelToken.de(jwt), parseId(id)));
-    }
-
-    /** A mano y no como UUID de Spring: su conversion fallida saldria como JSON_PARSING_ERROR del cuerpo. */
-    private static UUID parseId(String valor) {
-        try {
-            return UUID.fromString(valor);
-        } catch (IllegalArgumentException e) {
-            throw new DomainException(ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR,
-                    "error.validacion.id-compra-uuid", "id", e);
-        }
+        return Mono.defer(() -> compras.cancel(UsuarioDelToken.de(jwt),
+                UuidDelParametro.parseId(id, "error.validacion.id-compra-uuid")));
     }
 }

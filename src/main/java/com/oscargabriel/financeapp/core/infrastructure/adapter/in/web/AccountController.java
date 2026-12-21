@@ -22,6 +22,7 @@ import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
 import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.compartido.infrastructure.adapter.in.web.UsuarioDelToken;
+import com.oscargabriel.financeapp.compartido.infrastructure.adapter.in.web.UuidDelParametro;
 import com.oscargabriel.financeapp.core.domain.port.in.AccountPort;
 import com.oscargabriel.financeapp.core.infrastructure.adapter.in.web.dto.AccountResponse;
 import com.oscargabriel.financeapp.core.infrastructure.adapter.in.web.dto.CreateAccountRequest;
@@ -60,7 +61,7 @@ public class AccountController {
             @PathVariable String id,
             @Valid @RequestBody UpdateAccountRequest parche) {
         return Mono.defer(() -> {
-                    UUID cuenta = parseId(id);
+                    UUID cuenta = UuidDelParametro.parseId(id, "error.validacion.id-cuenta-uuid");
                     if (parche.sinCambios()) {
                         throw new DomainException(ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR,
                                 "error.validacion.parche-vacio", "body");
@@ -73,17 +74,8 @@ public class AccountController {
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public Mono<Void> delete(@AuthenticationPrincipal Jwt jwt, @PathVariable String id) {
-        return Mono.defer(() -> cuentas.delete(UsuarioDelToken.de(jwt), parseId(id)));
-    }
-
-    /** A mano y no como UUID de Spring: su conversion fallida saldria como JSON_PARSING_ERROR del cuerpo. */
-    private static UUID parseId(String valor) {
-        try {
-            return UUID.fromString(valor);
-        } catch (IllegalArgumentException e) {
-            throw new DomainException(ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR,
-                    "error.validacion.id-cuenta-uuid", "id", e);
-        }
+        return Mono.defer(() -> cuentas.delete(UsuarioDelToken.de(jwt),
+                UuidDelParametro.parseId(id, "error.validacion.id-cuenta-uuid")));
     }
 
     /** Solo true o false: Boolean.parseBoolean tomaria cualquier otra cosa como false sin avisar. */

@@ -2,7 +2,6 @@ package com.oscargabriel.financeapp.core.infrastructure.adapter.in.web;
 
 import java.time.Clock;
 import java.util.List;
-import java.util.UUID;
 
 import jakarta.validation.Valid;
 import lombok.AllArgsConstructor;
@@ -17,11 +16,9 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ServerWebExchange;
 
-import com.oscargabriel.financeapp.compartido.domain.exceptions.DomainException;
-import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCategory;
-import com.oscargabriel.financeapp.compartido.domain.exceptions.ErrorCodes;
 import com.oscargabriel.financeapp.compartido.domain.port.out.TextoTraducidoPort;
 import com.oscargabriel.financeapp.compartido.infrastructure.adapter.in.web.UsuarioDelToken;
+import com.oscargabriel.financeapp.compartido.infrastructure.adapter.in.web.UuidDelParametro;
 import com.oscargabriel.financeapp.core.domain.port.in.DescribeSharingPort;
 import com.oscargabriel.financeapp.core.domain.port.in.PendingApprovalPort;
 import com.oscargabriel.financeapp.core.infrastructure.adapter.in.web.dto.ApprovePendingBatchResponse;
@@ -46,7 +43,8 @@ public class PendingApprovalController {
     @PostMapping("/{id}/approve")
     public Mono<TransactionResponse> approve(@AuthenticationPrincipal Jwt jwt, @PathVariable String id,
             @RequestBody(required = false) ApprovePendingRequest cuerpo) {
-        return Mono.defer(() -> aprobacion.approve(UsuarioDelToken.de(jwt), parseId(id),
+        return Mono.defer(() -> aprobacion.approve(UsuarioDelToken.de(jwt),
+                        UuidDelParametro.parseId(id, "error.validacion.id-movimiento-uuid"),
                         ApprovePendingRequest.toChoice(cuerpo)))
                 .flatMap(t -> TransactionResponseAssembler.responder(compartido, clock, jwt, t));
     }
@@ -82,7 +80,8 @@ public class PendingApprovalController {
     @PostMapping("/{id}/reject")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public Mono<Void> reject(@AuthenticationPrincipal Jwt jwt, @PathVariable String id) {
-        return Mono.defer(() -> aprobacion.reject(UsuarioDelToken.de(jwt), parseId(id)));
+        return Mono.defer(() -> aprobacion.reject(UsuarioDelToken.de(jwt),
+                UuidDelParametro.parseId(id, "error.validacion.id-movimiento-uuid")));
     }
 
     /**
@@ -91,30 +90,15 @@ public class PendingApprovalController {
      */
     @PostMapping("/groups/{groupId}/approve")
     public Mono<List<TransactionResponse>> approveGroup(@AuthenticationPrincipal Jwt jwt, @PathVariable String groupId) {
-        return Flux.defer(() -> aprobacion.approveGroup(UsuarioDelToken.de(jwt), parseGroupId(groupId)))
+        return Flux.defer(() -> aprobacion.approveGroup(UsuarioDelToken.de(jwt),
+                        UuidDelParametro.parse(groupId, "error.validacion.id-grupo-uuid", "groupId")))
                 .as(movimientos -> TransactionResponseAssembler.responder(compartido, clock, jwt, movimientos));
     }
 
     @PostMapping("/groups/{groupId}/reject")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public Mono<Void> rejectGroup(@AuthenticationPrincipal Jwt jwt, @PathVariable String groupId) {
-        return Mono.defer(() -> aprobacion.rejectGroup(UsuarioDelToken.de(jwt), parseGroupId(groupId)));
-    }
-
-    /** A mano y no como UUID de Spring: su conversion fallida saldria como JSON_PARSING_ERROR del cuerpo. */
-    private static UUID parseId(String valor) {
-        return uuid(valor, "error.validacion.id-movimiento-uuid", "id");
-    }
-
-    private static UUID parseGroupId(String valor) {
-        return uuid(valor, "error.validacion.id-grupo-uuid", "groupId");
-    }
-
-    private static UUID uuid(String valor, String descripcion, String campo) {
-        try {
-            return UUID.fromString(valor);
-        } catch (IllegalArgumentException e) {
-            throw new DomainException(ErrorCategory.INVALID_INPUT, ErrorCodes.VALIDATION_ERROR, descripcion, campo, e);
-        }
+        return Mono.defer(() -> aprobacion.rejectGroup(UsuarioDelToken.de(jwt),
+                UuidDelParametro.parse(groupId, "error.validacion.id-grupo-uuid", "groupId")));
     }
 }

@@ -27,6 +27,8 @@ import com.sun.net.httpserver.HttpServer;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import io.netty.channel.ChannelOption;
+import reactor.netty.http.client.HttpClient;
 import reactor.test.StepVerifier;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -304,6 +306,15 @@ class TelegramBotApiAdapterTest {
         assertThat(logs.list).singleElement().satisfies(evento ->
                 assertThat(evento.getFormattedMessage()).contains("editMessageReplyMarkup", "400"));
         logsSinElToken();
+    }
+
+    @Test
+    void crearHttpClientAcotaConnectTimeout() {
+        HttpClient largo = TelegramBotApiAdapter.crearHttpClient(Duration.ofSeconds(10));
+        assertThat(largo.configuration().options().get(ChannelOption.CONNECT_TIMEOUT_MILLIS)).isEqualTo(5000);
+
+        HttpClient corto = TelegramBotApiAdapter.crearHttpClient(Duration.ofMillis(250));
+        assertThat(corto.configuration().options().get(ChannelOption.CONNECT_TIMEOUT_MILLIS)).isEqualTo(250);
     }
 
     @Test
